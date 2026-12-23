@@ -253,7 +253,7 @@ internal sealed class SessionEventChannel(
         ThreadId = turn.ThreadId,
         Status = turn.Status,
         Input = turn.Input,
-        Items = [..turn.Items],
+        Items = turn.SnapshotItems(),
         StartedAt = turn.StartedAt,
         CompletedAt = turn.CompletedAt,
         TokenUsage = turn.TokenUsage,

@@ -440,9 +440,6 @@ internal sealed class TurnExecutionState : IDisposable
     /// <summary>Terminal tool projections keyed by the original provider call id.</summary>
     public ConcurrentDictionary<string, byte> TerminalToolInvocations { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Serializes streaming and dispatcher projection updates for this Turn.</summary>
-    public object ToolProjectionLock { get; } = new();
-
     /// <summary>Allocates Session item sequence values for dispatcher-owned projections.</summary>
     public Func<int>? NextToolItemSequence { get; set; }
 

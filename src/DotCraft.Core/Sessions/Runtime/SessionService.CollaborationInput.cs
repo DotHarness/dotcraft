@@ -94,7 +94,7 @@ public sealed partial class SessionService
         var message = new ChatMessage(ChatRole.User, (IList<AIContent>)[new TextContent(materializedText)]);
         history.Stage([new TurnModelHistory.StagedInput(message, item.Id, pending.Select(entry => $"mailbox:{entry.Id}").ToArray())], async () =>
         {
-            turn.Items.Add(item);
+            turn.AddItem(item);
             thread.LastActiveAt = DateTimeOffset.UtcNow;
             await PersistThreadWithMaterializationAsync(thread, CancellationToken.None);
             await delivered();

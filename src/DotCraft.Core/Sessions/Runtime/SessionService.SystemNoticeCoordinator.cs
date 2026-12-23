@@ -117,7 +117,7 @@ public sealed partial class SessionService
             foreach (var notice in notices)
             {
                 var item = CreateNoticeItem(turn, nextItemSequence(), notice);
-                turn.Items.Add(item);
+                turn.AddItem(item);
                 items.Add(item);
             }
 
@@ -180,12 +180,21 @@ public sealed partial class SessionService
                 if (notices.Length == 0)
                     return;
 
-                var sequence = SessionIdGenerator.LastItemSequence(turn.Items);
-                var broker = owner.GetOrCreateBroker(threadId);
-                foreach (var notice in notices)
+                var added = new List<SessionItem>(notices.Length);
+                lock (turn.ItemsLock)
                 {
-                    var item = CreateNoticeItem(turn, ++sequence, notice);
-                    turn.Items.Add(item);
+                    var sequence = SessionIdGenerator.LastItemSequence(turn.Items);
+                    foreach (var notice in notices)
+                    {
+                        var item = CreateNoticeItem(turn, ++sequence, notice);
+                        turn.Items.Add(item);
+                        added.Add(item);
+                    }
+                }
+
+                var broker = owner.GetOrCreateBroker(threadId);
+                foreach (var item in added)
+                {
                     broker.PublishItemEvent(SessionEventType.ItemStarted, turn.Id, item);
                     broker.PublishItemEvent(SessionEventType.ItemCompleted, turn.Id, item);
                 }

@@ -197,7 +197,8 @@ public sealed partial class SessionService
             var admittedIds = admitted.Select(guidance => guidance.Input.Id).ToHashSet(StringComparer.Ordinal);
             turnModelHistory.Stage(inputs, async () =>
             {
-                turn.Items.AddRange(items);
+                lock (turn.ItemsLock)
+                    turn.Items.AddRange(items);
                 thread.QueuedInputs = thread.QueuedInputs.Where(input => !admittedIds.Contains(input.Id)).ToList();
                 thread.LastActiveAt = DateTimeOffset.UtcNow;
                 await PersistThreadWithMaterializationAsync(thread, CancellationToken.None);

@@ -31,6 +31,39 @@ public sealed class SessionTurn
     /// </summary>
     public List<SessionItem> Items { get; set; } = [];
 
+    internal Lock ItemsLock { get; } = new();
+
+    internal void AddItem(SessionItem item)
+    {
+        lock (ItemsLock)
+            Items.Add(item);
+    }
+
+    internal List<SessionItem> SnapshotItems()
+    {
+        lock (ItemsLock)
+            return [.. Items];
+    }
+
+    internal SessionTurn Snapshot() => new()
+    {
+        Id = Id,
+        ThreadId = ThreadId,
+        Status = Status,
+        Input = Input,
+        Items = SnapshotItems(),
+        StartedAt = StartedAt,
+        CompletedAt = CompletedAt,
+        TokenUsage = TokenUsage,
+        Error = Error,
+        ProviderError = ProviderError,
+        HttpStatus = HttpStatus,
+        OriginChannel = OriginChannel,
+        Initiator = Initiator,
+        Origin = Origin,
+        SampledModel = SampledModel
+    };
+
     public DateTimeOffset StartedAt { get; set; }
 
     /// <summary>

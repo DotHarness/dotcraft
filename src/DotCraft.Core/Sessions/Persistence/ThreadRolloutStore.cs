@@ -215,7 +215,7 @@ internal sealed partial class ThreadRolloutStore
             TurnStateReplaced = new TurnStateReplacedPayload
             {
                 ThreadId = thread.Id,
-                Turn = turn,
+                Turn = turn.Snapshot(),
                 ThreadStatus = thread.Status,
                 LastActiveAt = thread.LastActiveAt,
                 DisplayName = thread.DisplayName
@@ -484,7 +484,7 @@ internal sealed partial class ThreadRolloutStore
                 TurnStateReplaced = new TurnStateReplacedPayload
                 {
                     ThreadId = thread.Id,
-                    Turn = turn,
+                    Turn = turn.Snapshot(),
                     ThreadStatus = thread.Status,
                     LastActiveAt = thread.LastActiveAt,
                     DisplayName = thread.DisplayName
