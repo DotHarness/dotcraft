@@ -22,9 +22,10 @@
   pointer-events: none;
 }
 
+/* Keeps the 20px CDP indicator inside the composer's gutter in a narrow window. */
 .dotcraft-plugin-status-seat {
   position: fixed;
-  right: 14px;
+  right: clamp(0px, 4vw - 20px, 14px);
   bottom: 14px;
   z-index: calc(var(--z-tooltip) - 1);
   display: flex;
