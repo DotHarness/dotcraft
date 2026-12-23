@@ -7,14 +7,14 @@ import { collectPinnedIntermediateIndices } from './turnActivityTimeline'
 
 export type ResponseStreamEntry =
   | { kind: 'item'; item: ConversationItem; turnId: string; turnRunning: boolean }
-  | { kind: 'taskWake'; wake: TaskWake; notice: ConversationItem; turnId: string }
+  | { kind: 'taskWake'; wake: TaskWake; notice: ConversationItem; turnId: string; opening?: true }
   | { kind: 'workLoader'; turn: ConversationTurn; turnId: string }
 
 export interface TurnStreamSlice {
   turn: ConversationTurn
   items: ConversationItem[]
   turnRunning: boolean
-  includeContinuationWake: boolean
+  wakeMode?: 'opening' | 'continuation'
   includeWorkLoader: boolean
 }
 
@@ -25,17 +25,23 @@ export function turnOmitsWork(turn: ConversationTurn): boolean {
 export function buildResponseWorkEntries(slices: readonly TurnStreamSlice[]): ResponseStreamEntry[] {
   const entries: ResponseStreamEntry[] = []
   for (const slice of slices) {
-    if (slice.includeContinuationWake) {
-      const wake = getTaskWake(slice.turn)
-      const continuationWake = wake?.message ? null : wake
-      const wakeNotice = continuationWake
+    if (slice.wakeMode) {
+      const rawWake = getTaskWake(slice.turn)
+      const wake = slice.wakeMode === 'continuation' && rawWake?.message ? null : rawWake
+      const wakeNotice = wake
         ? slice.turn.items.find((item) => item.type === 'userMessage')
         : undefined
-      if (continuationWake && wakeNotice) {
-        if (continuationWake.kind === 'subagent' && continuationWake.taskId && continuationWake.status) {
+      if (wake && wakeNotice) {
+        if (slice.wakeMode === 'continuation' && wake.kind === 'subagent' && wake.taskId && wake.status) {
           entries.push({ kind: 'item', item: wakeNotice, turnId: slice.turn.id, turnRunning: false })
         } else {
-          entries.push({ kind: 'taskWake', wake: continuationWake, notice: wakeNotice, turnId: slice.turn.id })
+          entries.push({
+            kind: 'taskWake',
+            wake,
+            notice: wakeNotice,
+            turnId: slice.turn.id,
+            opening: slice.wakeMode === 'opening' || undefined
+          })
         }
       }
     }

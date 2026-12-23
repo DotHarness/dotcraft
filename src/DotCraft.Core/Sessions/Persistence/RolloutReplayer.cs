@@ -63,6 +63,13 @@ internal sealed class RolloutReplayer : IRolloutReplayer
             if (Utf8JsonlReader.IsWhiteSpace(line.Span))
                 continue;
 
+            if (TryPeekRolloutKind(line.Span, out var peekedKind)
+                && !IsModelHistoryReplayKind(peekedKind))
+            {
+                recordsDecoded++;
+                continue;
+            }
+
             ThreadRolloutRecord? record;
             try
             {
@@ -278,6 +285,40 @@ internal sealed class RolloutReplayer : IRolloutReplayer
             warnings.Add(new ModelHistoryReplayWarning(code, message, turnId));
         }
     }
+
+    internal static bool TryPeekRolloutKind(ReadOnlySpan<byte> line, out ReadOnlySpan<byte> kind)
+    {
+        kind = default;
+        var end = line.Length - 1;
+        while (end >= 0 && line[end] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            end--;
+        if (end < 1 || line[end] != (byte)'}')
+            return false;
+
+        try
+        {
+            var reader = new Utf8JsonReader(line, isFinalBlock: true, state: default);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                return false;
+            if (!reader.Read() || reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("kind"u8))
+                return false;
+            if (!reader.Read() || reader.TokenType != JsonTokenType.String || reader.ValueIsEscaped)
+                return false;
+
+            kind = reader.ValueSpan;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsModelHistoryReplayKind(ReadOnlySpan<byte> kind) =>
+        kind.SequenceEqual("model_history_messages_appended"u8)
+        || kind.SequenceEqual("context_compacted"u8)
+        || kind.SequenceEqual("provider_history_replaced"u8)
+        || kind.SequenceEqual("world_state"u8);
 
     private static WorldStateSnapshot? FoldWorldState(
         List<WorldStatePayload> reverseWorldStates,

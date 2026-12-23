@@ -1,12 +1,17 @@
 using System.Collections.Concurrent;
 using DotCraft.Context.Compaction;
+using DotCraft.Context.WorldState;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Sessions;
 
 internal readonly record struct ModelHistoryRevision(long Value, long LastFailedWrite, long LastCheckpoint);
 
-internal sealed record ResidentModelHistoryLoad(List<ChatMessage> Messages, ModelHistoryRevision Revision, bool Residable);
+internal sealed record ResidentModelHistoryLoad(
+    List<ChatMessage> Messages,
+    ModelHistoryRevision Revision,
+    bool Residable,
+    WorldStateSnapshot? WorldState = null);
 
 public sealed partial class ThreadStore
 {
@@ -40,11 +45,12 @@ public sealed partial class ThreadStore
         CancellationToken ct = default)
     {
         var revision = GetModelHistoryRevision(thread.Id);
-        var (history, projected) = await RebuildModelHistoryFromRolloutAsync(thread, excludedTurnId, ct);
+        var (history, projected, worldState) = await RebuildModelHistoryFromRolloutAsync(thread, excludedTurnId, ct);
         return new ResidentModelHistoryLoad(
             history,
             revision,
-            !projected && GetModelHistoryRevision(thread.Id) == revision);
+            !projected && GetModelHistoryRevision(thread.Id) == revision,
+            worldState);
     }
 
     internal static List<ModelHistoryMessage> EncodeModelHistory(IEnumerable<ChatMessage> messages)
@@ -149,36 +155,42 @@ public sealed partial class ThreadStore
     }
 
     private async Task<ProviderHistoryInputs> ReadProviderHistoryInputsAsync(
-        string threadId,
+        SessionThread thread,
         bool retain,
         CancellationToken ct)
     {
         if (!retain)
-            return await ReadProviderHistoryInputsFromRolloutAsync(threadId, ct);
-        if (_residentProviderHistory.TryGetValue(threadId, out var resident))
+        {
+            var visibleTurnIds = (await ReadVisibleTurnIdsAsync(thread, ct)).ToHashSet(StringComparer.Ordinal);
+            return await ReadProviderHistoryInputsFromRolloutAsync(thread.Id, visibleTurnIds, ct);
+        }
+        if (_residentProviderHistory.TryGetValue(thread.Id, out var resident))
             return resident.Snapshot();
 
-        using var writeLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct);
-        if (_residentProviderHistory.TryGetValue(threadId, out resident))
+        var survivingTurnIds = (await ReadVisibleTurnIdsAsync(thread, ct)).ToHashSet(StringComparer.Ordinal);
+        using var writeLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, thread.Id, ct);
+        if (_residentProviderHistory.TryGetValue(thread.Id, out resident))
             return resident.Snapshot();
-        var inputs = await ReadProviderHistoryInputsFromRolloutAsync(threadId, ct);
-        _residentProviderHistory[threadId] = new ResidentProviderHistory(inputs);
+        var inputs = await ReadProviderHistoryInputsFromRolloutAsync(thread.Id, survivingTurnIds, ct);
+        _residentProviderHistory[thread.Id] = new ResidentProviderHistory(inputs);
         return inputs;
     }
 
     private async Task<ProviderHistoryInputs> ReadProviderHistoryInputsFromRolloutAsync(
         string threadId,
+        IReadOnlySet<string> survivingTurnIds,
         CancellationToken ct)
     {
         Interlocked.Increment(ref _rolloutReplayCount);
-        var records = await _rolloutStore.LoadProviderHistoryRecordsAsync(threadId, ct);
-        var checkpoints = await _rolloutStore.LoadCompactionCheckpointsAsync(threadId, ct);
-        return new ProviderHistoryInputs(records, checkpoints.LastOrDefault()?.CreatedAt);
+        var (records, latestCheckpointAt, truncated) =
+            await _rolloutStore.LoadLatestProviderHistoryInputsAsync(threadId, survivingTurnIds, ct);
+        return new ProviderHistoryInputs(records, latestCheckpointAt, truncated);
     }
 
     private sealed record ProviderHistoryInputs(
         IReadOnlyList<ThreadRolloutRecord> Records,
-        DateTimeOffset? LatestCheckpointAt);
+        DateTimeOffset? LatestCheckpointAt,
+        bool Truncated = false);
 
     private sealed class ResidentProviderHistory(ProviderHistoryInputs inputs)
     {
@@ -186,7 +198,7 @@ public sealed partial class ThreadStore
         private readonly List<ThreadRolloutRecord> _records = [.. inputs.Records];
         private DateTimeOffset? _latestCheckpointAt = inputs.LatestCheckpointAt;
 
-        public bool Trimmed { get; private set; }
+        public bool Trimmed { get; private set; } = inputs.Truncated;
 
         public int Count
         {

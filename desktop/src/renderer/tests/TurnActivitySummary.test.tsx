@@ -179,7 +179,7 @@ describe('turn activity disclosure', () => {
     expect(collapseListener).toHaveBeenCalledTimes(1)
   })
 
-  it('identifies what woke a turn while it runs, once it folds, and when it is stopped', () => {
+  it('keeps the header hidden while a woken turn runs and identifies the wake once it folds or stops', () => {
     const wake = { kind: 'terminal' as const, label: 'npm run build', taskId: 'call-build', status: 'completed' }
     const woken = (status: 'working' | 'worked' | 'stopped'): JSX.Element => (
       <LocaleProvider loadSettings={false}>
@@ -189,7 +189,7 @@ describe('turn activity disclosure', () => {
       </LocaleProvider>
     )
     const { rerender } = render(woken('working'))
-    expect(screen.getByRole('button', { name: /npm run build/ })).not.toHaveAttribute('aria-expanded')
+    expect(screen.queryByRole('button', { name: /npm run build/ })).toBeNull()
 
     rerender(woken('worked'))
     expect(screen.getByRole('button', { name: /npm run build/ })).toHaveAttribute('aria-expanded', 'false')

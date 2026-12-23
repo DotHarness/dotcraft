@@ -54,7 +54,7 @@ public sealed class SessionServiceResidentModelHistoryTests : IDisposable
 
         var reads = store.RolloutReplayCount;
         await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent("next-request")]));
-        Assert.Equal(reads + (scenario == "rollback" ? 1 : 0), store.RolloutReplayCount);
+        Assert.Equal(reads, store.RolloutReplayCount);
         var warmRequest = Conversation(_chat.Requests[^1]);
 
         await store.FlushAndCloseAsync();
@@ -67,6 +67,85 @@ public sealed class SessionServiceResidentModelHistoryTests : IDisposable
         await cold.ResumeThreadAsync(ThreadId);
         await DrainAsync(cold.SubmitInputAsync(ThreadId, [new TextContent("next-request")]));
         Assert.Equal(warmRequest, Conversation(_chat.Requests[^1]));
+    }
+
+    [Fact]
+    public async Task ResumeThread_WithoutPendingRecovery_DoesNotReplayRolloutUntilTurnRuns()
+    {
+        await using var factory = CreateFactory("plain");
+        var store = new ThreadStore(CraftPath);
+        var service = CreateService(factory, store);
+        await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        }, threadId: ThreadId);
+        await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent("seed message")]));
+        await store.FlushAndCloseAsync();
+
+        var coldStore = new ThreadStore(CraftPath);
+        await using var coldFactory = CreateFactory("plain");
+        var cold = CreateService(coldFactory, coldStore);
+
+        await cold.ResumeThreadAsync(ThreadId);
+        Assert.Equal(0, coldStore.RolloutReplayCount);
+
+        await DrainAsync(cold.SubmitInputAsync(ThreadId, [new TextContent("follow-up")]));
+        Assert.True(coldStore.RolloutReplayCount > 0);
+        var afterFirstTurn = coldStore.RolloutReplayCount;
+        await DrainAsync(cold.SubmitInputAsync(ThreadId, [new TextContent("second follow-up")]));
+        Assert.Equal(afterFirstTurn, coldStore.RolloutReplayCount);
+    }
+
+    [Fact]
+    public async Task OversizedResidentModelHistory_IsNotPinnedAcrossTurns()
+    {
+        await using var factory = CreateFactory("plain");
+        var store = new ThreadStore(CraftPath);
+        var service = CreateService(factory, store);
+        service.MaxResidentModelHistoryEstimatedBytes = 512;
+        await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        }, threadId: ThreadId);
+        await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent(new string('x', 1000))]));
+
+        var replaysBefore = store.RolloutReplayCount;
+        await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent("next turn")]));
+
+        Assert.True(store.RolloutReplayCount > replaysBefore);
+    }
+
+    [Fact]
+    public async Task OversizedNestedToolResultImage_IsNotPinnedAcrossTurns()
+    {
+        await using var factory = CreateFactory("plain");
+        var store = new ThreadStore(CraftPath);
+        var service = CreateService(factory, store);
+        await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        }, threadId: ThreadId);
+        await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent("seed")]));
+        var thread = await store.LoadThreadAsync(ThreadId);
+        var turnId = thread!.Turns[^1].Id;
+        IList<AIContent> nested = [new DataContent(new byte[2048], "image/png")];
+        await store.AppendModelHistoryAsync(
+            ThreadId,
+            [new ChatMessage(ChatRole.Tool, [new FunctionResultContent("call_img", nested)])],
+            turnId);
+        await store.FlushAndCloseAsync();
+
+        var coldStore = new ThreadStore(CraftPath);
+        await using var coldFactory = CreateFactory("plain");
+        var cold = CreateService(coldFactory, coldStore);
+        cold.MaxResidentModelHistoryEstimatedBytes = 1024;
+
+        await cold.ResumeThreadAsync(ThreadId);
+        await DrainAsync(cold.SubmitInputAsync(ThreadId, [new TextContent("first")]));
+        var replaysAfterFirst = coldStore.RolloutReplayCount;
+        await DrainAsync(cold.SubmitInputAsync(ThreadId, [new TextContent("second")]));
+
+        Assert.True(coldStore.RolloutReplayCount > replaysAfterFirst);
     }
 
     private async Task RunScenarioAsync(SessionService service, string scenario)

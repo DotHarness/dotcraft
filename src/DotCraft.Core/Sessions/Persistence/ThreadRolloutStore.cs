@@ -215,7 +215,7 @@ internal sealed partial class ThreadRolloutStore
             TurnStateReplaced = new TurnStateReplacedPayload
             {
                 ThreadId = thread.Id,
-                Turn = turn.Snapshot(),
+                Turn = RolloutPersistencePolicy.CapTurnItemsForPersistence(turn.Snapshot()),
                 ThreadStatus = thread.Status,
                 LastActiveAt = thread.LastActiveAt,
                 DisplayName = thread.DisplayName
@@ -300,7 +300,7 @@ internal sealed partial class ThreadRolloutStore
         var checkpoints = new List<ThreadCompactionCheckpoint>();
         await Utf8JsonlReader.ReadAsync(path, line =>
         {
-            if (Utf8JsonlReader.IsWhiteSpace(line))
+            if (Utf8JsonlReader.IsWhiteSpace(line) || line.IndexOf("context_compacted"u8) < 0)
                 return;
 
             ThreadRolloutRecord? record;
@@ -417,46 +417,86 @@ internal sealed partial class ThreadRolloutStore
         return await AppendRecordsAsync(payload.ThreadId, existingPath, [record], ct);
     }
 
-    public async Task<IReadOnlyList<ThreadRolloutRecord>> LoadProviderHistoryRecordsAsync(
-        string threadId,
-        CancellationToken ct = default)
+    public async Task<(IReadOnlyList<ThreadRolloutRecord> Records, DateTimeOffset? LatestCheckpointAt, bool Truncated)>
+        LoadLatestProviderHistoryInputsAsync(
+            string threadId,
+            IReadOnlySet<string> survivingTurnIds,
+            CancellationToken ct = default)
     {
         var path = ResolveExistingPath(threadId);
         if (path == null)
-            return [];
+            return ([], null, false);
 
-        var records = new List<ThreadRolloutRecord>();
-        await Utf8JsonlReader.ReadAsync(path, line =>
+        var reverseRecords = new List<ThreadRolloutRecord>();
+        DateTimeOffset? latestCheckpointAt = null;
+        var truncated = false;
+        var reader = new ReverseJsonlReader(path);
+
+        await foreach (var line in reader.ReadLinesAsync(ct))
         {
-            if (line.IndexOf("provider_history_"u8) < 0)
-                return;
+            if (Utf8JsonlReader.IsWhiteSpace(line.Span))
+                continue;
+
+            var hasProviderTag = line.Span.IndexOf("provider_history_"u8) >= 0;
+            var hasCompactionTag = line.Span.IndexOf("context_compacted"u8) >= 0;
+            if (!hasProviderTag && !hasCompactionTag)
+                continue;
+
+            if (RolloutReplayer.TryPeekRolloutKind(line.Span, out var peekedKind)
+                && !peekedKind.SequenceEqual("provider_history_items_appended"u8)
+                && !peekedKind.SequenceEqual("provider_history_replaced"u8)
+                && !peekedKind.SequenceEqual("provider_history_attempt_aborted"u8)
+                && !peekedKind.SequenceEqual("context_compacted"u8))
+            {
+                continue;
+            }
 
             ThreadRolloutRecord? record;
             try
             {
-                record = JsonSerializer.Deserialize<ThreadRolloutRecord>(line, JsonOptions);
+                record = JsonSerializer.Deserialize<ThreadRolloutRecord>(line.Span, JsonOptions);
             }
             catch (JsonException ex)
             {
-                throw new InvalidDataException(
-                    $"Thread '{threadId}' contains malformed provider history.",
-                    ex);
+                if (hasProviderTag)
+                {
+                    throw new InvalidDataException(
+                        $"Thread '{threadId}' contains malformed provider history.",
+                        ex);
+                }
+
+                continue;
+            }
+
+            if (record is { Kind: RolloutKinds.ContextCompacted, ContextCompacted: { } checkpoint }
+                && string.Equals(checkpoint.ThreadId, threadId, StringComparison.Ordinal))
+            {
+                latestCheckpointAt ??= checkpoint.CreatedAt;
+                continue;
             }
 
             if (record?.Kind is RolloutKinds.ProviderHistoryItemsAppended
                 or RolloutKinds.ProviderHistoryReplaced
                 or RolloutKinds.ProviderHistoryAttemptAborted)
             {
-                records.Add(record);
+                reverseRecords.Add(record);
+                if (record.ProviderHistoryReplaced is { } replacement
+                    && ProviderHistoryReplayer.IsValidReplacement(replacement, threadId, survivingTurnIds))
+                {
+                    truncated = true;
+                    break;
+                }
             }
-        }, ct);
+        }
 
-        return records;
+        reverseRecords.Reverse();
+        return (reverseRecords, latestCheckpointAt, truncated);
     }
 
     public async Task<RolloutAppendResult> AppendTurnCommitAsync(
         SessionThread thread,
         SessionTurn turn,
+        SessionThread? previous,
         IReadOnlyList<ModelHistoryMessage> modelHistory,
         TurnCompactionCommit? compaction,
         CancellationToken ct = default)
@@ -475,22 +515,61 @@ internal sealed partial class ThreadRolloutStore
             await _writer.CloseAsync(thread.Id, ct);
             existingPath = MoveToTargetPath(thread.Id, thread.Status == ThreadStatus.Archived, existingPath);
         }
-        var records = new List<ThreadRolloutRecord>
+        var records = new List<ThreadRolloutRecord>();
+        if (openedRecords.Count == 0)
         {
-            new()
+            var previousTurn = previous?.Turns.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, turn.Id, StringComparison.Ordinal));
+            var turnSnapshot = turn.Snapshot();
+            if (previousTurn != null
+                && TryBuildIncrementalTurnRecords(previousTurn, turnSnapshot, records))
             {
-                Kind = RolloutKinds.TurnStateReplaced,
-                Timestamp = thread.LastActiveAt,
-                TurnStateReplaced = new TurnStateReplacedPayload
+                if (!string.Equals(previous!.DisplayName, thread.DisplayName, StringComparison.Ordinal))
                 {
-                    ThreadId = thread.Id,
-                    Turn = turn.Snapshot(),
-                    ThreadStatus = thread.Status,
-                    LastActiveAt = thread.LastActiveAt,
-                    DisplayName = thread.DisplayName
+                    records.Add(new ThreadRolloutRecord
+                    {
+                        Kind = RolloutKinds.ThreadNameUpdated,
+                        Timestamp = thread.LastActiveAt,
+                        ThreadNameUpdated = new ThreadNameUpdatedPayload
+                        {
+                            ThreadId = thread.Id,
+                            DisplayName = thread.DisplayName
+                        }
+                    });
+                }
+
+                if (previous.Status != thread.Status || previous.LastActiveAt != thread.LastActiveAt)
+                {
+                    records.Add(new ThreadRolloutRecord
+                    {
+                        Kind = RolloutKinds.ThreadStatusChanged,
+                        Timestamp = thread.LastActiveAt,
+                        ThreadStatusChanged = new RolloutThreadStatusChangedPayload
+                        {
+                            ThreadId = thread.Id,
+                            Status = thread.Status,
+                            LastActiveAt = thread.LastActiveAt
+                        }
+                    });
                 }
             }
-        };
+            else
+            {
+                records.Add(new ThreadRolloutRecord
+                {
+                    Kind = RolloutKinds.TurnStateReplaced,
+                    Timestamp = thread.LastActiveAt,
+                    TurnStateReplaced = new TurnStateReplacedPayload
+                    {
+                        ThreadId = thread.Id,
+                        Turn = RolloutPersistencePolicy.CapTurnItemsForPersistence(turnSnapshot),
+                        ThreadStatus = thread.Status,
+                        LastActiveAt = thread.LastActiveAt,
+                        DisplayName = thread.DisplayName
+                    }
+                });
+            }
+        }
 
         if (compaction != null)
         {

@@ -11,6 +11,10 @@ internal readonly record struct CoveredTurnSet(int Count, string? LastTurnId);
 
 public sealed partial class SessionService
 {
+    private const long DefaultMaxResidentModelHistoryEstimatedBytes = 16 * 1024 * 1024;
+
+    internal long MaxResidentModelHistoryEstimatedBytes { get; set; } = DefaultMaxResidentModelHistoryEstimatedBytes;
+
     private sealed record ResidentHistoryBaseline(
         long Revision,
         IReadOnlyList<ModelHistoryMessage> Messages,
@@ -35,8 +39,14 @@ public sealed partial class SessionService
         }
 
         var load = await persistence.LoadResidentModelHistoryAsync(thread, excludedTurnId, ct);
-        if (!load.Residable)
+        if (runtime != null && !runtime.WorldStateBaselineRestored && thread.Composition?.InheritPrompt != false)
+            ApplyRestoredWorldStateBaseline(runtime, load.WorldState);
+        if (!load.Residable || !ShouldPinResidentModelHistory(load.Messages))
+        {
+            if (runtime != null)
+                runtime.ResidentModelHistory = null;
             return (load.Messages, null);
+        }
 
         var encoded = ThreadStore.EncodeModelHistory(load.Messages);
         if (runtime != null)
@@ -61,7 +71,8 @@ public sealed partial class SessionService
             || session == null
             || committed is not { } revision
             || revision.Value <= baseline.Revision
-            || revision.LastFailedWrite > baseline.Revision)
+            || revision.LastFailedWrite > baseline.Revision
+            || !ShouldPinResidentModelHistory(session))
         {
             runtime.ResidentModelHistory = null;
             return;
@@ -102,9 +113,45 @@ public sealed partial class SessionService
         runtime.ResidentModelHistory = CoveredTurns(thread, excludedTurnId: null) is { } covered
             && string.Equals(covered.LastTurnId, coveredTurnId, StringComparison.Ordinal)
             && revision.LastCheckpoint == revision.Value
+            && ShouldPinResidentModelHistory(replacement)
                 ? new ResidentModelHistory(revision.Value, covered, ThreadStore.EncodeModelHistory(replacement))
                 : null;
     }
+
+    private bool ShouldPinResidentModelHistory(IReadOnlyList<ChatMessage> messages)
+    {
+        var limit = MaxResidentModelHistoryEstimatedBytes;
+
+        long estimatedBytes = 0;
+        foreach (var message in messages)
+        {
+            estimatedBytes += 64;
+            foreach (var content in message.Contents)
+            {
+                estimatedBytes += EstimateObjectBytes(content);
+                if (estimatedBytes > limit)
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static long EstimateObjectBytes(object? value) =>
+        value switch
+        {
+            null => 0,
+            TextContent text => (long)(text.Text?.Length ?? 0) * 2,
+            TextReasoningContent reasoning => (long)(reasoning.Text?.Length ?? 0) * 2,
+            DataContent data => data.Data.Length,
+            FunctionCallContent call => EstimateObjectBytes(call.Arguments),
+            FunctionResultContent result => EstimateObjectBytes(result.Result),
+            IEnumerable<AIContent> contents => contents.Sum(static content => EstimateObjectBytes(content)),
+            string text => (long)text.Length * 2,
+            System.Text.Json.JsonElement element => (long)element.GetRawText().Length * 2,
+            IDictionary<string, object?> map => map.Sum(static pair => (long)pair.Key.Length * 2 + EstimateObjectBytes(pair.Value)),
+            _ => 128
+        };
 
     private ThreadRuntime? TryGetCurrentRuntime(SessionThread thread) =>
         _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime) && ReferenceEquals(runtime.Thread, thread)

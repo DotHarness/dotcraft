@@ -12,6 +12,11 @@ public sealed class WorkspaceStateDatabase : IDisposable
 {
     private const double DefaultCompactFreelistRatio = 0.25;
     private const int DefaultCompactMinFreelistPages = 32;
+    private const int IncrementalVacuumBatchPages = 64;
+    private const int IncrementalVacuumMaxDurationMs = 100;
+    private const long MinIncrementalFreelistBytes = 16L * 1024 * 1024;
+    private const int SqliteBusy = 5;
+    private const int SqliteLocked = 6;
 
     private readonly string _connectionString;
     private readonly bool _readOnly;
@@ -122,12 +127,86 @@ public sealed class WorkspaceStateDatabase : IDisposable
 
         using (var vacuum = connection.CreateCommand())
         {
-            vacuum.CommandText = "VACUUM";
+            vacuum.CommandText = ReadPragmaLong(connection, "auto_vacuum") == 2
+                ? "VACUUM"
+                : "PRAGMA auto_vacuum=INCREMENTAL; VACUUM";
             vacuum.ExecuteNonQuery();
         }
 
         CheckpointWalTruncate(connection);
         return true;
+    }
+
+    public int ReclaimFreePagesIncremental(bool force = false, int maxPagesPerPass = 1024)
+    {
+        EnsureWritable();
+
+        using var connection = OpenConnection();
+        if (ReadPragmaLong(connection, "auto_vacuum") != 2)
+            return 0;
+
+        var pageSize = ReadPragmaLong(connection, "page_size");
+        var pageCount = ReadPragmaLong(connection, "page_count");
+        var freelistBefore = ReadPragmaLong(connection, "freelist_count");
+        if (freelistBefore <= 0 || pageCount <= 0)
+            return 0;
+
+        if (!force
+            && (freelistBefore * pageSize < MinIncrementalFreelistBytes
+                || (double)freelistBefore / pageCount < DefaultCompactFreelistRatio))
+        {
+            return 0;
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        var remainingBudget = (int)Math.Min(maxPagesPerPass, freelistBefore);
+        var currentFreelist = freelistBefore;
+
+        while (remainingBudget > 0 && currentFreelist > 0)
+        {
+            var step = (int)Math.Min(IncrementalVacuumBatchPages, Math.Min(remainingBudget, currentFreelist));
+            try
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = $"PRAGMA incremental_vacuum({step})";
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                }
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteBusy or SqliteLocked)
+            {
+                break;
+            }
+
+            remainingBudget -= step;
+            var afterStep = ReadPragmaLong(connection, "freelist_count");
+            if (afterStep >= currentFreelist)
+                break;
+            currentFreelist = afterStep;
+
+            if (Stopwatch.GetElapsedTime(started).TotalMilliseconds >= IncrementalVacuumMaxDurationMs)
+                break;
+        }
+
+        var reclaimed = (int)(freelistBefore - currentFreelist);
+        if (reclaimed > 0)
+        {
+            try
+            {
+                using var checkpoint = connection.CreateCommand();
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(PASSIVE)";
+                using var reader = checkpoint.ExecuteReader();
+                while (reader.Read())
+                {
+                }
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteBusy or SqliteLocked)
+            {
+            }
+        }
+
+        return reclaimed;
     }
 
     private void EnsureWritable()

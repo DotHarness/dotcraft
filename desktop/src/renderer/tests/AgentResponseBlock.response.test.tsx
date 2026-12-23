@@ -361,4 +361,81 @@ describe('AgentResponseBlock responses spanning turns', () => {
     expect(endingRows).toHaveLength(1)
     expect(endingRows[0]).toHaveTextContent('alpha and beta finished')
   })
+
+  it('shows an opening background wake inline while running, then folds and reveals it with the process', () => {
+    const failedWake: ConversationTurn['items'][number] = {
+      id: 'failed-cmd',
+      type: 'userMessage',
+      status: 'completed',
+      deliveryMode: 'queued',
+      triggerKind: 'terminal',
+      triggerLabel: 'npm test',
+      triggerStatus: 'failed',
+      triggerRefId: 'call-test'
+    }
+    const readTool: ConversationTurn['items'][number] = {
+      id: 'read-1',
+      type: 'toolCall',
+      status: 'completed',
+      toolCallId: 'call-read-1',
+      toolName: 'ReadFile',
+      arguments: { path: 'src/a.ts' },
+      success: true,
+      result: 'ok',
+      ...coreToolFields('ReadFile')
+    }
+    const runningTurn: ConversationTurn = {
+      id: 'turn-woken-running',
+      threadId: 'thread-1',
+      status: 'running',
+      startedAt: '2026-06-10T11:05:00.000Z',
+      items: [failedWake, readTool]
+    }
+
+    const { rerender } = render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={runningTurn} isRunning />
+      </LocaleProvider>
+    )
+
+    expect(screen.getByRole('button', { name: 'Background command failed: npm test' }).closest('[inert]')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Worked for/ })).toBeNull()
+
+    const completedTurn: ConversationTurn = {
+      ...runningTurn,
+      status: 'completed',
+      completedAt: '2026-06-10T11:05:12.000Z',
+      items: [
+        failedWake,
+        readTool,
+        { id: 'final-1', type: 'agentMessage', status: 'completed', phase: 'final', text: 'Fixed the test.' }
+      ]
+    }
+    rerender(
+      <LocaleProvider>
+        <AgentResponseBlock turn={completedTurn} />
+      </LocaleProvider>
+    )
+
+    const toggle = screen.getByRole('button', { name: /Worked for 12s · Background command failed: npm test/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Background command failed: npm test', hidden: true }).closest('[inert]')).not.toBeNull()
+    expect(screen.getByText('Fixed the test.')).toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Background command failed: npm test' }).closest('[inert]')).toBeNull()
+  })
+
+  it('keeps an opening background wake uncollapsed above a direct reply with no foldable work', () => {
+    const { container } = render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={woken} />
+      </LocaleProvider>
+    )
+
+    expect(container.querySelectorAll('button[aria-expanded]')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Background command finished: npm run build' })).toBeInTheDocument()
+    expect(screen.getByText('the build passed')).toBeInTheDocument()
+  })
 })

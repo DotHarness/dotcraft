@@ -1062,31 +1062,48 @@ public sealed partial class SessionService(
 
             var interruptedTurn = thread.Turns.SingleOrDefault(static turn =>
                 turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput);
-            var persistedLoad = await persistence.LoadResidentModelHistoryAsync(thread, excludedTurnId: null, ct);
-            var persistedModelHistory = persistedLoad.Messages;
-            var residentHistory = persistedLoad.Residable && interruptedTurn == null && !thread.Ephemeral
-                && CoveredTurns(thread, excludedTurnId: null) is { } coveredTurns
-                ? new ResidentModelHistory(
-                    persistedLoad.Revision.Value,
-                    coveredTurns,
-                    ThreadStore.EncodeModelHistory(persistedModelHistory))
-                : null;
-            await ReconcilePersistedInputHistoryAsync(thread, persistedModelHistory, ct);
-            if (interruptedTurn != null)
+            var needsInputRecovery = interruptedTurn != null
+                || thread.QueuedInputs.Count > 0
+                || await HasPendingSubAgentMailboxAsync(thread, ct);
+            ResidentModelHistory? residentHistory = null;
+            DotCraft.Context.WorldState.WorldStateSnapshot? restoredWorldState = null;
+            var worldStateRestored = false;
+            if (needsInputRecovery)
             {
-                interruptedTurn.Status = TurnStatus.Cancelled;
-                interruptedTurn.CompletedAt = DateTimeOffset.UtcNow;
-                await new TurnCommitter(this, thread, interruptedTurn)
+                var persistedLoad = await persistence.LoadResidentModelHistoryAsync(thread, excludedTurnId: null, ct);
+                if (!thread.Ephemeral && thread.Composition?.InheritPrompt != false)
                 {
-                    Session = persistedModelHistory,
-                    PersistedModelHistoryCount = persistedModelHistory.Count
-                }.CommitAsync();
+                    restoredWorldState = persistedLoad.WorldState;
+                    worldStateRestored = true;
+                }
+                var persistedModelHistory = persistedLoad.Messages;
+                residentHistory = persistedLoad.Residable && interruptedTurn == null && !thread.Ephemeral
+                    && CoveredTurns(thread, excludedTurnId: null) is { } coveredTurns
+                    && ShouldPinResidentModelHistory(persistedModelHistory)
+                    ? new ResidentModelHistory(
+                        persistedLoad.Revision.Value,
+                        coveredTurns,
+                        ThreadStore.EncodeModelHistory(persistedModelHistory))
+                    : null;
+                await ReconcilePersistedInputHistoryAsync(thread, persistedModelHistory, ct);
+                if (interruptedTurn != null)
+                {
+                    interruptedTurn.Status = TurnStatus.Cancelled;
+                    interruptedTurn.CompletedAt = DateTimeOffset.UtcNow;
+                    await new TurnCommitter(this, thread, interruptedTurn)
+                    {
+                        Session = persistedModelHistory,
+                        PersistedModelHistoryCount = persistedModelHistory.Count
+                    }.CommitAsync();
+                }
             }
 
             await SettleOrphanedCommandsAsync(thread, ct);
 
             var runtime = _runtimeRegistry.SetThread(thread);
             runtime.Materialized = true;
+            if (worldStateRestored)
+                ApplyRestoredWorldStateBaseline(runtime, restoredWorldState);
             if (residentHistory != null
                 && residentHistory.Revision == persistence.GetModelHistoryRevision(threadId).Value)
                 runtime.ResidentModelHistory = residentHistory;

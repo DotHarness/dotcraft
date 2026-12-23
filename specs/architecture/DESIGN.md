@@ -1597,15 +1597,16 @@ otherwise it stays inert.
 
 Ordinary running turns keep intermediate work inline with no top `Working for` header, leaving live progress to the bottom working line, and reveal the collapsible `Worked for` header once the final answer begins or the turn completes (while interrupted turns reveal their stopped header inline without folding).
 
-A turn with no bubble, started because a background task ended or a subagent sent a message, carries its origin
-on its activity boundary instead: a 16px icon of the task's kind (terminal for a
-command, the workflow glyph), or a subagent's own avatar, 6px before the label, in its colour and
-neutral whatever the outcome. Until the process folds, the label is the origin, set as the wake line described
-below: one ellipsized line naming the task and how it ended, or only the subagent when it sent a message, that
-opens the task as a quiet action. A woken turn with nothing to fold keeps it. Once the process folds, or the turn
-is stopped, the timing label replaces the origin in the same row, and the icon stays put. On hover the icon and timing
-then name the origin. The icon still opens the task, while the timing toggles the disclosure. The boundary keeps its
-single row, so a woken turn reads as a peer of the turn above it.
+A turn with no bubble, started because a background task ended or a subagent sent a message, keeps the top
+activity header hidden while running just like an ordinary turn and opens its process with the wake line
+described below: a 16px icon of the task's kind (terminal for a command, the workflow glyph) or a subagent's
+own avatar, 6px before one ellipsized line naming the task and how it ended (or only the subagent when it sent
+a message), set as a tool row with tool-row spacing and opening the task as a quiet action. A woken turn with
+nothing to fold keeps that wake line above its reply. Once the process folds, or the turn is stopped, the
+timing header appears on the activity boundary with the 16px origin icon 6px before the timing label, folding
+the wake line with the rest of the process so it stays readable when expanded. On hover the icon and timing
+name the origin. The icon still opens the task, while the timing toggles the disclosure. The boundary keeps
+its single row, so a woken turn reads as a peer of the turn above it.
 
 A woken turn continues the previous completed response when that turn has not
 replied, or when the wake comes from background work that held the response open

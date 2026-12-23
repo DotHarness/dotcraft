@@ -482,6 +482,68 @@ public sealed class BackgroundTerminalServiceTests : IAsyncLifetime
         Assert.Contains(sessions, s => s.SessionId == started.SessionId && s.Status == BackgroundTerminalStatus.Lost);
     }
 
+    [Fact]
+    public async Task Constructor_DefersExpiredArtifactCleanup_AndCleanupExpiredArtifactsRemovesFromDisk()
+    {
+        var started = await Service.StartAsync(new BackgroundTerminalStartRequest
+        {
+            ThreadId = "thread_expired",
+            Command = EchoCommand("expired"),
+            WorkingDirectory = _tempDir,
+            TimeoutSeconds = 5,
+            MaxOutputChars = 1000
+        });
+
+        await Service.DisposeAsync();
+        var metadataPath = Path.ChangeExtension(started.OutputPath, ".json");
+        var expiredTimestamp = DateTimeOffset.UtcNow.AddDays(-14).ToString("O");
+        var metadataJson = await File.ReadAllTextAsync(metadataPath);
+        metadataJson = System.Text.RegularExpressions.Regex.Replace(
+            metadataJson,
+            "\"completedAt\":\\s*\"[^\"]+\"",
+            $"\"completedAt\": \"{expiredTimestamp}\"");
+        await File.WriteAllTextAsync(metadataPath, metadataJson);
+
+        _service = new BackgroundTerminalService(
+            _tempDir,
+            new AppConfig.ShellBackgroundConfig { OutputRetentionDays = 7 });
+
+        Assert.True(File.Exists(metadataPath));
+        Assert.True(File.Exists(started.OutputPath));
+
+        var removed = await Service.CleanupExpiredArtifactsAsync();
+
+        Assert.Equal(1, removed);
+        Assert.False(File.Exists(metadataPath));
+        Assert.False(File.Exists(started.OutputPath));
+    }
+
+    [Fact]
+    public async Task ReadAsync_LazilyLoadsPersistedSessionAndMarksRunningAsLost()
+    {
+        var started = await Service.StartAsync(new BackgroundTerminalStartRequest
+        {
+            ThreadId = "thread_lazy_read",
+            Command = SleepCommand(),
+            WorkingDirectory = _tempDir,
+            RunInBackground = true,
+            YieldTimeMs = 100,
+            MaxOutputChars = 1000
+        });
+
+        await Service.DisposeAsync();
+        var metadataPath = Path.ChangeExtension(started.OutputPath, ".json");
+        var metadataJson = await File.ReadAllTextAsync(metadataPath);
+        await File.WriteAllTextAsync(
+            metadataPath,
+            metadataJson.Replace("\"status\": \"killed\"", "\"status\": \"running\""));
+
+        _service = new BackgroundTerminalService(_tempDir, new AppConfig.ShellBackgroundConfig());
+
+        var snapshot = await Service.ReadAsync(started.SessionId);
+        Assert.Equal(BackgroundTerminalStatus.Lost, snapshot.Status);
+    }
+
     private BackgroundTerminalService Service => _service ?? throw new InvalidOperationException("Not initialized.");
 
     private static string EchoCommand(string text) =>

@@ -171,12 +171,13 @@ public sealed class SessionServiceCompactionPhaseTests : SessionServiceRuntimeSi
         var completedTurn = (await service.GetThreadAsync(thread.Id)).Turns[^1];
         Assert.Equal(TurnStatus.Completed, completedTurn.Status);
         var records = await ReadRolloutRecordsAsync(thread.Id);
-        var turnStateIndex = Array.FindLastIndex(records, record =>
-            record.Kind == RolloutKinds.TurnStateReplaced
-            && record.TurnStateReplaced!.Turn.Id == completedTurn.Id);
+        var turnCompletedIndex = Array.FindLastIndex(records, record =>
+            record.Kind == RolloutKinds.TurnCompleted
+            && record.TurnCompleted!.TurnId == completedTurn.Id);
         var checkpointIndex = Array.FindIndex(records, record => record.Kind == RolloutKinds.ContextCompacted);
-        Assert.Equal(TurnStatus.Completed, records[turnStateIndex].TurnStateReplaced!.Turn.Status);
-        Assert.Equal(turnStateIndex + 1, checkpointIndex);
+        Assert.True(turnCompletedIndex >= 0);
+        Assert.Equal(TurnStatus.Completed, records[turnCompletedIndex].TurnCompleted!.Status);
+        Assert.True(turnCompletedIndex < checkpointIndex);
         var checkpoint = records[checkpointIndex].ContextCompacted!;
         Assert.Equal("auto", checkpoint.Trigger);
         Assert.Equal(completedTurn.Id, checkpoint.CoveredThroughTurnId);

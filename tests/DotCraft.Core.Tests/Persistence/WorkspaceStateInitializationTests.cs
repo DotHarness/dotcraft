@@ -1,4 +1,5 @@
 using DotCraft.Persistence;
+using DotCraft.Tracing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -48,6 +49,68 @@ public sealed class WorkspaceStateInitializationTests : IDisposable
         var failed = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Error);
         Assert.Equal("workspace-state-indexes", failed.Stage);
         Assert.Same(error, failed.Exception);
+    }
+
+    [Fact]
+    public void NewDatabase_EnablesIncrementalAutoVacuum_AndReclaimsFreedPages()
+    {
+        using var database = new WorkspaceStateDatabase(_root);
+        using (var connection = database.OpenConnection())
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA auto_vacuum";
+            Assert.Equal(2L, Convert.ToInt64(cmd.ExecuteScalar()));
+
+            cmd.CommandText = """
+                CREATE TABLE temp_reclaim_fixture (id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+                WITH RECURSIVE cnt(x) AS (
+                    SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 400
+                )
+                INSERT INTO temp_reclaim_fixture(payload)
+                SELECT hex(randomblob(2048)) FROM cnt;
+                DELETE FROM temp_reclaim_fixture;
+                DROP TABLE temp_reclaim_fixture;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var reclaimed = database.ReclaimFreePagesIncremental(force: true, maxPagesPerPass: 512);
+        Assert.True(reclaimed > 0, $"Expected incremental vacuum to reclaim pages, got {reclaimed}.");
+    }
+
+    [Fact]
+    public void TraceStore_PruneExpiredEvents_DeletesExpiredRowsAndPreservesRecentAndSessionSummary()
+    {
+        using var database = new WorkspaceStateDatabase(_root);
+        var store = new TraceStore(database, maxEventsPerSession: 100, synchronousPersist: true);
+        var now = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+
+        store.Record(new TraceEvent
+        {
+            Id = "evt_old",
+            SessionKey = "session_prune",
+            Timestamp = now.AddDays(-20),
+            Type = TraceEventType.Request
+        });
+        store.Record(new TraceEvent
+        {
+            Id = "evt_new",
+            SessionKey = "session_prune",
+            Timestamp = now.AddDays(-2),
+            Type = TraceEventType.Response
+        });
+
+        var pruned = store.PruneExpiredEvents(maxAge: TimeSpan.FromDays(14), maxBatchRows: 100, now: now);
+
+        Assert.Equal(1, pruned);
+        store.RefreshFromDisk();
+        var events = store.GetEvents("session_prune");
+        var remaining = Assert.Single(events);
+        Assert.Equal("evt_new", remaining.Id);
+        var summary = store.GetSession("session_prune");
+        Assert.NotNull(summary);
+        Assert.Equal(1, summary.RequestCount);
+        Assert.Equal(1, summary.ResponseCount);
     }
 
     public void Dispose()

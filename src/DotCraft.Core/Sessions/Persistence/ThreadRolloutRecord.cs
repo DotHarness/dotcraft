@@ -120,9 +120,18 @@ internal sealed class TurnCompletedPayload
 
     public string? Error { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProviderError { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? HttpStatus { get; init; }
+
     public string? OriginChannel { get; init; }
 
     public TurnInitiatorContext? Initiator { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SampledTurnModel? SampledModel { get; init; }
 }
 
 internal sealed class RolloutThreadStatusChangedPayload

@@ -1826,6 +1826,55 @@ public sealed class ThreadStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadLatestProviderHistoryInputs_WithLargeSupersededPrefix_TruncatesAtLatestValidReplacement()
+    {
+        var thread = CreateThread();
+        AddTurnWithMessages(thread, "old turn", new string('p', 512 * 1024));
+        AddTurnWithMessages(thread, "new turn", "tail answer");
+        await _store.SaveThreadAsync(thread);
+
+        await _store.ReplaceProviderHistoryAsync(new ProviderHistoryReplacedPayload
+        {
+            SchemaVersion = ProviderHistorySchema.CurrentSchemaVersion,
+            ThreadId = thread.Id,
+            Protocol = ProviderHistorySchema.OpenAIResponsesProtocol,
+            GenerationId = "gen-old",
+            ContextWindowId = "win-old",
+            CoveredThroughTurnId = thread.Turns[0].Id,
+            Reason = ProviderHistoryReasons.RemoteCompaction,
+            Entries = [new ProviderHistoryEntry
+            {
+                EntryId = "old-compaction",
+                Item = JsonSerializer.SerializeToElement(new { type = "compaction", encrypted_content = new string('a', 64 * 1024) })
+            }]
+        });
+        await _store.ReplaceProviderHistoryAsync(new ProviderHistoryReplacedPayload
+        {
+            SchemaVersion = ProviderHistorySchema.CurrentSchemaVersion,
+            ThreadId = thread.Id,
+            Protocol = ProviderHistorySchema.OpenAIResponsesProtocol,
+            GenerationId = "gen-new",
+            ContextWindowId = "win-new",
+            CoveredThroughTurnId = thread.Turns[1].Id,
+            Reason = ProviderHistoryReasons.RemoteCompaction,
+            Entries = [new ProviderHistoryEntry
+            {
+                EntryId = "new-compaction",
+                Item = JsonSerializer.SerializeToElement(new { type = "compaction", encrypted_content = "latest" })
+            }]
+        });
+
+        var rolloutStore = new ThreadRolloutStore(_root);
+        var surviving = thread.Turns.Select(static t => t.Id).ToHashSet(StringComparer.Ordinal);
+        var (records, checkpointAt, truncated) = await rolloutStore.LoadLatestProviderHistoryInputsAsync(thread.Id, surviving);
+
+        Assert.True(truncated);
+        Assert.Null(checkpointAt);
+        var only = Assert.Single(records);
+        Assert.Equal("gen-new", only.ProviderHistoryReplaced?.GenerationId);
+    }
+
+    [Fact]
     public async Task ReplayModelHistory_UnsupportedSchemaVersionFallsBackWholeTurnAndPreservesOtherExactTurns()
     {
         var thread = CreateThread();
@@ -2167,6 +2216,185 @@ public sealed class ThreadStoreTests : IDisposable
         Assert.Equal(
             ["assistant:older valid summary"],
             await ExtractHistoryAsync(CreateAgent(), session));
+    }
+
+    [Fact]
+    public async Task CommitTurnAsync_IncrementalBaseline_AppendsTurnCompletedWithoutTurnStateReplaced()
+    {
+        var thread = CreateThread();
+        var turn = new SessionTurn
+        {
+            Id = SessionIdGenerator.NewTurnId(1),
+            ThreadId = thread.Id,
+            Status = TurnStatus.Running,
+            StartedAt = DateTimeOffset.UtcNow
+        };
+        var userItem = new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(1),
+            TurnId = turn.Id,
+            Type = ItemType.UserMessage,
+            Status = ItemStatus.Completed,
+            Payload = new UserMessagePayload { Text = "hello" }
+        };
+        turn.Input = userItem;
+        turn.Items.Add(userItem);
+        thread.Turns.Add(turn);
+        await _store.SaveThreadAsync(thread);
+
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(2),
+            TurnId = turn.Id,
+            Type = ItemType.AgentMessage,
+            Status = ItemStatus.Completed,
+            Payload = new AgentMessagePayload { Text = "world" }
+        });
+        turn.Status = TurnStatus.Completed;
+        turn.CompletedAt = DateTimeOffset.UtcNow;
+        turn.SampledModel = new SampledTurnModel(new ContextHandoffEndpoint("openai", "gpt-5"), 2);
+        thread.LastActiveAt = turn.CompletedAt.Value;
+
+        await _store.CommitTurnAsync(new TurnPersistenceCommit(
+            thread,
+            turn,
+            [new ChatMessage(ChatRole.User, "hello"), new ChatMessage(ChatRole.Assistant, "world")],
+            Compaction: null));
+
+        var lines = File.ReadAllLines(GetCanonicalPath(thread.Id, archived: false));
+        Assert.DoesNotContain(lines, line => line.Contains("\"kind\":\"turn_state_replaced\"", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("\"kind\":\"turn_completed\"", StringComparison.Ordinal));
+
+        var loaded = await new ThreadStore(_root).LoadThreadAsync(thread.Id);
+        var loadedTurn = Assert.Single(Assert.IsType<SessionThread>(loaded).Turns);
+        Assert.Equal(TurnStatus.Completed, loadedTurn.Status);
+        Assert.Equal(2, loadedTurn.Items.Count);
+        Assert.Equal("gpt-5", loadedTurn.SampledModel?.Identity.Model);
+    }
+
+    [Fact]
+    public async Task SaveThreadAsync_CapsOversizedCommandOutputAndToolPayloadsInRollout()
+    {
+        var thread = CreateThread();
+        var turn = new SessionTurn
+        {
+            Id = SessionIdGenerator.NewTurnId(1),
+            ThreadId = thread.Id,
+            Status = TurnStatus.Completed,
+            StartedAt = DateTimeOffset.UtcNow,
+            CompletedAt = DateTimeOffset.UtcNow
+        };
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(1),
+            TurnId = turn.Id,
+            Type = ItemType.CommandExecution,
+            Status = ItemStatus.Completed,
+            Payload = new CommandExecutionPayload
+            {
+                Command = "cat huge.log",
+                AggregatedOutput = new string('A', 200 * 1024)
+            }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(2),
+            TurnId = turn.Id,
+            Type = ItemType.ToolResult,
+            Status = ItemStatus.Completed,
+            InvocationOrigin = "code_mode",
+            InvocationSourceId = "cell_1",
+            FreeformCall = true,
+            Payload = new ToolResultPayload
+            {
+                CallId = "call_1",
+                ToolName = "WriteFile",
+                ProviderFlatName = "WriteFile",
+                Result = new string('B', 200 * 1024),
+                StructuredContent = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["kind"] = "fileChange",
+                    ["changes"] = new System.Text.Json.Nodes.JsonArray
+                    {
+                        new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["path"] = "large.txt",
+                            ["diff"] = new string('D', 80 * 1024)
+                        }
+                    }
+                },
+                Success = true
+            }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(3),
+            TurnId = turn.Id,
+            Type = ItemType.ToolCall,
+            Status = ItemStatus.Completed,
+            Payload = new ToolCallPayload
+            {
+                CallId = "call_2",
+                ToolName = "WriteFile",
+                ProviderFlatName = "WriteFile",
+                Arguments = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["content"] = new string('C', 400 * 1024)
+                }
+            }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(4),
+            TurnId = turn.Id,
+            Type = ItemType.McpToolCall,
+            Status = ItemStatus.Completed,
+            Payload = new McpToolCallPayload
+            {
+                Server = "docs",
+                ToolName = "fetch",
+                ProviderFlatName = "docs__fetch",
+                CallId = "call_3",
+                Arguments = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["body"] = new string('E', 300 * 1024)
+                },
+                Content = new System.Text.Json.Nodes.JsonArray
+                {
+                    new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["type"] = "text",
+                        ["text"] = new string('F', 120 * 1024)
+                    }
+                },
+                ErrorMessage = new string('G', 100 * 1024)
+            }
+        });
+        thread.Turns.Add(turn);
+        await _store.SaveThreadAsync(thread);
+
+        var loaded = await new ThreadStore(_root).LoadThreadAsync(thread.Id);
+        var loadedTurn = Assert.Single(Assert.IsType<SessionThread>(loaded).Turns);
+        var cmd = loadedTurn.Items[0].AsCommandExecution!;
+        Assert.True(cmd.Truncated);
+        Assert.Equal(200 * 1024, cmd.OriginalOutputChars);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(cmd.AggregatedOutput) <= RolloutPersistencePolicy.CommandOutputMaxBytes);
+
+        var toolResultItem = loadedTurn.Items[1];
+        Assert.Equal("code_mode", toolResultItem.InvocationOrigin);
+        Assert.Equal("cell_1", toolResultItem.InvocationSourceId);
+        Assert.True(toolResultItem.FreeformCall);
+        var toolResult = toolResultItem.AsToolResult!;
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(toolResult.Result) <= RolloutPersistencePolicy.ToolResultMaxBytes);
+        Assert.Equal("fileChange", toolResult.StructuredContent!["kind"]!.GetValue<string>());
+
+        var toolCall = loadedTurn.Items[2].AsToolCall!;
+        Assert.True(toolCall.Arguments!["_truncated"]!.GetValue<bool>());
+
+        var mcpCall = loadedTurn.Items[3].AsMcpToolCall!;
+        Assert.True(mcpCall.Arguments!["_truncated"]!.GetValue<bool>());
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(mcpCall.Content![0]!["text"]!.GetValue<string>()) <= RolloutPersistencePolicy.ToolResultMaxBytes);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(mcpCall.ErrorMessage!) <= RolloutPersistencePolicy.ToolErrorMaxBytes);
     }
 
     [Fact]

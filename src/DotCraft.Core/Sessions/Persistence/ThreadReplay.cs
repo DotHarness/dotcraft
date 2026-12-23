@@ -127,8 +127,12 @@ internal sealed class ThreadReplay
                 completedTurn.CompletedAt = record.TurnCompleted.CompletedAt;
                 completedTurn.TokenUsage = record.TurnCompleted.TokenUsage;
                 completedTurn.Error = record.TurnCompleted.Error;
+                completedTurn.ProviderError = record.TurnCompleted.ProviderError;
+                completedTurn.HttpStatus = record.TurnCompleted.HttpStatus;
                 completedTurn.OriginChannel = record.TurnCompleted.OriginChannel;
                 completedTurn.Initiator = record.TurnCompleted.Initiator;
+                if (record.TurnCompleted.SampledModel != null)
+                    completedTurn.SampledModel = record.TurnCompleted.SampledModel;
                 break;
 
             case RolloutKinds.ThreadRolledBack when _thread != null && record.ThreadRolledBack != null:

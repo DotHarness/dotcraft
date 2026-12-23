@@ -22,6 +22,7 @@ public sealed class TraceStore
     private readonly ConcurrentDictionary<string, TraceSession> _sessions = new();
     private readonly TraceEventStream _liveEvents = new();
     private int _persistInFlight;
+    public static readonly TimeSpan DefaultEventRetention = TimeSpan.FromDays(14);
     private const int DefaultEventPageLimit = 1000;
     private const int MaxEventPageLimit = 1000;
     private const string TraceSessionSummarySelectList = """
@@ -122,6 +123,34 @@ public sealed class TraceStore
         var spin = new SpinWait();
         while (Volatile.Read(ref _persistInFlight) != 0)
             spin.SpinOnce();
+    }
+
+    public int PruneExpiredEvents(
+        TimeSpan? maxAge = null,
+        int maxBatchRows = 5000,
+        DateTimeOffset? now = null)
+    {
+        if (_stateRuntime == null)
+            return 0;
+
+        var cutoff = (now ?? DateTimeOffset.UtcNow).UtcDateTime - (maxAge ?? DefaultEventRetention);
+        lock (_diskMutationLock)
+        {
+            using var connection = _stateRuntime.OpenConnection();
+            using var delete = connection.CreateCommand();
+            delete.CommandText = """
+                DELETE FROM trace_events
+                WHERE id IN (
+                    SELECT id FROM trace_events
+                    WHERE timestamp < $cutoff
+                    ORDER BY timestamp, id
+                    LIMIT $limit
+                )
+                """;
+            delete.Parameters.AddWithValue("$cutoff", cutoff.ToString("O"));
+            delete.Parameters.AddWithValue("$limit", maxBatchRows);
+            return delete.ExecuteNonQuery();
+        }
     }
 
     /// <summary>

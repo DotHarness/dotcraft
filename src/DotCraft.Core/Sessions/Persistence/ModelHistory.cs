@@ -15,6 +15,7 @@ internal interface IRolloutReplayer
         CancellationToken ct = default,
         string? expectedThreadId = null,
         Dictionary<string, IReadOnlyList<ChatMessage>>? turnHistories = null);
+
 }
 
 #pragma warning disable MEAI001 // Persist the complete runtime usage contract, including preview counters.

@@ -187,9 +187,11 @@ public sealed partial class ThreadStore : IAsyncDisposable
                 DateTimeOffset.UtcNow,
                 commit.Compaction.ReplacementHistory.Select(message => codec.Encode(message)).ToList());
 
+        var previous = await ResolvePersistedBaselineAsync(commit.Thread, ct);
         Task<RolloutAppendResult> Append() => TrackPersistedAsync(commit.Thread.Id, () => _rolloutStore.AppendTurnCommitAsync(
             commit.Thread,
             commit.Turn,
+            previous,
             modelHistory,
             compaction,
             ct), commit.Thread.Turns);

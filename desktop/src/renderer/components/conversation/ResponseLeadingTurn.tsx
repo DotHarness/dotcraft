@@ -32,7 +32,7 @@ function SubAgentWakeLine({ threadId, wake, notice }: TaskWakeLineProps): JSX.El
     : <WakeLine threadId={threadId} wake={settled} subAgentThreadId={child?.childThreadId} />
 }
 
-export function WakeLine({ threadId, wake, subAgentThreadId }: { threadId: string; wake: TaskWake; subAgentThreadId?: string }): JSX.Element {
+function WakeLine({ threadId, wake, subAgentThreadId }: { threadId: string; wake: TaskWake; subAgentThreadId?: string }): JSX.Element {
   const locale = useLocale()
   const presenter = useDesktopPluginBackgroundTaskPresenter(customBackgroundTaskKind(wake.kind))
   const taskId = wake.taskId

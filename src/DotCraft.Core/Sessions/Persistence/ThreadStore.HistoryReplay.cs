@@ -31,7 +31,7 @@ public sealed partial class ThreadStore
                 $"responses_provider_history_corrupt: Thread '{thread.Id}' uses unsupported provider history schema version {thread.ProviderHistorySchemaVersion}.");
         }
 
-        var (records, latestCheckpointAt) = await ReadProviderHistoryInputsAsync(thread.Id, retain, ct);
+        var (records, latestCheckpointAt, _) = await ReadProviderHistoryInputsAsync(thread, retain, ct);
         var latestReplacementTimestamp = records
             .Where(static record => record.ProviderHistoryReplaced is not null)
             .Select(static record => (DateTimeOffset?)record.Timestamp)
@@ -75,7 +75,7 @@ public sealed partial class ThreadStore
         DateTimeOffset? checkpointAt,
         CancellationToken ct)
     {
-        var records = await _rolloutStore.LoadProviderHistoryRecordsAsync(sourceThreadId, ct);
+        var (records, _, _) = await _rolloutStore.LoadLatestProviderHistoryInputsAsync(sourceThreadId, retainedTurnIds, ct);
         if (checkpointAt is { } at && !records.Any(record => record.Timestamp >= at
             && ProviderHistoryReplayer.IsValidReplacement(record.ProviderHistoryReplaced, sourceThreadId, retainedTurnIds)))
         {
@@ -148,7 +148,7 @@ public sealed partial class ThreadStore
         return replayed.WorldState;
     }
 
-    private async Task<(List<ChatMessage> History, bool Projected)> RebuildModelHistoryFromRolloutAsync(
+    private async Task<(List<ChatMessage> History, bool Projected, WorldStateSnapshot? WorldState)> RebuildModelHistoryFromRolloutAsync(
         SessionThread thread,
         string? excludedTurnId,
         CancellationToken ct)
@@ -188,6 +188,6 @@ public sealed partial class ThreadStore
             ? replayed.FallbackTurnIds is { Count: > 0 }
             : fallbackTurns.Count > 0;
 
-        return (history, projected);
+        return (history, projected, replayed.HasModelHistoryRecords ? replayed.WorldState : null);
     }
 }

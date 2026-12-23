@@ -231,8 +231,12 @@ internal sealed partial class ThreadHistoryProjector(
         turn.CompletedAt = payload.CompletedAt;
         turn.TokenUsage = payload.TokenUsage;
         turn.Error = payload.Error;
+        turn.ProviderError = payload.ProviderError;
+        turn.HttpStatus = payload.HttpStatus;
         turn.OriginChannel = payload.OriginChannel;
         turn.Initiator = payload.Initiator;
+        if (payload.SampledModel != null)
+            turn.SampledModel = payload.SampledModel;
         ApplyHistoricalPhases(turn);
         UpsertTurn(turn, preserveOrdinal: true);
         SetCompletionOrdinal(turn, NextOrdinal++);

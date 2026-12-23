@@ -41,7 +41,8 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
         IReadOnlyList<ConfigSchemaSection> configSchema,
         IContextPageManager contextPageManager,
         ConfigurationService configuration,
-        IAsyncDisposable? idleThreadUnloading)
+        IAsyncDisposable? idleThreadUnloading,
+        IAsyncDisposable? stateMaintenance)
     {
         public AgentFactory AgentFactory { get; } = agentFactory;
 
@@ -56,6 +57,8 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
         public MemoryManagementService MemoryManagement { get; } = memoryManagement;
 
         public IAsyncDisposable? IdleThreadUnloading { get; } = idleThreadUnloading;
+
+        public IAsyncDisposable? StateMaintenance { get; } = stateMaintenance;
 
         public DotNetExtensionRuntimeManager PluginRuntime { get; } = pluginRuntime;
 
@@ -232,6 +235,16 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
             {
                 if (started.IdleThreadUnloading != null)
                     await started.IdleThreadUnloading.DisposeAsync();
+            }
+            catch (Exception ex)
+            {
+                (errors ??= []).Add(ex);
+            }
+
+            try
+            {
+                if (started.StateMaintenance != null)
+                    await started.StateMaintenance.DisposeAsync();
             }
             catch (Exception ex)
             {

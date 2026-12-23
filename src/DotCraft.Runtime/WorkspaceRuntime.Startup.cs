@@ -262,7 +262,11 @@ public sealed partial class WorkspaceRuntime
                     configSchema,
                     contextPageManager,
                     configuration,
-                    (sessionService as SessionService)?.StartIdleThreadUnloading());
+                    (sessionService as SessionService)?.StartIdleThreadUnloading(),
+                    new WorkspaceStateMaintenanceLoop(
+                        Services.GetService<WorkspaceStateDatabase>(),
+                        Services.GetService<TraceStore>(),
+                        loggerFactory?.CreateLogger<WorkspaceStateMaintenanceLoop>()));
                 Volatile.Write(ref _activatingBackgroundTaskNotifications, null);
 
                 _appConfigMonitor.Changed += OnAppConfigChanged;
