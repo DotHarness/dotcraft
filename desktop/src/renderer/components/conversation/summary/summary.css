@@ -35,16 +35,43 @@
   }
 }
 
-.conversation-summary-popover {
+.conversation-summary-popover-frame {
   position: fixed;
   z-index: var(--z-popover);
+  clip-path: inset(-100vmax);
+  transition: clip-path 300ms step-end;
+}
+
+.conversation-summary-popover-frame[data-leaving] {
+  clip-path: inset(-100vmax calc(-1 * var(--summary-pane-room)) -100vmax -100vmax);
+  transition: none;
+  pointer-events: none;
+}
+
+.conversation-summary-popover {
   box-sizing: border-box;
   overflow-y: auto;
   border-radius: 16px;
   background: var(--bg-elevated);
   scrollbar-width: none;
   box-shadow: var(--shadow-lg);
-  animation: conversation-summary-popover-in 160ms var(--ease-standard) both;
+  transition: opacity 300ms var(--ease-expand), transform 300ms var(--ease-expand);
+}
+
+.conversation-summary-popover-frame[data-leaving] .conversation-summary-popover {
+  opacity: 0;
+  transform: translateX(100%);
+}
+
+@starting-style {
+  .conversation-summary-popover-frame {
+    clip-path: inset(-100vmax calc(-1 * var(--summary-pane-room)) -100vmax -100vmax);
+  }
+
+  .conversation-summary-popover {
+    opacity: 0;
+    transform: translateX(100%);
+  }
 }
 
 .conversation-summary {
@@ -459,7 +486,7 @@
   transition: none;
 }
 
-html[data-reduce-motion='on'] .conversation-summary-pinned {
+html[data-reduce-motion='on'] :is(.conversation-summary-pinned, .conversation-summary-popover) {
   transform: none;
   transition-duration: 0.001ms;
 }
@@ -468,12 +495,8 @@ html[data-reduce-motion='on'] .conversation-summary-section__body {
   transition-duration: 0.001ms;
 }
 
-html[data-reduce-motion='on'] .conversation-summary-popover {
-  animation: conversation-summary-fade-in 160ms ease-out both;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-reduce-motion='off']) .conversation-summary-pinned {
+  html:not([data-reduce-motion='off']) :is(.conversation-summary-pinned, .conversation-summary-popover) {
     transform: none;
     transition-duration: 0.001ms;
   }
@@ -481,20 +504,6 @@ html[data-reduce-motion='on'] .conversation-summary-popover {
   html:not([data-reduce-motion='off']) .conversation-summary-section__body {
     transition-duration: 0.001ms;
   }
-
-  html:not([data-reduce-motion='off']) .conversation-summary-popover {
-    animation: conversation-summary-fade-in 160ms ease-out both;
-  }
-}
-
-@keyframes conversation-summary-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes conversation-summary-popover-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
 }
 
 .conversation-summary-context__summary-label {

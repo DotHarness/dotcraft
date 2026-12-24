@@ -1199,6 +1199,10 @@ name: a long title wraps, and only past three lines ends in an ellipsis. A mark 
 time beside the title stays level with its first line. The card's title carries no
 native tooltip.
 
+Details cards and hover cards enter by fading in place and close at once. They never
+slide or scale, because moving text jumps by a pixel as the entrance ends at
+fractional display scales.
+
 Each annotation owns one axis:
 
 - a row's details card owns the **inline** axis: `right`, mirroring to `left`
@@ -2459,7 +2463,9 @@ Content beside the conversation stays quieter than the conversation itself.
 - **Tabs and Summary motion.** Showing or hiding the right-hand tabs places
   the conversation, its controls, and the pinned Summary in their final positions
   in the same frame. Pinning or unpinning Summary on its own keeps the slide and
-  fade. The card is non-interactive during exit. Reduced motion completes it at once.
+  fade. The popover slides and fades the same way over 300ms, cut off at the chat's
+  trailing edge so it never crosses the tabs. The card is non-interactive during
+  exit. Reduced motion completes it at once.
 - **Revealed item.** A transcript item revealed from a side surface is centred and
   flashed once with a `--text-primary` 10% fill that fades over 1.4s on
   `--ease-expand`.

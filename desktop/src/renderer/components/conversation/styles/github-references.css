@@ -38,21 +38,16 @@
   font-family: var(--font-body);
   font-size: var(--conversation-secondary-size, 13px);
   line-height: 1.4;
-  animation: dc-gh-card-in 120ms ease-out both;
+  animation: dc-gh-card-in 120ms ease-out;
 }
 
 .dc-gh-card[data-compact='true'] {
   padding: 8px 12px;
 }
 
-.dc-gh-card[data-side='above'] {
-  --dc-gh-card-enter-y: 2px;
-}
-
 @keyframes dc-gh-card-in {
   from {
     opacity: 0;
-    transform: translateY(var(--dc-gh-card-enter-y, -2px));
   }
 }
 
