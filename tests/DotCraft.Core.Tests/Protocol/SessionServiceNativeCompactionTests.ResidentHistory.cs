@@ -98,11 +98,16 @@ public sealed partial class SessionServiceNativeCompactionTests
         await using var events = service.SubscribeThreadAsync(ResidentThreadId, ct: subscription.Token)
             .GetAsyncEnumerator(subscription.Token);
         var pending = events.MoveNextAsync();
+        var releases = 0;
+        service.ThreadMemoryReleased = () => releases++;
 
+        Assert.Equal(0, await service.UnloadIdleThreadsAsync(DateTimeOffset.UtcNow, SessionService.ThreadIdleUnloadDelay));
+        Assert.Equal(0, releases);
         var unloaded = await service.UnloadIdleThreadsAsync(
             DateTimeOffset.UtcNow + SessionService.SubscribedIdleTrimDelay,
             SessionService.ThreadIdleUnloadDelay);
         Assert.Equal(0, unloaded);
+        Assert.Equal(1, releases);
         Assert.NotNull(service.TryGetLoadedThread(ResidentThreadId));
 
         var beforeNextTurn = store.RolloutReplayCount;

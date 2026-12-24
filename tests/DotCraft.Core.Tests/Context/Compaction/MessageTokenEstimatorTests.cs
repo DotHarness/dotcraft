@@ -74,6 +74,47 @@ public sealed class MessageTokenEstimatorTests
     }
 
     [Fact]
+    public void ComputePrefixFingerprint_ChangesWithEveryModelVisiblePart()
+    {
+        static string Fingerprint(params AIContent[] contents) =>
+            MessageTokenEstimator.ComputePrefixFingerprint([new ChatMessage(ChatRole.Assistant, contents)], 1);
+
+        string[] fingerprints =
+        [
+            Fingerprint(new TextContent("ab"), new TextContent("c")),
+            Fingerprint(new TextContent("a"), new TextContent("bc")),
+            Fingerprint(new TextReasoningContent("ab") { ProtectedData = "c" }),
+            Fingerprint(new TextReasoningContent("ab") { ProtectedData = "d" }),
+            Fingerprint(new DataContent(new byte[] { 1, 2 }, "image/png")),
+            Fingerprint(new DataContent(new byte[] { 1, 3 }, "image/png")),
+            Fingerprint(new FunctionCallContent("call", "Read", new Dictionary<string, object?> { ["path"] = "a" })),
+            Fingerprint(new FunctionCallContent("call", "Read", new Dictionary<string, object?> { ["path"] = "b" })),
+            Fingerprint(new FunctionResultContent("call", "a")),
+            Fingerprint(new FunctionResultContent("call", new Dictionary<string, object?> { ["a"] = 1 })),
+        ];
+
+        Assert.Equal(fingerprints.Length, fingerprints.Distinct().Count());
+    }
+
+    [Fact]
+    public void ComputePrefixFingerprint_DoesNotCopyLargeContent()
+    {
+        var image = new DataContent(new byte[4 * 1024 * 1024], "image/png");
+        ChatMessage[] history =
+        [
+            new(ChatRole.User, [image, new TextContent(new string('t', 1024 * 1024))]),
+            new(ChatRole.Assistant, [new TextReasoningContent("") { ProtectedData = new string('p', 1024 * 1024) }]),
+            new(ChatRole.Tool, [new FunctionResultContent("call", new List<AIContent> { image })]),
+        ];
+        MessageTokenEstimator.ComputePrefixFingerprint(history, history.Length);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        MessageTokenEstimator.ComputePrefixFingerprint(history, history.Length);
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 256 * 1024);
+    }
+
+    [Fact]
     public void EstimateContent_ToolContentCountsNamesArgumentsAndPayloads()
     {
         var args = new Dictionary<string, object?> { ["path"] = "README.md" };

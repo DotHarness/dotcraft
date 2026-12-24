@@ -133,6 +133,7 @@ public sealed class HubHost : IDotCraftHost
 
             AnsiConsole.MarkupLine($"[green][[Hub]][/] DotCraft Hub started at {Markup.Escape(apiBaseUrl)}");
             _logger.LogInformation("Hub started at {ApiBaseUrl}", apiBaseUrl);
+            await using var memoryReclaimer = new ManagedMemoryReclaimer(_logger);
 
             try
             {

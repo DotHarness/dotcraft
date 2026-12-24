@@ -1,5 +1,3 @@
-using System.Buffers;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
@@ -108,45 +106,10 @@ public static class MessageTokenEstimator
         if (messageCount < 0 || messageCount > messages.Count)
             throw new ArgumentOutOfRangeException(nameof(messageCount));
 
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        using var sink = new HashingBufferWriter(hash);
-        using var writer = new Utf8JsonWriter(sink);
+        using var hasher = new MessageFingerprintHasher();
         for (var i = 0; i < messageCount; i++)
-        {
-            JsonSerializer.Serialize(writer, CanonicalizeMessage(messages[i]));
-            writer.Flush();
-            writer.Reset();
-            hash.AppendData(MessageSeparator);
-        }
-
-        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
-    }
-
-    private static readonly byte[] MessageSeparator = [0];
-
-    private sealed class HashingBufferWriter(IncrementalHash hash) : IBufferWriter<byte>, IDisposable
-    {
-        private byte[] _buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
-
-        public void Advance(int count) => hash.AppendData(_buffer, 0, count);
-
-        public Memory<byte> GetMemory(int sizeHint = 0) => EnsureCapacity(sizeHint);
-
-        public Span<byte> GetSpan(int sizeHint = 0) => EnsureCapacity(sizeHint);
-
-        public void Dispose() => ArrayPool<byte>.Shared.Return(_buffer);
-
-        private byte[] EnsureCapacity(int sizeHint)
-        {
-            if (sizeHint > _buffer.Length)
-            {
-                var previous = _buffer;
-                _buffer = ArrayPool<byte>.Shared.Rent(sizeHint);
-                ArrayPool<byte>.Shared.Return(previous);
-            }
-
-            return _buffer;
-        }
+            hasher.AppendMessage(messages[i]);
+        return hasher.Finish();
     }
 
     /// <summary>
@@ -269,67 +232,7 @@ public static class MessageTokenEstimator
         }
     }
 
-    private static object CanonicalizeMessage(ChatMessage message)
-    {
-        return new
-        {
-            role = message.Role.ToString(),
-            author = message.AuthorName,
-            message_id = message.MessageId,
-            content = message.Contents.Select(CanonicalizeContent).ToArray()
-        };
-    }
-
-    private static object CanonicalizeContent(AIContent content)
-    {
-        return content switch
-        {
-            TextContent tc => new { type = "text", text = tc.Text },
-            DataContent dc => new
-            {
-                type = IsImageOrDocument(dc.MediaType) ? "media" : "data",
-                media_type = dc.MediaType,
-                length = dc.Data.Length,
-                hash = Convert.ToHexString(SHA256.HashData(dc.Data.ToArray())).ToLowerInvariant()
-            },
-            UriContent uc => new
-            {
-                type = IsImageOrDocument(uc.MediaType) ? "media_uri" : "uri",
-                media_type = uc.MediaType,
-                uri = uc.Uri?.ToString()
-            },
-            FunctionCallContent fc => new
-            {
-                type = "tool_use",
-                id = fc.CallId,
-                name = fc.Name,
-                input = SerializeForEstimate(fc.Arguments)
-            },
-            FunctionResultContent fr => new
-            {
-                type = "tool_result",
-                tool_use_id = fr.CallId,
-                content = CanonicalizeFunctionResultValue(fr.Result)
-            },
-            _ => new { type = content.GetType().FullName, content = SerializeUnknownContent(content) }
-        };
-    }
-
-    private static object? CanonicalizeFunctionResultValue(object? value)
-    {
-        if (value is null)
-            return null;
-
-        if (value is string text)
-            return text;
-
-        if (TryGetResultContentItems(value, out var items))
-            return items.Select(CanonicalizeContent).ToArray();
-
-        return SerializeForEstimate(value);
-    }
-
-    private static bool TryGetResultContentItems(
+    internal static bool TryGetResultContentItems(
         object? value,
         out IReadOnlyList<AIContent> items)
     {
