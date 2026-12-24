@@ -123,6 +123,10 @@ export class BrowserGuestRegistry {
     this.emit(win, { type: 'update', host: entry.descriptor })
   }
 
+  hasCaptureSurface(win: BrowserWindow, tabId: string): boolean {
+    return this.windows.get(win.id)?.get(tabId)?.descriptor.captureSurfaceSize !== undefined
+  }
+
   setCaptureSurface(win: BrowserWindow, tabId: string, size: { width: number; height: number } | null): void {
     this.update(win, tabId, { captureSurfaceSize: size ?? undefined })
   }

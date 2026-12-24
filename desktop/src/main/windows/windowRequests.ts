@@ -101,7 +101,7 @@ export function desktopThreadToolOptions(ctx: DesktopWindowRuntime, source?: Wor
     ...(entry?.kind === 'local' ? {
       openDevServerPreview: preview => {
         if (ctx.mainWindow && isCurrentWorkspaceRequestSource(ctx, entry)) {
-          openDevServerPreview(ctx.mainWindow, entry.projectId, preview)
+          void openDevServerPreview(ctx.mainWindow, entry.projectId, entry.workspacePath, preview).catch(() => undefined)
         }
       }
     } : {}),

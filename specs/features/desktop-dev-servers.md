@@ -117,7 +117,7 @@ When the agent starts a server, a preview card takes the place of the call's too
 
 The card shows a picture of the page, the page's title, and its address. Until the title is known, the server's name stands in for it. Once the server is not running the address is followed by "Stopped".
 
-The card takes a picture of the thread's browser tab when the page loads on screen and again when the turn completes. A blank frame or a failed capture gets a few more attempts while the page remains on screen. The card keeps the last good picture or shows a placeholder until the first picture is ready. An off-screen tab with no picture shows only the server details and icon until the tab returns to view. Pictures last until Desktop closes, and only the most recent ones are kept.
+The card takes a picture of the thread's browser tab once the page loads and again when the turn completes, capturing a hidden tab on an off-screen surface when the browser is closed so the preview appears without opening the detail panel. A tab already displayed on screen is captured in place without an off-screen surface. A blank frame or a failed capture gets a few more attempts. The card keeps the last good picture or shows a placeholder while an open live tab is running until the first picture is ready. When no live tab exists and no picture was captured, the card shows only the server details and icon. Pictures last until Desktop closes, and only the most recent ones are kept.
 
 Selecting the card opens the thread's browser tab for the server as a Summary row does, so a stopped server offers Restart there (§5.2). The card's menu opens the address in the system browser, copies it, and stops the server while it runs.
 
@@ -175,7 +175,7 @@ Desktop declares four server tools in its `desktop` namespace of [runtime thread
 
 | Tool | Input | Result |
 |---|---|---|
-| `StartServer` | `name`: a configuration name. Optional `folder`: an absolute launch folder. | `serverId`, `name`, `port`, `url`, state, and whether the server was reused. An attach configuration returns the address without starting a process. Desktop opens or reuses the browser tab in the calling thread, presenting it on the first opening without stealing focus on subsequent calls. |
+| `StartServer` | `name`: a configuration name. Optional `folder`: an absolute launch folder. | `serverId`, `name`, `port`, `url`, state, and whether the server was reused. An attach configuration returns the address without starting a process. Desktop creates or reuses a background browser tab for the address in the calling thread without opening the detail panel. |
 | `StopServer` | `serverId` | The stopped server. |
 | `ListServers` | none | The thread's servers and eligible launch folders, including each launch file's path, state, configuration names, and `autoVerify` when valid. |
 | `ReadServerLogs` | `serverId`, optional `lines`, `search`, and `errorsOnly` | Matching recent output lines, newest last. |

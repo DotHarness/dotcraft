@@ -40,12 +40,12 @@ async function settle(): Promise<void> {
 
 const cards = () => screen.queryAllByRole('button', { name: /in DotCraft browser$/ })
 
-function openTab(): string {
+function openTab(visible = false): string {
   const panels = useDetailPanelStore.getState()
-  const tabId = panels.openBrowser({ threadId, initialUrl: `${url}/`, initialLabel: 'web' })
+  const tabId = panels.openBrowser({ threadId, initialUrl: `${url}/`, initialLabel: 'web', activate: visible })
   panels.updateBrowserTab(threadId, tabId, { loading: false, title: 'Garden planner' })
-  panels.setActiveViewerTab(tabId)
-  panels.setDetailPanelVisible(true)
+  if (visible) panels.setActiveViewerTab(tabId)
+  panels.setDetailPanelVisible(visible)
   return tabId
 }
 
@@ -93,14 +93,21 @@ it('keeps the card in view after the turn folds, but not in a read-only transcri
   expect(cards()).toHaveLength(0)
 })
 
-it('pictures the page while the turn runs, then once more when it completes', async () => {
-  const tabId = openTab()
+it('pictures a background tab without opening the browser, then once more when the turn completes', async () => {
+  const tabId = openTab(false)
   const view = render(response('running', [started]))
   await settle()
   expect(capture).toHaveBeenCalledExactlyOnceWith({ tabId })
   capture.mockResolvedValueOnce('data:image/png;base64,BBBB')
   view.rerender(response('completed', [started]))
   await settle()
+  await settle()
+  expect(capture).toHaveBeenCalledTimes(2)
+  act(() => {
+    const panels = useDetailPanelStore.getState()
+    panels.setActiveViewerTab(tabId)
+    panels.setDetailPanelVisible(true)
+  })
   await settle()
   expect(capture).toHaveBeenCalledTimes(2)
   act(() => useDetailPanelStore.getState().closeTab(threadId, tabId))
@@ -122,29 +129,29 @@ it('waits for page load and retries a missed first frame during the turn', async
   expect([...useServerPreviewStore.getState().snapshots.values()]).toMatchObject([{ picture, final: false }])
 })
 
-it('cancels retries while hidden and resumes when the page returns', async () => {
-  openTab()
+it('cancels retries away from the conversation view and resumes when returning', async () => {
+  openTab(false)
   capture.mockRejectedValueOnce(new Error('Not painted yet'))
   render(response('running', [started]))
   await act(async () => { await vi.advanceTimersByTimeAsync(0) })
   await act(async () => { await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce()) })
-  act(() => useDetailPanelStore.getState().setDetailPanelVisible(false))
+  act(() => useUIStore.setState({ activeMainView: 'agents' }))
   await settle()
   expect(capture).toHaveBeenCalledOnce()
   expect(useServerPreviewStore.getState().snapshots.size).toBe(0)
-  act(() => useDetailPanelStore.getState().setDetailPanelVisible(true))
+  act(() => useUIStore.setState({ activeMainView: 'conversation' }))
   await settle()
   expect([...useServerPreviewStore.getState().snapshots.values()]).toMatchObject([{ picture, final: false }])
 })
 
-it('never pictures a page that is off screen or whose server stopped', async () => {
-  openTab()
-  act(() => useDetailPanelStore.getState().setDetailPanelVisible(false))
+it('never pictures a suspended tab or a server that already stopped', async () => {
+  const tabId = openTab(false)
+  useDetailPanelStore.getState().updateBrowserTab(threadId, tabId, { suspended: true })
   const view = render(response('completed', [started]))
   await settle()
   view.unmount()
+  useDetailPanelStore.getState().updateBrowserTab(threadId, tabId, { suspended: false })
   servers = [{ ...running, status: 'stopped' }]
-  act(() => useDetailPanelStore.getState().setDetailPanelVisible(true))
   render(response('completed', [started]))
   await settle()
   expect(capture).not.toHaveBeenCalled()

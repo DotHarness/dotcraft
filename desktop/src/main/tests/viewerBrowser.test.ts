@@ -8,6 +8,7 @@ const electronMock = vi.hoisted(() => {
   const webContents = {
     on: vi.fn(),
     once: vi.fn(),
+    removeListener: vi.fn(),
     isDestroyed: vi.fn(() => false),
     setBackgroundThrottling: vi.fn(),
     close: vi.fn(),
@@ -17,6 +18,9 @@ const electronMock = vi.hoisted(() => {
     isLoading: vi.fn(() => false),
     isCurrentlyAudible: () => false,
     isBeingCaptured: () => false,
+    beginFrameSubscription: vi.fn((_onlyDirty: boolean, callback: () => void) => callback()),
+    endFrameSubscription: vi.fn(),
+    invalidate: vi.fn(),
     capturePage: vi.fn(),
     loadURL,
     reload: vi.fn(),
@@ -167,7 +171,18 @@ describe('loadOrReport', () => {
 })
 
 describe('ViewerBrowserManager tab creation', () => {
-  const win = { id: 1, isDestroyed: () => false, webContents: { isDestroyed: () => false, send: vi.fn() } } as unknown as Electron.BrowserWindow
+  const win = {
+    id: 1,
+    isDestroyed: () => false,
+    isVisible: () => true,
+    isMinimized: () => false,
+    webContents: {
+      isDestroyed: () => false,
+      send: vi.fn(),
+      getBackgroundThrottling: () => true,
+      setBackgroundThrottling: vi.fn()
+    }
+  } as unknown as Electron.BrowserWindow
 
   it('waits for a guest before loading a regular page', async () => {
     const manager = new ViewerBrowserManager()
@@ -182,15 +197,19 @@ describe('ViewerBrowserManager tab creation', () => {
     expect(manager.getTabWebContents(win, 'tab')).toBe(electronMock.webContents)
   })
 
-  it('rejects empty and single-color frames until the page has painted content', async () => {
+  it('captures visible pages in place and rejects empty, single-color, and loading frames', async () => {
     const manager = new ViewerBrowserManager()
     vi.spyOn(manager.hosts, 'request').mockResolvedValue(electronMock.webContents as unknown as Electron.WebContents)
     vi.spyOn(manager.hosts, 'list').mockReturnValue([{ tabId: 'tab' } as never])
+    vi.spyOn(manager.hosts, 'isVisible').mockReturnValue(true)
+    const setSurface = vi.spyOn(manager, 'setCaptureSurface')
     await manager.createTab(win, { tabId: 'tab', workspacePath: '/workspace', initialUrl: 'https://example.com' })
     const frame = (pixels: number[]) => ({
       isEmpty: () => !pixels.length,
       resize: () => ({ toBitmap: () => Buffer.from(pixels), toDataURL: () => 'data:image/png;base64,AAAA' })
     })
+    electronMock.webContents.isLoading.mockReturnValueOnce(true)
+    await expect(manager.capture(win, 'tab')).rejects.toThrow('loading')
     electronMock.webContents.capturePage
       .mockResolvedValueOnce(frame([]))
       .mockResolvedValueOnce(frame([32, 32, 32, 255, 32, 32, 32, 255]))
@@ -198,6 +217,33 @@ describe('ViewerBrowserManager tab creation', () => {
     await expect(manager.capture(win, 'tab')).rejects.toThrow()
     await expect(manager.capture(win, 'tab')).rejects.toThrow()
     await expect(manager.capture(win, 'tab')).resolves.toBe('data:image/png;base64,AAAA')
+    expect(setSurface).not.toHaveBeenCalled()
+  })
+
+  it('captures hidden tabs on a temporary off-screen surface and releases it afterwards', async () => {
+    const manager = new ViewerBrowserManager()
+    vi.spyOn(manager.hosts, 'request').mockResolvedValue(electronMock.webContents as unknown as Electron.WebContents)
+    vi.spyOn(manager.hosts, 'list').mockReturnValue([{ tabId: 'tab' } as never])
+    vi.spyOn(manager.hosts, 'isVisible').mockReturnValue(false)
+    vi.spyOn(manager.hosts, 'layoutSize').mockReturnValue({ width: 1280, height: 720 })
+    const hasSurface = vi.spyOn(manager.hosts, 'hasCaptureSurface').mockReturnValue(false)
+    const setSurface = vi.spyOn(manager, 'setCaptureSurface')
+    await manager.createTab(win, { tabId: 'tab', workspacePath: '/workspace', initialUrl: 'http://localhost:5173' })
+    const painted = {
+      isEmpty: () => false,
+      resize: () => ({ toBitmap: () => Buffer.from([32, 32, 32, 255, 255, 255, 255, 255]), toDataURL: () => 'data:image/png;base64,HIDDEN' })
+    }
+    electronMock.webContents.capturePage.mockResolvedValueOnce(painted)
+
+    await expect(manager.capture(win, 'tab')).resolves.toBe('data:image/png;base64,HIDDEN')
+    expect(setSurface.mock.calls.map(call => call[2])).toEqual([{ width: 1280, height: 720 }, null])
+    expect(electronMock.webContents.beginFrameSubscription).toHaveBeenCalledOnce()
+    expect(electronMock.webContents.endFrameSubscription).toHaveBeenCalledOnce()
+
+    hasSurface.mockReturnValueOnce(true)
+    setSurface.mockClear()
+    await expect(manager.capture(win, 'tab')).rejects.toThrow('busy')
+    expect(setSurface).not.toHaveBeenCalled()
   })
 
   it('does not attach an old pending creation after close and replacement', async () => {
@@ -348,15 +394,27 @@ describe('ViewerBrowserManager tab creation', () => {
 describe('ViewerBrowserManager automation input', () => {
   function createAutomationHarness() {
     const manager = new ViewerBrowserManager()
-    const win = { id: 1, isDestroyed: () => false, webContents: { isDestroyed: () => false, send: vi.fn() } } as unknown as Electron.BrowserWindow
+    const win = {
+    id: 1,
+    isDestroyed: () => false,
+    isVisible: () => true,
+    isMinimized: () => false,
+    webContents: {
+      isDestroyed: () => false,
+      send: vi.fn(),
+      getBackgroundThrottling: () => true,
+      setBackgroundThrottling: vi.fn()
+    }
+  } as unknown as Electron.BrowserWindow
     vi.spyOn(manager.hosts, 'request').mockResolvedValue(electronMock.webContents as unknown as Electron.WebContents)
     vi.spyOn(manager.hosts, 'list').mockImplementation(() => ['tab-current', 'tab-other', 'tab-welcome'].map(tabId => ({ tabId }) as never))
     return { manager, win }
   }
 
-  it('isolates automation discovery when different projects contain the same thread id', async () => {
+  it('isolates tab discovery by project and excludes temporary tabs', async () => {
     const { manager, win } = createAutomationHarness()
     await manager.createTab(win, { tabId: 'tab-current', projectKey: 'project:a', threadId: 'same', workspacePath: '/workspace/a' })
+    await manager.createTab(win, { tabId: 'tab-welcome', projectKey: 'project:a', threadId: 'same', workspacePath: '/workspace/a', temporary: true })
     await manager.createTab(win, { tabId: 'tab-other', projectKey: 'project:b', threadId: 'same', workspacePath: '/workspace/b' })
     manager.setActiveTab(win, 'tab-other')
     expect(manager.listAutomationTargetTabs(win, 'same', 'project:a').map(tab => tab.tabId)).toEqual(['tab-current'])

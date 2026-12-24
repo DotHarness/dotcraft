@@ -17,6 +17,7 @@ export interface BrowserPageParams {
   allowFileScheme?: boolean
   skipStartPageLoad?: boolean
   automation?: boolean
+  temporary?: boolean
 }
 export interface BrowserPageEntry {
   win: BrowserWindow

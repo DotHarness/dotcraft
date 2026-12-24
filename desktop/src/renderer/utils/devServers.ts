@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import type {
-  DevServerFailure,
-  DevServerList,
-  DevServerScope,
-  DevServerSnapshot
+import {
+  matchesPreviewUrl,
+  type DevServerFailure,
+  type DevServerList,
+  type DevServerScope,
+  type DevServerSnapshot
 } from '../../shared/devServers'
 import { useConversationStore } from '../stores/conversationStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { useThreadStore } from '../stores/threadStore'
 import { addToast } from '../stores/toastStore'
-import { matchesPreviewUrl } from './browserUseOpenHandler'
 
 type Translator = (key: string, params?: Record<string, string | number>) => string
 

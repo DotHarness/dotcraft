@@ -1,20 +1,8 @@
-import { devServerPortOfUrl } from '../../shared/devServers'
+import { matchesPreviewUrl } from '../../shared/devServers'
 import type { PanelScope } from '../../shared/viewer/panelState'
 import type { BrowserUseClosePayload, BrowserUseOpenPayload } from '../../shared/viewer/types'
 import { useUIStore } from '../stores/uiStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
-
-export function matchesPreviewUrl(currentUrl: string, previewUrl: string): boolean {
-  const port = devServerPortOfUrl(previewUrl)
-  if (port !== null) return devServerPortOfUrl(currentUrl) === port
-  try {
-    const current = new URL(currentUrl)
-    const preview = new URL(previewUrl)
-    return current.href === preview.href || (preview.href === `${preview.origin}/` && current.origin === preview.origin)
-  } catch {
-    return false
-  }
-}
 
 export function handleBrowserUseOpen(payload: BrowserUseOpenPayload): void {
   const { projectKey, threadId, tabId } = payload

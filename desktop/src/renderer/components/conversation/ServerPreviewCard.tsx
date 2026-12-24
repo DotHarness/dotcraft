@@ -1,11 +1,10 @@
 import { useEffect, useEffectEvent, useState, type JSX } from 'react'
 import { ExternalLink, Globe2, Link2, Square } from 'lucide-react'
-import { isActiveDevServer } from '../../../shared/devServers'
+import { isActiveDevServer, matchesPreviewUrl } from '../../../shared/devServers'
 import { useT } from '../../contexts/LocaleContext'
 import { useDetailPanelPresentation } from '../../stores/detailPanelPresentation'
 import { useServerPreviewStore } from '../../stores/serverPreviewStore'
 import { useUIStore } from '../../stores/uiStore'
-import { matchesPreviewUrl } from '../../utils/browserUseOpenHandler'
 import { openDevServerTab, stopDevServer, useDevServers, useDevServerScope } from '../../utils/devServers'
 import type { StartedServer } from '../../utils/startedServer'
 import { copyLinkText, openWebLink, shortenUrlForDisplay } from '../../utils/webLinks'
@@ -28,19 +27,17 @@ export function ServerPreviewCard({ previewKey, threadId, server, turnRunning }:
   const [missed, setMissed] = useState(false)
   const snapshot = useServerPreviewStore((state) => state.snapshots.get(previewKey))
   const onConversation = useUIStore((state) => state.activeMainView === 'conversation')
-  const { tabs, scope, detailPanelVisible, activeDetailTab } = useDetailPanelPresentation()
+  const { tabs, scope } = useDetailPanelPresentation()
 
   const live = serverId ? list?.servers.find((entry) => entry.serverId === serverId && isActiveDevServer(entry)) : undefined
   const stopped = serverId !== undefined && list !== null && !live
   const tab = scope.threadId === threadId
     ? tabs.find((entry) => entry.kind === 'browser' && matchesPreviewUrl(entry.currentUrl, url))
     : undefined
-  const page = tab?.kind === 'browser' && !tab.errorMessage ? tab : undefined
-  const onScreen = page !== undefined && onConversation && detailPanelVisible
-    && activeDetailTab.kind === 'viewer' && activeDetailTab.id === page.id
-  const showPicture = !!snapshot || (onScreen && !stopped)
+  const page = tab?.kind === 'browser' && !tab.errorMessage && !tab.crashed && !tab.suspended ? tab : undefined
+  const showPicture = !!snapshot || (page !== undefined && !stopped)
   const due = !snapshot || (!snapshot.final && !turnRunning)
-  const pageId = due && onScreen && !page.loading && (!serverId || live?.status === 'running') ? page.id : undefined
+  const pageId = due && onConversation && page !== undefined && !page.loading && (!serverId || live?.status === 'running') ? page.id : undefined
   const pageTitle = page?.title
   const savePicture = useEffectEvent((picture: string) => {
     useServerPreviewStore.getState().setSnapshot(previewKey, { picture, title: pageTitle, final: !turnRunning })

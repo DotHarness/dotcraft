@@ -1565,7 +1565,7 @@ The server preview fills the column up to 480px wide. Its 180px picture area
 above the title and address shows the top of the page, scaled proportionally
 to cover the area without side gutters. A centered globe sits over a pulsing
 background until the first picture arrives. The pulse stops if capture fails.
-With neither a picture nor a visible page, the card shows only its action row.
+With neither a picture nor an open live page, the card shows only its action row.
 
 ### Floating transcript controls
 

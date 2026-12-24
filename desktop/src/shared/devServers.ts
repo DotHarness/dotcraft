@@ -87,3 +87,15 @@ export function devServerPortOfUrl(url: string): number | null {
     return null
   }
 }
+
+export function matchesPreviewUrl(currentUrl: string, previewUrl: string): boolean {
+  const port = devServerPortOfUrl(previewUrl)
+  if (port !== null) return devServerPortOfUrl(currentUrl) === port
+  try {
+    const current = new URL(currentUrl)
+    const preview = new URL(previewUrl)
+    return current.href === preview.href || (preview.href === `${preview.origin}/` && current.origin === preview.origin)
+  } catch {
+    return false
+  }
+}

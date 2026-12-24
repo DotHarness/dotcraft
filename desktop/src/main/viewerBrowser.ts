@@ -20,6 +20,8 @@ const BROWSER_EVENT_CHANNEL = 'viewer:browser:event'
 const START_URL = 'about:blank'
 const VIEWER_SCHEME = 'dotcraft-viewer:'
 const CAPTURE_WIDTH = 600
+const HIDDEN_FRAME_TIMEOUT_MS = 1_000
+const HIDDEN_FRAME_NUDGE_MS = 150
 const DEFAULT_START_TITLE = 'DotCraft Browser'
 
 export interface BrowserSnapshot {
@@ -76,6 +78,30 @@ function escapeHtml(input: string): string {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
+}
+
+function waitForHiddenFrame(page: Electron.WebContents): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false
+    const finish = (error?: Error): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(nudge)
+      clearTimeout(timeout)
+      page.removeListener('destroyed', onDestroyed)
+      if (!page.isDestroyed()) page.endFrameSubscription()
+      if (error) reject(error)
+      else resolve()
+    }
+    const onDestroyed = (): void => finish(new Error('Browser page closed.'))
+    const nudge = setTimeout(() => {
+      if (!page.isDestroyed()) page.invalidate()
+    }, HIDDEN_FRAME_NUDGE_MS)
+    const timeout = setTimeout(() => finish(), HIDDEN_FRAME_TIMEOUT_MS)
+    page.once('destroyed', onDestroyed)
+    page.beginFrameSubscription(false, () => finish())
+    if (!settled) page.invalidate()
+  })
 }
 
 export class ViewerBrowserManager {
@@ -259,7 +285,8 @@ export class ViewerBrowserManager {
   }
 
   listAutomationTargetTabs(win: BrowserWindow, threadId: string, projectKey?: string): BrowserSnapshot[] {
-    return this.pages.entries(win).filter(entry => entry.owner.threadId === threadId && (projectKey === undefined || entry.owner.projectKey === projectKey))
+    return this.pages.entries(win)
+      .filter(entry => !entry.params.temporary && entry.owner.threadId === threadId && (projectKey === undefined || entry.owner.projectKey === projectKey))
       .map(entry => this.snapshotState(win, entry.owner.tabId)!)
   }
 
@@ -482,7 +509,21 @@ export class ViewerBrowserManager {
   }
 
   async capture(win: BrowserWindow, tabId: string): Promise<string> {
-    const image = await this.requireTab(win, tabId).page.capturePage()
+    const tab = this.requireTab(win, tabId)
+    if (tab.page.isLoading()) throw new Error('Browser tab is still loading.')
+    let image: Electron.NativeImage
+    if (this.isVisible(win, tabId)) {
+      image = await tab.page.capturePage()
+    } else {
+      if (this.hosts.hasCaptureSurface(win, tabId)) throw new Error('Browser capture surface is busy.')
+      this.setCaptureSurface(win, tabId, this.getLayoutSize(win, tabId))
+      try {
+        await waitForHiddenFrame(tab.page)
+        image = await this.requireTab(win, tabId).page.capturePage()
+      } finally {
+        if (!win.isDestroyed()) this.setCaptureSurface(win, tabId, null)
+      }
+    }
     if (image.isEmpty()) throw new Error('Empty browser capture.')
     const thumbnail = image.resize({ width: CAPTURE_WIDTH })
     const pixels = thumbnail.toBitmap()
