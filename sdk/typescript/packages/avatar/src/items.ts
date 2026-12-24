@@ -109,7 +109,7 @@ export const items = [
   skin('bumblebee', 'epic', 'critters'), skin('aurora', 'epic', 'nature'), skin('terminal', 'epic', 'dev'), skin('patina', 'epic', 'nature'),
   skin('candy', 'epic', 'everyday'), skin('racer', 'epic', 'everyday'), skin('plush-fleece', 'epic', 'costume'),
   skin('holographic', 'legendary', 'tech'), skin('galaxy', 'legendary', 'fantasy'), skin('thermal', 'legendary', 'tech'),
-  skin('prism', 'legendary', 'tech'), skin('void', 'legendary', 'fantasy'),
+  skin('prism', 'legendary', 'tech'), skin('void', 'legendary', 'fantasy'), skin('afterglow', 'legendary', 'nature'), skin('blue-hour', 'legendary', 'nature'),
   skin('waistcoat', 'uncommon', 'steampunk'), skin('deepstone-runes', 'rare', 'arcane'), skin('brass-plating', 'rare', 'steampunk'),
   skin('rain-jacket', 'epic', 'cyberpunk'), skin('moonsilver-mail', 'epic', 'arcane'),
 ] as const

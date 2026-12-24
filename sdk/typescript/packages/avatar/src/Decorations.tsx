@@ -11,6 +11,7 @@ import { FaceDecoration, FaceplateEyes, FaceplatePlate, isFaceplate } from './Fa
 import { HandDecoration } from './HandDecorations.js'
 import { BackDecoration, BackFrontDecoration } from './BackDecorations.js'
 import { SkinOverlay, SkinPaintSurface, skinPaint } from './SkinDecorations.js'
+import { GrainSpecimen, isGrainSkin } from './GrainSkins.js'
 import { useAvatarCatalog, type AvatarCatalog, type AvatarSkinOverlayComponentItem, type AvatarSkinPaintComponentItem } from './pack.js'
 import { BODY_PATH, VISOR_PATH } from './rigGeometry.js'
 
@@ -41,7 +42,7 @@ function SkinSpecimen({ id, custom }: { id: string; custom?: AvatarSkinOverlayCo
   </g>
 }
 
-export function SlotDecoration({ id, catalog }: { id: AnyItemId; catalog?: AvatarCatalog }) {
+export function SlotDecoration({ id, catalog, pixelsPerUnit = 1 }: { id: AnyItemId; catalog?: AvatarCatalog; pixelsPerUnit?: number }) {
   const activeCatalog = useAvatarCatalog(catalog)
   const custom = activeCatalog.componentOf(id)
   if (custom) {
@@ -65,7 +66,7 @@ export function SlotDecoration({ id, catalog }: { id: AnyItemId; catalog?: Avata
       : <g data-accessory={id}><FaceDecoration id={id as never} /></g>
     case 'hand': return <g data-accessory={id}><HandDecoration id={id as never} /></g>
     case 'back': return <g data-back={id}><BackDecoration id={id as never} /><BackFrontDecoration id={id as never} /></g>
-    case 'skin': return <SkinSpecimen id={id} />
+    case 'skin': return isGrainSkin(id) ? <GrainSpecimen id={id} pixelsPerUnit={pixelsPerUnit} /> : <SkinSpecimen id={id} />
   }
 }
 
@@ -84,6 +85,6 @@ export function DecorationSwatch({ id, size = 112, label, catalog }: { id: AnyIt
   const viewBox = item.swatchViewBox ?? (zones.includes('screen') ? '255 404 514 436' : zones.includes('rim') ? '346 300 546 590' : swatchViewBox[item.slot])
   return <svg width={size} height={size} viewBox={viewBox} fill="none" role="img" aria-label={label ?? `${item.name} specimen`}
     className="dca-swatch dca-part-robot" data-expression="neutral" data-slot={item.slot} data-effects="static">
-    <SlotDecoration id={id} catalog={activeCatalog} />
+    <SlotDecoration id={id} catalog={activeCatalog} pixelsPerUnit={size / Number(viewBox.split(' ')[2])} />
   </svg>
 }

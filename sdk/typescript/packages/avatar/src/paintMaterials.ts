@@ -21,6 +21,8 @@ export const paintMaterials = {
   'plush-fleece': { shadow: '#6b2341', accent: '#f472b6' },
   prism: { shadow: '#151830', accent: '#a276ff' },
   void: { shadow: '#030206', accent: '#8b5cf6' },
+  afterglow: { shadow: '#22304a', accent: '#e3247f' },
+  'blue-hour': { shadow: '#1b2450', accent: '#7a62f2' },
   'rain-jacket': { shadow: '#0b0818', accent: '#ff2e88' },
   'moonsilver-mail': { shadow: '#2a3448', accent: '#dfe8f5' },
   'brass-plating': { shadow: '#4a2c10', accent: '#f3d27a' },

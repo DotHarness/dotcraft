@@ -565,6 +565,7 @@
 @keyframes dca-fx-void-light { 0%, 58%, 80%, 100% { opacity: 1; transform: scale(1); animation-timing-function: ease-in; } 65%, 71% { opacity: 0; transform: scale(.55); animation-timing-function: ease-out; } }
 @keyframes dca-fx-void-burst { 0%, 70%, 100% { opacity: 0; transform: scale(.35); animation-timing-function: cubic-bezier(.2, .8, .4, 1); } 74% { opacity: 1; transform: scale(1); } 77.5% { opacity: 0; transform: scale(1.25); } }
 
+@keyframes dca-fx-grain-light { 0%, 62%, 80%, 100% { opacity: 1; } 67.5%, 73% { opacity: .05; } }
 @keyframes dca-fx-prism-glint { 0%, 12%, 100% { opacity: 0; } 5% { opacity: .62; } }
 @keyframes dca-fx-prism-beam { 0%, 60% { opacity: 1; transform: translateX(-190px); animation-timing-function: ease-in; } 63.5%, 76% { opacity: 1; transform: translateX(0); } 80%, 100% { opacity: 0; transform: translateX(0); } }
 @keyframes dca-fx-prism-fan { 0%, 63%, 86%, 100% { opacity: 0; } 65%, 78% { opacity: .92; } }
@@ -593,6 +594,7 @@
 .dca-robot[data-effects='live'] .dca-fx-void-light { animation: dca-fx-void-light 12s infinite; }
 .dca-robot[data-effects='live'] .dca-fx-void-burst { animation: dca-fx-void-burst 12s infinite; }
 .dca-robot[data-effects='live'] .dca-fx-staff-orb { animation: dca-fx-staff-orb 2.8s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-fx-grain-light { animation: dca-fx-grain-light 12s ease-in-out infinite; }
 .dca-robot[data-effects='live'] .dca-fx-prism-glint { animation: dca-fx-prism-glint 4s ease-in-out infinite; }
 .dca-robot[data-effects='live'] .dca-fx-prism-beam { animation: dca-fx-prism-beam 12s linear infinite; }
 .dca-robot[data-effects='live'] .dca-fx-prism-fan { animation: dca-fx-prism-fan 12s ease-out infinite; }

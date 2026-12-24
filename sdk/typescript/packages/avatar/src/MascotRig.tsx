@@ -1,6 +1,7 @@
 import { useId, type CSSProperties, type JSX, type ReactNode } from 'react'
 import { Faces } from './Faces.js'
 import { mascotPaletteOf, type PaletteLookup } from './palette.js'
+import { GRAIN_MARK, type GrainFigure } from './GrainSkins.js'
 import { RigMaterial, RigMaterialClip } from './RigMaterial.js'
 import { antennaNeckPath, BODY_SHELL_PATH, VISOR_PATH } from './rigGeometry.js'
 
@@ -30,6 +31,7 @@ interface MascotRobotProps {
   front?: ReactNode
   surface?: ReactNode
   paint?: BodyPaint
+  figure?: GrainFigure
   expression?: MascotExpression
   light?: MascotLight
   size?: number
@@ -46,7 +48,7 @@ export function MascotRig({
   size = 48,
   className,
   style,
-  avatar, paletteRegistry, top, headBack, back, front, surface, paint, baseFace, accessory, faceplate, held, antenna = 'ball'
+  avatar, paletteRegistry, top, headBack, back, front, surface, paint, figure, baseFace, accessory, faceplate, held, antenna = 'ball'
 }: MascotRobotProps): JSX.Element {
   const uid = useId().replace(/:/g, '')
   const blue = `dca-part-blue-${uid}`
@@ -58,8 +60,10 @@ export function MascotRig({
   const materialClip = `dca-part-material-clip-${uid}`
   const lightFill =
     light === 'error' ? 'var(--dca-error, #dc2626)' : light === 'success' ? 'var(--dca-success, #16a34a)' : `url(#${yellow})`
-  const glowFill = light === 'error' ? 'var(--dca-error, #dc2626)' : light === 'success' ? 'var(--dca-success, #16a34a)' : '#f6b500'
+  const glowFill = light === 'error' ? 'var(--dca-error, #dc2626)' : light === 'success' ? 'var(--dca-success, #16a34a)' : figure ? GRAIN_MARK : '#f6b500'
   const star = antenna === 'star'
+  const outline = figure?.field ?? '#fff'
+  const face = figure ? { mark: GRAIN_MARK, accent: GRAIN_MARK } : { mark: `url(#${blueMark})`, accent: `url(#${yellow})` }
 
   const palette = mascotPaletteOf(avatar, paletteRegistry)
   const body0 = palette.bodyD
@@ -68,7 +72,7 @@ export function MascotRig({
   const mark0 = palette.markD
   const mark1 = palette.markM
   const mark2 = palette.markL
-  const softShadowColor = paint?.shadow ?? palette.shadow
+  const softShadowColor = figure?.core ?? paint?.shadow ?? palette.shadow
   const innerLiftColor = paint?.shadow ?? (avatar ? palette.shadow : '#163a88')
   const propMark = avatar ? palette.markD : '#3161f7'
   const laptopLine = palette.markL
@@ -80,6 +84,10 @@ export function MascotRig({
     overflow: 'visible',
     ...style
   } as CSSProperties
+
+  const antennaLight = star
+    ? <path className="dca-part-light" d={STAR_ANTENNA} fill={lightFill} stroke={lightFill} strokeWidth="6" strokeLinejoin="round" filter={figure?.screenFilter} />
+    : <circle className="dca-part-light" cx="512" cy="229" r="73" fill={lightFill} filter={figure?.screenFilter} />
 
   return (
     <svg
@@ -99,7 +107,7 @@ export function MascotRig({
           <stop offset=".46" stopColor={body1} />
           <stop offset="1" stopColor={body2} />
         </linearGradient>}
-        <RigMaterialClip id={materialClip} />
+        {figure ? figure.defs : <RigMaterialClip id={materialClip} />}
         <linearGradient className="dca-paint-mark" id={blueMark} x1="380" y1="696" x2="492" y2="557" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor={mark0} style={{ '--dca-stop': mark0 } as CSSProperties} />
           <stop offset=".55" stopColor={mark1} style={{ '--dca-stop': mark1 } as CSSProperties} />
@@ -123,30 +131,28 @@ export function MascotRig({
       <g transform="translate(512 528) scale(1.3) translate(-512 -512)">
         {back}
         {headBack}
-        <g filter={`url(#${softShadow})`}>
-          <path d={BODY_SHELL_PATH} fill="#fff" />
+        <g filter={figure ? figure.figureFilter : `url(#${softShadow})`}>
+          <path d={BODY_SHELL_PATH} fill={outline} />
           {/* Centered on the blue band (233 / 791) with uniform capsule halo so the outline survives raised-arm rotations. */}
-          <rect className="dca-part-arm-l-w" x="151" y="476" width="164" height="247" rx="82" fill="#fff" />
-          <rect className="dca-part-arm-r-w" x="709" y="476" width="164" height="247" rx="82" fill="#fff" />
-          {!top && <path d={antennaNeckPath(star ? 359 : 337)} fill="#fff" stroke="#fff" strokeWidth="84" strokeLinejoin="round" strokeLinecap="round" />}
+          <rect className="dca-part-arm-l-w" x="151" y="476" width="164" height="247" rx="82" fill={outline} />
+          <rect className="dca-part-arm-r-w" x="709" y="476" width="164" height="247" rx="82" fill={outline} />
+          {!top && <path d={antennaNeckPath(star ? 359 : 337)} fill={outline} stroke={outline} strokeWidth="84" strokeLinejoin="round" strokeLinecap="round" />}
           {!top && (star
-            ? <path className="dca-part-antenna-w" d={STAR_ANTENNA} fill="#fff" stroke="#fff" strokeWidth="86" strokeLinejoin="round" />
-            : <circle className="dca-part-antenna-w" cx="512" cy="229" r="116" fill="#fff" />)}
+            ? <path className="dca-part-antenna-w" d={STAR_ANTENNA} fill={outline} stroke={outline} strokeWidth="86" strokeLinejoin="round" />
+            : <circle className="dca-part-antenna-w" cx="512" cy="229" r="116" fill={outline} />)}
         </g>
 
-        <RigMaterial clipId={materialClip} paintId={blue} shadowId={innerLift} surface={surface} antenna={top ? undefined : star ? 359 : 337} />
-        <path d={VISOR_PATH} fill="#fff" />
+        {!figure && <RigMaterial clipId={materialClip} paintId={blue} shadowId={innerLift} surface={surface} antenna={top ? undefined : star ? 359 : 337} />}
+        <path d={VISOR_PATH} fill={figure?.core ?? '#fff'} filter={figure?.screenFilter} />
         {!top && (star
-          ? <path className="dca-part-glow" d={STAR_ANTENNA} fill={glowFill} stroke={glowFill} strokeWidth="30" strokeLinejoin="round" />
-          : <circle className="dca-part-glow" cx="512" cy="229" r="96" fill={glowFill} />)}
-        {top ?? (star
-          ? <path className="dca-part-light" d={STAR_ANTENNA} fill={lightFill} stroke={lightFill} strokeWidth="6" strokeLinejoin="round" />
-          : <circle className="dca-part-light" cx="512" cy="229" r="73" fill={lightFill} />)}
+          ? <path className="dca-part-glow" d={STAR_ANTENNA} fill={glowFill} stroke={glowFill} strokeWidth="30" strokeLinejoin="round" filter={figure?.screenFilter} />
+          : <circle className="dca-part-glow" cx="512" cy="229" r="96" fill={glowFill} filter={figure?.screenFilter} />)}
+        {top ?? (figure ? light !== 'default' && <g transform="translate(512 229) scale(1.45) translate(-512 -229)" opacity=".9">{antennaLight}</g> : antennaLight)}
 
         {held && <g className="dca-part-arm-l">{held}</g>}
         {accessory}
         {faceplate?.plate}
-        <g className="dca-face-motion">{faceplate ? faceplate.eyes : <Faces baseFace={baseFace} mark={`url(#${blueMark})`} accent={`url(#${yellow})`} />}</g>
+        <g className="dca-face-motion" filter={faceplate ? undefined : figure?.glowFilter}>{faceplate ? faceplate.eyes : <Faces baseFace={baseFace} {...face} />}</g>
         {front}
 
         {/* A white frame would melt into the white face screen behind it, so the lid

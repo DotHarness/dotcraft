@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.0 |
+| **Version** | 0.24.1 |
 | **Status** | Draft |
-| **Date** | 2026-12-19 |
+| **Date** | 2026-12-25 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
 Purpose: define the shared `@dotcraft/avatar` system: the equipment slots an avatar exposes, the item
@@ -47,7 +47,7 @@ Out of scope:
   cover the screen only by supplying its own four expression layers (neutral, happy, operator,
   sleep) driven by the same expression state, blink, and gaze gestures.
 - Paint stays flat and sparse: one silhouette, at most two color planes, and at most one accent.
-  Gradients and filters are reserved for paint-replacing skins and glow effects.
+  Gradients and filters are reserved for paint-replacing and whole-figure skins and glow effects.
 - Every item must be recognizable when worn at standard avatar size and must not fight the robot's
   silhouette. Items that fail either test are removed rather than kept for count.
 
@@ -97,7 +97,7 @@ names an item missing from the active registry, rendering treats that slot as `'
 | `face` | Brow band, a faceplate over the screen, or a rim site | Brow and rim items never paint on the screen. Rim items mount at one of two rim sites (section 6), combine with every hat, and are exclusive with brow items and faceplates because they share the slot. A faceplate replaces the native face with its own expression layers and stays visible at compact size because it defines the head silhouette. |
 | `hand` | Screen-left hand | Follows the arm and stows for laptop and question-sign work props. An item with a working story, such as a conducting item or a tool, stays in hand while working (sections 8.1 and 8.2). |
 | `back` | Behind the body, with an optional front layer under the work props | Wings, capes, packs, ribbons, rings, orbits, and auras. An orbiting body renders its far half behind and its near half in front, switching layer only where it is clear of the robot silhouette. A creature that holds on to the robot draws its gripping parts in the front layer. |
-| `skin` | Body and arm material | Overlay skins keep the palette paint, whereas paint skins replace it. Face marks keep the palette in both kinds. |
+| `skin` | Body and arm material, or the whole figure | Overlay skins keep the palette paint, whereas paint skins replace it. Face marks keep the palette in both kinds. A whole-figure skin replaces the outline, body, arms, antenna, and screen as well (section 9.3). |
 
 Slot precedence for derivation and conflict resolution is `head > face > hand > back > skin`.
 
@@ -202,7 +202,7 @@ JSON tuple so any sample in a batch can be replayed.
 
 | Tier | Size | Renders |
 |------|------|---------|
-| `compact` | ≤ 20px | Head and back silhouettes, faceplates, and paint skins as static paint. Brow, rim, and hand items, overlay skins, work props, detail layers, and effects are hidden. No motion. |
+| `compact` | ≤ 20px | Head and back silhouettes, faceplates, and paint and whole-figure skins as static paint without filters. Brow, rim, and hand items, overlay skins, work props, detail layers, and effects are hidden. No motion. |
 | `standard` | 21–43px | Every equipped item. Effects show their static frame. |
 | `full` | ≥ 44px with motion enabled | Effects animate. |
 
@@ -373,7 +373,8 @@ idle fidget, and a higher layer takes over at once.
 Effects live in the SVG document and are driven by CSS, so they inherit the avatar's pause,
 reduced-motion, and motion-off rules. Allowed techniques are animated gradient stops, transforms on
 item groups with a declared pivot, opacity keyframes, motion paths, and static SVG filters. Filters
-are never animated or placed under an animated transform. No WebGL, canvas, SMIL, or per-frame
+are never animated or placed under an animated transform, except by a whole-figure skin (section 9.3).
+No WebGL, canvas, SMIL, or per-frame
 JavaScript. The decoration event clock continues to own head-item responses to done, greeting,
 acknowledge, and blocked.
 
@@ -405,7 +406,30 @@ owns its reaction:
 
 All of this is gated on `data-effects="live"`.
 
+### 9.3 Whole-figure skins
+
+A whole-figure skin makes the robot out of one material, so no white outline separates it from the
+page. Afterglow and Blue hour are sprayed light: soft lights over a dark core, breaking into grain at
+the edge.
+
+- One field covers the outline, body, both arms, and antenna at rest. A moving arm or antenna keeps
+  its own part of the field, while the grain stays fixed to the body.
+- The screen is the field's dark core. Face marks are off-white and glow instead of keeping the
+  palette, because palette marks would not read on it. They take no energy or held-item tint. A
+  faceplate still replaces the screen.
+- The antenna shows no light at rest. An error or success colours its whole tip, and a story that
+  flashes the antenna lights the tip off-white.
+- Grain is sized in screen pixels, one to two per dot, so it stays fine at every size and display
+  scale. It is drawn by static filters that move with the body, which is the one exception to the
+  filter rule above. A whole-figure skin therefore keeps to three filters and has none at compact size.
+- The signature beat dims the lights to the core, then brings them back one after another across the
+  body. Reasoning energy washes the same field in the material accent.
+- Worn items and work props keep their own contours.
+- Whole-figure skins are built in. Extension packs register overlay and paint skins only.
+
 ## 10. Paint Contract For New Items
+
+These rules apply to every item except whole-figure skins, which follow section 9.3.
 
 - Recognizable objects with natural colors, rounded silhouettes, and a white outer contour. A
   creature is one silhouette; only limbs and props in front of it keep their own outline.

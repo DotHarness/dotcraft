@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { AppearanceRig } from './AppearanceRig.js'
 import type { AvatarPose, MotionMode, AvatarExpression, AvatarGesture } from './characters.js'
 import type { BackId, FaceId, HandId, HeadId, SkinId } from './items.js'
@@ -11,6 +11,7 @@ import { FaceDecoration, faceplateOf } from './FaceDecorations.js'
 import { HandDecoration } from './HandDecorations.js'
 import { BackDecoration, BackFrontDecoration, hasFrontPart } from './BackDecorations.js'
 import { SkinOverlay, SkinPaintSurface, skinPaint } from './SkinDecorations.js'
+import { grainFigure, isGrainSkin } from './GrainSkins.js'
 import { materialBounds } from './RigMaterial.js'
 import { useAvatarCatalog, useOutfit, type AvatarCatalog } from './pack.js'
 import { useMotionEnvironment, useOnscreen, useTransitionPause } from './environment.js'
@@ -50,6 +51,7 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
   const { appearance, catalog: activeCatalog } = useOutfit(storedAppearance, useAvatarCatalog(catalog))
   const { registry } = activeCatalog
   const ref = useRef<HTMLSpanElement>(null)
+  const uid = useId().replace(/:/g, '')
   const tier = sizeTier(size)
   const compact = tier === 'compact'
   const visible = useOnscreen(ref, motion !== 'off' && !compact)
@@ -122,7 +124,8 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
       ? (customSkin.kind === 'paint' ? { render: customSkin.renderPaint, shadow: customSkin.paintMaterial.shadow } : undefined)
       : isItemId(skinId) ? skinPaint(skinId as SkinId) : undefined
 
-  const overlay = compact || skinId === 'none'
+  const figure = isGrainSkin(skinId) ? grainFigure(skinId, size, uid, compact) : undefined
+  const overlay = compact || figure || skinId === 'none'
     ? undefined
     : customSkin?.slot === 'skin'
       ? (customSkin.kind === 'paint'
@@ -194,7 +197,7 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
       <g className="dca-body-motion"><g className={classes}>
         <AppearanceRig appearance={appearance} pose={pose} expression={animated ? shownExpression : expression}
           top={top} headBack={headBack} held={heldNode} accessory={accessory}
-          faceplate={faceplate} back={back} front={front} surface={overlay} paint={paint} paletteRegistry={registry} />
+          faceplate={faceplate} back={back} front={front} surface={overlay} paint={paint} figure={figure} paletteRegistry={registry} />
       </g></g>
       {fullMotion && pose === 'working' && heldStory === 'tool' && !exiting && <ToolStoryFx hand={handId} />}
       {fullMotion && clip && <ClipFx clip={clip} />}
