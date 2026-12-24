@@ -127,15 +127,8 @@ internal sealed class OpenAIResponsesLiteTransport(ResponsesClient responsesClie
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(wireBody);
-        using var content = new ResponsesRequestContent(wireBody.ToMemory());
-        var requestOptions = new RequestOptions
-        {
-            BufferResponse = false,
-            CancellationToken = cancellationToken
-        };
-        var result = await _responsesClient.CreateResponseAsync(content, requestOptions)
-            .ConfigureAwait(false);
-        using var response = result.GetRawResponse();
+        using var response = await SendStreamingRequestAsync(wireBody, cancellationToken).ConfigureAwait(false);
+        wireBody = null!;
         if (response.ContentStream == null)
             throw new IOException("Responses SSE response did not contain a content stream.");
 
@@ -144,6 +137,21 @@ internal sealed class OpenAIResponsesLiteTransport(ResponsesClient responsesClie
         {
             yield return update;
         }
+    }
+
+    private async Task<PipelineResponse> SendStreamingRequestAsync(
+        BinaryData wireBody,
+        CancellationToken cancellationToken)
+    {
+        using var content = new ResponsesRequestContent(wireBody.ToMemory());
+        var requestOptions = new RequestOptions
+        {
+            BufferResponse = false,
+            CancellationToken = cancellationToken
+        };
+        var result = await _responsesClient.CreateResponseAsync(content, requestOptions)
+            .ConfigureAwait(false);
+        return result.GetRawResponse();
     }
 
     internal static async IAsyncEnumerable<StreamingResponseUpdate> ReadStreamingResponseAsync(

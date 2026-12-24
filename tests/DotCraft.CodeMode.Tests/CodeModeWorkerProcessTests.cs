@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using DotCraft.CLI;
+using DotCraft.Processes;
 
 namespace DotCraft.CodeMode.Tests;
 
@@ -142,6 +143,73 @@ public sealed class CodeModeWorkerProcessTests
         Assert.Equal("failed", done["payload"]!["outcome"]!.GetValue<string>());
         Assert.Contains("boom", done["payload"]!["error"]!.GetValue<string>());
         Assert.Contains(":3", done["payload"]!["stack"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Cell_ReusesSyncedCatalogAcrossCells()
+    {
+        await using var worker = await Worker.StartAsync();
+        await worker.WriteAsync("worker", "catalog.sync", new JsonObject
+        {
+            ["catalogId"] = "cat-1",
+            ["toolsJson"] = """[{"name":"Alpha","description":"Alpha tool"}]""",
+            ["aliasesJson"] = """{"alpha_alias":"Alpha"}"""
+        });
+
+        for (var i = 1; i <= 2; i++)
+        {
+            var payload = StartPayload("text(ALL_TOOLS.length + ':' + typeof tools.alpha_alias);");
+            payload.Remove("tools");
+            payload.Remove("aliases");
+            payload["catalogId"] = "cat-1";
+            await worker.WriteAsync($"cell_{i}", "cell.start", payload);
+            Assert.Equal("1:function", (await worker.ReadAsync())["payload"]!["text"]!.GetValue<string>());
+            Assert.Equal("completed", (await worker.ReadAsync())["payload"]!["outcome"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public async Task WorkerHost_ReclaimsIdleWorkerAndRestartsOnNextCell()
+    {
+        _ = typeof(CommandLineArgs).Assembly;
+        var tempDir = Directory.CreateTempSubdirectory("codemode-idle-").FullName;
+        try
+        {
+            var limits = new CodeModeLimits { WorkerIdleTimeout = TimeSpan.FromMilliseconds(200) };
+            await using var host = new CodeModeWorkerHost(new ManagedChildProcessFactory(), tempDir, limits);
+
+            var first = await host.StartCellAsync(StartPayload("text('one');"), CancellationToken.None);
+            Assert.Equal("one", await ReadTextAndFinishAsync(first));
+            Assert.True(host.HasRunningWorker);
+
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (host.HasRunningWorker && DateTime.UtcNow < deadline)
+                await Task.Delay(50);
+            Assert.False(host.HasRunningWorker);
+
+            var second = await host.StartCellAsync(StartPayload("text('two');"), CancellationToken.None);
+            Assert.Equal("two", await ReadTextAndFinishAsync(second));
+            Assert.True(host.HasRunningWorker);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+
+        static async Task<string> ReadTextAndFinishAsync(CodeModeCellSession session)
+        {
+            string? text = null;
+            await foreach (var evt in session.Events.ReadAllAsync())
+            {
+                var frame = Assert.IsType<CodeModeCellEvent.Frame>(evt).Value;
+                if (frame.Type == "cell.output")
+                    text = frame.Payload?["text"]?.GetValue<string>();
+                if (frame.Type == "cell.done")
+                    break;
+            }
+            session.Release();
+            return text ?? string.Empty;
+        }
     }
 
     private static JsonObject StartPayload(string source, JsonObject? store = null) => new()

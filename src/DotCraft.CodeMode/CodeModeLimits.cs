@@ -19,5 +19,6 @@ public sealed record CodeModeLimits
     public int MaxFrameBytes { get; init; } = 16 * 1024 * 1024;
     public int MaxStderrBytes { get; init; } = 1024 * 1024;
     public TimeSpan WorkerStartTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan WorkerIdleTimeout { get; init; } = TimeSpan.FromMinutes(3);
     public TimeSpan CancelGrace { get; init; } = TimeSpan.FromSeconds(5);
 }

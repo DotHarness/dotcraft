@@ -137,6 +137,8 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
             sdkUpdates = CaptureProviderHistoryAsync(sdkUpdates, providerHistory, cancellationToken);
         var callState = new ResponsesToolSearchMapper.ResponsesOutputCallState(
             ResponsesToolSearchMapper.CollectFreeformParameters(preparedOptions), preparedResponse.LiteToolCalls);
+        canonicalInput = null;
+        preparedResponse = null!;
         var normalizedUpdates = ResponsesToolSearchMapper.NormalizeToolSearchCalls(
             sdkUpdates,
             callState,

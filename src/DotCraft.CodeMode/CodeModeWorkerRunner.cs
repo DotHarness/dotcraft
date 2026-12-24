@@ -21,6 +21,7 @@ public static class CodeModeWorkerRunner
         await using var errorWriter = new StreamWriter(error, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
         await using var connection = new ScriptProtocolConnection(input, output, new CodeModeLimits().MaxFrameBytes);
         var cells = new ConcurrentDictionary<string, WorkerCell>(StringComparer.Ordinal);
+        var catalogs = new ConcurrentDictionary<string, (string ToolsJson, string AliasesJson)>(StringComparer.Ordinal);
         var running = new ConcurrentDictionary<Task, byte>();
         try
         {
@@ -30,9 +31,22 @@ public static class CodeModeWorkerRunner
             {
                 switch (frame.Type)
                 {
+                    case CodeModeProtocol.CatalogSync:
+                        var syncPayload = frame.Payload as JsonObject
+                            ?? throw new ScriptProtocolException("protocol_message_invalid", "catalog.sync requires an object payload.");
+                        var catalogId = syncPayload["catalogId"]?.GetValue<string>()
+                            ?? throw new ScriptProtocolException("protocol_message_invalid", "catalog.sync requires catalogId.");
+                        var toolsJson = syncPayload["toolsJson"]?.GetValue<string>()
+                            ?? throw new ScriptProtocolException("protocol_message_invalid", "catalog.sync requires toolsJson.");
+                        var aliasesJson = syncPayload["aliasesJson"]?.GetValue<string>() ?? "{}";
+                        catalogs[catalogId] = (toolsJson, aliasesJson);
+                        break;
                     case CodeModeProtocol.CellStart:
-                        var cell = new WorkerCell(frame.Scope, frame.Payload as JsonObject
-                            ?? throw new ScriptProtocolException("protocol_message_invalid", "cell.start requires an object payload."));
+                        var cell = new WorkerCell(
+                            frame.Scope,
+                            frame.Payload as JsonObject
+                                ?? throw new ScriptProtocolException("protocol_message_invalid", "cell.start requires an object payload."),
+                            catalogs);
                         if (!cells.TryAdd(cell.Id, cell))
                             throw new ScriptProtocolException("protocol_cell_duplicate", $"Cell '{cell.Id}' is already running.");
                         var task = Task.Factory.StartNew(
@@ -251,15 +265,28 @@ public static class CodeModeWorkerRunner
         private long _outputBytes;
         private volatile string? _cancelReason;
 
-        public WorkerCell(string id, JsonObject payload)
+        public WorkerCell(
+            string id,
+            JsonObject payload,
+            ConcurrentDictionary<string, (string ToolsJson, string AliasesJson)>? catalogs = null)
         {
             Id = id;
             Source = payload["source"]?.GetValue<string>()
                 ?? throw new ScriptProtocolException("protocol_message_invalid", "cell.start requires source.");
-            var tools = payload["tools"] as JsonArray
-                ?? throw new ScriptProtocolException("protocol_message_invalid", "cell.start requires tools.");
-            ToolsJson = tools.ToJsonString();
-            AliasesJson = (payload["aliases"] as JsonObject ?? new JsonObject()).ToJsonString();
+            if (payload["catalogId"]?.GetValue<string>() is { } catalogId)
+            {
+                if (catalogs is null || !catalogs.TryGetValue(catalogId, out var synced))
+                    throw new ScriptProtocolException("protocol_message_invalid", $"cell.start references unknown catalog '{catalogId}'.");
+                ToolsJson = synced.ToolsJson;
+                AliasesJson = synced.AliasesJson;
+            }
+            else
+            {
+                var tools = payload["tools"] as JsonArray
+                    ?? throw new ScriptProtocolException("protocol_message_invalid", "cell.start requires tools.");
+                ToolsJson = tools.ToJsonString();
+                AliasesJson = (payload["aliases"] as JsonObject ?? new JsonObject()).ToJsonString();
+            }
             var limits = payload["limits"] as JsonObject
                 ?? throw new ScriptProtocolException("protocol_message_invalid", "cell.start requires limits.");
             EngineLimits = new ScriptEngineLimits(

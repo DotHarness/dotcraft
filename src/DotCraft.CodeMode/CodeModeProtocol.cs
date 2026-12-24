@@ -7,6 +7,7 @@ internal static class CodeModeProtocol
     public const string WorkerKind = "code-mode";
     public const string WorkerScope = "worker";
     public const string Ready = "ready";
+    public const string CatalogSync = "catalog.sync";
     public const string CellStart = "cell.start";
     public const string CellCancel = "cell.cancel";
     public const string CallRequest = "call.request";

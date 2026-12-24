@@ -31,8 +31,10 @@ internal sealed class CodeModeExecRuntime(CodeModeExecDependencies dependencies)
         CodeModeCellSession session;
         try
         {
+            var catalog = dependencies.Surface.GetCatalogSnapshot();
             session = await dependencies.Host.StartCellAsync(
-                StartPayload(program, context.ThreadId),
+                catalog,
+                StartPayload(program, context.ThreadId, catalog.Id),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (CodeModeUnavailableException ex)
@@ -51,26 +53,13 @@ internal sealed class CodeModeExecRuntime(CodeModeExecDependencies dependencies)
             cancellationToken).ConfigureAwait(false);
     }
 
-    private JsonObject StartPayload(CodeModeProgram program, string threadId)
+    private JsonObject StartPayload(CodeModeProgram program, string threadId, string catalogId)
     {
         var limits = dependencies.Host.Limits;
-        var tools = new JsonArray();
-        foreach (var tool in dependencies.Surface.Tools)
-        {
-            tools.Add(new JsonObject
-            {
-                ["name"] = tool.JsName,
-                ["description"] = tool.Declaration
-            });
-        }
-        var aliases = new JsonObject();
-        foreach (var (alias, target) in dependencies.Surface.Aliases)
-            aliases[alias] = target;
         return new JsonObject
         {
             ["source"] = program.Source,
-            ["tools"] = tools,
-            ["aliases"] = aliases,
+            ["catalogId"] = catalogId,
             ["store"] = dependencies.Store.Snapshot(threadId),
             ["limits"] = new JsonObject
             {
