@@ -7,10 +7,8 @@ import type { MessageKey } from '../../../shared/locales'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import type { DailyGiftRoll } from '../../pet/dailyCheckInModel'
 import { useDailyCheckInStore } from '../../pet/dailyCheckInStore'
+import { clearDailyGift, presentDailyCheckIn, useGiftStore } from '../../pet/giftStore'
 import { usePetStore } from '../../pet/petStore'
-import { useConversationStore } from '../../stores/conversationStore'
-import { useFeatureGuideStore } from '../../stores/featureGuideStore'
-import { useTransientOverlayStore } from '../../stores/transientOverlayStore'
 import { useUIStore } from '../../stores/uiStore'
 import { prefersReducedMotion } from '../../utils/appearance'
 import { useDocumentThemeMode } from '../../utils/theme'
@@ -228,15 +226,9 @@ export function DailyCheckInDialog(): JSX.Element | null {
 
   const open = useDailyCheckInStore((state) => state.open)
   const lastRoll = useDailyCheckInStore((state) => state.lastRoll)
-  const requestAutoOpen = useDailyCheckInStore((state) => state.requestAutoOpen)
   const closeDialog = useDailyCheckInStore((state) => state.closeDialog)
   const setLastRoll = useDailyCheckInStore((state) => state.setLastRoll)
-
-  const featureGuideActive = useFeatureGuideStore((state) => state.active)
-  const featureGuidesReady = useFeatureGuideStore((state) => state.settings !== null)
-  const idle = useConversationStore((state) => state.turnStatus === 'idle')
-  const settingsOpen = useUIStore((state) => state.settingsOpen)
-  const overlayOpen = useTransientOverlayStore((state) => state.topDepth > 0)
+  const hasStage = useGiftStore((state) => state.stages > 0)
 
   const status = resolveDailyCheckInStatus(petSettings.checkIn, todayKey)
   const [phase, setPhase] = useState<DailyCheckInPhase>('unopened')
@@ -256,28 +248,17 @@ export function DailyCheckInDialog(): JSX.Element | null {
     }
   }, [])
 
-  const eligible =
-    hydrated &&
-    petSettings.visible &&
-    petSettings.customization &&
-    !status.claimedToday &&
-    featureGuidesReady &&
-    featureGuideActive === null &&
-    idle &&
-    !settingsOpen &&
-    !overlayOpen
-
   useEffect(() => {
-    if (!eligible) return
-    const sync = (): void => {
-      // A guide can take the slot in the same commit that made the check-in eligible.
-      if (useFeatureGuideStore.getState().active !== null) return
-      if (document.visibilityState === 'visible') requestAutoOpen(todayKey)
-    }
-    sync()
-    document.addEventListener('visibilitychange', sync)
-    return () => document.removeEventListener('visibilitychange', sync)
-  }, [eligible, todayKey, requestAutoOpen])
+    presentDailyCheckIn(todayKey)
+  }, [
+    hydrated,
+    petSettings.visible,
+    petSettings.customization,
+    petSettings.autoCollect,
+    status.claimedToday,
+    todayKey,
+    hasStage
+  ])
 
   useEffect(() => {
     if (!open) return
@@ -309,9 +290,8 @@ export function DailyCheckInDialog(): JSX.Element | null {
       window.clearTimeout(timerRef.current)
       timerRef.current = null
     }
-    const defer = phase === 'unopened'
-    closeDialog(todayKey, defer)
-    if (!defer) setPhase('claimed')
+    closeDialog()
+    if (phase !== 'unopened') setPhase('claimed')
   }
 
   if (!open) return null
@@ -320,6 +300,7 @@ export function DailyCheckInDialog(): JSX.Element | null {
     if (phase === 'opening') return
     const roll = claimDailyCheckIn(todayKey)
     if (!roll) return
+    clearDailyGift()
     setLastRoll(roll)
     if (prefersReducedMotion()) {
       setPhase('revealed')
@@ -335,17 +316,17 @@ export function DailyCheckInDialog(): JSX.Element | null {
 
   const handleWear = (): void => {
     if (lastRoll) wear(lastRoll.itemId)
-    closeDialog(todayKey, false)
+    closeDialog()
     setPhase('claimed')
   }
 
   const handleKeep = (): void => {
-    closeDialog(todayKey, false)
+    closeDialog()
     setPhase('claimed')
   }
 
   const handleOpenBag = (): void => {
-    closeDialog(todayKey, false)
+    closeDialog()
     useUIStore.getState().openSettings('pet')
   }
 

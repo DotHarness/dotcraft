@@ -1,5 +1,7 @@
 import { create } from 'zustand'
-import type { ItemId } from '@dotcraft/avatar'
+import type { ItemId, Rarity } from '@dotcraft/avatar'
+import { resolveDailyCheckInStatus } from '../../shared/dailyCheckIn'
+import { useDailyCheckInStore } from './dailyCheckInStore'
 import { showFindToast } from './findToast'
 import { usePetStore } from './petStore'
 
@@ -14,9 +16,17 @@ interface Gift {
   collecting?: boolean
 }
 
+interface DailyGift {
+  key: number
+  date: string
+  rarity: Rarity
+  collecting?: boolean
+}
+
 interface GiftState {
   /** Unopened finds. The item is already in the bag, so a restart simply drops them. */
   gifts: Gift[]
+  dailyGift: DailyGift | null
   opened: Gift | null
   dropRevision: number
   openRevision: number
@@ -27,9 +37,18 @@ interface GiftState {
 }
 
 let nextKey = 1
+let dailyCollectTimer: number | null = null
+
+export function cancelDailyCollect(): void {
+  if (dailyCollectTimer !== null) {
+    window.clearTimeout(dailyCollectTimer)
+    dailyCollectTimer = null
+  }
+}
 
 export const useGiftStore = create<GiftState>((set, get) => ({
   gifts: [],
+  dailyGift: null,
   opened: null,
   dropRevision: 0,
   openRevision: 0,
@@ -47,7 +66,12 @@ export const useGiftStore = create<GiftState>((set, get) => ({
     set({ opened: null })
   },
   clearWaiting() {
-    set({ gifts: [] })
+    cancelDailyCollect()
+    const waitingDaily = get().dailyGift
+    set({ gifts: [], dailyGift: null })
+    if (waitingDaily) {
+      usePetStore.getState().claimDailyCheckIn(waitingDaily.date)
+    }
   }
 }))
 
@@ -66,6 +90,34 @@ function scheduleCollect(key: number): void {
   }, COLLECT_DELAY_MS)
 }
 
+function scheduleDailyCollect(key: number, todayKey: string): void {
+  cancelDailyCollect()
+  dailyCollectTimer = window.setTimeout(() => {
+    dailyCollectTimer = null
+    const pet = usePetStore.getState()
+    const current = useGiftStore.getState().dailyGift
+    if (
+      !pet.settings.autoCollect ||
+      !pet.settings.visible ||
+      !pet.settings.customization ||
+      !current ||
+      current.key !== key ||
+      useDailyCheckInStore.getState().open
+    ) {
+      return
+    }
+    useGiftStore.setState({ dailyGift: { ...current, collecting: true } })
+    dailyCollectTimer = window.setTimeout(() => {
+      dailyCollectTimer = null
+      const after = useGiftStore.getState().dailyGift
+      if (!after || after.key !== key) return
+      useGiftStore.setState({ dailyGift: null })
+      const roll = usePetStore.getState().claimDailyCheckIn(todayKey)
+      if (roll) showFindToast(roll.itemId)
+    }, COLLECT_DURATION_MS)
+  }, COLLECT_DELAY_MS)
+}
+
 export function presentFind(id: ItemId): void {
   if (useGiftStore.getState().stages === 0) {
     showFindToast(id)
@@ -77,6 +129,44 @@ export function presentFind(id: ItemId): void {
     dropRevision: state.dropRevision + 1
   }))
   if (usePetStore.getState().settings.autoCollect) scheduleCollect(key)
+}
+
+export function presentDailyCheckIn(todayKey: string): void {
+  const pet = usePetStore.getState()
+  if (!pet.hydrated || !pet.settings.visible || !pet.settings.customization) return
+  const status = resolveDailyCheckInStatus(pet.settings.checkIn, todayKey)
+  if (status.claimedToday) {
+    if (useGiftStore.getState().dailyGift) {
+      cancelDailyCollect()
+      useGiftStore.setState({ dailyGift: null })
+    }
+    return
+  }
+  if (useDailyCheckInStore.getState().open) return
+  const existing = useGiftStore.getState().dailyGift
+  if (existing && existing.date === todayKey) return
+
+  if (useGiftStore.getState().stages === 0) {
+    if (!pet.settings.autoCollect) return
+    const roll = pet.claimDailyCheckIn(todayKey)
+    if (roll) showFindToast(roll.itemId)
+    return
+  }
+
+  const key = nextKey++
+  useGiftStore.setState((state) => ({
+    dailyGift: { key, date: todayKey, rarity: status.floorRarity },
+    dropRevision: state.dropRevision + 1
+  }))
+  if (pet.settings.autoCollect) scheduleDailyCollect(key, todayKey)
+}
+
+export function clearDailyGift(): void {
+  cancelDailyCollect()
+  useGiftStore.setState((state) => ({
+    dailyGift: null,
+    openRevision: state.openRevision + 1
+  }))
 }
 
 export function registerGiftStage(): () => void {

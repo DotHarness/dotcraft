@@ -9,6 +9,7 @@ vi.hoisted(() => {
 })
 
 import { useDailyCheckInStore } from '../pet/dailyCheckInStore'
+import { cancelDailyCollect, registerGiftStage, useGiftStore } from '../pet/giftStore'
 import { usePetStore } from '../pet/petStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useConversationStore } from '../stores/conversationStore'
@@ -30,7 +31,9 @@ import { readyWorkspaceStatus, createDeferred, makeThreadSummary, makeThread, pr
 describe('App initial workspace status bootstrap', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    cancelDailyCollect()
     useDailyCheckInStore.setState(useDailyCheckInStore.getInitialState())
+    useGiftStore.setState(useGiftStore.getInitialState())
     useFeatureGuideStore.setState(useFeatureGuideStore.getInitialState())
     useConnectionStore.getState().reset()
     useGitStore.getState().reset()
@@ -62,7 +65,7 @@ describe('App initial workspace status bootstrap', () => {
     vi.useRealTimers()
   })
 
-  it("shows What's new after the launch screen, then the daily check-in once it closes", async () => {
+  it("shows What's new after the launch screen and drops the daily check-in as a gift without auto-opening", async () => {
     installApi(readyWorkspaceStatus, {
       settingsGet: vi.fn().mockResolvedValue({ featureGuides: { enabled: true, initializedAt: 0, guides: {} } }),
       appServerSendRequest: vi.fn(async (method: string) => method === 'thread/list' ? { data: [] } : {})
@@ -70,28 +73,36 @@ describe('App initial workspace status bootstrap', () => {
     vi.mocked(window.api.updates.getState).mockResolvedValue({
       status: 'unsupported', currentVersion: RELEASE_SPOTLIGHT.version
     })
+    const unregisterStage = registerGiftStage()
 
-    renderApp()
-    await waitFor(() => {
-      expect(usePetStore.getState().hydrated).toBe(true)
-      expect(useFeatureGuideStore.getState().settings).not.toBeNull()
-    })
-    await flushPromises()
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(useFeatureGuideStore.getState().settings?.releaseSpotlight).toBeUndefined()
-
-    act(() => {
-      useConnectionStore.getState().setStatus({
-        status: 'connected', connectionKey: readyWorkspaceStatus.workspacePath, connectionId: 'connection-a'
+    try {
+      renderApp()
+      await waitFor(() => {
+        expect(usePetStore.getState().hydrated).toBe(true)
+        expect(useFeatureGuideStore.getState().settings).not.toBeNull()
       })
-    })
-    expect(await screen.findByRole('dialog')).toBeTruthy()
-    expect(useFeatureGuideStore.getState().active).toBe('release')
-    expect(useDailyCheckInStore.getState().open).toBe(false)
+      await flushPromises()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(useGiftStore.getState().dailyGift).toBeNull()
+      expect(useFeatureGuideStore.getState().settings?.releaseSpotlight).toBeUndefined()
 
-    fireEvent.keyDown(window, { key: 'Escape' })
-    await waitFor(() => expect(useDailyCheckInStore.getState().open).toBe(true))
-    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+      act(() => {
+        useConnectionStore.getState().setStatus({
+          status: 'connected', connectionKey: readyWorkspaceStatus.workspacePath, connectionId: 'connection-a'
+        })
+      })
+      expect(await screen.findByRole('dialog')).toBeTruthy()
+      expect(useFeatureGuideStore.getState().active).toBe('release')
+      expect(useDailyCheckInStore.getState().open).toBe(false)
+      expect(useGiftStore.getState().dailyGift).not.toBeNull()
+
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(useDailyCheckInStore.getState().open).toBe(false)
+      expect(useGiftStore.getState().dailyGift).not.toBeNull()
+    } finally {
+      act(() => unregisterStage())
+    }
   })
 
   it('reloads the foreground thread list when the workspace identity changes while connected', async () => {
