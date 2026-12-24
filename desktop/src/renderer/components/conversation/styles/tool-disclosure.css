@@ -154,6 +154,10 @@
   line-height: var(--conversation-line-height);
 }
 
+.dc-tool-panel:has(> .dc-tool-children) {
+  padding: 0;
+}
+
 /* Output that is its own artifact keeps a quiet surface; the row does not. */
 .dc-tool-panel-surface {
   overflow: hidden;
@@ -180,10 +184,10 @@
 .dc-tool-children {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
   max-height: 224px;
-  margin: 0 0 4px;
-  padding: 3px 0;
+  margin: 0;
+  padding: 12px 0 0;
   overflow-y: auto;
   mask-image: linear-gradient(
     to bottom,
