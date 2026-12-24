@@ -204,13 +204,24 @@ export class DesktopAppServerClient extends EventEmitter {
       return await this.requestQueue.enqueue(
         method,
         params,
-        (onQueuedResponse, onQueuedError, wireTimeoutMs) => this.browserSubscriptions.request(
-          method,
-          params,
-          hook => this.wire.requestRaw<T>(method, params, wireTimeoutMs, { onResponse: hook, onError: onQueuedError }),
-          attachmentOwner,
-          onQueuedResponse
-        ),
+        (onQueuedResponse, onQueuedError, wireTimeoutMs) => {
+          const deadline = wireTimeoutMs == null ? null : Date.now() + wireTimeoutMs
+          return this.browserSubscriptions.request(
+            method,
+            params,
+            hook => {
+              const remaining = deadline === null ? wireTimeoutMs : deadline - Date.now()
+              if (remaining != null && remaining <= 0) {
+                const error = Object.assign(new Error(`Request '${method}' timed out.`), { name: 'TimeoutError' })
+                onQueuedError?.(error)
+                return Promise.reject(error)
+              }
+              return this.wire.requestRaw<T>(method, params, remaining, { onResponse: hook, onError: onQueuedError })
+            },
+            attachmentOwner,
+            onQueuedResponse
+          )
+        },
         { coalesce: attachmentOwner === undefined, timeoutMs: requestTimeoutMs, onResponse, onError }
       )
     } catch (error) {

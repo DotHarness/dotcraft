@@ -60,7 +60,6 @@ interface PendingEntry {
   priority: RequestPriority
   dispatched: boolean
   settled: boolean
-  wireDeadlineMs: number | null
   waiters: Set<RequestWaiter>
   dispatch: (
     onResponse?: (result: unknown) => void,
@@ -135,9 +134,7 @@ export class ClientRequestQueue {
     const coalesceKey = isRead && options?.coalesce !== false ? buildCoalesceKey(method, params) : null
     if (coalesceKey !== null) {
       const existing = this.inFlightReads.get(coalesceKey)
-      if (existing && !existing.settled
-        && (!existing.dispatched || existing.wireDeadlineMs === null
-          || (deadlineMs !== null && deadlineMs <= existing.wireDeadlineMs))) {
+      if (existing && !existing.settled) {
         this.attachWaiter(existing, waiter)
         return promise
       }
@@ -149,7 +146,6 @@ export class ClientRequestQueue {
       priority: classifyRequestPriority(method),
       dispatched: false,
       settled: false,
-      wireDeadlineMs: null,
       waiters: new Set(),
       dispatch: dispatch as PendingEntry['dispatch']
     }
@@ -228,7 +224,6 @@ export class ClientRequestQueue {
     }
 
     entry.dispatched = true
-    entry.wireDeadlineMs = wireTimeoutMs === null ? null : Date.now() + wireTimeoutMs
     if (entry.priority === 'critical') this.activeCritical += 1
     else if (entry.priority === 'background') this.activeBackground += 1
 
@@ -236,9 +231,11 @@ export class ClientRequestQueue {
       for (const waiter of entry.waiters) waiter.onResponse?.(result)
     }
     const notifyErrors = (error: unknown): void => {
+      if (shouldRedispatchAfterTimeout(entry, error)) return
       for (const waiter of entry.waiters) waiter.onError?.(error)
     }
 
+    let redispatch = false
     entry.dispatch(notifyResponses, notifyErrors, wireTimeoutMs).then(
       (result) => {
         entry.settled = true
@@ -250,6 +247,10 @@ export class ClientRequestQueue {
         entry.waiters.clear()
       },
       (error) => {
+        if (shouldRedispatchAfterTimeout(entry, error)) {
+          redispatch = true
+          return
+        }
         entry.settled = true
         this.removeCoalesced(entry)
         for (const waiter of entry.waiters) {
@@ -261,6 +262,16 @@ export class ClientRequestQueue {
     ).finally(() => {
       if (entry.priority === 'critical') this.activeCritical = Math.max(0, this.activeCritical - 1)
       else if (entry.priority === 'background') this.activeBackground = Math.max(0, this.activeBackground - 1)
+      if (redispatch && !entry.settled && entry.waiters.size > 0) {
+        entry.dispatched = false
+        if (entry.priority === 'background'
+          && (this.activeCritical > 0 || this.activeBackground >= MAX_CONCURRENT_BACKGROUND)) {
+          this.backgroundQueue.push(entry)
+        } else {
+          this.dispatchEntry(entry)
+        }
+        return
+      }
       this.drainBackground()
     })
   }
@@ -291,6 +302,20 @@ export class ClientRequestQueue {
       this.dispatchEntry(this.backgroundQueue.shift()!)
     }
   }
+}
+
+function shouldRedispatchAfterTimeout(entry: PendingEntry, error: unknown): boolean {
+  if (entry.coalesceKey === null || entry.waiters.size === 0) return false
+  if (!isTimeoutError(error)) return false
+  const remaining = computeWireTimeoutMs(entry.waiters)
+  return remaining === null || remaining > 0
+}
+
+function isTimeoutError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  return error.name === 'TimeoutError'
+    || error.name === 'RequestTimeoutError'
+    || /\btimed?\s*out\b/i.test(error.message)
 }
 
 function clearWaiterTimer(waiter: RequestWaiter): void {

@@ -390,4 +390,66 @@ describe('DesktopAppServerClient', () => {
       vi.useRealTimers()
     }
   })
+
+  it('shares an already-dispatched read across staggered equal-timeout callers and redispatches if the first times out', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = client.sendRequest('thread/image/read', { threadId: 't-1', turnId: 'u-1', itemId: 'i-1', index: 0 }, 1_000)
+      const firstOutcome = first.then(value => ({ value }), error => ({ error }))
+      const wire1 = await readRequest()
+      expect(wire1.method).toBe('thread/image/read')
+
+      await vi.advanceTimersByTimeAsync(200)
+      const second = client.sendRequest('thread/image/read', { threadId: 't-1', turnId: 'u-1', itemId: 'i-1', index: 0 }, 1_000)
+
+      await vi.advanceTimersByTimeAsync(200)
+      push({ jsonrpc: '2.0', id: wire1.id, result: { dataBase64: 'QQ==', mediaType: 'image/png' } })
+      expect(await firstOutcome).toEqual({ value: { dataBase64: 'QQ==', mediaType: 'image/png' } })
+      await expect(second).resolves.toEqual({ dataBase64: 'QQ==', mediaType: 'image/png' })
+
+      const slow1 = client.sendRequest('thread/image/read', { threadId: 't-1', turnId: 'u-1', itemId: 'i-2', index: 0 }, 1_000)
+      const slow1Outcome = slow1.then(value => ({ value }), error => ({ error }))
+      const slowWire1 = await readRequest()
+
+      await vi.advanceTimersByTimeAsync(400)
+      const slow2 = client.sendRequest('thread/image/read', { threadId: 't-1', turnId: 'u-1', itemId: 'i-2', index: 0 }, 1_000)
+
+      await vi.advanceTimersByTimeAsync(600)
+      expect('error' in (await slow1Outcome)).toBe(true)
+
+      const slowWire2 = await readRequest()
+      expect(slowWire2.id).not.toBe(slowWire1.id)
+      push({ jsonrpc: '2.0', id: slowWire2.id, result: { dataBase64: 'Qg==', mediaType: 'image/png' } })
+      await expect(slow2).resolves.toEqual({ dataBase64: 'Qg==', mediaType: 'image/png' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('prevents a warm thread/resume that timed out while serialized from attaching the thread', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = client.sendRequest('thread/resume', { threadId: 't-warm' }, null, 'warm')
+      const wire1 = await readRequest()
+      expect(wire1.method).toBe('thread/resume')
+
+      const second = client.sendRequest('thread/resume', { threadId: 't-warm' }, 1_000, 'warm')
+      const secondOutcome = second.then(value => ({ value }), error => ({ error }))
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect('error' in (await secondOutcome)).toBe(true)
+
+      push({ jsonrpc: '2.0', id: wire1.id, error: { code: -32000, message: 'failed' } })
+      await expect(first).rejects.toThrow(/failed/)
+
+      const marker = client.sendRequest('fixture/after-warm-timeout', {})
+      const nextWire = await readRequest()
+      expect(nextWire.method).toBe('fixture/after-warm-timeout')
+      push({ jsonrpc: '2.0', id: nextWire.id, result: {} })
+      await marker
+      expect(client.hasWarmThread('t-warm')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
