@@ -285,7 +285,8 @@ public sealed class SessionServiceCompactionPhaseTests : SessionServiceRuntimeSi
         while (DateTimeOffset.UtcNow < deadline)
         {
             var thread = await service.GetThreadAsync(threadId);
-            if (thread.TurnCount >= expectedTurnCount && thread.Turns.All(turn => turn.Status != TurnStatus.Running))
+            if (thread.TurnCount >= expectedTurnCount
+                && await service.UnloadIdleThreadsAsync(DateTimeOffset.UtcNow.AddHours(1), TimeSpan.Zero) == 1)
                 return;
             await Task.Delay(50);
         }

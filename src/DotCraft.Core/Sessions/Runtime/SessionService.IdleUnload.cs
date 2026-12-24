@@ -1,12 +1,9 @@
-using System.Runtime;
 using Microsoft.Extensions.Logging;
 
 namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
-    private const long IdleLohCompactThresholdBytes = 128L * 1024 * 1024;
-    private const long IdleLohCompactCommittedThresholdBytes = 512L * 1024 * 1024;
     internal static readonly TimeSpan ThreadIdleUnloadDelay = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan SubscribedIdleTrimDelay = TimeSpan.FromMinutes(5);
 
@@ -15,7 +12,6 @@ public sealed partial class SessionService
     internal async Task<int> UnloadIdleThreadsAsync(DateTimeOffset now, TimeSpan idleFor)
     {
         var unloaded = 0;
-        var trimmed = 0;
         foreach (var runtime in _runtimeRegistry.Values)
         {
             if (CanUnload(runtime, now, idleFor))
@@ -69,18 +65,6 @@ public sealed partial class SessionService
                     continue;
                 persistence.ReleaseResidentHistory(runtime.Thread.Id);
                 await persistence.CloseRolloutWriterAsync(runtime.Thread.Id).ConfigureAwait(false);
-                trimmed++;
-            }
-        }
-
-        if (unloaded > 0 || trimmed > 0)
-        {
-            var gcInfo = GC.GetGCMemoryInfo();
-            if (gcInfo.FragmentedBytes >= IdleLohCompactThresholdBytes
-                || gcInfo.TotalCommittedBytes >= IdleLohCompactCommittedThresholdBytes)
-            {
-                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             }
         }
 

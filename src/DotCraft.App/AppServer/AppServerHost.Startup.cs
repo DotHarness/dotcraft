@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DotCraft.Configuration;
+using DotCraft.Hosting;
 using DotCraft.Modules;
 using DotCraft.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -98,6 +99,7 @@ public sealed partial class AppServerHost
                 pluginPeersReady.TrySetResult();
                 startupSyncTask = StartPluginStartupSync(startupSyncCts.Token);
 
+                await using var memoryReclaimer = new ManagedMemoryReclaimer(_logger);
                 LogStartupStage("subscriptions-and-background-sync");
                 switch (appServerConfig.Mode)
                 {

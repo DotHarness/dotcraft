@@ -380,16 +380,13 @@ public sealed partial class SessionService
             return null;
 
         var normalizedTokens = Math.Max(0, anchorTokens);
-        var fingerprint = MessageTokenEstimator.ComputePrefixFingerprint(
-            snapshot.Messages,
-            anchorMessageCount.Value);
         var runtime = _runtimeRegistry.TryGetRuntime(threadId, out var existingRuntime)
             ? existingRuntime
             : null;
         var anchor = new ContextUsageAnchor(
             normalizedTokens,
             anchorMessageCount.Value,
-            fingerprint,
+            snapshot.MessageFingerprint,
             snapshot.RequestFingerprint,
             snapshot.ContextUsageFingerprint,
             snapshot.BaseInstructionsTokenEstimate,

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.23.1 |
+| **Version** | 0.24.1 |
 | **Status** | Living |
-| **Date** | 2026-12-23 |
+| **Date** | 2026-12-24 |
 
 Purpose: Define DotCraft Hub as a local coordinator that discovers, starts, reuses, monitors, and stops workspace-bound AppServer processes and a small set of product-owned local services, without changing the AppServer Protocol or the per-workspace runtime model. Hub is also the rendezvous point for paired Remote Tool Hosts and the gateway for paired devices; in both roles it relays connections as opaque byte streams.
 
@@ -260,6 +260,8 @@ For processes it supervises, Hub observes process exit and supervisor-connection
 Closing a local client does not stop a healthy managed AppServer or cancel started turns. Client connections and subscriptions are connection-scoped; turn execution is AppServer-scoped and continues until completion, failure, cancellation, Hub shutdown, or explicit stop/restart.
 
 `POST /v1/appservers/ensure` is non-destructive for a healthy running AppServer. If a client reconnects with sidecar settings that differ from the running process, Hub returns the existing endpoint and reports services needing recreation as `serviceStatus.<service>.state = "restartRequired"` with a reason. Only explicit restart, stop, or Hub shutdown may terminate a live managed AppServer. A later ensure may replace a process confirmed to have exited.
+
+Hub and AppServer each return unused managed memory to the operating system while they run. Once a minute, a process that allocated little since the previous check compacts its heap when more than a small amount of memory was committed since its last compaction. A busy process compacts only after substantial growth, so model requests see at most one short pause per check. This never unloads threads or stops an AppServer. A process that embeds DotCraft keeps control of its own garbage collection.
 
 Hub shutdown emits `hub.stopping`, ends SSE streams, and closes satellite control and data connections and their listener before waiting for the HTTP API to stop. It then stops the AppServers and services it manages concurrently, releases local state, and removes `hub.lock` last, so a replacement Hub never manages processes the previous one still owns.
 
