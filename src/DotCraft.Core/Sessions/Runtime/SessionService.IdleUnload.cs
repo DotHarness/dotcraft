@@ -7,11 +7,14 @@ public sealed partial class SessionService
     internal static readonly TimeSpan ThreadIdleUnloadDelay = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan SubscribedIdleTrimDelay = TimeSpan.FromMinutes(5);
 
+    public Action? ThreadMemoryReleased { get; set; }
+
     public IAsyncDisposable StartIdleThreadUnloading() => new IdleThreadUnloader(this);
 
     internal async Task<int> UnloadIdleThreadsAsync(DateTimeOffset now, TimeSpan idleFor)
     {
         var unloaded = 0;
+        var released = false;
         foreach (var runtime in _runtimeRegistry.Values)
         {
             if (CanUnload(runtime, now, idleFor))
@@ -65,9 +68,12 @@ public sealed partial class SessionService
                     continue;
                 persistence.ReleaseResidentHistory(runtime.Thread.Id);
                 await persistence.CloseRolloutWriterAsync(runtime.Thread.Id).ConfigureAwait(false);
+                released = true;
             }
         }
 
+        if (released || unloaded > 0)
+            ThreadMemoryReleased?.Invoke();
         return unloaded;
     }
 

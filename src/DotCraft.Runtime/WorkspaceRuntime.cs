@@ -170,6 +170,8 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
 
     public event Action<string>? ThreadDeleted;
 
+    public event Action? ThreadMemoryReleased;
+
     public event Action<string, ThreadStatus, ThreadStatus>? ThreadStatusChanged;
 
     public event Action<string, SessionThreadRuntimeSignal, SessionTurn?>? ThreadRuntimeSignal;

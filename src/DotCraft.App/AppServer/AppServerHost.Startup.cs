@@ -100,6 +100,7 @@ public sealed partial class AppServerHost
                 startupSyncTask = StartPluginStartupSync(startupSyncCts.Token);
 
                 await using var memoryReclaimer = new ManagedMemoryReclaimer(_logger);
+                runtime.ThreadMemoryReleased += memoryReclaimer.MemoryReleased;
                 LogStartupStage("subscriptions-and-background-sync");
                 switch (appServerConfig.Mode)
                 {

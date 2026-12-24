@@ -162,6 +162,8 @@ public sealed partial class WorkspaceRuntime
                     (threadId, status) => ThreadMcpStatusChanged?.Invoke(threadId, status);
                 sessionService.ThreadCreatedForBroadcast = thread => ThreadStarted?.Invoke(thread);
                 sessionService.ThreadDeletedForBroadcast = threadId => ThreadDeleted?.Invoke(threadId);
+                if (sessionService is SessionService threadMemory)
+                    threadMemory.ThreadMemoryReleased = () => ThreadMemoryReleased?.Invoke();
                 sessionService.ThreadRenamedForBroadcast = thread => ThreadRenamed?.Invoke(thread);
                 sessionService.ThreadUpdatedForBroadcast = thread => ThreadUpdated?.Invoke(thread);
                 sessionService.ThreadStatusChangedForBroadcast =

@@ -8,11 +8,9 @@ namespace DotCraft.Hosting;
 /// </summary>
 internal sealed class ManagedMemoryReclaimer : IAsyncDisposable
 {
-    private const long IdleAllocationBytes = 8L * 1024 * 1024;
-    private const long IdleGrowthBytes = 32L * 1024 * 1024;
-    private const long BusyGrowthBytes = 256L * 1024 * 1024;
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
+    private readonly MemoryReclaimPolicy _policy = new();
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
@@ -23,34 +21,25 @@ internal sealed class ManagedMemoryReclaimer : IAsyncDisposable
         _loop = RunAsync(_stop.Token);
     }
 
-    private static bool ShouldReclaim(long committed, long baseline, long allocatedSinceLastCheck)
-    {
-        var growth = committed - baseline;
-        return allocatedSinceLastCheck < IdleAllocationBytes
-            ? growth >= IdleGrowthBytes
-            : growth >= Math.Max(BusyGrowthBytes, baseline);
-    }
+    public void MemoryReleased() => _policy.MemoryReleased();
 
     private async Task RunAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(Interval);
-        var baseline = 0L;
-        var allocated = GC.GetTotalAllocatedBytes();
         try
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                var allocatedNow = GC.GetTotalAllocatedBytes();
-                var committed = CommittedBytes();
-                if (ShouldReclaim(committed, baseline, allocatedNow - allocated))
-                {
-                    GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-                    GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-                    baseline = CommittedBytes();
-                    _logger.LogDebug("Reclaimed managed memory from {CommittedBytes} to {BaselineBytes} committed bytes",
-                        committed, baseline);
-                }
-                allocated = allocatedNow;
+                var before = CommittedBytes();
+                if (!_policy.ShouldReclaim(before, GC.GetTotalAllocatedBytes()))
+                    continue;
+
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                var after = CommittedBytes();
+                _policy.Reclaimed(after);
+                _logger.LogDebug("Reclaimed managed memory from {BeforeBytes} to {AfterBytes} committed bytes",
+                    before, after);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
