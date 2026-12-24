@@ -301,7 +301,8 @@ export function useThreadRestoration(
     const previewStore = getThreadConversation(threadId)!
     const previewTurns = previewStore.getState().turns
     const isDirect = matchesDirectOpen(threadId, target.workspaceKey, target.connectionKey, target.connectionId)
-    const shouldPreview = summary?.status === 'archived' || previewTurns.length === 0
+    const shouldPreview = summary?.status === 'archived'
+      || (previewTurns.length === 0 && summary?.runtime == null)
     const preview = shouldPreview ? readThreadHistoryHead(
       (method, params) => window.api.appServer.sendConnectionRequest(target.connectionKey, method, params, undefined,
         { connectionId: target.connectionId }), threadId,

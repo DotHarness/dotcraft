@@ -185,4 +185,60 @@ describe('DesktopAppServerClient', () => {
     push({ jsonrpc: '2.0', id: request.id, result: {} })
     await next
   })
+
+  it('coalesces identical in-flight read requests and invalidates coalescing after mutations', async () => {
+    const first = client.sendRequest('plugin/list', { includeDisabled: true, scope: 'workspace' })
+    const second = client.sendRequest('plugin/list', { scope: 'workspace', includeDisabled: true })
+    const wire = await readRequest()
+    expect(wire.method).toBe('plugin/list')
+
+    const mutation = client.sendRequest('plugin/install', { id: 'demo' })
+    const mutationWire = await readRequest()
+    expect(mutationWire.method).toBe('plugin/install')
+
+    const third = client.sendRequest('plugin/list', { includeDisabled: true, scope: 'workspace' })
+    const thirdWire = await readRequest()
+    expect(thirdWire.method).toBe('plugin/list')
+
+    push({ jsonrpc: '2.0', id: wire.id, result: { rev: 1 } })
+    push({ jsonrpc: '2.0', id: mutationWire.id, result: { ok: true } })
+    push({ jsonrpc: '2.0', id: thirdWire.id, result: { rev: 2 } })
+
+    await expect(first).resolves.toEqual({ rev: 1 })
+    await expect(second).resolves.toEqual({ rev: 1 })
+    await expect(mutation).resolves.toEqual({ ok: true })
+    await expect(third).resolves.toEqual({ rev: 2 })
+  })
+
+  it('defers background catalog requests while a critical thread/resume request is in flight', async () => {
+    const resume = client.sendRequest('thread/resume', { threadId: 't-1' })
+    const resumeWire = await readRequest()
+    expect(resumeWire.method).toBe('thread/resume')
+
+    const plugins = client.sendRequest('plugin/list', { includeDisabled: true })
+    const models = client.sendRequest('model/list', {})
+    const interactive = client.sendRequest('thread/read', { threadId: 't-1' })
+
+    // Interactive request dispatches immediately while background requests wait for critical resume.
+    const nextWire = await readRequest()
+    expect(nextWire.method).toBe('thread/read')
+
+    push({ jsonrpc: '2.0', id: nextWire.id, result: { thread: { id: 't-1' } } })
+    await expect(interactive).resolves.toEqual({ thread: { id: 't-1' } })
+
+    push({
+      jsonrpc: '2.0',
+      id: resumeWire.id,
+      result: { thread: { id: 't-1' }, currentState: { turnId: null, turnStatus: 'idle' } }
+    })
+    await expect(resume).resolves.toMatchObject({ thread: { id: 't-1' } })
+
+    const bg1 = await readRequest()
+    const bg2 = await readRequest()
+    expect([bg1.method, bg2.method].sort()).toEqual(['model/list', 'plugin/list'])
+    push({ jsonrpc: '2.0', id: bg1.id, result: { ok: 1 } })
+    push({ jsonrpc: '2.0', id: bg2.id, result: { ok: 2 } })
+    await expect(plugins).resolves.toBeDefined()
+    await expect(models).resolves.toBeDefined()
+  })
 })

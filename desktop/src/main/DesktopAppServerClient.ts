@@ -2,6 +2,7 @@ import { EventEmitter } from 'events'
 import { randomUUID } from 'crypto'
 import { BrowserTurnSubscriptions } from './browserTurnSubscriptions'
 import { readBrowserTurnNotification } from './browserTabLifecycle'
+import { ClientRequestQueue } from './requestQueue'
 import { createInterface } from 'readline'
 import type { Readable, Writable } from 'stream'
 import {
@@ -81,6 +82,7 @@ class DesktopStreamTransport implements Transport {
 export class DesktopAppServerClient extends EventEmitter {
   private readonly wire: DotCraftWireClient
   private readonly browserSubscriptions: BrowserTurnSubscriptions
+  private readonly requestQueue = new ClientRequestQueue()
   private readonly initializeTimeoutMs: number | null
   private readonly remoteHost: boolean
   private notificationCallbacks: NotificationCallback[] = []
@@ -147,6 +149,7 @@ export class DesktopAppServerClient extends EventEmitter {
       if (state === 'disconnected') {
         const connectionId = this.connectionLifetimeId
         this.connectionLifetimeId = null
+        this.requestQueue.clear()
         this.browserSubscriptions.clear()
         this.reconnectObserved = true
         this.emit('close', connectionId)
@@ -195,7 +198,18 @@ export class DesktopAppServerClient extends EventEmitter {
   ): Promise<T> {
     const requestTimeoutMs = method === 'thread/archive' && timeoutMs === undefined ? null : timeoutMs
     try {
-      return await this.browserSubscriptions.request(method, params, hook => this.wire.requestRaw<T>(method, params, requestTimeoutMs, { onResponse: hook, onError }), attachmentOwner, onResponse)
+      return await this.requestQueue.enqueue(
+        method,
+        params,
+        (onQueuedResponse) => this.browserSubscriptions.request(
+          method,
+          params,
+          hook => this.wire.requestRaw<T>(method, params, requestTimeoutMs, { onResponse: hook, onError }),
+          attachmentOwner,
+          onQueuedResponse
+        ),
+        { coalesce: attachmentOwner === undefined && onError === undefined, onResponse }
+      )
     } catch (error) {
       throw normalizeDesktopRpcError(error)
     }
@@ -276,6 +290,7 @@ export class DesktopAppServerClient extends EventEmitter {
     const connectionId = this.connectionLifetimeId
     this.connectionLifetimeId = null
     this.emit('disposed', connectionId)
+    this.requestQueue.clear()
     this.browserSubscriptions.clear()
     this.notificationCallbacks = []
     this.serverRequestHandler = null

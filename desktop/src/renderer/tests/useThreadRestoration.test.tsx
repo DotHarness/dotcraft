@@ -86,7 +86,10 @@ beforeEach(() => {
     sendConnectionRequest: (_key, method, params, timeout, options) => sendRequest(method, params, timeout, options) } })
   useWorkspaceProjectsStore.getState().reset()
   useConnectionStore.getState().setStatus({ status: 'connected', connectionKey: 'workspace', connectionId: 'connection-1' })
-  useThreadStore.getState().setThreadList(Array.from({ length: 13 }, (_, i) => thread('thread-' + i)), 'workspace')
+  useThreadStore.getState().setThreadList(
+    Array.from({ length: 13 }, (_, i) => ({ ...thread('thread-' + i), runtime: undefined })),
+    'workspace'
+  )
 })
 
 afterEach(() => finishThreadRestoration())
@@ -449,5 +452,25 @@ describe('thread restoration', () => {
     await select('thread-0')
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(sendRequest.mock.calls.some(([method]) => method === 'thread/turns/list')).toBe(false)
+  })
+
+  it('skips read-only preview when the thread summary already carries live runtime state', async () => {
+    useThreadStore.getState().setThreadList([thread('thread-0')], 'workspace')
+    renderHook(() => useThreadRestoration(props))
+    sendRequest.mockClear()
+    await select('thread-0')
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/read' || method === 'thread/turns/list')).toBe(false)
+  })
+
+  it('requests read-only preview when the thread summary has no runtime state (notLoaded)', async () => {
+    const unloaded = { ...thread('thread-0'), runtime: undefined }
+    useThreadStore.getState().setThreadList([unloaded], 'workspace')
+    renderHook(() => useThreadRestoration(props))
+    sendRequest.mockClear()
+    await select('thread-0')
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/read')).toBe(true)
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/turns/list')).toBe(true)
   })
 })
