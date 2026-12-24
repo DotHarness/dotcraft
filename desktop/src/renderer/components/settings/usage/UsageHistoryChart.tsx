@@ -71,7 +71,7 @@ export function UsageHistoryChart({
   const points = useMemo(() => buildChartPoints(state.data, dayKeys, series), [state.data, dayKeys, series])
   const total = useMemo(() => points.reduce((sum, point) => sum + point.total, 0), [points])
   const labelFor = (key: string): string => usageKeyLabel(t, shownGroup, key, pluginName)
-  const formatValue = cost ? (value: number) => formatUsd(value, locale) : (value: number) => value.toLocaleString(locale)
+  const formatValue = cost ? (value: number) => formatUsd(value, locale) : formatCompactCount
   const formatAxis = cost ? (value: number) => formatCompactUsd(value, locale) : formatCompactCount
   const unpricedTurns = costSummary.data?.unpricedTurns ?? 0
   // A range where nothing could be priced has no cost, which is not the same as costing nothing.

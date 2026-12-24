@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { MessageKey } from '../../../../shared/locales'
 import { useT, useLocale } from '../../../contexts/LocaleContext'
 import type { UsageDayWire } from '../../../stores/profileStore'
+import { formatCompactCount } from '../../../utils/formatCompactCount'
 
 export type HeatmapMode = 'daily' | 'weekly' | 'cumulative'
 
@@ -18,17 +19,12 @@ const ROWS = 7
 const WEEKS = 53
 const LABEL_HEIGHT = 16
 
-/** Intrinsic pixel width of the heatmap grid; used to align the section header (tabs) to it. */
-export const HEATMAP_WIDTH = WEEKS * STEP - GAP
+const HEATMAP_WIDTH = WEEKS * STEP - GAP
 
-// Entrance stagger, in ms: delay = col * COL_STEP + row * ROW_STEP. The keyframes,
-// easing, and reduced-motion fallback live in the owned heatmap stylesheet.
 const ENTER_COL_STEP = 11
 const ENTER_ROW_STEP = 7
-/** Month labels fade in just after the wave reaches their column. */
 const ENTER_LABEL_OFFSET = 76
 
-/** Local YYYY-MM-DD, matching the server's local-day bucketing (spec §27A.3). */
 function localKey(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -48,19 +44,12 @@ interface Cell {
   key: string
   x: number
   y: number
-  /** Grid column/row, driving the entrance stagger delay. */
   col: number
   row: number
-  /** The per-day token total (always the raw daily value). */
   dayTokens: number
-  /** The value driving the cell color, depends on the active mode. */
   intensityValue: number
 }
 
-/**
- * The three modes recolor the same daily grid: `daily` uses each day's tokens,
- * `weekly` shares each week column's total, `cumulative` ramps by running total.
- */
 export function TokenActivityHeatmap({ days, mode }: TokenActivityHeatmapProps): JSX.Element {
   const t = useT()
   const locale = useLocale()
@@ -70,11 +59,9 @@ export function TokenActivityHeatmap({ days, mode }: TokenActivityHeatmapProps):
     for (const d of days) tokensByDay.set(d.date, d.totalTokens)
 
     const today = startOfDay(new Date())
-    // Align the grid so the last column is the current (Sunday-started) week.
     const currentWeekSunday = addDays(today, -today.getDay())
     const gridStart = addDays(currentWeekSunday, -(WEEKS - 1) * 7)
 
-    // Precompute a cumulative running total across the full history (sorted).
     const cumulativeByDay = new Map<string, number>()
     if (mode === 'cumulative') {
       const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date))
@@ -232,6 +219,6 @@ function cellTooltip(cell: Cell, t: TFn): string {
   if (cell.dayTokens <= 0) return t('settings.profile.heatmap.empty', { date: cell.key })
   return t('settings.profile.heatmap.tooltip', {
     date: cell.key,
-    tokens: cell.dayTokens.toLocaleString()
+    tokens: formatCompactCount(cell.dayTokens)
   })
 }
