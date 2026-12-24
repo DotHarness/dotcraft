@@ -1931,22 +1931,24 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
 
         var events = await CollectAsync(svc.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
 
-        var loaded = await new ThreadStore(_tempDir).LoadThreadAsync(thread.Id);
-        var results = Assert.Single(loaded!.Turns).Items
+        var store = new ThreadStore(_tempDir);
+        var loaded = await store.LoadThreadAsync(thread.Id);
+        var turn = Assert.Single(loaded!.Turns);
+        var resultItems = turn.Items
             .Where(item => item.Type == ItemType.ToolResult)
-            .Select(item => Assert.IsType<ToolResultPayload>(item.Payload))
-            .ToDictionary(payload => payload.CallId);
+            .ToDictionary(item => Assert.IsType<ToolResultPayload>(item.Payload).CallId);
 
-        var json = results["call-1"];
+        var json = Assert.IsType<ToolResultPayload>(resultItems["call-1"].Payload);
         Assert.True(json.Success);
         Assert.Equal(resultJson, json.Result);
 
-        var missing = results["call-missing"];
+        var missing = Assert.IsType<ToolResultPayload>(resultItems["call-missing"].Payload);
         Assert.False(missing.Success);
         Assert.Equal(ToolErrorCodes.NotFound, missing.ErrorCode);
         Assert.Contains("not found", missing.ErrorMessage, StringComparison.OrdinalIgnoreCase);
 
-        var image = results["call-image"];
+        var imageItem = resultItems["call-image"];
+        var image = Assert.IsType<ToolResultPayload>(imageItem.Payload);
         Assert.True(image.Success);
         Assert.Contains("Image: sample.png", image.Result, StringComparison.Ordinal);
         Assert.Contains("[Image (image/png), 3 bytes]", image.Result, StringComparison.Ordinal);
@@ -1955,7 +1957,11 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
         Assert.Equal("Image: sample.png (3 bytes, image/png)", contentItems[0].Text);
         Assert.Equal("image", contentItems[1].Type);
         Assert.Equal("image/png", contentItems[1].MediaType);
-        Assert.Equal(Convert.ToBase64String(imageBytes), contentItems[1].DataBase64);
+        Assert.True(RolloutImageBlobStore.TryParseRef(contentItems[1].DataBase64, out _));
+        var persistedImage = await store.ReadThreadImageAsync(thread.Id, turn.Id, imageItem.Id, 1);
+        Assert.NotNull(persistedImage);
+        Assert.Equal("image/png", persistedImage.MediaType);
+        Assert.Equal(Convert.ToBase64String(imageBytes), persistedImage.DataBase64);
 
         var completedEvent = Assert.Single(
             events,
