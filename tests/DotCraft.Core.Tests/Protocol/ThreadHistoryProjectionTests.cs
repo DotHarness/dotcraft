@@ -257,6 +257,98 @@ public sealed partial class ThreadHistoryProjectionTests : IDisposable
     }
 
     [Fact]
+    public async Task RolloutImageBlob_DeduplicatesExternalizedImagesAndRehydratesModelHistory()
+    {
+        var imageBase64 = Convert.ToBase64String(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4 });
+        var thread = CreateThread(turnCount: 1, itemsPerTurn: 1);
+        var turn = thread.Turns[0];
+        turn.Items.Add(new SessionItem
+        {
+            Id = "img_gen_1",
+            TurnId = turn.Id,
+            Type = ItemType.ImageGeneration,
+            Status = ItemStatus.Completed,
+            CreatedAt = turn.StartedAt.AddMilliseconds(2),
+            Payload = new ImageGenerationPayload
+            {
+                CallId = "call_img_1",
+                Status = "completed",
+                Result = imageBase64,
+                MediaType = "image/png"
+            }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = "tool_call_1",
+            TurnId = turn.Id,
+            Type = ItemType.ToolCall,
+            Status = ItemStatus.Completed,
+            CreatedAt = turn.StartedAt.AddMilliseconds(3),
+            Payload = new ToolCallPayload
+            {
+                CallId = "call_tool_1",
+                ToolName = "Screenshot",
+                ProviderFlatName = "Screenshot"
+            }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = "tool_result_1",
+            TurnId = turn.Id,
+            Type = ItemType.ToolResult,
+            Status = ItemStatus.Completed,
+            CreatedAt = turn.StartedAt.AddMilliseconds(4),
+            Payload = new ToolResultPayload
+            {
+                CallId = "call_tool_1",
+                ToolName = "Screenshot",
+                ProviderFlatName = "Screenshot",
+                Success = true,
+                ContentItems =
+                [
+                    new DotCraft.Plugins.PluginFunctionContentItem
+                    {
+                        Type = "image",
+                        DataBase64 = imageBase64,
+                        MediaType = "image/png"
+                    }
+                ]
+            }
+        });
+        await _store.SaveThreadAsync(thread);
+        await _store.FlushAndCloseAsync();
+
+        var rolloutPath = new ThreadRolloutStore(_root).ResolveExistingPath(thread.Id)!;
+        var rolloutText = await File.ReadAllTextAsync(rolloutPath);
+        Assert.DoesNotContain(imageBase64, rolloutText, StringComparison.Ordinal);
+        Assert.Contains(RolloutImageBlobStore.RefPrefix, rolloutText, StringComparison.Ordinal);
+
+        var blobsDir = Path.Combine(_root, "attachments", "blobs");
+        Assert.Single(Directory.GetFiles(blobsDir, "*.blob", SearchOption.AllDirectories));
+
+        var genImage = await _store.ReadThreadImageAsync(thread.Id, turn.Id, "img_gen_1", 0);
+        Assert.NotNull(genImage);
+        Assert.Equal(imageBase64, genImage.DataBase64);
+        Assert.Equal("image/png", genImage.MediaType);
+
+        var toolImage = await _store.ReadThreadImageAsync(thread.Id, turn.Id, "tool_result_1", 0);
+        Assert.NotNull(toolImage);
+        Assert.Equal(imageBase64, toolImage.DataBase64);
+
+        var reloaded = await _store.LoadThreadAsync(thread.Id);
+        Assert.NotNull(reloaded);
+        var modelHistory = ThreadStore.BuildModelVisibleHistoryFromTurn(reloaded!.Turns[0], _store.BlobStore);
+        var dataContents = modelHistory
+            .SelectMany(m => m.Contents)
+            .OfType<Microsoft.Extensions.AI.FunctionResultContent>()
+            .SelectMany(r => r.Result as IEnumerable<Microsoft.Extensions.AI.AIContent> ?? [])
+            .OfType<Microsoft.Extensions.AI.DataContent>()
+            .ToList();
+        Assert.Equal(2, dataContents.Count);
+        Assert.All(dataContents, content => Assert.Equal(Convert.FromBase64String(imageBase64), content.Data.ToArray()));
+    }
+
+    [Fact]
     public async Task ProviderHistoryPayload_IsSkippedWithoutEnteringProjection()
     {
         var thread = CreateThread(turnCount: 1, itemsPerTurn: 1);

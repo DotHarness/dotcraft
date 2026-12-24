@@ -214,6 +214,12 @@ public sealed partial class SessionPersistenceService(
         string threadId, string turnId, IReadOnlyList<string> callIds, CancellationToken ct = default) =>
         threadStore.ReadThreadCallItemsAsync(threadId, turnId, callIds, ct);
 
+    internal RolloutImageBlobStore BlobStore => threadStore.BlobStore;
+
+    internal Task<ThreadImageContent?> ReadThreadImageAsync(
+        string threadId, string turnId, string itemId, int index, CancellationToken ct = default) =>
+        threadStore.ReadThreadImageAsync(threadId, turnId, itemId, index, ct);
+
     public Task<SessionThread?> LoadThreadFromPathAsync(string path, CancellationToken ct = default)
         => threadStore.LoadThreadFromPathAsync(path, ct);
 

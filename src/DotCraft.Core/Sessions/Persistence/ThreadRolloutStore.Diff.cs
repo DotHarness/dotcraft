@@ -5,7 +5,7 @@ namespace DotCraft.Sessions;
 
 internal sealed partial class ThreadRolloutStore
 {
-    private static List<ThreadRolloutRecord> BuildRecords(SessionThread? previous, SessionThread current)
+    private List<ThreadRolloutRecord> BuildRecords(SessionThread? previous, SessionThread current)
     {
         var records = new List<ThreadRolloutRecord>();
 
@@ -128,7 +128,7 @@ internal sealed partial class ThreadRolloutStore
         return !JsonEquals(previous.Metadata, current.Metadata);
     }
 
-    private static bool TryBuildIncrementalTurnRecords(
+    private bool TryBuildIncrementalTurnRecords(
         SessionTurn previousTurn,
         SessionTurn currentTurn,
         List<ThreadRolloutRecord> records)
@@ -157,7 +157,7 @@ internal sealed partial class ThreadRolloutStore
 
         for (var i = 0; i < currentTurn.Items.Count; i++)
         {
-            var capped = RolloutPersistencePolicy.CapItemPayloadForPersistence(currentTurn.Items[i]);
+            var capped = RolloutPersistencePolicy.CapItemPayloadForPersistence(currentTurn.Items[i], BlobStore);
             if (i >= previousTurn.Items.Count
                 || !JsonEquals(previousTurn.Items[i], capped))
             {
@@ -209,9 +209,9 @@ internal sealed partial class ThreadRolloutStore
         && previousTurn.HttpStatus == currentTurn.HttpStatus
         && previousTurn.SampledModel == currentTurn.SampledModel;
 
-    private static bool TurnsEquivalent(SessionTurn previous, SessionTurn current)
+    private bool TurnsEquivalent(SessionTurn previous, SessionTurn current)
     {
-        return JsonEquals(previous, RolloutPersistencePolicy.CapTurnItemsForPersistence(current.Snapshot()));
+        return JsonEquals(previous, RolloutPersistencePolicy.CapTurnItemsForPersistence(current.Snapshot(), BlobStore));
     }
 
     private static bool JsonEquals<T>(T? left, T? right)

@@ -11,9 +11,10 @@ internal sealed class ThreadAttachmentStore(
     ThreadMetadataStore metadataStore,
     ThreadRolloutStore rolloutStore)
 {
-    public const int IndexVersion = 6;
+    public const int IndexVersion = 7;
 
     private readonly string _attachmentsDir = Path.Combine(botPath, "attachments");
+    private readonly RolloutImageBlobStore _blobStore = new(botPath);
     private readonly string _workspaceRoot = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(botPath)))!;
 
     public void ReplaceItemReferences(
@@ -30,11 +31,15 @@ internal sealed class ThreadAttachmentStore(
             "thread_id = $thread_id AND turn_id = $turn_id AND item_id = $item_id",
             [("$thread_id", threadId), ("$turn_id", turnId), ("$item_id", item.Id)],
             removedPaths);
-        if (item.Type != ItemType.UserMessage || item.AsUserMessage is not { } user)
+        if (item.Type == ItemType.UserMessage && item.AsUserMessage is { } user)
+        {
+            foreach (var path in ExtractManagedPaths(user.NativeInputParts).Concat(ExtractManagedPaths(user.MaterializedInputParts)))
+                InsertReference(connection, transaction, CreateReference(threadId, turnId, item.Id, path, item.CreatedAt, "attachment"));
             return;
+        }
 
-        foreach (var path in ExtractManagedPaths(user.NativeInputParts).Concat(ExtractManagedPaths(user.MaterializedInputParts)))
-            InsertReference(connection, transaction, CreateReference(threadId, turnId, item.Id, path, item.CreatedAt));
+        foreach (var path in RolloutImageBlobStore.ExtractBlobPaths(_blobStore, item))
+            InsertReference(connection, transaction, CreateReference(threadId, turnId, item.Id, path, item.CreatedAt, "image_blob"));
     }
 
     public void DeleteTurnReferences(
@@ -299,7 +304,8 @@ internal sealed class ThreadAttachmentStore(
         string? turnId,
         string? itemId,
         string path,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt,
+        string kind = "attachment")
     {
         var bytes = TryGetLength(path);
         var source = $"{threadId}\n{turnId}\n{itemId}\n{path}";
@@ -311,7 +317,7 @@ internal sealed class ThreadAttachmentStore(
             threadId,
             turnId,
             itemId,
-            "attachment",
+            kind,
             bytes,
             createdAt == default ? now : createdAt,
             now);

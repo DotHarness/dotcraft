@@ -35,7 +35,7 @@ public sealed partial class SessionService
             && sourceRequest.TurnId == activeForkTurn.Id
             && ExtendsForkPrefix(sourceRequest, history.Take(materialization.WholeTurnMessageCount).ToArray(), ToProviderMessageOrigin(model), out var prefixLength))
         {
-            var completedTail = ThreadStore.BuildModelVisibleHistoryFromItems(completedActiveItems, coveredItems);
+            var completedTail = ThreadStore.BuildModelVisibleHistoryFromItems(completedActiveItems, coveredItems, Persistence.BlobStore);
             providerTail = interruption is null ? [.. completedTail] : [.. completedTail, interruption];
             materialization.TurnHistories[activeForkTurn.Id] = [.. sourceRequest.Messages.Skip(prefixLength), .. providerTail];
             history = [.. sourceRequest.Messages, .. providerTail];

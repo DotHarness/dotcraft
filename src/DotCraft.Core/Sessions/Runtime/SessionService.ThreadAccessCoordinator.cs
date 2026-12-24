@@ -125,6 +125,27 @@ public sealed partial class SessionService
             return owner.Persistence.ReadThreadCallItemsAsync(normalized, turnId, callIds, ct);
         }
 
+        public async Task<ThreadImageContent?> ReadThreadImageAsync(
+            string threadId,
+            string turnId,
+            string itemId,
+            int index,
+            CancellationToken ct)
+        {
+            var normalized = NormalizeRequiredThreadId(threadId);
+            if (owner._runtimeRegistry.TryGetRuntime(normalized, out var runtime))
+            {
+                var liveItem = runtime.Thread.Turns
+                    .LastOrDefault(turn => string.Equals(turn.Id, turnId, StringComparison.Ordinal))
+                    ?.Items.LastOrDefault(item => string.Equals(item.Id, itemId, StringComparison.Ordinal));
+                if (liveItem is not null)
+                    return RolloutImageBlobStore.TryExtractImage(owner.Persistence.BlobStore, liveItem, index);
+            }
+
+            ThrowIfEphemeral(normalized);
+            return await owner.Persistence.ReadThreadImageAsync(normalized, turnId, itemId, index, ct);
+        }
+
         private async Task<ThreadHistoryPage<SessionTurn>> ListTurnsCoreAsync(
             string threadId,
             ThreadHistoryCursor? cursor,

@@ -1969,6 +1969,10 @@ public sealed class DynamicToolContentItem : ExtensibleJsonObject
     [JsonPropertyName("dataBase64")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DataBase64 { get; init; }
+
+    [JsonPropertyName("imageRef")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ThreadImageRef? ImageRef { get; init; }
 }
 
 /// <summary>Result returned by a dynamic tool.</summary>

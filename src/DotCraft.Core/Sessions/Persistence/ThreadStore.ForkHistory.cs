@@ -57,7 +57,7 @@ public sealed partial class ThreadStore
 
         void AddTurn(SessionTurn turn)
         {
-            var messages = BuildModelVisibleHistoryFromTurn(turn).ToList();
+            var messages = BuildModelVisibleHistoryFromTurn(turn, _rolloutStore.BlobStore).ToList();
             if (turn.Id == interruptedTurnId && interruption != null)
                 messages.Add(interruption);
             turnHistories[turn.Id] = messages;

@@ -738,7 +738,7 @@ For each submitted Turn, Session Core validates thread state and mutual exclusio
 ├── tool-results/{threadDir}/
 │   └── {stableToolCallArtifact}.txt         # Tool-result spill file
 ├── state.db                                 # Classified SQLite state, projections, diagnostics
-├── attachments/                             # Managed attachments: images/ for images, <id>/ for files and pasted text
+├── attachments/                             # Managed attachments: images/ for images, blobs/ for content-addressed rollout image blobs, <id>/ for files and pasted text
 └── cache/                                   # Rebuildable cache; not part of the thread lifecycle
 ```
 
@@ -792,7 +792,7 @@ A successful context replacement has one recoverable commit boundary: the compac
 
 Current rollouts require `thread_opened.providerHistorySchemaVersion = 1` and may persist protocol-native provider history (for OpenAI Responses, the source of the future wire `input` array). Append and replacement records retain their producing provider/protocol/model origin; replay preserves this ownership rather than assigning the current selection. A changed or unattributed origin requires a target-projected replacement before native sampling. Session Core stores the item payloads opaquely and never exposes them through display history; the generic model history remains the cross-provider representation.
 
-Workspace-managed attachments under `.craft/attachments/`, referenced by persisted `localImage`, `fileRef`, or `contextRef` input parts, are indexed in SQLite. Attachment bytes are independent assets: the rollout stores references only. A file stays available while any active or archived thread references it. Permanent deletion removes the thread's references and best-effort deletes now-unreferenced files. Attachments that never enter history (unsent drafts, inputs dropped before a Turn, failed sends) are removed by an orphan sweep once a day old. The sweep runs at most hourly, only after a discovery pass in which every rollout's projection is current, and is skipped while any rollout is unreadable.
+Workspace-managed attachments under `.craft/attachments/`, referenced by persisted `localImage`, `fileRef`, or `contextRef` input parts and content-addressed image blobs under `.craft/attachments/blobs/` extracted from persisted `ImageGeneration`, `ToolResult`, `McpToolCall`, and `DynamicToolCall` image payloads, are indexed in SQLite. Identical image bytes are deduplicated by SHA-256 digest and stored in rollouts only by lightweight blob references, then rehydrated into bytes when rebuilding model history. Attachment bytes are independent assets: the rollout stores references only. A file stays available while any active or archived thread references it. Permanent deletion removes the thread's references and best-effort deletes now-unreferenced files. Attachments that never enter history (unsent drafts, inputs dropped before a Turn, failed sends) are removed by an orphan sweep once a day old. The sweep runs at most hourly, only after a discovery pass in which every rollout's projection is current, and is skipped while any rollout is unreadable.
 
 Per-thread plans are stored in SQLite; archive and unarchive keep them, and permanent deletion cascades. Native agent trees own durable shared discussion state independently of transcript projections.
 

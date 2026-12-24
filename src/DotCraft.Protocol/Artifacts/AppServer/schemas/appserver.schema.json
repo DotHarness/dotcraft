@@ -5293,6 +5293,16 @@
             }
           ]
         },
+        "imageRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadImageRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "mediaType": {
           "anyOf": [
             {
@@ -6069,6 +6079,16 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "imageRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadImageRef"
             },
             {
               "type": "null"
@@ -16312,6 +16332,79 @@
         }
       },
       "additionalProperties": true
+    },
+    "ThreadImageReadParams": {
+      "title": "ThreadImageReadParams",
+      "type": "object",
+      "properties": {
+        "index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "itemId",
+        "threadId",
+        "turnId"
+      ]
+    },
+    "ThreadImageReadResult": {
+      "title": "ThreadImageReadResult",
+      "type": "object",
+      "properties": {
+        "dataBase64": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "dataBase64",
+        "mediaType"
+      ]
+    },
+    "ThreadImageRef": {
+      "title": "ThreadImageRef",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "turnId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "index",
+        "itemId",
+        "mediaType",
+        "turnId"
+      ]
     },
     "ThreadItemListEntry": {
       "title": "ThreadItemListEntry",

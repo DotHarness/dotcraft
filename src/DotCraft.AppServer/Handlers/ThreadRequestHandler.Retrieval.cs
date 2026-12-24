@@ -107,4 +107,40 @@ internal sealed partial class ThreadRequestHandler
             }).ToArray()
         });
     }
+
+    private async Task<AppServerTypedResult<Contract.ThreadImageReadResult>> HandleThreadImageReadAsync(
+        AppServerTypedRequest<Contract.ThreadImageReadParams> request,
+        CancellationToken ct)
+    {
+        var p = request.Params;
+        if (string.IsNullOrWhiteSpace(p.ThreadId)
+            || string.IsNullOrWhiteSpace(p.TurnId)
+            || string.IsNullOrWhiteSpace(p.ItemId))
+        {
+            throw AppServerErrors.InvalidParams("'threadId', 'turnId', and 'itemId' are required.");
+        }
+
+        var index = p.Index ?? 0;
+        if (index < 0)
+            throw AppServerErrors.InvalidParams("'index' must be non-negative.");
+
+        ThreadImageContent? image;
+        try
+        {
+            image = await sessionService.ReadThreadImageAsync(p.ThreadId, p.TurnId, p.ItemId, index, ct);
+        }
+        catch (NotSupportedException ex)
+        {
+            throw AppServerErrors.Unsupported(ex.Message);
+        }
+
+        if (image is null)
+            throw AppServerErrors.InvalidParams("The referenced image does not exist.");
+
+        return AppServerTypedResult<Contract.ThreadImageReadResult>.FromResult(new()
+        {
+            DataBase64 = image.DataBase64,
+            MediaType = image.MediaType
+        });
+    }
 }

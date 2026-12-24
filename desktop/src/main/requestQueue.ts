@@ -24,7 +24,8 @@ const COALESCED_READ_METHODS = new Set([
   ...BACKGROUND_METHODS,
   'thread/list',
   'thread/read',
-  'thread/turns/list'
+  'thread/turns/list',
+  'thread/image/read'
 ])
 
 const MAX_CONCURRENT_BACKGROUND = 4

@@ -11,11 +11,13 @@ namespace DotCraft.Sessions;
 
 public sealed partial class ThreadStore
 {
-    private static List<ChatMessage> BuildModelVisibleHistoryFromTurns(IEnumerable<SessionTurn> turns)
+    private static List<ChatMessage> BuildModelVisibleHistoryFromTurns(
+        IEnumerable<SessionTurn> turns,
+        RolloutImageBlobStore? blobStore = null)
     {
         var history = new List<ChatMessage>();
         foreach (var turn in OrderTurns(turns))
-            history.AddRange(BuildModelVisibleHistoryFromTurn(turn));
+            history.AddRange(BuildModelVisibleHistoryFromTurn(turn, blobStore));
 
         return history;
     }
@@ -26,9 +28,15 @@ public sealed partial class ThreadStore
     internal static IReadOnlyList<ChatMessage> BuildModelVisibleHistoryFromTurn(SessionTurn turn) =>
         BuildModelVisibleHistoryFromItems(turn.Items);
 
+    internal static IReadOnlyList<ChatMessage> BuildModelVisibleHistoryFromTurn(
+        SessionTurn turn,
+        RolloutImageBlobStore? blobStore) =>
+        BuildModelVisibleHistoryFromItems(turn.Items, blobStore: blobStore);
+
     internal static IReadOnlyList<ChatMessage> BuildModelVisibleHistoryFromItems(
         IReadOnlyList<SessionItem> items,
-        IReadOnlySet<string>? coveredItemIds = null)
+        IReadOnlySet<string>? coveredItemIds = null,
+        RolloutImageBlobStore? blobStore = null)
     {
         var history = new List<ChatMessage>();
         var completedItems = items
@@ -67,13 +75,14 @@ public sealed partial class ThreadStore
                 assistantBuilder.AddToolCall(toolCallContent);
             }
             else if (item.Type == ItemType.ToolResult &&
-                     TryBuildToolResultMessage(item, pairedToolCalls, out var toolResultMessage))
+                     TryBuildToolResultMessage(item, pairedToolCalls, blobStore, out var toolResultMessage))
             {
                 FlushAssistantSegment(history, assistantBuilder);
                 history.Add(toolResultMessage);
             }
             else if (TryBuildSpecializedToolHistory(
                          item,
+                         blobStore,
                          out var specializedCall,
                          out var specializedResult))
             {
@@ -82,7 +91,7 @@ public sealed partial class ThreadStore
                 history.Add(specializedResult);
             }
             else if (item.Type == ItemType.ImageGeneration &&
-                     TryBuildImageGenerationToolHistory(item, out var imageGenerationCall, out var imageGenerationResult))
+                     TryBuildImageGenerationToolHistory(item, blobStore, out var imageGenerationCall, out var imageGenerationResult))
             {
                 assistantBuilder.AddToolCall(imageGenerationCall);
                 FlushAssistantSegment(history, assistantBuilder);
@@ -225,6 +234,7 @@ public sealed partial class ThreadStore
     private static bool TryBuildToolResultMessage(
         SessionItem item,
         IReadOnlySet<string> pairedToolCalls,
+        RolloutImageBlobStore? blobStore,
         out ChatMessage message)
     {
         message = new ChatMessage(ChatRole.Tool, string.Empty);
@@ -239,7 +249,8 @@ public sealed partial class ThreadStore
             payload.ContentItems,
             payload.Result,
             payload.ErrorCode,
-            payload.ErrorMessage);
+            payload.ErrorMessage,
+            blobStore);
         message = new ChatMessage(
             ChatRole.Tool,
             (IList<AIContent>)[new FunctionResultContent(payload.CallId, result)]);
@@ -248,6 +259,7 @@ public sealed partial class ThreadStore
 
     private static bool TryBuildSpecializedToolHistory(
         SessionItem item,
+        RolloutImageBlobStore? blobStore,
         out FunctionCallContent call,
         out ChatMessage resultMessage)
     {
@@ -307,7 +319,7 @@ public sealed partial class ThreadStore
             toolName,
             providerFlatName,
             arguments);
-        var result = BuildModelToolResult(contentItems, null, errorCode, errorMessage);
+        var result = BuildModelToolResult(contentItems, null, errorCode, errorMessage, blobStore);
         resultMessage = new ChatMessage(
             ChatRole.Tool,
             (IList<AIContent>)[new FunctionResultContent(callId, result)]);
@@ -318,7 +330,8 @@ public sealed partial class ThreadStore
         IReadOnlyList<PluginFunctionContentItem>? contentItems,
         string? fallback,
         string? errorCode,
-        string? errorMessage)
+        string? errorMessage,
+        RolloutImageBlobStore? blobStore)
     {
         var contents = new List<AIContent>();
         if (contentItems != null)
@@ -336,14 +349,11 @@ public sealed partial class ThreadStore
                 {
                     if (!string.IsNullOrWhiteSpace(item.DataBase64))
                     {
-                        try
-                        {
-                            contents.Add(new DataContent(Convert.FromBase64String(item.DataBase64), item.MediaType));
-                        }
-                        catch (FormatException)
-                        {
-                            // Omit invalid persisted media so textual fallback stays usable.
-                        }
+                        var bytes = blobStore is not null
+                            ? blobStore.TryReadBytes(item.DataBase64)
+                            : TryDecodeInlineBase64(item.DataBase64);
+                        if (bytes is { Length: > 0 })
+                            contents.Add(new DataContent(bytes, item.MediaType));
                     }
                     else if (!string.IsNullOrWhiteSpace(item.Url)
                              && Uri.TryCreate(item.Url, UriKind.Absolute, out var mediaUri)
@@ -365,6 +375,18 @@ public sealed partial class ThreadStore
             return string.IsNullOrWhiteSpace(errorCode) ? errorMessage : $"{errorCode}: {errorMessage}";
 
         return "Tool completed without model-visible content.";
+    }
+
+    private static byte[]? TryDecodeInlineBase64(string value)
+    {
+        try
+        {
+            return Convert.FromBase64String(value);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     private static FunctionCallContent CreatePersistedFunctionCall(
@@ -392,6 +414,7 @@ public sealed partial class ThreadStore
 
     private static bool TryBuildImageGenerationToolHistory(
         SessionItem item,
+        RolloutImageBlobStore? blobStore,
         out FunctionCallContent call,
         out ChatMessage resultMessage)
     {
@@ -408,14 +431,9 @@ public sealed partial class ThreadStore
         if (string.Equals(payload.Status, "completed", StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrWhiteSpace(payload.Result))
         {
-            try
-            {
-                imageBytes = Convert.FromBase64String(payload.Result);
-            }
-            catch (FormatException)
-            {
-                imageBytes = null;
-            }
+            imageBytes = blobStore is not null
+                ? blobStore.TryReadBytes(payload.Result)
+                : TryDecodeInlineBase64(payload.Result);
         }
 
         call = CreatePersistedFunctionCall(

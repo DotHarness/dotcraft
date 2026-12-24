@@ -12,6 +12,8 @@ internal sealed partial class ThreadRolloutStore
     private readonly IRolloutWriter _writer;
     private readonly Func<string, CancellationToken, Task>? _beforeDeleteAsync;
 
+    internal RolloutImageBlobStore BlobStore { get; }
+
     private static readonly JsonSerializerOptions JsonOptions = SessionJsonOptions.Default;
 
     public ThreadRolloutStore(string botPath)
@@ -33,6 +35,7 @@ internal sealed partial class ThreadRolloutStore
     {
         _activeDir = Path.Combine(botPath, "threads", "active");
         _archivedDir = Path.Combine(botPath, "threads", "archived");
+        BlobStore = new RolloutImageBlobStore(botPath);
         _writer = writer;
         _beforeDeleteAsync = beforeDeleteAsync;
         Directory.CreateDirectory(_activeDir);
@@ -748,7 +751,25 @@ internal sealed partial class ThreadRolloutStore
         CancellationToken ct)
     {
         path = RolloutCompression.MaterializeForWrite(path);
-        await _writer.AddBatchAsync(threadId, path, records, ct);
-        return new RolloutAppendResult(path, await _writer.FlushAsync(threadId, ct), records);
+        var normalized = ExternalizeRecords(records);
+        await _writer.AddBatchAsync(threadId, path, normalized, ct);
+        return new RolloutAppendResult(path, await _writer.FlushAsync(threadId, ct), normalized);
+    }
+
+    private IReadOnlyList<ThreadRolloutRecord> ExternalizeRecords(IReadOnlyList<ThreadRolloutRecord> records)
+    {
+        List<ThreadRolloutRecord>? updated = null;
+        for (var i = 0; i < records.Count; i++)
+        {
+            var original = records[i];
+            var next = RolloutPersistencePolicy.ExternalizeRecordImages(original, BlobStore);
+            if (!ReferenceEquals(next, original))
+            {
+                updated ??= [.. records];
+                updated[i] = next;
+            }
+        }
+
+        return updated ?? records;
     }
 }

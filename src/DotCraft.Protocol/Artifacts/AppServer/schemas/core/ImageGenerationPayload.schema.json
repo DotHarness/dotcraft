@@ -37,6 +37,16 @@
         }
       ]
     },
+    "imageRef": {
+      "anyOf": [
+        {
+          "$ref": "./ThreadImageRef.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "imagegenRequestId": {
       "anyOf": [
         {

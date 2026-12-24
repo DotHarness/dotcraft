@@ -372,7 +372,7 @@ Selecting a thread opens a restore generation. The [Thread Restoration and Obser
 6. Warm views retain their state until eviction. Native execution and background tasks retain observation independently of navigation. The final owner releases the attachment.
 7. Rejoining a native Turn uses metadata-only resume. An already-ended Turn triggers cleanup from the returned state.
 
-`thread/read` and Turn/Item pages are queries. `thread/resume` supplies the authoritative current view and attached feed. A creating conversation enters this pipeline once its thread id exists; viewing an archived transcript stays query-only.
+`thread/read` and Turn/Item pages are queries. `thread/resume` supplies the authoritative current view and attached feed. A creating conversation enters this pipeline once its thread id exists; viewing an archived transcript stays query-only. History items carrying lightweight `imageRef` coordinates load their image bytes on demand through `thread/image/read` with a bounded client cache instead of retaining inline base64 strings in conversation state.
 
 ### 5.3.2 Interactive Request Restore
 

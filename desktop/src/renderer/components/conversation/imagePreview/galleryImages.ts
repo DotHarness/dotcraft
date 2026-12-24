@@ -3,7 +3,7 @@ import type { AppServerConnectionSource } from '../../../../shared/appServerBoun
 import { useConnectionStore } from '../../../stores/connectionStore'
 import { useThreadStore } from '../../../stores/threadStore'
 import { getThreadConnection } from '../../../stores/threadConnectionStore'
-import type { ConversationItem, ConversationTurn } from '../../../types/conversation'
+import type { ConversationItem, ConversationTurn, ThreadImageRef } from '../../../types/conversation'
 import { projectInputParts } from '../../../utils/inputPresentation'
 import { isVisibleUserMessage } from '../../../utils/visibleUserMessage'
 import { isWorkspaceImagePath, replyMessageImages } from './replyImages'
@@ -42,6 +42,7 @@ export interface GalleryImage {
   key: string
   src?: string
   localPath?: string
+  threadImageRef?: ThreadImageRef & { threadId: string }
   title?: string
   revealPath?: string
   address?: string
@@ -50,14 +51,45 @@ export interface GalleryImage {
 
 export const ConversationImagesContext = createContext<(() => GalleryImage[]) | null>(null)
 
+const MAX_IMAGE_DATA_URL_CACHE = 64
 const localImageDataUrls = new Map<string, string>()
+const threadImageDataUrls = new Map<string, string>()
+
+function getCachedLru(cache: Map<string, string>, key: string): string | undefined {
+  const value = cache.get(key)
+  if (value === undefined) return undefined
+  cache.delete(key)
+  cache.set(key, value)
+  return value
+}
+
+function setCachedLru(cache: Map<string, string>, key: string, value: string): void {
+  cache.delete(key)
+  cache.set(key, value)
+  while (cache.size > MAX_IMAGE_DATA_URL_CACHE) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
 
 function imageCacheKey(path: string, scope: ImageReadScope): string {
   return JSON.stringify([scope.source?.connectionKey, scope.source?.connectionId, scope.workspacePath, path])
 }
 
+function threadImageCacheKey(ref: ThreadImageRef & { threadId: string }, scope?: ImageReadScope): string {
+  return JSON.stringify([
+    scope?.source?.connectionKey,
+    scope?.source?.connectionId,
+    ref.threadId,
+    ref.turnId,
+    ref.itemId,
+    ref.index
+  ])
+}
+
 function cachedLocalImageDataUrl(path: string, scope: ImageReadScope): string | undefined {
-  return localImageDataUrls.get(imageCacheKey(path, scope))
+  return getCachedLru(localImageDataUrls, imageCacheKey(path, scope))
 }
 
 export async function loadScopedImageDataUrl(path: string, scope: ImageReadScope): Promise<string> {
@@ -65,11 +97,44 @@ export async function loadScopedImageDataUrl(path: string, scope: ImageReadScope
     throw new Error('Image belongs to a different workspace.')
   }
   const key = imageCacheKey(path, scope)
-  const cached = localImageDataUrls.get(key)
+  const cached = getCachedLru(localImageDataUrls, key)
   if (cached) return cached
   const { dataUrl } = await window.api.workspace.readImageAsDataUrl({ path, source: scope.source, workspacePath: scope.workspacePath })
   if (!dataUrl) throw new Error('Image is unavailable.')
-  localImageDataUrls.set(key, dataUrl)
+  setCachedLru(localImageDataUrls, key, dataUrl)
+  return dataUrl
+}
+
+export async function loadThreadImageDataUrl(
+  ref: ThreadImageRef & { threadId: string },
+  scope?: ImageReadScope
+): Promise<string> {
+  const effectiveScope = scope ?? attachmentImageScope(ref.threadId)
+  const key = threadImageCacheKey(ref, effectiveScope)
+  const cached = getCachedLru(threadImageDataUrls, key)
+  if (cached) return cached
+  const params = {
+    threadId: ref.threadId,
+    turnId: ref.turnId,
+    itemId: ref.itemId,
+    index: ref.index
+  }
+  const response = (effectiveScope.source
+    ? await window.api.appServer.sendConnectionRequest(
+      effectiveScope.source.connectionKey,
+      'thread/image/read',
+      params,
+      undefined,
+      { connectionId: effectiveScope.source.connectionId }
+    )
+    : await window.api.appServer.sendRequest('thread/image/read', params)) as {
+    dataBase64?: string
+    mediaType?: string
+  }
+  const dataBase64 = response?.dataBase64?.trim()
+  if (!dataBase64) throw new Error('Image is unavailable.')
+  const dataUrl = `data:${response.mediaType?.trim() || ref.mediaType || 'image/png'};base64,${dataBase64}`
+  setCachedLru(threadImageDataUrls, key, dataUrl)
   return dataUrl
 }
 
@@ -79,6 +144,7 @@ export function loadLocalImageDataUrl(path: string, threadId?: string, workspace
 
 export function resolveGalleryImageSrc(image: GalleryImage): Promise<string> {
   if (image.src) return Promise.resolve(image.src)
+  if (image.threadImageRef) return loadThreadImageDataUrl(image.threadImageRef, image.scope)
   if (image.localPath) return image.scope ? loadScopedImageDataUrl(image.localPath, image.scope) : loadLocalImageDataUrl(image.localPath)
   return Promise.reject(new Error('Image is unavailable.'))
 }
@@ -115,36 +181,74 @@ export function collectConversationImages(
         continue
       }
       if (item.type === 'imageGeneration') {
-        const image = generatedImage(item, options.localFiles)
+        const image = generatedImage(item, options.localFiles, turn.threadId, options.scope)
         if (image) images.push(image)
         continue
       }
-      images.push(...toolOutputImages(item))
+      images.push(...toolOutputImages(item, turn.threadId, options.scope))
     }
   }
   return images
 }
 
-export function toolOutputImages(item: ConversationItem): GalleryImage[] {
-  return (item.contentItems ?? []).flatMap((content, index) => {
+export function toolOutputImages(
+  item: ConversationItem,
+  threadId?: string,
+  scope?: ImageReadScope
+): GalleryImage[] {
+  const effectiveThreadId = threadId ?? scope?.threadId ?? useThreadStore.getState().activeThreadId ?? undefined
+  return (item.contentItems ?? []).flatMap<GalleryImage>((content, index) => {
+    if (content.type !== 'image') return []
     const data = content.dataBase64?.trim()
-    if (content.type !== 'image' || !data) return []
-    return [{
-      key: toolOutputImageKey(item.id, index),
-      src: `data:${content.mediaType?.trim() || 'image/png'};base64,${data}`
-    }]
+    if (data) {
+      return [{
+        key: toolOutputImageKey(item.id, index),
+        src: `data:${content.mediaType?.trim() || 'image/png'};base64,${data}`
+      }]
+    }
+    if (content.imageRef && effectiveThreadId) {
+      const ref = { ...content.imageRef, threadId: effectiveThreadId }
+      const effectiveScope = scope ?? attachmentImageScope(effectiveThreadId)
+      return [{
+        key: toolOutputImageKey(item.id, index),
+        src: getCachedLru(threadImageDataUrls, threadImageCacheKey(ref, effectiveScope)),
+        threadImageRef: ref,
+        scope: effectiveScope
+      }]
+    }
+    return []
   })
 }
 
-export function generatedImage(item: ConversationItem, localFiles: boolean): GalleryImage | null {
+export function generatedImage(
+  item: ConversationItem,
+  localFiles: boolean,
+  threadId?: string,
+  scope?: ImageReadScope
+): GalleryImage | null {
   const status = item.imageGenerationStatus ?? (item.status === 'completed' ? 'completed' : 'inProgress')
+  if (status !== 'completed') return null
   const data = item.result?.trim()
-  if (status !== 'completed' || !data) return null
-  return {
-    key: toolOutputImageKey(item.id, 0),
-    src: `data:${item.mediaType?.trim() || 'image/png'};base64,${data}`,
-    revealPath: generatedImageLocalPath(item, localFiles)
+  if (data) {
+    return {
+      key: toolOutputImageKey(item.id, 0),
+      src: `data:${item.mediaType?.trim() || 'image/png'};base64,${data}`,
+      revealPath: generatedImageLocalPath(item, localFiles)
+    }
   }
+  const effectiveThreadId = threadId ?? scope?.threadId ?? useThreadStore.getState().activeThreadId ?? undefined
+  if (item.imageRef && effectiveThreadId) {
+    const ref = { ...item.imageRef, threadId: effectiveThreadId }
+    const effectiveScope = scope ?? attachmentImageScope(effectiveThreadId)
+    return {
+      key: toolOutputImageKey(item.id, 0),
+      src: getCachedLru(threadImageDataUrls, threadImageCacheKey(ref, effectiveScope)),
+      threadImageRef: ref,
+      scope: effectiveScope,
+      revealPath: generatedImageLocalPath(item, localFiles)
+    }
+  }
+  return null
 }
 
 function generatedImageLocalPath(item: ConversationItem, localFiles: boolean): string | undefined {

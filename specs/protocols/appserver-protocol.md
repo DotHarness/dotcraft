@@ -478,6 +478,12 @@ Read one canonical history page. Params: `{ threadId, cursor?, limit? }`, with d
 
 The first request selects the latest page; each returned page is in forward canonical order and `nextCursor` selects strictly earlier entries at the same snapshot upper bound. Position is the source-assigned canonical rollout ordinal, never a timestamp or offset in a display array. Turn completion has its actual canonical boundary position; Items first appended after completion retain later positions, while updates retain their original Item position. Continuations use the full `(position, kind, turnId, itemId)` key, not position alone. Rollback removes all boundaries and Items of removed Turns and old cursors remain boundaries over surviving rows. Presentation filtering is the same as Item history and never silently truncates an Item payload.
 
+### 4.4.6 `thread/image/read`
+
+Read one image payload by public item coordinates without loading or resuming the thread. Params: `{ threadId, turnId, itemId, index? }`, where `index` defaults to `0` and must be non-negative. Result: `{ dataBase64, mediaType }`.
+
+History projection across `thread/turns/list`, `thread/items/list`, `thread/items/read`, `thread/timeline/list`, and `thread/resume` omits inline base64 from `ImageGeneration.result` and image `contentItems[].dataBase64` or `modelContentItems[].dataBase64`, replacing it with a lightweight `imageRef` (`{ turnId, itemId, index, mediaType }`). Internal storage references never leave the server. Clients fetch image bytes on demand through `thread/image/read`. Unknown threads return `ThreadNotFound`, and missing items or image slots return `InvalidParams`.
+
 ### 4.5 `thread/rollback`
 
 Drop `numTurns` (≥ 1) turns from the end of a thread's history. The thread must not be archived or contain a `running` or `waitingApproval` turn. Only conversation history changes; workspace files and other side effects are not reverted. A read receipt whose `firstUnread` Turn is removed becomes read and publishes `thread/readState/changed`. Result: `{ thread }` (header). Clients invalidate cursors and reload history. Every other connection subscribed to the thread receives `thread/rolledBack` `{ threadId }` after the rollback commits, so clients holding the thread's history discard it; the caller already has the new header.
