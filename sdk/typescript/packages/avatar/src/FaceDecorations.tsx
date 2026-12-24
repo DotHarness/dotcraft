@@ -2,8 +2,9 @@ import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { FaceId, Zone } from './items.js'
 import { itemOf } from './items.js'
 import type { Faceplate } from './MascotRig.js'
-import { Detail, FaceplateLayer, FaceplateSurface, Glow, Silhouette as S, useClipId } from './DecorationShapes.js'
+import { Detail, FaceplateLayer, FaceplateSurface, Glow, Silhouette as S, SoftLight, mirrored, origin, useClipId } from './DecorationShapes.js'
 import { FACEPLATE_PATH } from './rigGeometry.js'
+import { Songbird } from './CritterDecorations.js'
 import { CostumeFaceDecoration, StarryVisorEyes, StarryVisorPlate } from './CostumeDecorations.js'
 import { CyberpunkFaceDecoration, CyberpunkFaceplateEyes, CyberpunkFaceplatePlate } from './series/CyberpunkDecorations.js'
 import { ArcaneFaceDecoration, ArcaneFaceplateEyes, ArcaneFaceplatePlate } from './series/ArcaneDecorations.js'
@@ -123,18 +124,7 @@ export function FaceDecoration({ id }: { id: FaceId }) {
       <S d="M737 448a27 27 0 1 1 54 0a27 27 0 1 1-54 0ZM797 438a27 27 0 1 1 54 0a27 27 0 1 1-54 0Z" fill="#e8654f" stroke={12} />
       <Detail><path d="M750 440q2-9 10-11M810 430q2-9 10-11" stroke="#fff4ef" strokeWidth="6" strokeLinecap="round" fill="none" /><path d="M768 466q14 6 18-9M828 456q14 6 18-9" stroke="#b94f50" strokeWidth="6" strokeLinecap="round" fill="none" /></Detail>
     </g>
-    case 'songbird': return <g className="dca-part-temple" strokeLinecap="round">
-      <path d="M782 408l-2 10M794 414l-1 16" stroke="#2b2f3a" strokeWidth="6" />
-      <S d="M828 376 864 362 860 398 830 396Z" fill="#3161f7" stroke={12} />
-      <S d="M770 386a32 32 0 1 1 64 0a32 32 0 1 1-64 0Z" fill="#4f7cf6" stroke={12} />
-      <path d="M772 375A32 32 0 0 0 818 414Q812 390 772 375Z" fill="#ed985f" />
-      <path d="M808 374q26 0 30 24-20 6-32-8Z" fill="#3b63d6" />
-      <g className="dca-fx-swing" style={{ transformOrigin: '788px 372px' }}>
-        <path d="M762 348 740 358 762 368Z" fill="#f6b500" stroke="#fff" strokeWidth="8" strokeLinejoin="round" paintOrder="stroke fill" />
-        <S d="M758 358a21 21 0 1 1 42 0a21 21 0 1 1-42 0Z" fill="#4f7cf6" stroke={12} />
-        <circle cx="772" cy="354" r="5" fill="#2b2f3a" />
-      </g>
-    </g>
+    case 'songbird': return <Songbird />
     case 'amulet': return <>
       <path d="M404 792q108 36 216 0" stroke="#fff" strokeWidth="24" strokeLinecap="round" fill="none" />
       <path d="M404 792q108 36 216 0" stroke="#3c4658" strokeWidth="10" strokeLinecap="round" fill="none" />
@@ -151,6 +141,8 @@ export function FaceDecoration({ id }: { id: FaceId }) {
     default: return <><CostumeFaceDecoration id={id} /><CyberpunkFaceDecoration id={id} /><ArcaneFaceDecoration id={id} /><SteampunkFaceDecoration id={id} /></>
   }
 }
+
+const vars = (values: Record<string, string | number>) => values as CSSProperties
 
 export function isFaceplate(id: FaceId): boolean { return (itemOf(id).zones as readonly Zone[]).includes('screen') }
 
@@ -176,20 +168,29 @@ function Light({ name, filter, glow, core, glowOpacity = .85, coreOpacity = 1, e
   </g>
 }
 
-const goldSlits = 'M364 592 458 578 462 630 368 646ZM660 592 566 578 562 630 656 646Z'
+const goldEyes = { neutral: 'M360 616 464 624 460 674 370 666Z', happy: 'M356 660Q410 600 464 664L460 678Q408 642 366 674Z', operator: 'M360 634 464 648 461 674 370 664Z', sleep: 'M364 662 462 674 461 680 368 670Z' }
+
+function GoldPlate() {
+  const metal = useClipId(), brow = useClipId()
+  return <FaceplateSurface id="gold-faceplate" fill="#e8b23c">
+    <defs>
+      <linearGradient id={metal} x1="0" y1="560" x2="0" y2="767" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#e2a233" /><stop offset=".55" stopColor="#f3c14c" /><stop offset="1" stopColor="#d3922a" /></linearGradient>
+      <linearGradient id={brow} x1="0" y1="476" x2="0" y2="620" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#ffe89f" /><stop offset="1" stopColor="#f6c850" /></linearGradient>
+    </defs>
+    <rect x="307" y="476" width="410" height="291" fill={`url(#${metal})`} />
+    {mirrored(<path d={goldEyes.neutral} fill="#5a3710" stroke="#5a3710" strokeWidth="34" strokeLinejoin="round" />)}
+    <g className="dca-fx-mask-brow"><path d="M307 420H717V574L512 598 307 574Z" fill="#b8761f" /><path d="M307 420H717V560L512 584 307 560Z" fill={`url(#${brow})`} /></g>
+    <path className="dca-fx dca-fx-mask-sweep" d="M180 767 320 476h96L276 767Z" fill="#fff6d8" opacity=".55" />
+  </FaceplateSurface>
+}
+
 function GoldEyes() {
-  const glow = useGlowFilter()
-  const scan = useScanSweep(goldSlits, 360, 570, 84)
-  return <>
-    {glow.defs}
-    {scan.defs}
-    <path d={goldSlits} fill="#2b2010" />
-    <Light name="neutral" filter={glow.id} glow="#6fdcff" core="#dff7ff" coreOpacity={.92}><path d={goldSlits} /><path d="M376 612h76M572 612h76" fill="none" stroke="#fff" strokeWidth="8" strokeLinecap="round" /></Light>
-    <Light name="happy" filter={glow.id} glow="#ffd970" core="#fff6d6" glowOpacity={1} effect="dca-fx-flare"><path d={goldSlits} /><path d="M372 612h84M568 612h84" fill="none" stroke="#fff" strokeWidth="14" strokeLinecap="round" /></Light>
-    <Light name="operator" filter={glow.id} glow="#ffb547" core="#ffd9a0" glowOpacity={.7} effect="dca-fx-none"><path d={goldSlits} /></Light>
-    {scan.sweep}
-    <Light name="sleep" filter={glow.id} glow="#6fdcff" core="#6fdcff" glowOpacity={.3} coreOpacity={.28} effect="dca-fx-breathe"><path d={goldSlits} /></Light>
-  </>
+  const eye = (name: keyof typeof goldEyes, opacity: number) => <FaceplateLayer expression={name}><g opacity={opacity}>{mirrored(
+    <g className={name === 'neutral' ? 'dca-fx-mask-eye' : undefined} style={origin(462, 652)}>
+      <path d={goldEyes[name]} fill="#f2fdff" stroke="#9cecff" strokeWidth="16" strokeLinejoin="round" />
+    </g>)}</g>
+  </FaceplateLayer>
+  return <>{eye('neutral', 1)}{eye('happy', 1)}{eye('operator', 1)}{eye('sleep', .45)}</>
 }
 
 function NeonEyes() {
@@ -205,21 +206,39 @@ function NeonEyes() {
   </>
 }
 
-const dragonEyes = 'M362 586Q414 548 466 628Q406 640 362 586ZM662 586Q610 548 558 628Q618 640 662 586Z'
-const dragonIris = `${dragonEyes}M414 580q16 20 0 40q-16-20 0-40ZM610 580q16 20 0 40q-16-20 0-40Z`
+const dragonEyes = {
+  neutral: 'M336 584Q424 566 482 648Q390 690 336 584Z',
+  happy: 'M336 600Q414 566 482 648Q406 624 336 600Z',
+  operator: 'M344 602Q424 590 482 648Q398 670 344 602Z',
+  sleep: 'M344 640Q414 668 480 652Q412 682 344 640Z',
+}
+
+function DragonPlate() {
+  const heat = useClipId()
+  return <FaceplateSurface id="dragon-visor" fill="#1b2826">
+    <defs><linearGradient id={heat} x1="0" y1="640" x2="0" y2="767" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#ff6a1f" stopOpacity="0" /><stop offset="1" stopColor="#ff7a2a" /></linearGradient></defs>
+    <rect className="dca-fx dca-fx-visor-heat" x="307" y="640" width="410" height="127" fill={`url(#${heat})`} />
+    <path d="M307 476H717V552Q600 556 540 624Q512 656 484 624Q424 556 307 552Z" fill="#41645b" />
+    {mirrored(<path d="M396 768Q402 736 416 716Q430 736 436 768Z" fill="#fff3d9" />)}
+  </FaceplateSurface>
+}
+
 function DragonEyes() {
-  const glow = useGlowFilter()
-  const scan = useScanSweep(dragonEyes, 356, 560, 80)
-  const iris = <path d={dragonIris} fillRule="evenodd" />
+  const iris = useClipId()
+  const layer = (name: keyof typeof dragonEyes, opacity: number, slit: number) => <FaceplateLayer expression={name}>
+    <g opacity={opacity}>{mirrored(<g className={name === 'neutral' ? 'dca-fx-visor-lid' : undefined} style={origin(412, 632)}>
+      <path d={dragonEyes[name]} stroke="#ff9a2f" strokeWidth="24" strokeLinejoin="round" opacity=".3" />
+      <path d={dragonEyes[name]} fill={`url(#${iris})`} stroke={`url(#${iris})`} strokeWidth="8" strokeLinejoin="round" />
+      {name === 'neutral' && <path className="dca-fx dca-fx-visor-flash" d={dragonEyes.neutral} fill="#fff8dc" stroke="#fff8dc" strokeWidth="8" strokeLinejoin="round" />}
+      {slit > 0 && <ellipse className={name === 'neutral' ? 'dca-fx-visor-slit' : undefined} cx="420" cy="622" rx={slit} ry={name === 'neutral' ? 32 : 22} fill="#1a0d05" style={origin(420, 622)} />}
+    </g>)}</g>
+  </FaceplateLayer>
   return <>
-    {glow.defs}
-    {scan.defs}
-    <path d={dragonEyes} fill="#140d09" />
-    <Light name="neutral" filter={glow.id} glow="#ffb547" core="#ffc766" effect="dca-fx-none">{iris}</Light>
-    <Light name="happy" filter={glow.id} glow="#ffd970" core="#fff0b3" glowOpacity={1} effect="dca-fx-flare">{iris}</Light>
-    <Light name="operator" filter={glow.id} glow="#ff5a1f" core="#ff8a3d" glowOpacity={.75} effect="dca-fx-none">{iris}</Light>
-    {scan.sweep}
-    <Light name="sleep" filter={glow.id} glow="#ff6a2a" core="#ff6a2a" glowOpacity={.3} coreOpacity={.28} effect="dca-fx-breathe">{iris}</Light>
+    <defs><linearGradient id={iris} x1="0" y1="570" x2="0" y2="670" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#ff9a2f" /><stop offset="1" stopColor="#ffd75e" /></linearGradient></defs>
+    {layer('neutral', 1, 13)}
+    {layer('happy', 1, 0)}
+    {layer('operator', 1, 9)}
+    {layer('sleep', .5, 0)}
   </>
 }
 
@@ -301,33 +320,46 @@ function MechaEyes() {
   </>
 }
 
-function codeRain() {
-  const glyphs: string[] = [], heads: string[] = []
-  for (let column = 0; column < 13; column++) {
-    const x = 318 + column * 32
-    for (const [start, length] of [[column * 197 % 560, 3 + column * 5 % 5], [(column * 197 + 290) % 560, 2 + column * 3 % 4]]) {
-      for (let row = 0; row < length; row++) {
-        const width = (row + column) % 3 ? 14 : 8, y = (start + row * 24) % 560
-        // Each glyph repeats one scanline travel (560) apart, so the looping fall never shows a seam.
-        for (const top of [y - 84, y + 476]) (row === length - 1 ? heads : glyphs).push(`M${x + (14 - width) / 2} ${top}h${width}v16h-${width}Z`)
-      }
-    }
-  }
-  return { glyphs: glyphs.join(''), heads: heads.join('') }
+const RAIN_PERIOD = 400
+const rainDrops = [[316, 40, 4], [372, 230, 3], [428, 330, 4], [484, 120, 3], [540, 280, 4], [596, 10, 3], [652, 180, 4]].flatMap(([x, start, length]) =>
+  Array.from({ length }, (_, row) => (start + row * 40) % RAIN_PERIOD).flatMap((y, row) => [y - RAIN_PERIOD, y].map(top => ({ x, y: 460 + top, opacity: (row + 1) / length }))))
+const promptCells = [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [3, 2], [1, 3], [2, 3], [0, 4], [1, 4], [5, 4], [6, 4], [7, 4], [8, 4]]
+const roundedBox = (x: number, y: number, w: number, h: number, r: number) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}Z`
+const rainEyes = {
+  neutral: roundedBox(392, 568, 72, 96, 30) + roundedBox(560, 568, 72, 96, 30),
+  happy: 'M392 604a30 30 0 0 1 30-30h12a30 30 0 0 1 30 30v36q-36-24-72 0ZM560 604a30 30 0 0 1 30-30h12a30 30 0 0 1 30 30v36q-36-24-72 0Z',
+  operator: roundedBox(392, 608, 72, 50, 20) + roundedBox(560, 608, 72, 50, 20),
+  sleep: roundedBox(392, 646, 72, 14, 7) + roundedBox(560, 646, 72, 14, 7),
 }
-const rain = codeRain()
-const rainSockets = 'M390 596a28 28 0 0 1 28-28h24a28 28 0 0 1 28 28v44a28 28 0 0 1-28 28h-24a28 28 0 0 1-28-28ZM554 596a28 28 0 0 1 28-28h24a28 28 0 0 1 28 28v44a28 28 0 0 1-28 28h-24a28 28 0 0 1-28-28Z'
+
+function CodeRainPlate() {
+  return <FaceplateSurface id="code-rain" fill="#0a1610">
+    <g className="dca-fx-code-rain"><g className="dca-fx dca-fx-code-fall" fill="#46e07a">
+      {rainDrops.map((drop, i) => <rect key={i} x={drop.x} y={drop.y} width="26" height="28" rx="8" opacity={(drop.opacity * .42).toFixed(2)} />)}
+    </g></g>
+    <rect className="dca-fx dca-fx-code-pulse" x="307" y="476" width="410" height="291" fill="#46e07a" />
+  </FaceplateSurface>
+}
+
 function CodeRainEyes() {
-  const glow = useGlowFilter()
+  const screen = useClipId()
+  const cell = ([c, r]: number[], i: number) => <rect key={i} className="dca-fx-code-cell" x={378 + c * 30} y={546 + r * 30} width="28" height="28" rx="8" fill={c > 4 ? '#ffe066' : '#dcffe2'}
+    style={vars({ '--dca-fx-fall': `${-260 - (i * 67) % 190}px`, animationDelay: `${(c * .05 + (i * 37 % 5) * .03).toFixed(2)}s` })} />
+  const eyes = (name: keyof typeof rainEyes, opacity: number) => <g opacity={opacity}>
+    <path d={rainEyes[name]} fill="#0a1610" stroke="#0a1610" strokeWidth="64" strokeLinejoin="round" opacity=".8" />
+    <path d={rainEyes[name]} stroke="#46e07a" strokeWidth="30" strokeLinejoin="round" opacity=".25" />
+    <path d={rainEyes[name]} stroke="#7dff9e" strokeWidth="14" strokeLinejoin="round" opacity=".5" />
+    <path d={rainEyes[name]} fill="#e2ffe8" />
+  </g>
   return <>
-    {glow.defs}
-    <path d={rainSockets} fill="#020805" stroke="#1c3a26" strokeWidth="4" />
-    <Light name="neutral" filter={glow.id} glow="#7dff8a" core="#d9ffe0"><rect x="398" y="576" width="64" height="84" rx="22" /><rect x="562" y="576" width="64" height="84" rx="22" /></Light>
-    <Light name="happy" filter={glow.id} glow="#7dff8a" core="#f0fff2" glowOpacity={1} effect="dca-fx-flare">
-      <path d="M398 598a22 22 0 0 1 22-22h20a22 22 0 0 1 22 22v36q-32-22-64 0Z" /><path d="M562 598a22 22 0 0 1 22-22h20a22 22 0 0 1 22 22v36q-32-22-64 0Z" />
-    </Light>
-    <Light name="operator" filter={glow.id} glow="#7dff8a" core="#d9ffe0" glowOpacity={.75} effect="dca-fx-none"><rect x="398" y="614" width="64" height="46" rx="12" /><rect x="562" y="614" width="64" height="46" rx="12" /></Light>
-    <Light name="sleep" filter={glow.id} glow="#7dff8a" core="#7dff8a" glowOpacity={.3} coreOpacity={.4} effect="dca-fx-breathe"><rect x="398" y="648" width="64" height="10" rx="5" /><rect x="562" y="648" width="64" height="10" rx="5" /></Light>
+    <defs><clipPath id={screen}><rect x="307" y="476" width="410" height="291" rx="70" /></clipPath></defs>
+    <FaceplateLayer expression="neutral" extra={<g className="dca-fx" clipPath={`url(#${screen})`}>
+      {promptCells.slice(0, 10).map(cell)}
+      <g className="dca-fx-code-caret">{promptCells.slice(10).map(cell)}</g>
+    </g>}><g className="dca-fx-code-eyes" style={origin(512, 616)}>{eyes('neutral', 1)}</g></FaceplateLayer>
+    <FaceplateLayer expression="happy">{eyes('happy', 1)}</FaceplateLayer>
+    <FaceplateLayer expression="operator">{eyes('operator', 1)}</FaceplateLayer>
+    <FaceplateLayer expression="sleep">{eyes('sleep', .5)}</FaceplateLayer>
   </>
 }
 
@@ -351,25 +383,16 @@ export function FaceplatePlate({ id }: { id: FaceId }) {
       <rect x="432" y="690" width="16" height="50" rx="4" fill="#1d2433" /><rect x="576" y="690" width="16" height="50" rx="4" fill="#1d2433" />
     </Plate></g>
     case 'pixel-screen': return <g data-faceplate={id}><Plate fill="#1f2a3a">{topLight('#33445a', .8)}</Plate></g>
-    case 'gold-faceplate': return <g data-faceplate={id}><Plate fill="#efc04a">
-      {topLight('#ffd970', .9)}
-      <path d="M307 700v67h410v-67q-205 40-410 0Z" fill="#d9a53a" opacity=".85" />
-    </Plate></g>
-    case 'neon-visor': return <SynthwavePlate />
+    case 'gold-faceplate': return <GoldPlate />
+    case 'neon-visor': return <NeonVisorPlate />
     case 'segment-display': return <g data-faceplate={id}><Plate fill="#b7c49a">{topLight('#c8d4ad', .8)}</Plate></g>
     case 'knight-visor': return <g data-faceplate={id}><Plate fill="#a7b1c0">
       {topLight('#c3cad6', .8)}
       <path d="M344 604q0-8 8-8h320q8 0 8 8v26q0 8-8 8H530v92q0 8-8 8h-20q-8 0-8-8v-92H352q-8 0-8-8Z" fill="#1d2433" />
     </Plate></g>
     case 'porthole-helmet': return <g data-faceplate={id}><Plate fill="#c47a4a">{topLight('#d9925f', .8)}<PortholeGlass /></Plate></g>
-    case 'dragon-visor': return <g data-faceplate={id}><Plate fill="#1f2b2c">
-      <path d="M307 476h410v58q-41 34-82 0-41 34-82 0-41 34-82 0-41 34-82 0-41 34-82 0Z" fill="#2f4543" />
-      <path d="M478 660h68l40 107H438Z" fill="#2f4543" />
-      <path d="M476 718q14-14 32-6-10 16-32 6ZM548 718q-14-14-32-6 10 16 32 6Z" fill="#0f1616" />
-    </Plate></g>
-    case 'code-rain': return <g data-faceplate={id}><Plate fill="#0b1410">
-      <g className="dca-fx dca-fx-scanline" opacity=".35"><path d={rain.glyphs} fill="#7dff8a" /><path d={rain.heads} fill="#d9ffe0" /></g>
-    </Plate></g>
+    case 'dragon-visor': return <DragonPlate />
+    case 'code-rain': return <CodeRainPlate />
     case 'starry-visor': return <StarryVisorPlate />
     case 'glitch-visor': return <CyberpunkFaceplatePlate id={id} />
     case 'runeglass-visor': return <ArcaneFaceplatePlate id={id} />
@@ -383,7 +406,7 @@ export function FaceplateEyes({ id }: { id: FaceId }) {
     case 'mecha-faceplate': return <MechaEyes />
     case 'pixel-screen': return <PixelEyes />
     case 'gold-faceplate': return <GoldEyes />
-    case 'neon-visor': return <SynthwaveEyes />
+    case 'neon-visor': return <NeonVisorEyes />
     case 'segment-display': return <SegmentEyes />
     case 'knight-visor': return <KnightEyes />
     case 'porthole-helmet': return <g transform="translate(512 622) scale(.75) translate(-512 -618)"><NeonEyes /></g>
@@ -401,63 +424,35 @@ export function faceplateOf(id: FaceId | 'none'): Faceplate | undefined {
   if (id === 'none' || !isFaceplate(id)) return undefined
   return { plate: <FaceplatePlate id={id} />, eyes: <FaceplateEyes id={id} /> }
 }
-const star4 = (cx: number, cy: number, r: number) =>
-  `M${cx} ${cy - r}Q${cx + r * .22} ${cy - r * .22} ${cx + r} ${cy}Q${cx + r * .22} ${cy + r * .22} ${cx} ${cy + r}Q${cx - r * .22} ${cy + r * .22} ${cx - r} ${cy}Q${cx - r * .22} ${cy - r * .22} ${cx} ${cy - r}Z`
-const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
-const gridLines = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => `M512 690L${512 + (k - 4) * 150} 790`).join('')
-const scanlines = Array.from({ length: 24 }, (_, k) => `M307 ${480 + k * 12}h410`).join('')
-const neonEyes = {
-  neutral: 'M398 602a24 24 0 0 1 24-24h16a24 24 0 0 1 24 24v32a24 24 0 0 1-24 24h-16a24 24 0 0 1-24-24ZM562 602a24 24 0 0 1 24-24h16a24 24 0 0 1 24 24v32a24 24 0 0 1-24 24h-16a24 24 0 0 1-24-24Z',
-  happy: 'M398 606a24 24 0 0 1 24-24h16a24 24 0 0 1 24 24v26q-32-22-64 0ZM562 606a24 24 0 0 1 24-24h16a24 24 0 0 1 24 24v26q-32-22-64 0Z',
-  operator: 'M400 610h64v36h-64ZM560 610h64v36h-64Z',
-  sleep: 'M398 648h64v10h-64ZM562 648h64v10h-64Z',
+const tubePink = '#ff3d9a', tubeCyan = '#2ee6ff'
+const tubes = {
+  neutral: ['M378 652V628a48 48 0 0 1 96 0V652', 'M550 652V628a48 48 0 0 1 96 0V652'],
+  happy: ['M394 582 456 622 394 662', 'M630 582 568 622 630 662'],
+  operator: ['M382 628H470', 'M554 628H642'],
+  sleep: ['M382 640H470', 'M554 640H642'],
 }
 
-function SynthwavePlate() {
-  const sunClip = useClipId()
-  return <FaceplateSurface id="neon-visor" fill="#130f26">
-    <rect x="307" y="476" width="410" height="214" fill="#1d1440" />
-    <defs>
-      <clipPath id={sunClip}><rect x="430" y="600" width="164" height="90" /></clipPath>
-      <linearGradient id={`${sunClip}-g`} x1="0" y1="634" x2="0" y2="690" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#ffd166" /><stop offset="1" stopColor="#ff4f9a" /></linearGradient>
-    </defs>
-    <g clipPath={`url(#${sunClip})`}>
-      <Glow blur={18}><circle cx="512" cy="690" r="70" fill="#ff5fa2" opacity=".6" /></Glow>
-      <circle cx="512" cy="690" r="58" fill={`url(#${sunClip}-g)`} />
-      <path d="M430 662h164v5H430ZM430 673h164v6H430ZM430 683h164v7H430Z" fill="#1d1440" />
-    </g>
-    <path d="M307 690h410" stroke="#ff5fa2" strokeWidth="5" />
-    <Glow blur={8}><path d="M307 690h410" stroke="#ff5fa2" strokeWidth="10" /></Glow>
-    <path d={gridLines} stroke="#c14aff" strokeWidth="3" opacity=".7" />
-    <g className="dca-fx dca-fx-synth-grid" stroke="#c14aff" strokeWidth="3" opacity=".8">
-      <path d={[7.5, 12, 19.2, 30.7, 49.2, 78.6].map(dy => `M307 ${690 + dy}h410`).join('')} />
-    </g>
-    <path d={scanlines} stroke="#000" strokeWidth="4" opacity=".18" />
-    <g className="dca-fx dca-fx-scan">
-      <rect x="330" y="476" width="46" height="214" fill="#4de3ff" opacity=".12" />
-      <rect x="348" y="476" width="8" height="214" fill="#4de3ff" opacity=".4" />
-    </g>
-    <g className="dca-fx dca-fx-synth-slice">
-      <rect x="307" y="604" width="410" height="14" fill="#4de3ff" opacity=".5" />
-      <rect x="307" y="640" width="410" height="6" fill="#ff5fa2" opacity=".7" />
-    </g>
+function NeonVisorPlate() {
+  return <FaceplateSurface id="neon-visor" fill="#1a1230">
+    <g className="dca-fx dca-fx-tube-surge"><SoftLight cx={426} cy={632} r={210} color={tubePink} opacity={.6} /><SoftLight cx={598} cy={632} r={210} color={tubeCyan} opacity={.5} /></g>
   </FaceplateSurface>
 }
 
-function SynthwaveEyes() {
-  const layer = (name: keyof typeof neonEyes, glowOpacity: number, coreOpacity = 1, extra?: ReactNode) =>
-    <FaceplateLayer expression={name} extra={extra}>
-      <g className="dca-fx-synth-jitter">
-        <g transform="translate(-6 0)"><path className="dca-fx dca-fx-synth-rgb-m" d={neonEyes[name]} fill="#ff4fd8" opacity=".75" /></g>
-        <g transform="translate(6 0)"><path className="dca-fx dca-fx-synth-rgb-c" d={neonEyes[name]} fill="#36e7ff" opacity=".75" /></g>
-        <Glow blur={12}><path d={neonEyes[name]} fill="#4de3ff" opacity={glowOpacity} /></Glow>
-        <path d={neonEyes[name]} fill="#e8fdff" opacity={coreOpacity} />
-      </g>
-    </FaceplateLayer>
+function NeonVisorEyes() {
+  const tubeEye = (d: string, color: string, lit = true) => <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+    {lit && <SoftLight cx={color === tubePink ? 426 : 598} cy={630} r={116} color={color} opacity={.5} />}
+    {lit && <path d={d} stroke={color} strokeWidth="48" opacity=".22" />}
+    <path d={d} stroke={lit ? color : '#6a5b8c'} strokeWidth="28" />
+    {lit && <path d={d} stroke="#fff" strokeWidth="10" />}
+  </g>
+  const pair = (name: keyof typeof tubes, lit = true) => <>{tubeEye(tubes[name][0], tubePink, lit)}{tubeEye(tubes[name][1], tubeCyan, lit)}</>
   return <>
-    {layer('neutral', .9)}
-    {layer('happy', 1, 1, <path className="dca-fx dca-fx-sparkle-solo" d={star4(664, 572, 14)} fill="#ff9be0" style={origin(664, 572)} />)}
-    {layer('operator', .7)}
-    {layer('sleep', .3, .4)}
+    <FaceplateLayer expression="neutral">
+      {pair('neutral', false)}
+      <g className="dca-fx-tube-l">{tubeEye(tubes.neutral[0], tubePink)}</g><g className="dca-fx-tube-r">{tubeEye(tubes.neutral[1], tubeCyan)}</g>
+    </FaceplateLayer>
+    <FaceplateLayer expression="happy">{pair('happy')}</FaceplateLayer>
+    <FaceplateLayer expression="operator">{pair('operator')}</FaceplateLayer>
+    <FaceplateLayer expression="sleep">{pair('sleep', false)}</FaceplateLayer>
   </>
 }

@@ -1,7 +1,7 @@
-import type { CSSProperties, ReactNode } from 'react'
 import type { BackId, FaceId, HandId, HeadId, SkinId } from './items.js'
 import type { BodyPaint, Faceplate } from './MascotRig.js'
-import { Detail, FaceplateLayer, FaceplateSurface, Glow, Silhouette as S } from './DecorationShapes.js'
+import { Detail, FaceplateLayer, FaceplateSurface, Glow, Silhouette as S, SoftLight, mirrored, origin, useClipId } from './DecorationShapes.js'
+import { star } from './spine.js'
 import { paintMaterials } from './paintMaterials.js'
 import { materialBounds } from './RigMaterial.js'
 
@@ -11,9 +11,6 @@ const star4 = (cx: number, cy: number, r: number) =>
 const musicNote = (x: number, y: number) =>
   `M${x} ${y}v-54l38-10v48a16 16 0 1 1-12-15v-21l-14 4v48a16 16 0 1 1-12-15Z`
 
-const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
-const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
-const mirrored = (art: ReactNode) => <>{art}<g transform="matrix(-1 0 0 1 1024 0)">{art}</g></>
 
 export function hasCostumeHeadBack(id: string): boolean {
   return id === 'twin-tails' || id === 'vocal-twintails' || id === 'plush-bunny-hood' || id === 'dino-hood'
@@ -144,62 +141,37 @@ export function CostumeFaceDecoration({ id }: { id: FaceId }) {
   }
 }
 
-const fieldStars: [number, number, number, number][] = [
-  [348, 512, 9, 0], [404, 538, 6, .8], [470, 506, 7, 1.6], [560, 520, 6, .4], [628, 504, 9, 2.1], [684, 540, 6, 1.2],
-  [338, 708, 6, 2.6], [688, 720, 7, .2], [520, 742, 6, 1.9], [440, 744, 5, 3],
-]
-const sparkleEye = (cx: number) => <g key={cx}>
-  <path d={`M${cx - 38} 644v-40a38 38 0 0 1 76 0v40q-38-14-76 0Z`} fill="#8be8ff" />
-  <path d={`M${cx - 38} 624q38-12 76 0v20q-38-14-76 0Z`} fill="#b69cff" />
-  <circle cx={cx - 14} cy="592" r="13" fill="#fff" />
-  <circle cx={cx + 16} cy="626" r="6" fill="#fff" opacity=".9" />
-  <path className="dca-fx dca-fx-star-catch" d={star4(cx + 18, 600, 12)} fill="#ffe680" style={origin(cx + 18, 600)} />
-</g>
+const starEyes = { neutral: [54, 29], happy: [62, 34], operator: [46, 25] } as const
+const winkArc = (cx: number) => `M${cx - 42} 634Q${cx} 582 ${cx + 42} 634`
 
 export function StarryVisorPlate() {
-  return <FaceplateSurface id="starry-visor" fill="#1b1838">
-    <Glow blur={26}>
-      <ellipse cx="380" cy="520" rx="120" ry="60" fill="#6d4bd8" opacity=".55" />
-      <ellipse cx="660" cy="736" rx="140" ry="54" fill="#d6408f" opacity=".35" />
-    </Glow>
-    <path d="M348 512 404 538 470 506M628 504 684 540" stroke="#c4b5fd" strokeWidth="3" strokeDasharray="2 8" strokeLinecap="round" opacity=".7" />
-    <g fill="#fff">
-      {fieldStars.map(([x, y, r, d]) => <path key={`${x}-${y}`} className="dca-fx dca-fx-star-twinkle" d={star4(x, y, r)} style={origin(x, y, delay(-d))} />)}
-    </g>
-    <g className="dca-fx dca-fx-star-shoot">
-      <path d="M620 470 540 506" stroke="#fff" strokeWidth="8" strokeLinecap="round" opacity=".9" />
-      <path d="M620 470 500 524" stroke="#ffe680" strokeWidth="3" strokeLinecap="round" opacity=".6" />
-    </g>
-    <rect x="334" y="660" width="48" height="20" rx="10" fill="#ff8fab" opacity=".5" />
-    <rect x="642" y="660" width="48" height="20" rx="10" fill="#ff8fab" opacity=".5" />
+  const sky = useClipId()
+  return <FaceplateSurface id="starry-visor" fill="#1c2466">
+    <defs>
+      <linearGradient id={sky} x1="0" y1="476" x2="0" y2="767" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#141a4e" /><stop offset=".6" stopColor="#2d3a94" /><stop offset="1" stopColor="#7a5bd0" /></linearGradient>
+      <linearGradient id={`${sky}-t`} x1="250" y1="0" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#fff6c8" /></linearGradient>
+    </defs>
+    <rect x="307" y="476" width="410" height="291" fill={`url(#${sky})`} />
+    <g fill="#dfe6ff"><circle className="dca-fx-starry-twinkle" cx="362" cy="534" r="10" /><circle className="dca-fx-starry-twinkle" cx="520" cy="716" r="9" style={{ animationDelay: '-1.4s' }} /><circle className="dca-fx-starry-twinkle" cx="668" cy="704" r="11" style={{ animationDelay: '-2.3s' }} /></g>
+    <g transform="translate(420 600) rotate(-24)"><g className="dca-fx dca-fx-starry-comet">
+      <path d="M0-16H230L250 0 230 16H0Q-20 0 0-16Z" fill={`url(#${sky}-t)`} /><path d={star(0, 0, 44, 22)} fill="#fff6c8" stroke="#fff6c8" strokeWidth="14" strokeLinejoin="round" />
+    </g></g>
   </FaceplateSurface>
 }
 
 export function StarryVisorEyes() {
+  const eye = (cx: number, [r, inner]: readonly [number, number]) => <path d={star(cx, 624, r, inner)} fill="#ffe27a" stroke="#ffe27a" strokeWidth="22" strokeLinejoin="round" />
+  const arc = (cx: number, color: string) => <path d={winkArc(cx)} stroke={color} strokeWidth="24" strokeLinecap="round" fill="none" />
   return <>
-    <FaceplateLayer expression="neutral" extra={<>
-      <path d="M494 668q18 16 36 0" stroke="#ffc2d6" strokeWidth="12" strokeLinecap="round" fill="none" />
-      <path className="dca-fx dca-fx-constellation-pop" d={star4(668, 560, 22)} fill="#ffe680" stroke="#fff" strokeWidth="8" strokeLinejoin="round" paintOrder="stroke fill" style={origin(668, 560)} />
-    </>}>
-      {sparkleEye(420)}
-      <g className="dca-fx-star-wink-open" style={origin(604, 624)}>{sparkleEye(604)}</g>
-      <path className="dca-fx dca-fx-star-wink-shut" d="M566 626q38-42 76 0" stroke="#8be8ff" strokeWidth="22" strokeLinecap="round" fill="none" />
+    <FaceplateLayer expression="neutral">
+      <SoftLight cx={426} cy={622} r={104} color="#ffd34d" opacity={.55} className="dca-fx-starry-light" /><SoftLight cx={598} cy={622} r={104} color="#ffd34d" opacity={.55} className="dca-fx-starry-light" />
+      <g className="dca-fx-starry-eye" style={origin(426, 624)}>{eye(426, starEyes.neutral)}</g>
+      <g className="dca-fx-starry-wink" style={origin(598, 624)}>{eye(598, starEyes.neutral)}</g>
+      <g className="dca-fx dca-fx-starry-winked">{arc(598, '#ffe27a')}</g>
     </FaceplateLayer>
-    <FaceplateLayer expression="happy" extra={<>
-      <path d="M488 666q24 24 48 0" stroke="#ffc2d6" strokeWidth="13" strokeLinecap="round" fill="none" />
-      <path className="dca-fx dca-fx-sparkle-solo" d={star4(670, 566, 18)} fill="#ffe680" style={origin(670, 566)} />
-      <path className="dca-fx dca-fx-sparkle-solo" d={star4(356, 572, 13)} fill="#c4b5fd" style={origin(356, 572, delay(.6))} />
-    </>}>
-      <path d="M382 630q38-48 76 0M566 630q38-48 76 0" stroke="#8be8ff" strokeWidth="24" strokeLinecap="round" fill="none" />
-    </FaceplateLayer>
-    <FaceplateLayer expression="operator" extra={<path d="M496 672h32" stroke="#ffc2d6" strokeWidth="11" strokeLinecap="round" />}>
-      <rect x="384" y="598" width="72" height="44" rx="22" fill="#8be8ff" />
-      <rect x="568" y="598" width="72" height="44" rx="22" fill="#8be8ff" />
-      <path d={star4(420, 620, 12)} fill="#fff" /><path d={star4(604, 620, 12)} fill="#fff" />
-    </FaceplateLayer>
-    <FaceplateLayer expression="sleep" extra={<path className="dca-fx dca-fx-sparkle-solo" d={star4(660, 560, 12)} fill="#c4b5fd" style={origin(660, 560)} />}>
-      <path className="dca-fx dca-fx-breathe" d="M384 620q36 26 72 0M568 620q36 26 72 0" stroke="#8be8ff" strokeWidth="20" strokeLinecap="round" fill="none" opacity=".7" />
-    </FaceplateLayer>
+    <FaceplateLayer expression="happy">{eye(426, starEyes.happy)}{eye(598, starEyes.happy)}</FaceplateLayer>
+    <FaceplateLayer expression="operator"><g transform="translate(0 232) scale(1 .62)">{eye(426, starEyes.operator)}{eye(598, starEyes.operator)}</g></FaceplateLayer>
+    <FaceplateLayer expression="sleep"><g transform="matrix(1 0 0 -1 0 1262)" opacity=".6">{arc(426, '#c9cdf5')}{arc(598, '#c9cdf5')}</g></FaceplateLayer>
   </>
 }
 

@@ -59,3 +59,8 @@ export function mirror(d: string) {
     return cmd + nums.map((v, i) => (i % 2 ? v : -v)).join(' ')
   })
 }
+
+export const star = (cx: number, cy: number, r: number, inner: number, points = 5) => `M${Array.from({ length: points * 2 }, (_, i) => {
+  const a = (i * Math.PI) / points, d = i % 2 ? inner : r
+  return `${(cx + d * Math.sin(a)).toFixed(1)} ${(cy - d * Math.cos(a)).toFixed(1)}`
+}).join('L')}Z`

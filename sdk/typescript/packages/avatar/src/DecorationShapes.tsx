@@ -1,6 +1,9 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { MascotExpression } from './MascotRig.js'
 import { FACEPLATE_PATH } from './rigGeometry.js'
+
+export const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
+export const mirrored = (art: ReactNode) => <>{art}<g transform="matrix(-1 0 0 1 1024 0)">{art}</g></>
 
 export const AVATAR_RIG_GEOMETRY = {
   viewBoxSize: 1024,
@@ -28,6 +31,14 @@ export function Glow({ children, blur = 18, className = '' }: { children: ReactN
   return <>
     <defs><filter id={id} x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation={blur} /></filter></defs>
     <g className={`dca-fx dca-fx-glow ${className}`.trim()} filter={`url(#${id})`}>{children}</g>
+  </>
+}
+// A radial gradient stands in for a blur, so the light can sit inside a moving group without a filter.
+export function SoftLight({ cx, cy, r, color, className = '', opacity }: { cx: number; cy: number; r: number; color: string; className?: string; opacity?: number }) {
+  const id = useClipId()
+  return <>
+    <defs><radialGradient id={id}><stop offset=".2" stopColor={color} stopOpacity=".95" /><stop offset=".55" stopColor={color} stopOpacity=".4" /><stop offset="1" stopColor={color} stopOpacity="0" /></radialGradient></defs>
+    <circle className={`dca-fx ${className}`.trim()} cx={cx} cy={cy} r={r} fill={`url(#${id})`} opacity={opacity} style={{ transformOrigin: `${cx}px ${cy}px` }} />
   </>
 }
 export function useClipId() { return `dca-clip-${useId().replace(/:/g, '')}` }

@@ -1,5 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react'
-import { FaceplateLayer, FaceplateSurface, Silhouette as S, useClipId } from '../DecorationShapes.js'
+import type { CSSProperties } from 'react'
+import { FaceplateLayer, FaceplateSurface, Silhouette as S, mirrored, origin, useClipId } from '../DecorationShapes.js'
 import type { BackId, FaceId, HandId, HeadId, SkinId } from '../items.js'
 import type { BodyPaint } from '../MascotRig.js'
 import { paintMaterials } from '../paintMaterials.js'
@@ -44,8 +44,6 @@ const gearPath = (cx: number, cy: number, r: number, teeth: number) => {
 const burst = (cx: number, cy: number, R: number, r: number, n: number, rot = 0) =>
   `M${Array.from({ length: n * 2 }, (_, i) => polar(cx, cy, i % 2 ? r : R, rot + i * 180 / n)).map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`
 
-const mirrored = (art: ReactNode) => <>{art}<g transform="matrix(-1 0 0 1 1024 0)">{art}</g></>
-const origin = (x: number, y: number) => ({ transformOrigin: `${x}px ${y}px` })
 
 function Gear({ cx, cy, r, teeth = 8, fill = BRASS, hub = BRASS_L, spin }: { cx: number; cy: number; r: number; teeth?: number; fill?: string; hub?: string; spin?: string }) {
   return <g className={spin} style={origin(cx, cy)}>

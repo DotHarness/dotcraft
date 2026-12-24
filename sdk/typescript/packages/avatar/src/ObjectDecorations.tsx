@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { HeadId } from './items.js'
-import { Detail, Glow, Silhouette as S, useClipId } from './DecorationShapes.js'
+import { Detail, Glow, Silhouette as S, SoftLight, origin, useClipId } from './DecorationShapes.js'
+import { oval, star } from './spine.js'
+import { Crab, Phoenix } from './CritterDecorations.js'
 
 const sparkle = 'M0-26C4-9 9-4 26 0C9 4 4 9 0 26C-4 9-9 4-26 0C-9-4-4-9 0-26Z'
 const ringFront = 'M337 335A175 40 0 0 0 687 335'
@@ -79,40 +81,6 @@ function MiniVolcano() {
   </>
 }
 
-const talons = 'M512 360v36M548 358v38M518 399h-28q-8 0-8 8M554 399h-28q-8 0-8 8'
-const embers: [dx: number, dy: number, delay: number][] = [[-164, -70, 0], [-70, -136, .05], [40, -150, .02], [130, -110, .07], [170, -20, .04]]
-function PhoenixPerch() {
-  return <>
-    <Glow blur={24} className="dca-fx-pulse"><ellipse cx="596" cy="252" rx="132" ry="104" fill="#ffb347" opacity=".45" /></Glow>
-    <Glow blur={30} className="dca-fx-phoenix-flare"><ellipse cx="572" cy="260" rx="190" ry="150" fill="#ffcf4a" /></Glow>
-    <g className="dca-fx-phoenix-regrow" style={{ transformOrigin: '590px 350px' }}>
-      <g className="dca-fx-flame" style={{ transformOrigin: '596px 330px' }}>
-        <S d="M590 356C640 364 700 330 724 282Q706 300 682 290Q722 248 716 196Q696 222 668 236Q684 184 654 142C644 190 596 236 570 300Z" fill="#ffb02e" />
-        <path d="M600 340C640 344 684 320 700 290Q684 296 668 292Q694 256 690 222Q672 244 654 252Q664 212 646 180C636 216 608 250 590 300Z" fill="#ffe27a" />
-      </g>
-    </g>
-    <g className="dca-fx-phoenix-regrow" style={{ transformOrigin: '470px 234px' }}>
-      <g className="dca-fx-flame" style={{ transformOrigin: '466px 226px', animationDelay: '-.21s' }}>
-        <S d="M444 230C436 206 446 182 466 168Q468 190 480 196Q496 176 522 174Q506 190 504 200Q518 196 532 204C516 222 500 232 488 236Z" fill="#ffb02e" />
-      </g>
-    </g>
-    <g className="dca-fx" fill="#ee6a2c" stroke="#fff" strokeWidth="10" paintOrder="stroke fill">
-      {embers.map(([dx, dy, delay]) => <circle key={dx} className="dca-fx-phoenix-ember" cx="560" cy="290" r="17" style={{ '--dca-dx': `${dx}px`, '--dca-dy': `${dy}px`, animationDelay: `${delay}s` } as CSSProperties} />)}
-    </g>
-    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <path d={talons} stroke="#fff" strokeWidth="25" /><path d={talons} stroke="#6b4a36" strokeWidth="11" />
-    </g>
-    <S d="M424 258a38 38 0 1 1 76 0a38 38 0 1 1-76 0ZM460 304a74 48 14 1 1 144 36a74 48 14 1 1-144-36Z" fill="#ee6a2c" />
-    <path d="M488 306c30-22 92-22 136 12l-28 6 18 18-30 2 10 16c-40 4-84-4-106-54Z" fill="#c2412a" />
-    <path d="M430 248 396 262 432 274Z" fill="#ffcf4a" stroke="#fff" strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill" />
-    <circle cx="452" cy="252" r="7" fill="#3b2418" />
-    <g className="dca-fx dca-fx-phoenix-pyre" style={{ transformOrigin: '566px 408px' }}>
-      <S d="M452 408C400 400 368 350 384 300Q394 262 440 168Q468 226 498 232Q508 178 548 128Q566 196 596 206Q614 162 650 136Q660 200 690 222Q708 206 730 184Q754 270 740 330C730 384 692 408 640 408Z" fill="#ffb02e" />
-      <path d="M470 398C432 390 414 352 426 314Q436 284 460 236Q482 274 508 280Q518 230 550 190Q564 250 592 258Q608 220 638 196Q648 256 672 270Q692 262 708 246Q722 300 712 340C704 380 676 398 640 398Z" fill="#ffe27a" />
-    </g>
-  </>
-}
-
 function SatelliteDish() {
   return <>
     <S d="M472 404v-12q0-14 14-14h12v-72h28v72h12q14 0 14 14v12Z" fill="#8b95a5" />
@@ -135,24 +103,6 @@ function WindUpKey() {
   </>
 }
 
-const crabLegs = 'M436 354 400 366 388 404M458 370 434 382 428 406M588 354 624 366 636 404M566 370 590 382 596 406'
-const crabClaw = (x: number, flip: number) => <g transform={`translate(${x} 238) scale(${flip} 1) rotate(-14)`}>
-  <path d="M14 90 0 18" stroke="#fff" strokeWidth="42" strokeLinecap="round" /><path d="M14 90 0 18" stroke="#e8654f" strokeWidth="24" strokeLinecap="round" />
-  <S d="M-34-6C-68-44-60-98-16-116C-28-84-26-58 0-36Z" fill="#e8654f" />
-  <g className="dca-fx-swing" style={{ transformOrigin: '0px -8px' }}><S d="M26-20C50-44 48-80 22-100C16-74 10-58-8-40Z" fill="#e8654f" /></g>
-  <S d="M-38 0a38 38 0 1 1 76 0a38 38 0 1 1-76 0Z" fill="#e8654f" />
-</g>
-function Crab() {
-  return <>
-    <g fill="none" strokeLinecap="round" strokeLinejoin="round"><path d={crabLegs} stroke="#fff" strokeWidth="30" /><path d={crabLegs} stroke="#c24a3a" strokeWidth="14" /></g>
-    {crabClaw(404, 1)}{crabClaw(620, -1)}
-    <S d="M404 330a108 54 0 1 1 216 0a108 54 0 1 1-216 0Z" fill="#e8654f" />
-    <path d="M408 344c36 28 172 28 208 0-10 24-52 40-104 40s-94-16-104-40Z" fill="#c24a3a" />
-    <g stroke="#fff" strokeWidth="10" paintOrder="stroke fill"><circle cx="484" cy="300" r="15" fill="#fff4ef" /><circle cx="540" cy="300" r="15" fill="#fff4ef" /></g>
-    <g fill="#2b2f3a"><circle cx="486" cy="301" r="7" /><circle cx="542" cy="301" r="7" /></g>
-  </>
-}
-
 function Cupcake() {
   return <>
     <S d="M499 236v-62a13 13 0 0 1 26 0v62Z" fill="#7fc7d9" />
@@ -168,7 +118,6 @@ function Cupcake() {
 }
 
 const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
-const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
 const vars = (values: Record<string, string | number>, extra?: CSSProperties) => ({ ...values, ...extra }) as CSSProperties
 const cog = (cx: number, cy: number, teeth: number, pitch: number, phase: number) => {
   const outer = pitch + 13, root = pitch - 13
@@ -270,30 +219,37 @@ function CrystalCluster() {
   </>
 }
 
+const cream = '#fff0d9', ginger = '#f58b3c', red = '#e5483f', coinGold = '#f6b500'
+
 function ManekiNeko() {
-  const clip = useClipId()
-  const body = 'M408 404c-10-60 10-104 48-124h112c38 20 58 64 48 124ZM412 232a100 84 0 1 1 200 0a100 84 0 1 1-200 0Z'
-  return <>
-    <defs><clipPath id={clip}><path d={body} /></clipPath></defs>
-    <Glow blur={24} className="dca-fx-pulse"><ellipse cx="530" cy="270" rx="150" ry="136" fill="#ffd970" opacity=".55" /></Glow>
-    <g className="dca-fx-swing" style={{ transformOrigin: '588px 316px' }}>
-      <path d="M588 316 630 214" stroke="#fff" strokeWidth="76" strokeLinecap="round" /><path d="M588 316 630 214" stroke="#efc65c" strokeWidth="58" strokeLinecap="round" />
-      <S d="M596 194a38 38 0 1 1 76 0a38 38 0 1 1-76 0Z" fill="#efc65c" />
-      <circle cx="634" cy="198" r="15" fill="#fff3c4" />
+  const face = useClipId()
+  const head = 'M344 236C344 160 408 124 492 124S640 160 640 236 576 336 492 336 344 312 344 236Z'
+  return <g transform="translate(500 402) scale(.88) translate(-500 -402)">
+    <SoftLight cx={500} cy={250} r={230} color="#ffd970" className="dca-fx-neko-glow" opacity={.5} />
+    <g className="dca-fx-neko-paw" style={origin(612, 372)}>
+      <path d="M612 366C654 340 672 290 672 226" stroke="#fff" strokeWidth="98" strokeLinecap="round" fill="none" />
+      <path d="M612 366C654 340 672 290 672 226" stroke={cream} strokeWidth="78" strokeLinecap="round" fill="none" />
+      <g className="dca-fx-neko-hand" style={origin(672, 226)}><g transform="translate(672 226) scale(1.22) translate(-672 -226)">
+        <S d={oval(674, 176, 62, 58)} fill={cream} />
+        <path d={oval(674, 192, 25, 20) + oval(644, 160, 11) + oval(674, 148, 12) + oval(704, 160, 11)} fill="#ff9aa8" />
+      </g></g>
     </g>
-    <S d="M424 196 436 116 490 160ZM600 196 588 116 534 160Z" fill="#efc65c" />
-    <S d={body} fill="#efc65c" />
-    <path d="M440 172 446 138 474 160ZM584 172 578 138 550 160Z" fill="#e8654f" />
-    <path d="M430 300c40 22 124 22 164 0v24c-40 22-124 22-164 0Z" fill="#e8654f" />
-    <circle cx="512" cy="338" r="15" fill="#f6b500" stroke="#fff" strokeWidth="8" paintOrder="stroke fill" />
-    <path d="M470 232q14-16 28 0M526 232q14-16 28 0" stroke="#6e4a2e" strokeWidth="10" strokeLinecap="round" fill="none" />
-    <path d="M504 254h16l-8 9Z" fill="#e8654f" />
-    <g clipPath={`url(#${clip})`}><g transform="translate(520 0) scale(.3 1)"><g className="dca-fx dca-fx-sheen" fill="#fff"><path d="M70 100h110L30 420H-80Z" opacity=".5" /></g></g></g>
-    <path className="dca-fx dca-fx-star-pop" d="M528 96Q535 133 562 140Q535 147 528 184Q521 147 494 140Q521 133 528 96Z" fill="#fffbe6" stroke="#fff" strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill" style={{ animationDelay: '3.6s' }} />
-    <g transform="translate(500 150)"><g className="dca-fx dca-fx-coin-toss" style={{ animationDelay: '3.6s' }}><g className="dca-fx-coin-flip" style={{ animationDelay: '3.6s' }}>
-      <circle r="30" fill="#f6b500" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" /><circle r="16" fill="#ffd970" />
-    </g></g></g>
-  </>
+    <S d="M384 406C370 340 400 292 440 280H548C592 292 622 340 608 406Z" fill={cream} />
+    <S d="M360 196 372 84Q376 70 390 80L468 142ZM624 196 612 84Q608 70 594 80L516 142Z" fill={ginger} />
+    <path d="M384 164 390 114 430 146ZM600 164 594 114 554 146Z" fill={red} />
+    <S d={head} fill={cream} />
+    <defs><clipPath id={face}><path d={head} /></clipPath></defs>
+    <path clipPath={`url(#${face})`} d="M640 110H520C522 170 566 214 650 214Z" fill={ginger} />
+    <g fill="none" strokeLinecap="round"><path d="M402 240q24-28 48 0M534 240q24-28 48 0" stroke="#4a3228" strokeWidth="16" /></g>
+    <path d="M478 262h28l-14 15Z" fill={red} stroke={red} strokeWidth="8" strokeLinejoin="round" />
+    <path d="M388 326C450 352 534 352 596 326L602 354C536 382 448 382 382 354Z" fill={red} />
+    <g className="dca-fx-neko-coin" style={origin(492, 368)}><g className="dca-fx-neko-flip" style={origin(492, 368)}>
+      <S d={oval(492, 368, 52, 60)} fill={coinGold} stroke={16} />
+      <path d={oval(492, 368, 36, 44)} fill="#ffd95c" />
+      <path d="M492 344v48" stroke="#d08a00" strokeWidth="14" strokeLinecap="round" />
+    </g></g>
+    <path className="dca-fx dca-fx-neko-shine" d={star(540, 78, 66, 20, 4)} fill="#fffbe0" stroke="#fff" strokeWidth="14" strokeLinejoin="round" paintOrder="stroke fill" style={origin(540, 78)} />
+  </g>
 }
 
 export function ObjectDecoration({ id }: { id: HeadId }) {
@@ -328,7 +284,7 @@ export function ObjectDecoration({ id }: { id: HeadId }) {
     case 'crystal-cluster': return <CrystalCluster />
     case 'ufo': return <Ufo />
     case 'mini-volcano': return <MiniVolcano />
-    case 'phoenix-perch': return <PhoenixPerch />
+    case 'phoenix-perch': return <Phoenix />
     case 'poop': return <>
       <S d="M393 315c-17-37 10-65 57-67-12-33 15-48 39-53 21-5 29-17 27-35 52 20 69 43 55 75 47 0 72 35 52 73 70 9 81 92 8 92H389c-67 0-62-77 4-85Z" fill="#a97b5f" />
       <path d="M397 313c64 19 157 22 227-5-9 32-171 60-227 5Zm53-65c35 16 80 15 121-13-1 31-82 49-121 13Z" fill="#805840" />

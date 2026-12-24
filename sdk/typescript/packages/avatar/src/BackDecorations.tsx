@@ -1,14 +1,14 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { BackId } from './items.js'
-import { Detail, Glow, Silhouette as S, useClipId } from './DecorationShapes.js'
+import { Detail, Glow, Silhouette as S, mirrored, origin, useClipId } from './DecorationShapes.js'
 import { CostumeBackDecoration } from './CostumeDecorations.js'
 import { CyberpunkBackDecoration } from './series/CyberpunkDecorations.js'
 import { ArcaneBackDecoration, ArcaneBackFrontDecoration } from './series/ArcaneDecorations.js'
 import { SteampunkBackDecoration, SteampunkBackFrontDecoration } from './series/SteampunkDecorations.js'
 import { CloudDragon, CloudDragonFront } from './CloudDragon.js'
+import { DragonWings, DroneBuddy, KoiFish, PeekingPanda } from './CritterDecorations.js'
 import { n0, oval, tube, type Pt } from './spine.js'
 
-const mirrored = (art: ReactNode) => <>{art}<g transform="matrix(-1 0 0 1 1024 0)">{art}</g></>
 
 function Wing({ outer, inner, fill, lining, outline = '#fff', flap = 'dca-fx-flap', children }: { outer: string; inner?: string; fill: string; lining?: string; outline?: string; flap?: string; children?: ReactNode }) {
   return <g className={flap} style={{ transformOrigin: '272px 560px' }}>
@@ -28,29 +28,13 @@ const butterflyWing = {
   outer: 'M272 540C190 380 60 340 20 420c-14 56 50 96 110 120-80 12-120 70-80 130 56 56 160 26 232-40Z',
   inner: 'M262 560c-70-120-170-150-196-90-8 40 44 70 96 90-60 14-90 60-60 100 46 40 130 14 180-44Z',
 }
-const dragonWing = {
-  outer: 'M272 500C160 380 60 300 20 340c0 60 60 100 100 130-60 30-100 90-80 150 60 10 130-20 190-70-40 60-40 120 0 150 60-20 100-90 110-160Z',
-  inner: 'M262 530C170 430 90 370 60 396c4 44 50 76 84 100-50 24-84 74-70 122 50 4 110-24 160-66-30 48-30 96 0 122 44-18 78-76 86-134Z',
-}
-const dragonEmbers = [
-  [24, 346, -20, -200, 18], [110, 410, 30, -230, 13], [190, 440, -10, -180, 15],
-  [46, 612, -40, -170, 16], [120, 560, 20, -210, 12], [232, 690, -30, -190, 14],
-]
-function DragonEmbers() {
-  return <g className="dca-fx" transform="rotate(-6 272 560)">
-    {dragonEmbers.map(([x, y, dx, dy, r], i) => <g key={i} className="dca-fx-wing-ember" style={{ '--dca-dx': `${dx}px`, '--dca-dy': `${dy}px`, animationDelay: `${(i % 3) * .14}s` } as CSSProperties}>
-      <circle cx={x} cy={y} r={r + 9} fill="#fff" /><circle cx={x} cy={y} r={r} fill="#ff7a2a" /><circle cx={x} cy={y} r={r * .5} fill="#ffd36b" />
-    </g>)}
-  </g>
-}
-
 function SunRays() {
   const rays = Array.from({ length: 12 }, (_, index) => {
-    const a = (index * 30 * Math.PI) / 180, w = (9 * Math.PI) / 180
-    const p = (r: number, t: number) => `${(512 + r * Math.cos(t)).toFixed(0)} ${(640 + r * Math.sin(t)).toFixed(0)}`
-    return <path key={index} d={`M${p(300, a - w)} L${p(560, a)} L${p(300, a + w)}Z`} fill={index % 2 ? '#ffcf11' : '#f6b500'} stroke="#fff" strokeWidth="14" strokeLinejoin="round" paintOrder="stroke fill" />
+    const a = (index * 30 * Math.PI) / 180, w = (11.5 * Math.PI) / 180
+    const p = (r: number, t: number) => `${(512 + r * Math.cos(t)).toFixed(0)} ${(590 + r * Math.sin(t)).toFixed(0)}`
+    return <path key={index} d={`M${p(235, a - w)} L${p(560, a)} L${p(235, a + w)}Z`} fill={index % 2 ? '#ffcf11' : '#f6b500'} stroke="#fff" strokeWidth="14" strokeLinejoin="round" paintOrder="stroke fill" />
   })
-  return <g className="dca-fx-rotate" style={{ transformOrigin: '512px 640px' }}>{rays}</g>
+  return <g className="dca-fx-rotate" style={{ transformOrigin: '512px 590px' }}>{rays}</g>
 }
 const balloon = (cx: number, cy: number, fill: string, delay?: string) => <g className="dca-fx-hover" style={{ transformOrigin: `${cx}px ${cy}px`, animationDelay: delay }}>
   <path d={`M${cx} ${cy + 52}L${cx - 8} ${cy + 66}h16Z`} fill={fill} />
@@ -104,14 +88,9 @@ const guitarBody = 'M-86 0C-86-48-48-86 0-86 42-86 66-62 90-54 110-46 124-64 160
 const orbit = { transform: 'translate(512 760) rotate(-12)', rx: 450, ry: 104 }
 
 const koiOrbit = `${orbit.transform} scale(.88)`
-const koi = <>
-  <S d="M68 0 134-56 110 0 134 56Z" fill="#e8654f" />
-  <S d="M-114 2C-102-42-60-60-16-58S62-28 82 0C62 28 28 56-16 58S-106 44-114 2Z" fill="#ed985f" />
-  <ellipse cx="-10" cy="-22" rx="48" ry="24" transform="rotate(8 -10 -22)" fill="#fff4ef" />
-</>
 function KoiBodies({ side }: { side: 'front' | 'back' }) {
   return <>{[['a', '-2.8s'], ['b', '-7.467s']].map(([key, delay]) => <g key={key} className={`dca-fx-orbit-${side} dca-fx-koi-${key}`} style={{ animationDelay: delay }}>
-    <g><g transform="scale(-1 1)">{koi}</g></g>
+    <g><KoiFish color={key === 'a' ? '#fffaf2' : '#ff9a4a'} patch="#f0603a" /></g>
   </g>)}</>
 }
 
@@ -294,13 +273,7 @@ export function BackDecoration({ id }: { id: BackId }) {
     case 'bat-wings': return <Wings {...batWing} fill="#5b3a8c" lining="#3d2563" />
     case 'butterfly-wings': return <Wings {...butterflyWing} fill="#f2a0b4" lining="#fff3c4" />
     case 'angel-wings': return <SeraphWings />
-    case 'dragon-wings': return mirrored(<>
-      <Wing outer={dragonWing.outer} fill="#b23a48" flap="dca-fx-dragon-flap">
-        <path className="dca-fx-wing-ignite" d={dragonWing.inner} fill="#7f2634" />
-        <g className="dca-fx-wing-hot" fill="#ffb347"><g className="dca-fx dca-fx-pulse"><circle cx="30" cy="350" r="14" /><circle cx="48" cy="618" r="12" /><circle cx="236" cy="704" r="12" /></g></g>
-      </Wing>
-      <DragonEmbers />
-    </>)
+    case 'dragon-wings': return <DragonWings />
     case 'crescent-moon': return <>
       <path d="M330 130a190 190 0 1 0 176 254a150 150 0 0 1-176-254Z" fill="#f6d365" stroke="#fff" strokeWidth="18" strokeLinejoin="round" paintOrder="stroke fill" />
       <path className="dca-fx dca-fx-sparkle-solo" d="M720 150l12 30 30 12-30 12-12 30-12-30-30-12 30-12Z" fill="#fff3c4" stroke="#fff" strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill" />
@@ -392,34 +365,13 @@ export function BackDecoration({ id }: { id: BackId }) {
       <ellipse cx="0" cy="50" rx="44" ry="26" fill="#fff1dc" /><path d="M-10 32h20l-10 12Z" fill="#e8654f" />
     </g>
     case 'donut-floatie': return <Floatie side="back" />
-    case 'ladybug': return <g transform="translate(232 386) rotate(-34) scale(1.05)" strokeLinecap="round">
-      <path d="M-18-92c-10-22-26-34-44-38M18-92c10-22 26-34 44-38" stroke="#fff" strokeWidth="30" fill="none" /><path d="M-18-92c-10-22-26-34-44-38M18-92c10-22 26-34 44-38" stroke="#2b2f3a" strokeWidth="12" fill="none" />
-      <S d={`${oval(0, -70, 36, 30)}${oval(0, 26, 72, 92)}`} fill="#e8654f" />
-      <path d={oval(0, -70, 36, 30)} fill="#2b2f3a" /><path d="M0-44V118" stroke="#2b2f3a" strokeWidth="10" />
-      <g fill="#2b2f3a"><circle cx="-30" cy="-6" r="13" /><circle cx="30" cy="4" r="13" /><circle cx="-24" cy="56" r="13" /><circle cx="28" cy="66" r="12" /><circle cx="-36" cy="-42" r="9" /><circle cx="38" cy="-36" r="9" /></g>
-      <circle cx="-12" cy="-76" r="6" fill="#fff" /><circle cx="12" cy="-76" r="6" fill="#fff" />
-    </g>
+    case 'peeking-panda': return <PeekingPanda />
     case 'dragon-tail': return <g className="dca-fx-sway" style={{ transformOrigin: '250px 830px' }}>
       <S d={`M172 892 117 931 118 871ZM106 857 42 868 68 817ZM63 797 2 783 45 748ZM47 721-5 689 45 670Z${dragonTail}`} fill="#7f2634" />
       <g transform="translate(76 600) rotate(16) scale(1.1)"><S d="M0-96C20-70 52-44 50-12 48 8 26 16 10 4L0 20-10 4C-26 16-48 8-50-12-52-44-20-70 0-96Z" fill="#b23a48" /></g>
       <path d={dragonTail} fill="#b23a48" />
     </g>
-    case 'drone-buddy': return <>
-      {tether('M170 256C176 360 226 424 262 500')}
-      <g className="dca-fx-hover"><g transform="translate(170 236) scale(1.4)" strokeLinecap="round">
-        {[[-50, -20, -64, 45, 10], [50, -20, -64, 45, 10], [-86, -2, -36, 54, 12], [86, -2, -36, 54, 12]].map(([x, base, top, rx, ry]) => <g key={x}>
-          <path d={`M${x} ${base}V${top}`} stroke="#fff" strokeWidth="32" /><path d={`M${x} ${base}V${top}`} stroke="#3c4658" strokeWidth="16" />
-          <g transform={`translate(${x} ${top})`}><g className="dca-fx-spin-flat" style={{ transformOrigin: '0px 0px' }}>
-            <ellipse rx={rx} ry={ry} fill="#8b95a5" stroke="#fff" strokeWidth="12" paintOrder="stroke fill" />
-          </g></g>
-        </g>)}
-        <path d="M-86 0-30 12M86 0 30 12" stroke="#fff" strokeWidth="36" /><path d="M-86 0-30 12M86 0 30 12" stroke="#3c4658" strokeWidth="18" />
-        <S d={oval(0, 8, 60, 42)} fill="#f4f6fb" />
-        <rect x="-54" y="2" width="108" height="22" rx="11" fill="#3c4658" />
-        <circle cy="13" r="25" fill="#3c4658" stroke="#fff" strokeWidth="9" paintOrder="stroke fill" />
-        <circle cy="13" r="13" fill="#4de3ff" /><circle cx="-4" cy="8" r="4.5" fill="#fff" />
-      </g></g>
-    </>
+    case 'drone-buddy': return <DroneBuddy />
     case 'shade-tree': return <>
       <S d="M380 380C404 330 426 290 440 240h144c14 50 36 90 60 140Z" fill="#805840" />
       <g className="dca-fx-sway" style={{ transformOrigin: '512px 320px' }}>
@@ -459,8 +411,6 @@ export function BackFrontDecoration({ id }: { id: BackId }) {
 }
 export function hasFrontPart(id: BackId): boolean { return id === 'koi-orbit' || id === 'donut-floatie' || id === 'cloud-dragon' || id === 'hoard-wyrm' || id === 'starweave-cloak' || id === 'boiler-pack' }
 const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
-const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
-const vars = (values: Record<string, string | number>, extra?: CSSProperties) => ({ ...values, ...extra }) as CSSProperties
 
 const seraphOuter = 'M322 450C306 340 262 230 200 156C186 140 162 148 166 170C170 196 168 222 160 244C150 262 140 282 140 302C152 306 160 316 160 330C146 342 136 360 138 380C152 384 162 396 162 410C150 424 144 442 148 460C166 460 182 470 186 486C210 484 236 492 250 510Z'
 const seraphMid = 'M316 460C302 370 268 286 220 220C216 250 206 274 194 294C204 300 208 312 204 326C198 342 192 356 192 372C204 378 210 390 208 404C204 420 200 436 204 452C222 456 236 466 244 480C262 482 280 492 290 506Z'

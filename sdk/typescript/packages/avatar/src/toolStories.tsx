@@ -12,7 +12,7 @@ const VERB_OF: Partial<Record<HandId, ToolVerb>> = {
   wrench: 'turn',
   'master-key': 'turn',
   magnifier: 'inspect',
-  'bug-net': 'sweep',
+  'star-net': 'sweep',
   paintbrush: 'sweep',
   'magic-wand': 'cast',
   staff: 'cast',

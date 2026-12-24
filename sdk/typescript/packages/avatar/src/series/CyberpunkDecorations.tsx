@@ -1,8 +1,9 @@
-import { useId, type ReactNode } from 'react'
-import { Detail, FaceplateLayer, FaceplateSurface, Glow, Plane, Silhouette as S } from '../DecorationShapes.js'
+import { useId } from 'react'
+import { Detail, FaceplateLayer, FaceplateSurface, Glow, Plane, Silhouette as S, mirrored } from '../DecorationShapes.js'
 import type { BackId, FaceId, HandId, HeadId, SkinId } from '../items.js'
 import type { BodyPaint } from '../MascotRig.js'
 import { paintMaterials } from '../paintMaterials.js'
+import { oval, star } from '../spine.js'
 
 const PINK = '#ff2e88'
 const CYAN = '#2ef2ff'
@@ -10,42 +11,30 @@ const VIOLET = '#8a5cff'
 const ACID = '#3dff8f'
 const NIGHT = '#15122b'
 const INK = '#2b2463'
-const TOWER = '#4a3d9e'
 const CHROME = '#c9d1de'
 const CHROME_D = '#7d889c'
 const useUid = (prefix: string) => `cp-${prefix}-${useId().replace(/:/g, '')}`
-const mirrored = (art: ReactNode) => <>{art}<g transform="matrix(-1 0 0 1 1024 0)">{art}</g></>
-const star4 = (cx: number, cy: number, r: number) =>
-  `M${cx} ${cy - r}Q${cx + r * .2} ${cy - r * .2} ${cx + r} ${cy}Q${cx + r * .2} ${cy + r * .2} ${cx} ${cy + r}Q${cx - r * .2} ${cy + r * .2} ${cx - r} ${cy}Q${cx - r * .2} ${cy - r * .2} ${cx} ${cy - r}Z`
-const heart = (cx: number, cy: number, s: number) =>
-  `M${cx} ${cy + s}C${cx - s * 1.5} ${cy + s * .2} ${cx - s * 1.3} ${cy - s} ${cx - s * .6} ${cy - s}C${cx - s * .25} ${cy - s} ${cx} ${cy - s * .7} ${cx} ${cy - s * .45}C${cx} ${cy - s * .7} ${cx + s * .25} ${cy - s} ${cx + s * .6} ${cy - s}C${cx + s * 1.3} ${cy - s} ${cx + s * 1.5} ${cy + s * .2} ${cx} ${cy + s}Z`
+const shell = '#33295f', shellLight = '#5a4a9c'
 
-const slab = 'M330 384h364a16 16 0 0 1 0 32H330a16 16 0 0 1 0-32Z'
-const towerL = 'M350 390V288q0-12 12-12h66q12 0 12 12v102Z'
-const towerC = 'M450 390V198l26-26h56l26 26v192Z'
-const towerR = 'M568 390V258l108-38v170Z'
-const spire = 'M496 176v-46h16v46Z'
-function Skyline() {
-  return <g data-cp="skyline">
-    <g className="dca-fx dca-cp-sky-holo" style={{ transformOrigin: '656px 208px' }}>
-      <rect x="574" y="116" width="164" height="92" rx="20" fill={CYAN} fillOpacity=".3" stroke={CYAN} strokeWidth="12" />
-      <path d={heart(656, 162, 30)} fill={PINK} stroke="#fff" strokeWidth="8" strokeLinejoin="round" paintOrder="stroke fill" />
-    </g>
-    <Plane d={[slab, towerL, towerC, towerR, spire]} fill="transparent" contour={20} />
-    <path d={slab} fill={INK} />
-    <path d={spire} fill={CHROME_D} />
-    <path d={towerL} fill={TOWER} />
-    <path d={towerR} fill={TOWER} />
-    <path d={towerC} fill={INK} />
-    <g className="dca-cp-sky-lit">
-      <g fill={CYAN}>
-        <rect x="364" y="298" width="62" height="22" rx="6" /><rect x="364" y="340" width="62" height="22" rx="6" />
-        <path d="M582 296l80-26v24l-80 26Z" /><path d="M582 342l80-26v24l-80 26Z" />
-      </g>
-      <rect className="dca-cp-sign" x="486" y="210" width="36" height="140" rx="18" fill={PINK} stroke="#fff" strokeWidth="8" paintOrder="stroke fill" />
-    </g>
-    <circle cx="504" cy="124" r="15" fill={PINK} stroke="#fff" strokeWidth="8" paintOrder="stroke fill" />
+function CatEarHeadset() {
+  const ear = <g className="dca-cp-cat-ear" style={{ transformOrigin: '372px 372px' }}>
+    <S d="M296 372C288 300 300 220 322 172Q332 154 350 168C398 206 440 262 458 326Z" fill={shell} />
+    <g className="dca-cp-cat-lit"><path d="M334 330C330 288 334 248 344 222C372 248 398 282 410 312Z" fill={PINK} stroke={PINK} strokeWidth="14" strokeLinejoin="round" /></g>
   </g>
+  const cup = <>
+    <g className="dca-fx dca-cp-cat-wave" fill="none" stroke={CYAN} strokeLinecap="round"><path d="M112 420Q76 500 112 580" strokeWidth="24" /><path d="M56 396Q6 500 56 604" strokeWidth="20" /></g>
+    <g transform="translate(222 498) rotate(-8)"><g className="dca-cp-cat-cup">
+      <S d="M-70-60a50 50 0 0 1 50-50H20A46 46 0 0 1 66-64V64A46 46 0 0 1 20 110H-20A50 50 0 0 1-70 60Z" fill={shell} stroke={20} />
+      <path d={oval(-8, 0, 44, 66)} fill={shellLight} /><path className="dca-cp-cat-ring" d={oval(-8, 0, 44, 66)} fill="none" stroke={CYAN} strokeWidth="18" />
+    </g></g>
+  </>
+  return <>
+    {ear}<g transform="matrix(-1 0 0 1 1024 0)">{ear}</g>
+    <path d="M232 440C262 330 372 330 512 330S762 330 792 440" stroke="#fff" strokeWidth="76" fill="none" strokeLinecap="round" />
+    <path d="M232 440C262 330 372 330 512 330S762 330 792 440" stroke={shell} strokeWidth="54" fill="none" strokeLinecap="round" />
+    <Detail><path d="M310 350C370 330 440 328 512 328S654 330 714 350" stroke={shellLight} strokeWidth="14" fill="none" strokeLinecap="round" /></Detail>
+    {mirrored(cup)}
+  </>
 }
 
 const mohawkSpikes = [-30, -15, 0, 15, 30].map((deg, i) => {
@@ -134,26 +123,29 @@ function ChromeJaw() {
   </g>
 }
 
-const blade = 'M-22-40C-24-140-20-232-8-310L22-336C28-246 28-140 22-40Z'
-const bladeEdge = 'M14-44C19-140 19-232 16-318'
-function Katana() {
-  const slash = useUid('slash')
-  return <g transform="translate(233 648) rotate(-7)" data-cp="katana">
-    <defs>
-      <linearGradient id={slash} x1="-88" y1="-300" x2="-278" y2="195" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor={CYAN} stopOpacity=".3" /><stop offset=".5" stopColor="#fff" /><stop offset="1" stopColor={PINK} /></linearGradient>
-    </defs>
-    <g className="dca-fx dca-cp-slash">
-      <path d="M-96-300A330 330 0 0 0 -278 195A500 500 0 0 1 -96-300Z" fill={`url(#${slash})`} stroke="#fff" strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill" />
+const lacquer = '#2a2146', steel = '#e8edf7', gold = '#f6b500', tassel = '#e5483f'
+
+function IaiKatana() {
+  const trail = useUid('trail')
+  return <g transform="translate(222 640) rotate(-16)" data-cp="katana">
+    <defs><linearGradient id={trail} x1="-200" y1="-440" x2="120" y2="-80" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor={CYAN} /><stop offset=".5" stopColor="#fff" /><stop offset="1" stopColor={PINK} /></linearGradient></defs>
+    <g transform="translate(0 -250)"><path className="dca-fx dca-cp-iai-cut" d="M120-170A208 208 0 1 0 176 110A230 230 0 1 1 120-170Z" fill={`url(#${trail})`} stroke="#fff" strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill" style={{ transformOrigin: '0px 0px' }} /></g>
+    <g className="dca-cp-iai-sword" style={{ transformOrigin: '0px -50px' }}>
+      <path className="dca-cp-iai-blade" d="M-22-60C-22 20-14 100 8 172L26 140C22 70 22 0 22-60Z" fill={steel} stroke="#fff" strokeWidth="14" strokeLinejoin="round" paintOrder="stroke fill" />
+      <S d="M-32-88C-36-154-28-222-10-276Q-4-292 14-288L38-282Q52-278 48-262C34-206 30-150 32-88Z" fill={PINK} stroke={20} />
+      <path d="M-34-160 34-138M-26-216 38-194" stroke={lacquer} strokeWidth="16" />
+      <S d={oval(0, -78, 78, 28)} fill={gold} stroke={20} />
+      <path d={oval(0, -84, 48, 10)} fill="#ffe08a" />
     </g>
-    <path className="dca-fx dca-cp-cut-spark" d={star4(-280, 196, 52)} fill={PINK} stroke="#fff" strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill" />
-    <g className="dca-cp-iai">
-      <g className="dca-cp-iai-charge"><Glow blur={14} className="dca-fx-pulse"><path d={bladeEdge} stroke={PINK} strokeWidth="30" strokeLinecap="round" /></Glow></g>
-      <path d={blade} fill={CHROME} stroke="#fff" strokeWidth="18" strokeLinejoin="round" paintOrder="stroke fill" />
-      <path d={bladeEdge} stroke={PINK} strokeWidth="14" strokeLinecap="round" fill="none" />
-      <rect x="-50" y="-48" width="100" height="28" rx="14" fill={CHROME_D} stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-      <rect x="-18" y="-22" width="36" height="118" rx="14" fill={NIGHT} stroke="#fff" strokeWidth="16" paintOrder="stroke fill" />
-      <g fill={VIOLET}><rect x="-18" y="4" width="36" height="18" /><rect x="-18" y="48" width="36" height="18" /></g>
+    <path className="dca-cp-iai-mouth" d="M-32-44H32" stroke={CYAN} strokeWidth="26" strokeLinecap="round" />
+    <S d="M-42-34H42C42 50 56 130 92 206Q98 224 80 232L56 242Q38 246 30 230C-16 146-42 58-42-34Z" fill={lacquer} stroke={20} />
+    <path d="M-18-14C-16 62 4 138 40 208" stroke="#6d5aa8" strokeWidth="14" strokeLinecap="round" fill="none" />
+    <g className="dca-cp-iai-tassel" style={{ transformOrigin: '-38px 24px' }}>
+      <path d="M-38 24C-76 34-84 56-80 84" stroke="#fff" strokeWidth="32" strokeLinecap="round" fill="none" />
+      <S d="M-106 78H-54L-40 164Q-80 184-120 164Z" fill={tassel} stroke={18} />
+      <path d="M-38 24C-76 34-84 56-80 84" stroke={tassel} strokeWidth="16" strokeLinecap="round" fill="none" />
     </g>
+    <path className="dca-fx dca-cp-iai-click" d={star(0, -58, 104, 26, 4)} fill="#fff" stroke={CYAN} strokeWidth="14" strokeLinejoin="round" paintOrder="stroke fill" style={{ transformOrigin: '0px -58px' }} />
   </g>
 }
 
@@ -229,7 +221,7 @@ function RainJacketSurface() {
 
 export function CyberpunkHeadDecoration({ id }: { id: HeadId }) {
   switch (id) {
-    case 'neon-skyline': return <Skyline />
+    case 'cat-ear-headset': return <CatEarHeadset />
     case 'fiber-mohawk': return <Mohawk />
     default: return null
   }
@@ -253,7 +245,7 @@ export function CyberpunkFaceplateEyes({ id }: { id: FaceId }) {
 
 export function CyberpunkHandDecoration({ id }: { id: HandId }) {
   switch (id) {
-    case 'mono-katana': return <Katana />
+    case 'mono-katana': return <IaiKatana />
     case 'cyberdeck': return <Cyberdeck />
     case 'neon-umbrella': return <NeonUmbrella />
     default: return null

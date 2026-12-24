@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { SkinId } from './items.js'
 import type { BodyPaint } from './MascotRig.js'
-import { Glow } from './DecorationShapes.js'
+import { Glow, SoftLight, origin, useClipId } from './DecorationShapes.js'
 import { isPaintSkin, paintMaterials, type PaintSkinId } from './paintMaterials.js'
 import { materialBounds } from './RigMaterial.js'
 import { CostumeSkinOverlay, CostumeSkinPaintSurface, costumeSkinPaint } from './CostumeDecorations.js'
@@ -49,14 +49,7 @@ const scanline = <g className="dca-fx dca-fx-scanline" fill="#7dff8a">
   <rect y="250" width="1024" height="110" opacity=".14" />
   <rect y="320" width="1024" height="40" opacity=".6" />
 </g>
-const rainbow = (className: string, opacity?: string) => <g className={`dca-fx dca-fx-sheen ${className}`} opacity={opacity}>
-  {['#ff5f6d', '#ffa53a', '#ffe066', '#6ee07a', '#4fb4ff', '#a276ff'].map((fill, k) => <path key={fill} d={`M${60 + 25 * k} 834 L${360 + 25 * k} 408 h25 L${85 + 25 * k} 834Z`} fill={fill} opacity=".75" />)}
-</g>
-const prism = <>{rainbow('dca-fx-prism')}{rainbow('dca-fx-prism-echo', '0')}</>
-const accretion = <g className="dca-fx dca-fx-void" fill="#ffb04a" style={{ transformOrigin: '512px 621px' }}>
-  {[[0, .9], [-18, .6], [-36, .35], [-54, .15]].map(([deg, opacity]) => <path key={deg} d={ray(deg, 18)} opacity={opacity} />)}
-</g>
-const effects: Partial<Record<PaintSkinId, ReactNode>> = { chrome: sheen, holographic: sheen, gold: sheen, candy: sheen, galaxy: stars, terminal: scanline, thermal: <ThermalSurface />, prism, void: accretion, 'rain-jacket': <CyberpunkSkinPaintSurface id="rain-jacket" />, 'moonsilver-mail': <ArcaneSkinPaintSurface id="moonsilver-mail" />, 'brass-plating': <SteampunkSkinPaintSurface id="brass-plating" /> }
+const effects: Partial<Record<PaintSkinId, ReactNode>> = { chrome: sheen, holographic: sheen, gold: sheen, candy: sheen, galaxy: stars, terminal: scanline, thermal: <ThermalSurface />, prism: <PrismSurface />, void: <VoidSurface />, 'rain-jacket': <CyberpunkSkinPaintSurface id="rain-jacket" />, 'moonsilver-mail': <ArcaneSkinPaintSurface id="moonsilver-mail" />, 'brass-plating': <SteampunkSkinPaintSurface id="brass-plating" /> }
 
 const sweep = (skin: string, stops: ReactNode) => (id: string) => <linearGradient id={id} className={`dca-skin-paint dca-skin-${skin}`} x1="279" y1="766" x2="736" y2="334" gradientUnits="userSpaceOnUse">{stops}</linearGradient>
 const gradients: Record<Exclude<PaintSkinId, 'plush-fleece' | 'rain-jacket' | 'moonsilver-mail' | 'brass-plating'>, (id: string) => ReactNode> = {
@@ -107,11 +100,11 @@ const gradients: Record<Exclude<PaintSkinId, 'plush-fleece' | 'rain-jacket' | 'm
     <stop offset=".73" stopColor="#f28a1c" /><stop offset=".73" stopColor="#5a9fd0" /><stop offset="1" stopColor="#4f94c6" />
   </linearGradient>,
   prism: sweep('prism', <>
-    <stop offset="0" stopColor="#2b2f4f" /><stop offset=".5" stopColor="#4f5580" /><stop offset="1" stopColor="#7b82b0" />
+    <stop offset="0" stopColor="#4a55b4" /><stop offset=".5" stopColor="#7f9cf0" /><stop offset="1" stopColor="#a58cf0" />
   </>),
   void: id => <radialGradient id={id} className="dca-skin-paint dca-skin-void" cx="512" cy="621" r="345" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stopColor="#030206" /><stop offset=".55" stopColor="#06040d" /><stop offset=".72" stopColor="#140a2a" />
-    <stop offset=".88" stopColor="#3a1a78" /><stop offset="1" stopColor="#6a3fd0" />
+    <stop offset="0" stopColor="#030206" /><stop offset=".6" stopColor="#08050f" />
+    <stop offset=".85" stopColor="#1d0d42" /><stop offset="1" stopColor="#3b1a86" />
   </radialGradient>,
 }
 export function skinPaint(id: SkinId): BodyPaint | undefined {
@@ -130,7 +123,6 @@ export function SkinPaintSurface({ id }: { id: SkinId }) {
   </g>
 }
 const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
-const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
 const vars = (values: Record<string, string | number>, extra?: CSSProperties) => ({ ...values, ...extra }) as CSSProperties
 
 const isotherm = (r: number) => `M${512 - r} 621c0-${r * .62} ${r * .44}-${r * .98} ${r}-${r}s${r} ${r * .4} ${r} ${r}-${r * .5} ${r * .94}-${r} ${r * .96}-${r}-${r * .4}-${r}-${r * .96}Z`
@@ -153,5 +145,41 @@ function ThermalSurface() {
       <path d="M708 422v-10h10M738 412h10v10M748 454v10h-10M718 464h-10v-10" />
       <circle cx="728" cy="438" r="5" fill="#fff" />
     </g>
+  </>
+}
+
+const orbitLights: [number, string, number, number][] = [[64, '#7a2fe0', 200, .8], [32, '#ff5a3a', 180, .8], [0, '#ffb04a', 190, 1], [-4, '#fff1d0', 96, 1]]
+
+function VoidSurface() {
+  const burst = useClipId()
+  return <>
+    <defs><radialGradient id={burst}><stop offset=".45" stopColor="#ffe3ae" /><stop offset=".68" stopColor="#ff9a3d" /><stop offset=".86" stopColor="#a03cff" stopOpacity=".9" /><stop offset="1" stopColor="#7a2fe0" stopOpacity="0" /></radialGradient></defs>
+    <g transform="translate(512 621) scale(1 .8) translate(-512 -621)"><g className="dca-fx-void-light" style={origin(512, 621)}><g className="dca-fx-void-spin" style={origin(512, 621)}>
+      {orbitLights.map(([lag, color, r, opacity]) => <g key={color} transform={`rotate(${-34 - lag} 512 621)`} opacity={opacity}><SoftLight cx={772} cy={621} r={r} color={color} /></g>)}
+    </g></g></g>
+    <circle className="dca-fx dca-fx-void-burst" cx="512" cy="621" r="460" fill={`url(#${burst})`} style={origin(512, 621)} />
+  </>
+}
+
+const facets: [string, string][] = [
+  ['M160 380H400L300 500 160 540Z', '#5f7fe0'], ['M400 380H560L470 480 300 500Z', '#86a8f2'], ['M560 380H700L640 484 470 480Z', '#6a6fd8'], ['M700 380H880V520L720 500 640 484Z', '#a58cf0'],
+  ['M160 540 300 500 290 622 160 640Z', '#7f9cf0'], ['M160 640 290 622 300 740 160 730Z', '#4a55b4'], ['M880 520 720 500 734 610 880 620Z', '#7a62cc'], ['M880 620 734 610 720 745 880 740Z', '#b3a2f7'],
+  ['M160 730 300 740 410 860H160Z', '#7280dc'], ['M300 740 480 764 560 860H410Z', '#4d58b8'], ['M480 764 640 760 680 860H560Z', '#8f9ff0'], ['M640 760 720 745 880 740V860H680Z', '#6355b8'],
+]
+const spectrum = ['#ff4f6a', '#ff9a3a', '#ffe04f', '#4fdc84', '#45b4ff', '#a066ff']
+const prismRay = (i: number) => {
+  const at = (k: number) => { const a = (-42 + k * 14) * Math.PI / 180; return `${(250 + 900 * Math.cos(a)).toFixed(0)} ${(621 + 900 * Math.sin(a)).toFixed(0)}` }
+  return `M250 621L${at(i)}L${at(i + 1)}Z`
+}
+const glintOrder = [1, 2, 3, 4, 0, 11, 5, 6, 10, 9, 8, 7]
+
+function PrismSurface() {
+  return <>
+    {facets.map(([d, fill], i) => <g key={d}>
+      <path d={d} fill={fill} stroke="#d5dcff" strokeWidth="5" strokeLinejoin="round" />
+      <path className="dca-fx dca-fx-prism-glint" d={d} fill="#f4f6ff" style={{ animationDelay: `${(glintOrder[i] * .3).toFixed(1)}s` }} />
+    </g>)}
+    <g className="dca-fx dca-fx-prism-fan">{spectrum.map((fill, i) => <path key={fill} className="dca-fx-prism-ray" d={prismRay(i)} fill={fill} style={{ animationDelay: `${(i * .05).toFixed(2)}s` }} />)}</g>
+    <g className="dca-fx dca-fx-prism-beam"><path d="M150 588H330V654H150Z" fill="#dfe6ff" opacity=".7" /><path d="M150 604H330V638H150Z" fill="#fff" /></g>
   </>
 }

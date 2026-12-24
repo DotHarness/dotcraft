@@ -1,9 +1,10 @@
 import { useId } from 'react'
-import { Detail, FaceplateLayer, FaceplateSurface, Glow, Silhouette as S } from '../DecorationShapes.js'
+import { FaceplateLayer, FaceplateSurface, Glow, Silhouette as S } from '../DecorationShapes.js'
 import { BODY_PATH } from '../rigGeometry.js'
 import type { BackId, FaceId, HandId, HeadId, SkinId } from '../items.js'
 import type { BodyPaint } from '../MascotRig.js'
 import { paintMaterials } from '../paintMaterials.js'
+import { lock, oval, ridge, tube, type Pt } from '../spine.js'
 
 const pt = (x: number, y: number) => `${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10}`
 
@@ -34,9 +35,7 @@ const MOONSTONE = '#9ec0f5'
 const STAR = '#fff6d8'
 const GOLD = '#f2c14e'
 const EMBER = '#ffb547'
-const CRIMSON = '#b8423a'
 const ASH = '#d9c79e'
-const CRIMSON_D = '#7d2630'
 
 const circletBand = 'M318 410C370 378 440 364 512 364s142 14 194 46l-10 40C646 422 580 410 512 410s-134 12-184 40Z'
 
@@ -179,30 +178,44 @@ const wayfarerMap = <g transform="translate(233 640) rotate(-10)">
   <rect x="-98" y="-34" width="196" height="40" rx="20" fill="#b9874f" {...outline} strokeWidth="14" />
 </g>
 
-const wyrmWingL = 'M340 486C290 404 214 330 112 296c22 42 14 84-16 108 52 0 74 34 64 74 44-16 84 0 96 42 22-22 56-28 88-12Z'
-const wyrmWingR = 'M770 478c40-52 110-76 196-70-22 22-24 54-4 78-42-6-74 12-84 42-30-20-70-22-100-4Z'
+const wyrmScale = '#cf4433', wyrmSpike = '#96282c', wyrmBelly = '#ffb45c', wyrmHorn = '#ffe6bd'
+const wyrmCoil: Pt[] = [[270, 812], [380, 830], [512, 834], [670, 828], [800, 798], [876, 726], [900, 630], [936, 556], [986, 528]]
+const wyrmGirth = (t: number) => t < .4 ? 112 - 44 * Math.max(0, 1 - t / .07) ** 2 : 112 - 84 * ((t - .4) / .6)
+const wyrmSkull = 'M92-36C74-92 14-112-34-84C-50-74-66-66-86-66C-104-82-140-78-156-52C-172-24-170 14-146 34C-118 56-70 58-24 56C24 56 62 42 88 18C106 0 106-18 92-36Z'
 
-const wyrmBack = <>
-  <g className="dca-ar-wyrm-wing-l" style={{ transformOrigin: '340px 486px' }}><S d={wyrmWingL} fill={CRIMSON_D} /></g>
-  <g className="dca-ar-wyrm-wing-r" style={{ transformOrigin: '770px 478px' }}><S d={wyrmWingR} fill={CRIMSON_D} /></g>
-  <g className="dca-ar-wyrm-head" style={{ transformOrigin: '750px 540px' }}>
-    <S d="M712 560c0-96 46-170 120-208l40 40c-60 22-90 84-92 168Z" fill={CRIMSON} />
-    <path d="M726 556c2-80 34-144 88-182l14 16c-46 34-72 94-74 166Z" fill="#f0c27a" />
-    <g transform="translate(850 334) scale(1.2) translate(-850 -334)">
-    <S d="M884 292c16-32 46-52 82-56-26 16-42 36-56 64Z" fill="#f0c27a" stroke={14} />
-    <S d="M820 300c30-24 80-18 96 18 10 26-8 54-40 60l-76 2c-28 0-44-12-42-28 2-16 22-26 42-30Z" fill={CRIMSON} stroke={16} />
-    <path className="dca-ar-wyrm-lid" d="M838 322q18 12 36 0" stroke="#4a1414" strokeWidth="10" strokeLinecap="round" fill="none" />
-    <ellipse className="dca-fx dca-ar-wyrm-eye" cx="856" cy="320" rx="20" ry="15" fill="#ffd23f" stroke="#4a1414" strokeWidth="6" style={{ transformOrigin: '856px 320px' }} />
+const wyrmHeadAt = 'translate(262 822)'
+
+function EmberWyrm() {
+  const tail = [lock(968, 536, -82, 84, 46, -.4), lock(968, 536, -14, 88, 48, .3)]
+  const spikes = ridge(wyrmCoil, wyrmGirth, .5, .92, 5, 74, -1, .5)
+  const body = tube(wyrmCoil, wyrmGirth, 0, 1, 0, 1, 48)
+  return <g>
+    <g className="dca-ar-wyrm-tip" style={{ transformOrigin: '940px 560px' }}><g stroke="#fff" strokeWidth="22" strokeLinejoin="round">{tail.map(d => <path key={d} d={d} />)}</g></g>
+    <g stroke="#fff" strokeWidth="22" strokeLinejoin="round"><path d={spikes} /><path d={body} /></g>
+    <g transform={wyrmHeadAt}><g className="dca-ar-wyrm-head" style={{ transformOrigin: '70px 30px' }}><path d={wyrmSkull} stroke="#fff" strokeWidth="22" strokeLinejoin="round" /></g></g>
+    <path d={spikes} fill={wyrmSpike} />
+    <g className="dca-ar-wyrm-tip" style={{ transformOrigin: '940px 560px' }}><path d={tail.join('')} fill={wyrmBelly} /></g>
+    <path d={body} fill={wyrmScale} />
+    <path d={tube(wyrmCoil, wyrmGirth, .02, .9, .3, .32, 40)} fill={wyrmBelly} />
+    <path className="dca-fx dca-ar-wyrm-ember" d={tube(wyrmCoil, wyrmGirth, .02, .9, .3, .32, 40)} fill="#ffe27a" />
+    <g transform={wyrmHeadAt}>
+      <g className="dca-ar-wyrm-head" style={{ transformOrigin: '70px 30px' }}>
+        <g className="dca-fx dca-ar-wyrm-fire" style={{ transformOrigin: '-150px -46px' }}><g transform="translate(-150 -46) scale(1.3) translate(150 46)">
+          <S d="M-146-40C-206-46-236-92-222-136C-216-118-206-112-196-112C-204-156-184-190-146-208C-154-178-138-164-126-142C-106-104-112-60-146-40Z" fill="#ff7a2a" />
+          <path d="M-148-54C-184-62-196-90-186-114C-178-102-170-100-164-104C-168-128-160-144-144-154C-146-134-136-124-132-108C-126-84-130-62-148-54Z" fill="#ffd45e" />
+        </g></g>
+        <S d={lock(78, -40, -22, 118, 50, -.8)} fill="#e8c48e" stroke={16} />
+        <path d={wyrmSkull} fill={wyrmScale} />
+        <path d="M-164 4C-130 22-80 26-22 20C4 18 24 28 34 48C16 54-4 56-24 56C-70 58-118 56-146 34C-156 26-162 16-164 4Z" fill={wyrmBelly} />
+        <S d={lock(26, -62, -34, 142, 58, -.8)} fill={wyrmHorn} stroke={16} />
+        <path d={oval(-134, -40, 10, 11)} fill={wyrmSpike} />
+        <path className="dca-ar-wyrm-lid" d="M-62-26Q-30 6 4-26" stroke="#4d1518" strokeWidth="18" strokeLinecap="round" fill="none" />
+        <g className="dca-fx dca-ar-wyrm-eye" style={{ transformOrigin: '-28px -24px' }}><path d={oval(-28, -26, 32, 34)} fill="#ffe27a" /><path d={oval(-34, -26, 11, 25)} fill="#4d1518" /></g>
+      </g>
+      <g className="dca-fx dca-ar-wyrm-smoke" fill="#efeaf2" stroke="#fff" strokeWidth="8" style={{ transformOrigin: '-150px -60px' }}><circle cx="-150" cy="-104" r="18" /><circle cx="-170" cy="-150" r="26" /></g>
     </g>
   </g>
-</>
-
-const wyrmFront = <g transform="translate(752 354) rotate(34)">
-  <g className="dca-fx dca-ar-wyrm-flame" style={{ transformOrigin: '0px 0px' }}>
-    <path d="M0 0C-40-20-96-52-162-50-210-48-250-24-276 0-250 24-210 48-162 50-96 52-40 20 0 0Z" fill="#ff8a3d" {...outline} strokeWidth="16" />
-    <path d="M-14 0C-50-12-96-28-152-26-184-24-210-12-228 0-210 12-184 24-152 26-96 28-50 12-14 0Z" fill="#ffd25a" />
-  </g>
-</g>
+}
 
 const starweaveCloak = <g className="dca-ar-cloak" style={{ transformOrigin: '512px 452px' }}>
   <path d="M272 446C200 590 138 770 112 930c66-24 134-30 200-18 66-26 134-36 200-36s134 10 200 36c66-12 134-6 200 18-26-160-88-340-160-484Z" fill="#5f7a70" {...outline} strokeWidth="18" />
@@ -259,7 +272,6 @@ export function ArcaneHandDecoration({ id }: { id: HandId }) {
 
 export function ArcaneBackDecoration({ id }: { id: BackId }) {
   switch (id) {
-    case 'hoard-wyrm': return wyrmBack
     case 'starweave-cloak': return starweaveCloak
     default: return null
   }
@@ -267,7 +279,7 @@ export function ArcaneBackDecoration({ id }: { id: BackId }) {
 
 export function ArcaneBackFrontDecoration({ id }: { id: BackId }) {
   switch (id) {
-    case 'hoard-wyrm': return wyrmFront
+    case 'hoard-wyrm': return <EmberWyrm />
     case 'starweave-cloak': return cloakClasps
     default: return null
   }

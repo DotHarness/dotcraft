@@ -1,11 +1,11 @@
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useId, type CSSProperties } from 'react'
 import type { HandId } from './items.js'
-import { Detail, Glow, Plane, Silhouette as S, useClipId } from './DecorationShapes.js'
+import { Detail, Glow, Silhouette as S, SoftLight, mirrored, origin, useClipId } from './DecorationShapes.js'
 import { CostumeHandDecoration } from './CostumeDecorations.js'
 import { CyberpunkHandDecoration } from './series/CyberpunkDecorations.js'
 import { ArcaneHandDecoration } from './series/ArcaneDecorations.js'
 import { SteampunkHandDecoration } from './series/SteampunkDecorations.js'
-import { lock, tube, type Pt } from './spine.js'
+import { GoldfishBag, Parrot, PetDragon, StarNet } from './CritterDecorations.js'
 
 const mark = 'var(--dca-held-mark, #3161f7)'
 const accent = 'var(--dca-held-accent, #f6b500)'
@@ -93,12 +93,7 @@ export function HandDecoration({ id }: { id: HandId }) {
       <rect x="776" y="640" width="48" height="76" rx="18" fill="#ffd970" />
       <rect x="770" y="604" width="60" height="20" rx="6" fill="#3c4658" /><rect x="770" y="732" width="60" height="16" rx="6" fill="#3c4658" />
     </g>}
-    {id === 'staff' && <g transform="translate(233 640) rotate(-10) translate(-800 -780)">
-      <rect x="792" y="560" width="16" height="284" rx="8" fill="#8a6520" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-      <Glow blur={16} className="dca-fx-pulse"><circle className="dca-fx-orb-color" cx="800" cy="544" r="40" fill="#8b5cf6" opacity=".8" /></Glow>
-      <circle className="dca-fx-orb-color" cx="800" cy="544" r="34" fill="#8b5cf6" stroke="#fff" strokeWidth="12" paintOrder="stroke fill" />
-      <circle cx="788" cy="532" r="10" fill="#fff" opacity=".85" />
-    </g>}
+    {id === 'staff' && <ArcaneStaff />}
     {id === 'umbrella' && <g transform="translate(233 640) rotate(-14) scale(.85) translate(-800 -708)">
       <path d="M800 366V770a22 22 0 0 1-44 0" stroke="#fff" strokeWidth="36" />
       <path d="M800 366V770a22 22 0 0 1-44 0" stroke="#3c4658" strokeWidth="16" />
@@ -132,12 +127,7 @@ export function HandDecoration({ id }: { id: HandId }) {
       <g fill="#537f59"><rect x="728" y="626" width="64" height="128" rx="24" /><rect x="808" y="626" width="64" height="128" rx="24" /></g>
       <g fill="#a2c5d1"><circle cx="760" cy="716" r="22" /><circle cx="840" cy="716" r="22" /></g>
     </g>}
-    {id === 'goldfish-bag' && <g transform="translate(233 640) rotate(6) scale(1.1) translate(-800 -644)">
-      <path d="M800 648 782 606h36Z" fill="#a2c5d1" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
-      <path d="M792 642h16c4 22 54 30 54 84 0 30-28 46-62 46s-62-16-62-46c0-54 50-62 54-84Z" fill="#a2c5d1" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-      <path d="M792 642h16c3 17 32 25 46 51H746c14-26 43-34 46-51Z" fill="#c7f6ff" />
-      <path d="M764 730c0-11 13-18 29-18 12 0 22 6 27 13l20-14v38l-20-14c-5 7-15 13-27 13-16 0-29-7-29-18Z" fill="#ed985f" />
-    </g>}
+    {id === 'goldfish-bag' && <GoldfishBag />}
     {id === 'megaphone' && <g transform="translate(233 640) rotate(-26) translate(-800 -700)">
       <path d="M818 618l26 30" stroke="#fff" strokeWidth="44" />
       <path d="M818 618l26 30" stroke={mark} strokeWidth="22" />
@@ -147,15 +137,7 @@ export function HandDecoration({ id }: { id: HandId }) {
       <ellipse cx="800" cy="520" rx="60" ry="18" fill="#fff" stroke={mark} strokeWidth="16" />
       <rect x="782" y="660" width="36" height="30" rx="8" fill={accent} stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
     </g>}
-    {id === 'parrot' && <g transform="translate(233 640) translate(-800 -640)">
-      <path d="M780 610 764 740h36l16-126Z" fill="#4fae6a" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-      <path d="M802 510c32 0 48 28 48 64 0 42-22 70-52 70-28 0-44-26-44-62 0-42 18-72 48-72Z" fill="#4fae6a" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-      <g className="dca-fx-swing" style={{ transformOrigin: '800px 516px' }}>
-        <path d="M824 474c16-2 28 10 28 26-2 6-6 8-10 4-2-8-8-12-18-12Z" fill="#f6b500" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
-        <circle cx="802" cy="490" r="30" fill="#e8654f" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-        <circle cx="812" cy="484" r="6" fill="#202124" />
-      </g>
-    </g>}
+    {id === 'parrot' && <Parrot />}
     {id === 'firefly-jar' && <g transform="translate(233 640) scale(1.12) translate(-800 -705)">
       <rect x="744" y="646" width="112" height="120" rx="26" fill="#c7f6ff" fillOpacity=".6" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
       <rect x="752" y="626" width="96" height="28" rx="8" fill="#8b95a5" stroke="#fff" strokeWidth="12" paintOrder="stroke fill" />
@@ -164,19 +146,7 @@ export function HandDecoration({ id }: { id: HandId }) {
         <circle className="dca-fx dca-fx-node" cx="776" cy="702" r="13" /><circle className="dca-fx dca-fx-node" cx="826" cy="684" r="13" style={{ animationDelay: '.6s' }} /><circle className="dca-fx dca-fx-node" cx="808" cy="738" r="13" style={{ animationDelay: '1.2s' }} />
       </g>
     </g>}
-    {id === 'trophy' && <g transform="translate(233 640) rotate(-6) scale(.8) translate(-800 -706)">
-      <Glow blur={16} className="dca-fx-pulse"><path d="M750 540h100v30c0 44-22 72-50 72s-50-28-50-72Z" fill="#ffd970" opacity=".85" /></Glow>
-      <path d="M752 562c-34-4-40 50 4 56M848 562c34-4 40 50-4 56" stroke="#fff" strokeWidth="36" />
-      <path d="M752 562c-34-4-40 50 4 56M848 562c34-4 40 50-4 56" stroke="#c99139" strokeWidth="14" />
-      <rect x="788" y="632" width="24" height="48" fill="#c99139" stroke="#fff" strokeWidth="12" paintOrder="stroke fill" />
-      <path d="M750 540h100v30c0 44-22 72-50 72s-50-28-50-72Z" fill="#efc65c" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-      <rect x="754" y="676" width="92" height="34" rx="8" fill="#3c4658" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-      <g className="dca-fx dca-fx-sparkle" fill="#fff3c4">
-        <path d="M742 508l5 12 12 5-12 5-5 12-5-12-12-5 12-5Z" />
-        <path d="M864 520l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z" style={{ animationDelay: '.6s' }} />
-        <path d="M806 490l4 9 9 4-9 4-4 9-4-9-9-4 9-4Z" style={{ animationDelay: '1.1s' }} />
-      </g>
-    </g>}
+    {id === 'trophy' && <ChampionTrophy />}
     {id === 'walkie-talkie' && <g transform="translate(233 640) scale(1.05) translate(-800 -695)">
       <g fill="#fff" stroke="#fff" strokeWidth="30"><rect x="814" y="572" width="26" height="72" rx="13" /><rect x="760" y="600" width="28" height="28" rx="8" /><rect x="752" y="624" width="96" height="164" rx="26" /></g>
       <rect x="814" y="572" width="26" height="72" rx="13" fill="#3c4658" />
@@ -222,21 +192,7 @@ export function HandDecoration({ id }: { id: HandId }) {
       <path d="M726 562c20-24 46-38 74-38s54 14 74 38" stroke="#c3cad6" strokeWidth="9" />
       <rect x="778" y="504" width="44" height="62" rx="10" fill="#5d6778" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
     </g>}
-    {id === 'bug-net' && <g transform="translate(233 640) translate(-800 -640)">
-      <path d="M836 432 791 690" stroke="#fff" strokeWidth="34" />
-      <path d="M836 432 791 690" stroke={mark} strokeWidth="18" />
-      <path d="M697 440C694 500 716 552 750 562S812 540 826 500C832 482 836 460 838 424Z" fill="#fff" fillOpacity=".9" stroke="#fff" strokeWidth="14" strokeLinejoin="round" />
-      <path d="M720 446C722 500 736 540 750 556M752 440C754 500 754 540 752 560M784 438C784 500 774 540 758 558M812 434C810 490 792 530 766 556M704 482Q765 502 832 472M714 522Q760 538 818 514" stroke="#b9c2d1" strokeWidth="4" />
-      <g className="dca-fx-swing" style={{ transformOrigin: '760px 518px' }}>
-        <path d="M752 492c-4-10-12-14-20-12M768 492c4-10 12-14 20-12M742 512h-16M742 528h-16M778 512h16M778 528h16" stroke="#2b2f3a" strokeWidth="6" />
-        <circle cx="760" cy="498" r="11" fill="#2b2f3a" />
-        <ellipse cx="760" cy="522" rx="20" ry="24" fill="#2b2f3a" />
-        <path d="M760 502v44" stroke="#5b6577" strokeWidth="4" />
-        <ellipse cx="752" cy="514" rx="4" ry="7" fill="#fff" opacity=".7" />
-      </g>
-      <ellipse cx="767" cy="432" rx="72" ry="30" transform="rotate(-8 767 432)" stroke="#fff" strokeWidth="32" />
-      <ellipse cx="767" cy="432" rx="72" ry="30" transform="rotate(-8 767 432)" stroke={mark} strokeWidth="14" />
-    </g>}
+    {id === 'star-net' && <StarNet />}
     {id === 'hot-pepper' && <GhostPepper />}
     {id === 'plasma-globe' && <g transform="translate(233 640) translate(-800 -640)">
       <path d="M756 684h88l-10-62h-68Z" fill="#1d2433" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
@@ -334,58 +290,9 @@ function MasterKey() {
   </g>
 }
 
-const dragonWing = 'M0 0C-10-60-50-110-100-128Q-84-104-92-80Q-72-86-60-66Q-40-66-30-40Q-14-30 0 0Z'
-const dragonFarWing = 'M0 0C-4-60-20-110-42-138Q-40-112-54-92Q-40-88-34-66Q-22-62-18-40Q-8-26 0 0Z'
-// One outline for tail, body and head: the head overlaps the body so no contour cuts across the neck.
-const petDragonBody = [
-  'M824 604C852 636 852 688 820 710c-10 6-18-2-10-10 22-20 22-50 2-78Z',
-  'M806 532c34 0 48 34 46 64-2 34-24 54-50 54s-40-20-38-54c2-30 14-64 42-64Z',
-  'M826 512c0-22-16-38-38-38-18 0-32 8-40 20-10 4-18 10-18 20 0 10 10 16 24 16 14 10 30 14 46 12 16-4 26-14 26-30Z',
-]
-const jetSpine: Pt[] = [[0, 0], [-36, -4], [-74, -8], [-110, -6]]
-const dragonJet = [tube(jetSpine, t => 12 + 34 * Math.sin(Math.PI * t * .62)), lock(-86, -18, 204, 42, 22, .5), lock(-90, 9, 162, 36, 18, -.5)]
-const dragonJetCore = tube(jetSpine, t => 4 + 16 * Math.sin(Math.PI * t * .62), 0, .76)
-const dragonEmbers = ([[-36, -14, 10], [-58, 8, 12], [-78, -22, 9], [-96, 4, 11], [-110, -26, 8]] as const).map(([x, y, r]) => burst(x, y, r, r * .62, 4))
-function PetDragon() {
-  return <g transform="translate(233 640) translate(-800 -640)">
-    <g className="dca-fx-dragon-body" style={{ transformOrigin: '800px 660px' }}>
-      {[{ at: 'translate(790 552)', d: dragonWing }, { at: 'translate(814 552) scale(-1 1)', d: dragonFarWing }].map(wing =>
-        <g key={wing.at} transform={wing.at}><g className="dca-fx-flap-slow" style={{ transformOrigin: '0px 0px' }}>
-          <path d={wing.d} fill="#2f7a4f" stroke="#fff" strokeWidth="12" strokeLinejoin="round" paintOrder="stroke fill" />
-        </g></g>)}
-      <path d="M812 486 840 446 826 490ZM796 482 806 438 786 482Z" fill="#e0ad84" stroke="#fff" strokeWidth="8" strokeLinejoin="round" paintOrder="stroke fill" />
-      <Plane d={petDragonBody} fill="#4fae6a" contour={14} />
-      <path d="M812 700l-26 6 18 18Z" fill="#2f7a4f" stroke="#fff" strokeWidth="8" strokeLinejoin="round" paintOrder="stroke fill" />
-      <ellipse cx="786" cy="600" rx="16" ry="34" fill="#f6e3a1" />
-      <path d="M788 644v14M812 646v14" stroke="#fff" strokeWidth="22" />
-      <path d="M788 644v14M812 646v14" stroke="#2f7a4f" strokeWidth="10" />
-      <circle cx="794" cy="502" r="7" fill="#202124" />
-      <g transform="translate(728 518) rotate(-80)">
-        <Halo color="#ffb347" shapes={[[0, -30, 26, 42]]} />
-        <g className="dca-fx dca-fx-flame" style={{ transformOrigin: '0px 0px' }}>
-          <path d="M0 0C-16-6-22-24-14-40c2 10 8 14 14 14-4-14 2-28 12-36-4 16 6 26 6 40S10 0 0 0Z" fill="#ffb347" stroke="#fff" strokeWidth="8" paintOrder="stroke fill" />
-          <path d="M1-8c-8-4-10-14-6-20 2 4 6 6 8 6 0-8 2-14 6-18 0 10 4 16 4 22s-4 12-12 10Z" fill="#ffe08a" />
-        </g>
-      </g>
-      <g transform="translate(726 516) rotate(26)">
-        <g className="dca-fx dca-fx-dragon-jet" style={{ transformOrigin: '0px 0px' }}>
-          <g className="dca-fx-flame" style={{ transformOrigin: '0px 0px' }}>
-            <Plane d={dragonJet} fill="#ffb347" contour={10} />
-            <path d={dragonJetCore} fill="#ffe08a" />
-          </g>
-        </g>
-        <g className="dca-fx dca-fx-dragon-embers" fill="#ffb347" stroke="#fff" strokeWidth="8" strokeLinejoin="round" paintOrder="stroke fill">
-          {dragonEmbers.map(d => <path key={d} d={d} />)}
-        </g>
-      </g>
-    </g>
-  </g>
-}
 const star4 = (cx: number, cy: number, r: number) =>
   `M${cx} ${cy - r}Q${cx + r * .22} ${cy - r * .22} ${cx + r} ${cy}Q${cx + r * .22} ${cy + r * .22} ${cx} ${cy + r}Q${cx - r * .22} ${cy + r * .22} ${cx - r} ${cy}Q${cx - r * .22} ${cy - r * .22} ${cx} ${cy - r}Z`
-const mirrored = (art: ReactNode) => <>{art}<g transform="matrix(-1 0 0 1 1024 0)">{art}</g></>
 const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
-const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
 const vars = (values: Record<string, string | number>, extra?: CSSProperties) => ({ ...values, ...extra }) as CSSProperties
 
 const saberSparks = [[-70, 30], [-30, 34], [10, 28], [48, 30], [84, 24]].map(([a, r]) =>
@@ -500,4 +407,59 @@ function GhostPepper() {
       </g></g>)}
     </g>
   </>
+}
+
+function ArcaneStaff() {
+  const orb = useClipId(), light = useClipId()
+  const head = 'M730 492C702 582 746 636 800 636C854 636 898 582 870 492C864 552 842 590 800 590C758 590 736 552 730 492Z'
+  const shaft = 'M786 626H814L811 850 800 872 789 850Z'
+  return <g transform="translate(233 640) rotate(-10) translate(-800 -780)">
+    <defs>
+      <radialGradient id={orb} cx="786" cy="524" r="56" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#f3fdff" /><stop offset=".35" stopColor="#7fe3ff" /><stop offset="1" stopColor="#6a3df0" /></radialGradient>
+      <linearGradient id={light} x1="0" y1="540" x2="0" y2="230" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#e6fbff" /><stop offset=".4" stopColor="#6fd3ff" stopOpacity=".85" /><stop offset="1" stopColor="#7c4dff" stopOpacity="0" /></linearGradient>
+    </defs>
+    <g className="dca-fx-staff-cast" style={origin(800, 790)}>
+      <path className="dca-fx dca-fx-staff-pillar" d="M772 540 734 230H866L828 540Z" fill={`url(#${light})`} style={origin(800, 540)} />
+      <SoftLight cx={800} cy={536} r={116} color="#8a6bff" className="dca-fx-staff-halo" />
+      <g stroke="#fff" strokeWidth="22" strokeLinejoin="round"><path d={shaft} /><path d={head} /></g>
+      <path d={shaft} fill="#5a3a96" />
+      <path d={head} fill="#efbb48" />
+      <g className="dca-fx-staff-orb">
+        <circle cx="800" cy="534" r="42" fill={`url(#${orb})`} stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
+        <circle className="dca-fx dca-fx-staff-flash" cx="800" cy="534" r="44" fill="#fff" style={origin(800, 534)} />
+      </g>
+      <circle className="dca-fx dca-fx-staff-ring" cx="800" cy="536" r="84" stroke="#aef1ff" strokeWidth="14" style={origin(800, 536)} />
+    </g>
+  </g>
+}
+
+const star5 = (cx: number, cy: number, r: number) => `M${Array.from({ length: 10 }, (_, i) => {
+  const a = i * 36 * Math.PI / 180, d = i % 2 ? r * .46 : r
+  return `${(cx + d * Math.sin(a)).toFixed(1)} ${(cy - d * Math.cos(a)).toFixed(1)}`
+}).join('L')}Z`
+const confetti: [number, number, number, string][] = [[-92, -96, -220, '#ff5f7e'], [-66, -164, 260, '#4fb4ff'], [-34, -206, -180, '#ffe066'], [-8, -168, 300, '#6ee07a'], [20, -214, 200, '#a276ff'], [44, -150, -260, '#ff9a3a'], [64, -104, 220, '#ff5f7e'], [-110, -140, 180, '#6ee07a'], [-50, -118, 320, '#a276ff']]
+
+function ChampionTrophy() {
+  const gold = useClipId(), clip = useClipId()
+  const cup = 'M-68-98H68V-62C68-12 36 24 0 24S-68-12-68-62Z'
+  const handles = 'M-64-78C-112-86-114-20-48-14M64-78C112-86 114-20 48-14'
+  const foot = 'M-13 14H13L18 50H36V66H-36V50H-18Z'
+  return <g transform="translate(212 640) rotate(-6) scale(.94)">
+    <defs>
+      <linearGradient id={gold} x1="-68" y1="0" x2="68" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#d3922a" /><stop offset=".3" stopColor="#ffe79a" /><stop offset=".55" stopColor="#f3bf45" /><stop offset="1" stopColor="#b8741c" /></linearGradient>
+      <clipPath id={clip}><path d={cup} /></clipPath>
+    </defs>
+    <SoftLight cx={0} cy={-50} r={122} color="#ffd34f" className="dca-fx-trophy-halo" />
+    <g className="dca-fx-trophy-hop" style={origin(0, 96)}>
+      <g className="dca-fx">{confetti.map(([dx, dy, turn, fill], i) => <rect key={i} className="dca-fx-trophy-confetti" x="-14" y="-116" width="28" height="36" rx="6" fill={fill} style={vars({ '--dca-fx-dx': `${dx}px`, '--dca-fx-dy': `${dy}px`, '--dca-fx-turn': `${turn}deg` })} />)}</g>
+      <g stroke="#fff" strokeWidth="22" strokeLinejoin="round"><path d={cup} /><path d={foot} /><rect x="-50" y="64" width="100" height="36" rx="9" /><rect x="-78" y="-114" width="156" height="26" rx="13" /><path d={handles} strokeWidth="38" strokeLinecap="round" /></g>
+      <path d={handles} stroke="#c98a26" strokeWidth="17" strokeLinecap="round" />
+      <path d={foot} fill="#c98a26" />
+      <rect x="-50" y="64" width="100" height="36" rx="9" fill="#33405a" /><rect x="-26" y="75" width="52" height="14" rx="4" fill="#ffe08a" />
+      <path d={cup} fill={`url(#${gold})`} />
+      <g clipPath={`url(#${clip})`}><path className="dca-fx dca-fx-trophy-sheen" d="M-150 30-96-104h34L-116 30Z" fill="#fff" opacity=".8" /></g>
+      <rect x="-78" y="-114" width="156" height="26" rx="13" fill="#ffe79a" /><path d="M-60-96H60" stroke="#c98a26" strokeWidth="7" strokeLinecap="round" />
+      <path className="dca-fx-trophy-star" d={star5(0, -40, 32)} fill="#fff8dc" stroke="#b8741c" strokeWidth="6" strokeLinejoin="round" style={origin(0, -40)} />
+    </g>
+  </g>
 }

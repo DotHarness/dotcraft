@@ -5,8 +5,8 @@ const TIPS: Partial<Record<HandId, [number, number]>> = {
   'thunder-hammer': [200, 485],
   pickaxe: [187, 424],
   'magic-wand': [181, 480],
-  staff: [192, 408],
-  'bug-net': [193, 500],
+  staff: [190, 398],
+  'star-net': [182, 470],
   paintbrush: [176, 518],
 }
 
