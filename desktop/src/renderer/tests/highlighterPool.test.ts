@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HighlighterPool } from '../highlight/pool/highlighterPool'
-import type { BackendState, HighlightBackend } from '../highlight/pool/backend'
-import type { HighlightRequestMessage, HighlightResultMessage } from '../highlight/pool/protocol'
+import { createBackend, type BackendState, type HighlightBackend } from '../highlight/pool/backend'
+import type {
+  HighlightRequestMessage,
+  HighlightResultMessage,
+  WorkerRequestMessage,
+  WorkerResponseMessage
+} from '../highlight/pool/protocol'
 import type { FileHighlightResult } from '../highlight/types'
 
 const RESULT: FileHighlightResult = { lines: [[{ text: 'x' }]], highlighted: true }
@@ -197,5 +202,96 @@ describe('HighlighterPool', () => {
 
     expect(onResult).not.toHaveBeenCalled()
     expect(pool.peekFile('k')).toBeUndefined()
+  })
+})
+
+class FakeWorker {
+  private listeners = new Map<string, Set<(event: MessageEvent<WorkerResponseMessage>) => void>>()
+  terminated = false
+  pending: HighlightRequestMessage[] = []
+
+  addEventListener(type: string, listener: (event: MessageEvent<WorkerResponseMessage>) => void): void {
+    const set = this.listeners.get(type) ?? new Set()
+    set.add(listener)
+    this.listeners.set(type, set)
+  }
+
+  postMessage(message: WorkerRequestMessage): void {
+    if (message.type === 'initialize') {
+      queueMicrotask(() => this.emit({ type: 'initialized', id: message.id }))
+      return
+    }
+    this.pending.push(message)
+  }
+
+  completeNext(): void {
+    const next = this.pending.shift()
+    if (!next) return
+    this.emit({ type: 'result', id: next.id, requestType: next.type, result: RESULT })
+  }
+
+  terminate(): void {
+    this.terminated = true
+  }
+
+  private emit(data: WorkerResponseMessage): void {
+    for (const listener of this.listeners.get('message') ?? []) {
+      listener({ data } as MessageEvent<WorkerResponseMessage>)
+    }
+  }
+}
+
+describe('PoolBackend lazy spawning and idle termination', () => {
+  it('defaults to 2 slots, spawns workers lazily, and reclaims them after idle timeout', async () => {
+    vi.useFakeTimers()
+    const originalWorker = globalThis.Worker
+    globalThis.Worker = FakeWorker as unknown as typeof Worker
+    try {
+      const workers: FakeWorker[] = []
+      const backend = createBackend({
+        workerFactory: () => {
+          const worker = new FakeWorker()
+          workers.push(worker)
+          return worker as unknown as Worker
+        }
+      })
+
+      expect(backend.totalSlots).toBe(2)
+      await backend.ready()
+      expect(workers).toHaveLength(0)
+
+      const first = backend.run({ type: 'file', id: 1, request: fileRequest('a') })
+      await vi.waitFor(() => expect(workers[0]?.pending).toHaveLength(1))
+      expect(workers).toHaveLength(1)
+
+      const second = backend.run({ type: 'file', id: 2, request: fileRequest('b') })
+      await vi.waitFor(() => expect(workers[1]?.pending).toHaveLength(1))
+      expect(workers).toHaveLength(2)
+
+      const third = backend.run({ type: 'file', id: 3, request: fileRequest('c') })
+      workers[0].completeNext()
+      await expect(first).resolves.toMatchObject({ type: 'result', requestType: 'file' })
+      await vi.waitFor(() => expect(workers[0].pending).toHaveLength(1))
+      expect(workers).toHaveLength(2)
+
+      workers[1].completeNext()
+      workers[0].completeNext()
+      await expect(second).resolves.toMatchObject({ type: 'result', requestType: 'file' })
+      await expect(third).resolves.toMatchObject({ type: 'result', requestType: 'file' })
+
+      vi.advanceTimersByTime(3 * 60 * 1000)
+      expect(workers[0].terminated).toBe(true)
+      expect(workers[1].terminated).toBe(true)
+
+      const fourth = backend.run({ type: 'file', id: 4, request: fileRequest('d') })
+      await vi.waitFor(() => expect(workers[2]?.pending).toHaveLength(1))
+      expect(workers).toHaveLength(3)
+      workers[2].completeNext()
+      await expect(fourth).resolves.toMatchObject({ type: 'result', requestType: 'file' })
+      backend.terminate()
+    } finally {
+      globalThis.Worker = originalWorker
+      vi.useRealTimers()
+    }
   })
 })

@@ -3,6 +3,7 @@
   flex: none;
   vertical-align: middle;
   isolation: isolate;
+  contain: layout style;
 }
 
 .dca-canvas { overflow: visible; }

@@ -30,8 +30,8 @@ export interface BackendOptions {
   disableWorkers?: boolean
 }
 
-/** Enough concurrency for the surfaces one screen can hold, without a worker per core. */
-const DEFAULT_POOL_SIZE = 4
+const DEFAULT_POOL_SIZE = 2
+const IDLE_TERMINATE_MS = 3 * 60 * 1000
 
 function defaultWorkerFactory(): Worker {
   return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -58,6 +58,7 @@ class PoolBackend implements HighlightBackend {
   private readonly waiters: ((slot: Slot | undefined) => void)[] = []
   private mainThread: Promise<Highlighter> | undefined
   private initialization: Promise<void> | undefined
+  private idleTimer: ReturnType<typeof setTimeout> | undefined
   private boot: Grammar[] = []
   private nextMessageId = 0
   private syncBusy = 0
@@ -103,30 +104,6 @@ class PoolBackend implements HighlightBackend {
     // thunks that app startup has no use for until a code surface exists.
     const { bootGrammars } = await import('../prepare')
     this.boot = await bootGrammars()
-
-    if (this.useWorkers) {
-      try {
-        const startups: Promise<unknown>[] = []
-        for (let index = 0; index < this.poolSize; index++) {
-          const slot: Slot = { worker: this.workerFactory(), busy: true, grammars: new Set() }
-          slot.worker.addEventListener('message', (event: MessageEvent<WorkerResponseMessage>) => {
-            this.receive(slot, event.data)
-          })
-          slot.worker.addEventListener('error', () => { this.failWorkers() })
-          this.slots.push(slot)
-          for (const grammar of this.boot) slot.grammars.add(grammar.id)
-          startups.push(this.send(slot, {
-            type: 'initialize',
-            id: this.nextMessageId++,
-            grammars: this.boot
-          }))
-        }
-        await Promise.all(startups)
-      } catch {
-        this.failWorkers()
-      }
-    }
-
     this.state = 'initialized'
   }
 
@@ -134,6 +111,7 @@ class PoolBackend implements HighlightBackend {
   private failWorkers(): void {
     if (this.workersFailed) return
     this.workersFailed = true
+    this.clearIdleTimer()
     for (const [, entry] of this.pending) entry.reject(new Error('highlight worker failed'))
     this.pending.clear()
     this.terminateWorkers()
@@ -148,10 +126,13 @@ class PoolBackend implements HighlightBackend {
     const entry = this.pending.get(message.id)
     if (entry === undefined) return
     this.pending.delete(message.id)
-    slot.busy = false
+    if (message.type !== 'initialized') slot.busy = false
     if (message.type === 'error') entry.reject(new Error(message.error))
     else entry.resolve(message)
-    this.drainWaiters()
+    if (message.type !== 'initialized') {
+      this.drainWaiters()
+      this.maybeScheduleIdleTerminate()
+    }
   }
 
   private send(slot: Slot, message: WorkerRequestMessage): Promise<WorkerResponseMessage> {
@@ -174,6 +155,7 @@ class PoolBackend implements HighlightBackend {
 
   async run(task: HighlightTask): Promise<HighlightResultMessage> {
     if (this.disposed) throw new Error('highlighter backend terminated')
+    this.clearIdleTimer()
     await this.ready()
 
     const { prepareDiff, prepareFile } = await import('../prepare')
@@ -227,13 +209,61 @@ class PoolBackend implements HighlightBackend {
   }
 
   /** Waits rather than falling back, or a burst would land on the thread the workers protect. */
-  private acquireSlot(): Promise<Slot | undefined> {
+  private async acquireSlot(): Promise<Slot | undefined> {
+    this.clearIdleTimer()
     const free = this.slots.find((candidate) => !candidate.busy)
     if (free !== undefined) {
       free.busy = true
-      return Promise.resolve(free)
+      return free
+    }
+    if (this.slots.length < this.poolSize) {
+      return this.spawnSlot()
     }
     return new Promise<Slot | undefined>((resolve) => { this.waiters.push(resolve) })
+  }
+
+  private async spawnSlot(): Promise<Slot | undefined> {
+    let slot: Slot
+    try {
+      slot = { worker: this.workerFactory(), busy: true, grammars: new Set() }
+    } catch {
+      this.failWorkers()
+      return undefined
+    }
+    slot.worker.addEventListener('message', (event: MessageEvent<WorkerResponseMessage>) => {
+      this.receive(slot, event.data)
+    })
+    slot.worker.addEventListener('error', () => { this.failWorkers() })
+    this.slots.push(slot)
+    for (const grammar of this.boot) slot.grammars.add(grammar.id)
+    try {
+      await this.send(slot, {
+        type: 'initialize',
+        id: this.nextMessageId++,
+        grammars: this.boot
+      })
+      return slot
+    } catch (error) {
+      if (this.disposed) throw error
+      this.failWorkers()
+      return undefined
+    }
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer !== undefined) {
+      clearTimeout(this.idleTimer)
+      this.idleTimer = undefined
+    }
+  }
+
+  private maybeScheduleIdleTerminate(): void {
+    if (this.slots.some((slot) => slot.busy)) return
+    this.clearIdleTimer()
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined
+      if (!this.slots.some((slot) => slot.busy)) this.terminateWorkers()
+    }, IDLE_TERMINATE_MS)
   }
 
   /** The slot is claimed here, not in the waiter, so the next {@link acquireSlot} cannot take it first. */
@@ -293,6 +323,7 @@ class PoolBackend implements HighlightBackend {
 
   terminate(): void {
     this.disposed = true
+    this.clearIdleTimer()
     for (const [, entry] of this.pending) entry.reject(new Error('highlighter backend terminated'))
     this.pending.clear()
     this.terminateWorkers()
