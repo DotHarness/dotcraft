@@ -115,9 +115,23 @@ public sealed partial class ThreadStore
             : (false, default!);
         if (!served)
         {
-            using var readLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct);
-            gateWait = Stopwatch.GetElapsedTime(started);
-            result = await read(ResolvePersistedHistoryPath(threadId), true);
+            var immediateLock = ThreadRolloutWriteGate.TryAcquire(_botPath, threadId);
+            if (immediateLock is not null)
+            {
+                using (immediateLock)
+                    result = await read(ResolvePersistedHistoryPath(threadId), true);
+            }
+            else if (_historyProjectionStore.HasCommittedProjection(threadId, path)
+                     && await TryReadCommittedAsync(path) is (true, var committed))
+            {
+                result = committed;
+            }
+            else
+            {
+                using var readLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct);
+                gateWait = Stopwatch.GetElapsedTime(started);
+                result = await read(ResolvePersistedHistoryPath(threadId), true);
+            }
         }
 
         var elapsed = Stopwatch.GetElapsedTime(started);

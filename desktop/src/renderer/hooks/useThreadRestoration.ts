@@ -35,7 +35,7 @@ import {
   isSameThreadObservationTarget,
   type ThreadObservationTarget
 } from '../utils/threadObservationScope'
-import { wireTurnToConversationTurn, type ThreadMode } from '../types/conversation'
+import { wireTurnToConversationTurn, type ConversationTurn, type ThreadMode } from '../types/conversation'
 import type { Thread } from '../types/thread'
 import { addToast } from '../stores/toastStore'
 
@@ -45,7 +45,18 @@ interface Props {
   locale: AppLocale
 }
 
-export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
+export interface DirectOpenTarget {
+  threadId: string
+  workspaceKey: string
+  connectionKey: string
+  connectionId: string
+}
+
+export function useThreadRestoration(
+  props: Props,
+  warmThreads?: WarmThreads,
+  directOpenRef?: { current: DirectOpenTarget | null }
+): {
   updateWarmThread(thread: Thread): void
   updateWarmThreadMode(threadId: string, mode: ThreadMode): void
   releaseWarmThread(threadId: string): void
@@ -66,9 +77,25 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
   } | null>(null)
   if (selected.current && activeThread?.id === selected.current.threadId) selected.current.thread = activeThread
 
+  const matchesDirectOpen = useCallback((
+    threadId: string,
+    workspaceKey: string,
+    connectionKey: string | null,
+    connectionId: string | null
+  ): boolean => {
+    const direct = directOpenRef?.current
+    return direct != null
+      && direct.threadId === threadId
+      && direct.workspaceKey === workspaceKey
+      && direct.connectionKey === connectionKey
+      && direct.connectionId === connectionId
+  }, [directOpenRef])
+
   const targetFor = useCallback((threadId: string) => {
     const connection = useConnectionStore.getState()
     const threads = useThreadStore.getState()
+    const allowUnlisted = isStartupRestoredThread(threadId, latest.current.workspaceKey)
+      || matchesDirectOpen(threadId, latest.current.workspaceKey, connection.connectionKey, connection.connectionId)
     const target = resolveThreadObservationTarget({
       connected: connection.status === 'connected',
       workspaceKey: latest.current.workspaceKey,
@@ -79,16 +106,16 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
       threadIds: threads.threadList.map(thread => thread.id)
     }, threadId, selected.current?.threadId === threadId && selected.current.ready
       ? selected.current.target : readyWarmThread(warm, threadId)?.target,
-    isStartupRestoredThread(threadId, latest.current.workspaceKey))
+    allowUnlisted)
     const summary = threads.threadListProjectKey === latest.current.workspaceKey
       ? threads.threadList.find(thread => thread.id === threadId) : undefined
     return target ? { ...target, originChannel: summary?.originChannel ?? target.originChannel } : null
-  }, [warm])
+  }, [warm, matchesDirectOpen])
 
-  const release = useCallback((threadId: string, target?: ThreadObservationTarget) => {
+  const release = useCallback((threadId: string, target?: ThreadObservationTarget, unsubscribe = true) => {
     const connection = target ?? getThreadConnection(threadId)
     releaseThreadState(threadId)
-    if (connection) {
+    if (connection && unsubscribe) {
       void window.api.appServer.sendConnectionRequest(connection.connectionKey, 'thread/unsubscribe', { threadId },
         undefined, { connectionId: connection.connectionId, attachmentOwner: 'warm' }).catch(() => {})
     }
@@ -188,11 +215,12 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
     finishThreadRestoration()
     if (previous && previous.threadId !== activeThreadId) {
       clearStartupRestoredThread(previous.threadId)
+      if (directOpenRef?.current?.threadId === previous.threadId) directOpenRef.current = null
     }
     if (previous) {
       const oldHeader = previous.thread
-      if (previous.ready && oldHeader?.id === previous.threadId && !isHiddenThread(oldHeader)
-        && isThreadObservationCurrent(previous.target)) {
+      if (previous.ready && oldHeader?.id === previous.threadId && oldHeader.status !== 'archived'
+        && !isHiddenThread(oldHeader) && isThreadObservationCurrent(previous.target)) {
         parkThreadInteractiveRequests(previous.threadId)
         for (const evicted of warm.keep({
           thread: oldHeader,
@@ -203,7 +231,7 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
           release(evicted)
         }
       } else {
-        release(previous.threadId, previous.target)
+        release(previous.threadId, previous.target, oldHeader?.status !== 'archived')
       }
     }
     selected.current = null
@@ -272,12 +300,15 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
     }
     const previewStore = getThreadConversation(threadId)!
     const previewTurns = previewStore.getState().turns
-    const preview = readThreadHistoryHead(
+    const isDirect = matchesDirectOpen(threadId, target.workspaceKey, target.connectionKey, target.connectionId)
+    const shouldPreview = summary?.status === 'archived' || previewTurns.length === 0
+    const preview = shouldPreview ? readThreadHistoryHead(
       (method, params) => window.api.appServer.sendConnectionRequest(target.connectionKey, method, params, undefined,
         { connectionId: target.connectionId }), threadId,
       undefined, undefined, isCurrent
-    )
-    const showPreview = (result: Awaited<typeof preview>): void => {
+    ) : null
+    let appliedPreview: { wireTurnsSignature: string; appliedTurns: ConversationTurn[] } | undefined
+    const showPreview = (result: Awaited<ReturnType<typeof readThreadHistoryHead>>): void => {
       if (!isCurrent() || authoritative || previewTurns.length !== 0
         || getThreadConversation(threadId) !== previewStore
         || previewStore.getState().turns !== previewTurns) return
@@ -289,6 +320,17 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
       previewStore.getState().setTurns(
         result.thread.turns.map(turn => wireTurnToConversationTurn(turn as unknown as Record<string, unknown>))
       )
+      appliedPreview = {
+        wireTurnsSignature: JSON.stringify(result.thread.turns),
+        appliedTurns: previewStore.getState().turns
+      }
+    }
+    const applyArchivedPreview = (result: Awaited<ReturnType<typeof readThreadHistoryHead>>): void => {
+      if (!isCurrent()) return
+      showPreview(result)
+      applyThreadHistoryHead(threadId, result.thread.turns, result.turnCursor)
+      selection.ready = true
+      finishThreadRestoration(gate)
     }
 
     const startWelcome = (): void => {
@@ -307,26 +349,25 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
         fallbackStartupRestore(missing)
         return
       }
+      if (directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
       finishThreadRestoration(gate, true)
       useUIStore.getState().cancelPendingWelcomeTurnForThread(threadId)
       if (missing) {
         useThreadStore.getState().removeThread(threadId)
+        if (isDirect) {
+          release(threadId, target, false)
+          useThreadStore.getState().setActiveThreadId(null)
+        }
         addToast(translate(latest.current.locale, 'toast.threadNotFound'), 'warning')
       } else {
         useThreadStore.getState().setActiveThreadLoadError(threadId, describeAppServerError(latest.current.locale, error))
       }
     }
     if (summary?.status === 'archived') {
-      void preview.then(result => {
-        if (!isCurrent()) return
-        showPreview(result)
-        applyThreadHistoryHead(threadId, result.thread.turns, result.turnCursor)
-        selection.ready = true
-        finishThreadRestoration(gate)
-      }, fail)
+      void preview!.then(applyArchivedPreview, fail)
       return
     }
-    void preview.then(showPreview, () => {})
+    if (preview) void preview.then(showPreview, () => {})
     void window.api.appServer.sendConnectionRequest(target.connectionKey, 'thread/resume', {
       threadId, initialTurnsPage: THREAD_OPENING_PAGE
     }, undefined, {
@@ -342,6 +383,7 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
           return
         }
         authoritative = true
+        if (directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
         const restoredThread = result.thread as unknown as Thread
         if (isStartupRestoredThread(threadId)) {
           if (restoredThread.status === 'archived' || isHiddenThread(restoredThread) || isSubAgentThread(restoredThread)) {
@@ -351,7 +393,7 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
           clearStartupRestoredThread(threadId)
         }
         applyThreadRestorationBoundary(gate, () => {
-          applyThreadRestoration(result)
+          applyThreadRestoration(result, { reusedPreview: appliedPreview })
           selection.ready = true
         })
         finishThreadRestoration(gate)
@@ -359,8 +401,20 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
         void useSubAgentStore.getState().ensureChildren(threadId).catch(() => {})
         startWelcome()
       }
-    }).catch(fail)
-  }, [activeThreadId, targetKey, status, connectionId, targetFor, release, warm])
+    }).catch(error => {
+      if (preview && readAppServerErrorFields(error).rpcCode !== -32010) {
+        void preview.then(result => {
+          if (result.thread.status === 'archived') {
+            applyArchivedPreview(result)
+            return
+          }
+          fail(error)
+        }, () => fail(error))
+        return
+      }
+      fail(error)
+    })
+  }, [activeThreadId, targetKey, status, connectionId, targetFor, release, warm, matchesDirectOpen, directOpenRef])
 
   return {
     updateWarmThread: useCallback((thread: Thread) => warm.updateThread(thread), [warm]),

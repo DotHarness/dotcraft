@@ -406,19 +406,23 @@ describe('App initial workspace status bootstrap', () => {
     })
   })
 
-  it('clears a queued background project thread when the promoted list does not contain it', async () => {
+  it('clears a queued background project thread when direct resume reports thread not found', async () => {
     const workspaceBStatus: WorkspaceStatusPayload = {
       ...readyWorkspaceStatus,
       workspacePath: 'C:\\sample\\workspace-b'
     }
     let emitStatus: ((payload: WorkspaceStatusPayload) => void) | null = null
     let emitProjects: ((payload: WorkspaceProjectsPayload) => void) | null = null
-    const appServerSendRequest = vi.fn(async (method: string, params?: { identity?: { workspacePath?: string } }) => {
+    const appServerSendRequest = vi.fn(async (method: string, params?: { identity?: { workspacePath?: string }; threadId?: string }) => {
       if (method === 'thread/list') {
         if (params?.identity?.workspacePath === workspaceBStatus.workspacePath) {
           return { data: [makeThreadSummary('other-thread', workspaceBStatus.workspacePath, 'Other thread')] }
         }
         return { data: [makeThreadSummary('thread-a', readyWorkspaceStatus.workspacePath, 'A thread')] }
+      }
+      if ((method === 'thread/resume' || method === 'thread/read' || method === 'thread/turns/list')
+        && params?.threadId === 'missing-thread') {
+        throw Object.assign(new Error('Thread not found'), { rpcCode: -32010 })
       }
       return {}
     })
@@ -465,11 +469,9 @@ describe('App initial workspace status bootstrap', () => {
     await waitFor(() => {
       expect(useThreadStore.getState().threadList.map((thread) => thread.id)).toEqual(['other-thread'])
       expect(useUIStore.getState().pendingProjectThreadOpen).toBeNull()
+      expect(useThreadStore.getState().activeThreadId).toBeNull()
     })
-    expect(useThreadStore.getState().activeThreadId).toBeNull()
-    expect(appServerSendRequest.mock.calls.some((call) => {
-      return call[0] === 'thread/read' && (call[1] as { threadId?: string } | undefined)?.threadId === 'missing-thread'
-    })).toBe(false)
+    expect(appServerSendRequest).toHaveBeenCalledWith('thread/resume', expect.objectContaining({ threadId: 'missing-thread' }))
   })
 
   it('ignores secondary notifications even if their workspace path matches after normalization', async () => {

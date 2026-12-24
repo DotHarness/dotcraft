@@ -92,7 +92,7 @@ internal static class BuiltInPluginSourceResolver
         return sources;
     }
 
-    private static IReadOnlyList<string> ResolveEnvironmentRoots()
+    internal static IReadOnlyList<string> ResolveEnvironmentRoots()
     {
         var value = Environment.GetEnvironmentVariable(EnvironmentVariableName);
         if (string.IsNullOrWhiteSpace(value))

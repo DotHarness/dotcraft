@@ -146,6 +146,25 @@ internal sealed partial class ThreadHistoryProjectionStore(
             && string.Equals(StoredRolloutPath.Resolve(connection, reader.GetString(2)), normalizedPath, StringComparison.OrdinalIgnoreCase);
     }
 
+    public bool HasCommittedProjection(string threadId, string rolloutPath)
+    {
+        var normalizedPath = Path.GetFullPath(rolloutPath);
+        using var connection = stateDatabase.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT s.rollout_path, t.rollout_path, t.attachment_index_version
+            FROM thread_history_projection_state s
+            JOIN threads t ON t.thread_id = s.thread_id
+            WHERE s.thread_id = $thread_id
+            """;
+        command.Parameters.AddWithValue("$thread_id", threadId);
+        using var reader = command.ExecuteReader();
+        return reader.Read()
+            && reader.GetInt32(2) == ThreadAttachmentStore.IndexVersion
+            && string.Equals(StoredRolloutPath.Resolve(connection, reader.GetString(0)), normalizedPath, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(StoredRolloutPath.Resolve(connection, reader.GetString(1)), normalizedPath, StringComparison.OrdinalIgnoreCase);
+    }
+
     public void UpdateRolloutPathIfCurrent(
         string threadId,
         string previousPath,

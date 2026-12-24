@@ -16,11 +16,14 @@ public interface IAgentHistoryObserver
 internal sealed class AgentInvocationHistory(
     IList<ChatMessage> target,
     IAgentHistoryObserver? observer,
-    ProviderMessageOrigin? origin = null)
+    ProviderMessageOrigin? origin = null,
+    bool trackResponseMessages = false)
 {
     private readonly List<ChatMessage>? _history = observer is null ? target.ToList() : null;
+    private readonly List<ChatMessage>? _responseMessages = trackResponseMessages ? [] : null;
     public ProviderMessageOrigin? Origin { get; } = origin;
     public bool LoopObserved { get; set; }
+    public IReadOnlyList<ChatMessage>? ResponseMessages => _responseMessages;
 
     public async ValueTask AppendAsync(IEnumerable<ChatMessage> messages, CancellationToken ct, bool stampOrigin = true)
     {
@@ -31,6 +34,8 @@ internal sealed class AgentInvocationHistory(
             return message.Clone();
         }).ToArray();
         if (batch.Length == 0) return;
+        if (stampOrigin && _responseMessages is not null)
+            _responseMessages.AddRange(batch);
         if (observer is not null)
             await observer.OnHistoryChangedAsync(new AgentHistoryUpdate(batch), ct);
         else

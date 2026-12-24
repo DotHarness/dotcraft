@@ -133,13 +133,11 @@ internal sealed partial class ThreadHistoryProjectionStore
         command.CommandText = """
             SELECT turn_id, item_json FROM thread_items
             WHERE thread_id = $thread_id
-              AND json_extract(item_json, '$.type') = $type
-              AND json_extract(item_json, '$.status') <> $completed
+              AND item_type = 3
+              AND json_extract(item_json, '$.status') <> 'Completed'
             ORDER BY rollout_ordinal
             """;
         command.Parameters.AddWithValue("$thread_id", threadId);
-        command.Parameters.AddWithValue("$type", ItemType.CommandExecution.ToString());
-        command.Parameters.AddWithValue("$completed", ItemStatus.Completed.ToString());
         using var reader = command.ExecuteReader();
         var items = new List<ThreadHistoryItem>();
         while (reader.Read())

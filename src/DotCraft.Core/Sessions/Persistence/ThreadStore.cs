@@ -567,6 +567,12 @@ public sealed partial class ThreadStore : IAsyncDisposable
         _reconcileGate.Dispose();
     }
 
+    internal async Task CloseRolloutWriterAsync(string threadId, CancellationToken ct = default)
+    {
+        using var writeLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct).ConfigureAwait(false);
+        await _rolloutStore.CloseThreadAsync(threadId, ct).ConfigureAwait(false);
+    }
+
     public Task FlushAndCloseAsync(CancellationToken ct = default) => _rolloutStore.ShutdownAsync(ct);
 
     public async Task<int> CompressColdRolloutsAsync(

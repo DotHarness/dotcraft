@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using DotCraft.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -56,6 +57,16 @@ public sealed class PluginDiscoveryService(
     string? craftHome = null,
     ILogger? logger = null)
 {
+    private const int DiscoveryCacheCapacity = 8;
+    private static readonly Lock DiscoveryCacheLock = new();
+    private static readonly LinkedList<CachedDiscovery> DiscoveryCache = new();
+
+    public static void ClearCache()
+    {
+        lock (DiscoveryCacheLock)
+            DiscoveryCache.Clear();
+    }
+
     public PluginDiscoveryService(
         DotCraft.Workspaces.DotCraftPaths paths,
         IReadOnlyList<string>? builtInPluginSourceRoots = null,
@@ -84,6 +95,10 @@ public sealed class PluginDiscoveryService(
     /// </summary>
     public PluginDiscoveryResult DiscoverAll(AppConfig config, string workspacePath, string botPath)
     {
+        var cacheKey = BuildDiscoveryCacheKey(config, workspacePath, botPath);
+        if (TryGetCachedDiscovery(cacheKey, out var cached))
+            return cached;
+
         var timer = Stopwatch.StartNew();
         var diagnostics = new List<PluginDiagnostic>();
         var candidates = EnumerateCandidates(config, workspacePath, botPath, diagnostics);
@@ -120,6 +135,11 @@ public sealed class PluginDiscoveryService(
             AdditionalCatalogEntries = projected.Skip(discovered.Count).ToArray()
         };
         LogStage("plugin-dependency-projection");
+        StoreCachedDiscovery(
+            cacheKey,
+            result,
+            CollectWatchedPaths(config, workspacePath, botPath, result),
+            CollectDesktopTreeStamps(result));
         return result;
 
         void LogStage(string stage)
@@ -301,6 +321,224 @@ public sealed class PluginDiscoveryService(
                && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
                && !relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
     }
+
+    private string BuildDiscoveryCacheKey(AppConfig config, string workspacePath, string botPath)
+    {
+        var builtInKey = builtInPluginSourceRoots is null
+            ? $"env:{Environment.GetEnvironmentVariable(BuiltInPluginSourceResolver.EnvironmentVariableName) ?? ""}"
+            : string.Join("|", builtInPluginSourceRoots);
+        var defaultRegistryEnv = Environment.GetEnvironmentVariable(
+            PluginSourceRegistryCatalog.DefaultRegistryUrlEnvironmentVariableName) ?? "";
+        var additionalRegistriesEnv = Environment.GetEnvironmentVariable(
+            PluginSourceRegistryCatalog.AdditionalRegistriesEnvironmentVariableName) ?? "";
+        var configJson = JsonSerializer.Serialize(config.Plugins);
+        return string.Join(
+            "\u001f",
+            Path.GetFullPath(workspacePath),
+            Path.GetFullPath(botPath),
+            userGlobalPluginsPath is null ? "" : Path.GetFullPath(userGlobalPluginsPath),
+            craftHome is null ? "" : Path.GetFullPath(craftHome),
+            builtInKey,
+            defaultRegistryEnv,
+            additionalRegistriesEnv,
+            configJson);
+    }
+
+    private static bool TryGetCachedDiscovery(string key, out PluginDiscoveryResult result)
+    {
+        lock (DiscoveryCacheLock)
+        {
+            for (var node = DiscoveryCache.First; node is not null; node = node.Next)
+            {
+                if (!string.Equals(node.Value.Key, key, StringComparison.Ordinal))
+                    continue;
+                if (!ArePathStampsCurrent(node.Value.WatchedPaths)
+                    || !AreDesktopTreeStampsCurrent(node.Value.DesktopTrees))
+                {
+                    DiscoveryCache.Remove(node);
+                    break;
+                }
+
+                if (node != DiscoveryCache.First)
+                {
+                    DiscoveryCache.Remove(node);
+                    DiscoveryCache.AddFirst(node);
+                }
+                result = node.Value.Result;
+                return true;
+            }
+        }
+
+        result = null!;
+        return false;
+    }
+
+    private static void StoreCachedDiscovery(
+        string key,
+        PluginDiscoveryResult result,
+        PathStamp[] watchedPaths,
+        DesktopTreeStamp[] desktopTrees)
+    {
+        lock (DiscoveryCacheLock)
+        {
+            for (var node = DiscoveryCache.First; node is not null; node = node.Next)
+            {
+                if (!string.Equals(node.Value.Key, key, StringComparison.Ordinal))
+                    continue;
+                DiscoveryCache.Remove(node);
+                break;
+            }
+
+            DiscoveryCache.AddFirst(new CachedDiscovery(key, result, watchedPaths, desktopTrees));
+            while (DiscoveryCache.Count > DiscoveryCacheCapacity)
+                DiscoveryCache.RemoveLast();
+        }
+    }
+
+    private PathStamp[] CollectWatchedPaths(
+        AppConfig config,
+        string workspacePath,
+        string botPath,
+        PluginDiscoveryResult result)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var paths = new HashSet<string>(comparer)
+        {
+            Path.GetFullPath(Path.Combine(botPath, "plugins"))
+        };
+
+        foreach (var explicitRoot in config.Plugins.PluginRoots)
+        {
+            if (string.IsNullOrWhiteSpace(explicitRoot))
+                continue;
+            paths.Add(Path.GetFullPath(Path.IsPathRooted(explicitRoot)
+                ? explicitRoot
+                : Path.Combine(workspacePath, explicitRoot)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(userGlobalPluginsPath))
+            paths.Add(Path.GetFullPath(userGlobalPluginsPath));
+
+        if (!string.IsNullOrWhiteSpace(craftHome))
+        {
+            var home = Path.GetFullPath(craftHome);
+            paths.Add(Path.Combine(home, "cache", "plugin-registries"));
+            paths.Add(Path.Combine(home, "marketplaces"));
+            paths.Add(Path.Combine(home, "plugin-config.json"));
+        }
+
+        var effectiveBuiltInRoots = builtInPluginSourceRoots ?? BuiltInPluginSourceResolver.ResolveEnvironmentRoots();
+        foreach (var root in effectiveBuiltInRoots)
+        {
+            if (!string.IsNullOrWhiteSpace(root) && Path.IsPathRooted(root))
+                paths.Add(Path.GetFullPath(root));
+        }
+
+        foreach (var plugin in result.CatalogEntries)
+        {
+            if (!string.IsNullOrWhiteSpace(plugin.SourceRoot))
+                paths.Add(Path.GetFullPath(plugin.SourceRoot));
+            if (!string.IsNullOrWhiteSpace(plugin.Manifest.RootPath))
+            {
+                var rootPath = Path.GetFullPath(plugin.Manifest.RootPath);
+                paths.Add(rootPath);
+                paths.Add(Path.Combine(rootPath, ".craft-plugin"));
+                paths.Add(Path.Combine(rootPath, ".dotcraft-managed.json"));
+            }
+            if (!string.IsNullOrWhiteSpace(plugin.Manifest.ManifestPath))
+                paths.Add(Path.GetFullPath(plugin.Manifest.ManifestPath));
+        }
+
+        var stamps = new PathStamp[paths.Count];
+        var index = 0;
+        foreach (var path in paths)
+            stamps[index++] = ReadPathStamp(path);
+        return stamps;
+    }
+
+    private static bool ArePathStampsCurrent(PathStamp[] stamps)
+    {
+        for (var i = 0; i < stamps.Length; i++)
+        {
+            var current = ReadPathStamp(stamps[i].Path);
+            if (current.Kind != stamps[i].Kind
+                || current.Length != stamps[i].Length
+                || current.LastWriteTicksUtc != stamps[i].LastWriteTicksUtc)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static DesktopTreeStamp[] CollectDesktopTreeStamps(PluginDiscoveryResult result)
+    {
+        List<DesktopTreeStamp>? stamps = null;
+        foreach (var plugin in result.CatalogEntries)
+        {
+            if (plugin.Manifest.Desktop is null || string.IsNullOrWhiteSpace(plugin.Manifest.RootPath))
+                continue;
+            var outputRoot = Path.GetFullPath(Path.Combine(plugin.Manifest.RootPath, "desktop", "dist"));
+            if (!TryReadDesktopTreeSignature(outputRoot, out var signature))
+                continue;
+            stamps ??= [];
+            stamps.Add(new DesktopTreeStamp(outputRoot, signature));
+        }
+
+        return stamps is null ? [] : [.. stamps];
+    }
+
+    private static bool AreDesktopTreeStampsCurrent(DesktopTreeStamp[] stamps)
+    {
+        for (var i = 0; i < stamps.Length; i++)
+        {
+            if (!TryReadDesktopTreeSignature(stamps[i].OutputRoot, out var signature)
+                || !string.Equals(signature, stamps[i].Signature, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool TryReadDesktopTreeSignature(string outputRoot, out string signature)
+    {
+        if (!Directory.Exists(outputRoot))
+        {
+            signature = string.Empty;
+            return false;
+        }
+        try
+        {
+            signature = PluginContentTree.ReadMetadata(outputRoot).Signature;
+            return true;
+        }
+        catch (IOException)
+        {
+            signature = string.Empty;
+            return false;
+        }
+    }
+
+    private static PathStamp ReadPathStamp(string path)
+    {
+        var file = new FileInfo(path);
+        if (file.Exists)
+            return new PathStamp(path, 1, file.Length, file.LastWriteTimeUtc.Ticks);
+        if (Directory.Exists(path))
+            return new PathStamp(path, 2, 0, Directory.GetLastWriteTimeUtc(path).Ticks);
+        return new PathStamp(path, 0, 0, 0);
+    }
+
+    private readonly record struct PathStamp(string Path, byte Kind, long Length, long LastWriteTicksUtc);
+
+    private readonly record struct DesktopTreeStamp(string OutputRoot, string Signature);
+
+    private sealed record CachedDiscovery(
+        string Key,
+        PluginDiscoveryResult Result,
+        PathStamp[] WatchedPaths,
+        DesktopTreeStamp[] DesktopTrees);
 
     private sealed record PluginCandidate(
         string PluginRoot,

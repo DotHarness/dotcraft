@@ -1111,4 +1111,25 @@ description: Test skill
             CancellationToken cancellationToken) =>
             ValueTask.FromResult(new PluginFunctionInvocationResult());
     }
+
+    [Fact]
+    public void DiscoverAll_CachesRepeatedCallsAndInvalidatesOnManifestChange()
+    {
+        var workspace = NewTempDir();
+        var botPath = Path.Combine(workspace, ".craft");
+        var pluginRoot = Path.Combine(botPath, "plugins", "cached-demo");
+        WriteSkillOnlyPlugin(pluginRoot, id: "cached-demo", displayName: "Before");
+        var config = new AppConfig();
+        var service = new PluginDiscoveryService(builtInPluginSourceRoots: []);
+
+        var first = service.DiscoverAll(config, workspace, botPath);
+        var second = service.DiscoverAll(config, workspace, botPath);
+        Assert.Same(first, second);
+        Assert.Equal("Before", Assert.Single(first.Plugins).Manifest.DisplayName);
+
+        WriteSkillOnlyPlugin(pluginRoot, id: "cached-demo", displayName: "After Updated");
+        var third = service.DiscoverAll(config, workspace, botPath);
+        Assert.NotSame(first, third);
+        Assert.Equal("After Updated", Assert.Single(third.Plugins).Manifest.DisplayName);
+    }
 }

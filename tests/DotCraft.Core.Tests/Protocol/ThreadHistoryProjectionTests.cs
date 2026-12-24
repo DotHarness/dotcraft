@@ -39,6 +39,7 @@ public sealed partial class ThreadHistoryProjectionTests : IDisposable
         Assert.Contains("idx_thread_turns_rollout_ordinal", indexes);
         Assert.Contains("idx_thread_items_rollout_ordinal", indexes);
         Assert.Contains("idx_thread_items_turn_rollout_ordinal", indexes);
+        Assert.Contains("idx_thread_items_unfinished_commands", indexes);
     }
 
     [Fact]
@@ -153,6 +154,70 @@ public sealed partial class ThreadHistoryProjectionTests : IDisposable
         Assert.Same(reads, await Task.WhenAny(reads, Task.Delay(TimeSpan.FromSeconds(5))));
         var items = await _store.ListThreadItemsAsync(thread.Id, "turn_002", null, 10, ThreadHistorySortDirection.Ascending);
         Assert.Equal(2, items.Data.Count);
+    }
+
+    [Fact]
+    public async Task CommittedHistoryReads_DoNotWaitOnAnOpenWriteWhenRolloutGrows()
+    {
+        var thread = CreateThread(turnCount: 2, itemsPerTurn: 2);
+        await _store.SaveThreadAsync(thread);
+        await _store.FlushAndCloseAsync();
+        await _store.ListThreadTurnsAsync(thread.Id, null, 10, ThreadHistorySortDirection.Ascending);
+
+        var rolloutPath = new ThreadRolloutStore(_root).ResolveExistingPath(thread.Id)!;
+        using var gate = await ThreadRolloutWriteGate.AcquireAsync(_root, thread.Id);
+        const string record = "{\"kind\":\"provider_history_items_appended\",\"timestamp\":\"2026-01-01T00:00:10Z\","
+            + "\"providerHistoryItemsAppended\":{\"items\":\"in-flight\"}}";
+        await File.AppendAllTextAsync(rolloutPath, record + "\n", new UTF8Encoding(false));
+
+        var reads = Task.WhenAll(
+            _store.ReadThreadSnapshotAsync(thread.Id),
+            _store.ListThreadTurnsAsync(thread.Id, null, 10, ThreadHistorySortDirection.Descending),
+            _store.ListThreadSummariesAsync(thread.Id, null, 10, ThreadHistorySortDirection.Descending, []),
+            _store.ListThreadItemsAsync(thread.Id, "turn_002", null, 10, ThreadHistorySortDirection.Ascending));
+
+        Assert.Same(reads, await Task.WhenAny(reads, Task.Delay(TimeSpan.FromSeconds(5))));
+        var turns = await _store.ListThreadTurnsAsync(thread.Id, null, 10, ThreadHistorySortDirection.Ascending);
+        Assert.Equal(["turn_001", "turn_002"], turns.Data.Select(static turn => turn.Id));
+    }
+
+    [Fact]
+    public async Task ReadUnfinishedCommandItems_ReturnsOnlyNonCompletedCommands()
+    {
+        var thread = CreateThread(turnCount: 1, itemsPerTurn: 1);
+        var turn = thread.Turns[0];
+        turn.Items.Add(new SessionItem
+        {
+            Id = "cmd_done",
+            TurnId = turn.Id,
+            Type = ItemType.CommandExecution,
+            Status = ItemStatus.Completed,
+            CreatedAt = turn.StartedAt.AddMilliseconds(2),
+            CompletedAt = turn.StartedAt.AddMilliseconds(3),
+            Payload = new CommandExecutionPayload { Command = "echo done", ExitCode = 0 }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = "cmd_running",
+            TurnId = turn.Id,
+            Type = ItemType.CommandExecution,
+            Status = ItemStatus.Streaming,
+            CreatedAt = turn.StartedAt.AddMilliseconds(4),
+            Payload = new CommandExecutionPayload { Command = "sleep 5" }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = "msg_running",
+            TurnId = turn.Id,
+            Type = ItemType.AgentMessage,
+            Status = ItemStatus.Streaming,
+            CreatedAt = turn.StartedAt.AddMilliseconds(5),
+            Payload = new AgentMessagePayload { Text = "thinking" }
+        });
+        await _store.SaveThreadAsync(thread);
+
+        var unfinished = await _store.ReadUnfinishedCommandItemsAsync(thread.Id);
+        Assert.Equal(["cmd_running"], unfinished.Select(static entry => entry.Item.Id));
     }
 
     [Fact]

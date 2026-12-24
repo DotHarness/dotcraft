@@ -14,7 +14,7 @@ import { useUIStore, type PendingProjectThreadOpen } from '../stores/uiStore'
 import { createWarmThreads, readyWarmThread } from '../stores/warmThreads'
 import { canReloadForegroundThreadList, useForegroundThreadList } from './useForegroundThreadList'
 import { useStartupSessionRestore } from './useStartupSessionRestore'
-import { useThreadRestoration } from './useThreadRestoration'
+import { useThreadRestoration, type DirectOpenTarget } from './useThreadRestoration'
 
 interface Props {
   projectKey: string
@@ -58,6 +58,7 @@ export function useForegroundThreadNavigation(props: Props) {
   const { invalidateThreadList, reloadThreadList } = list
   const previous = useRef({ identityKey, connectionKey, connectionId, status })
   const appliedNavigation = useRef<PendingProjectThreadOpen | null>(null)
+  const directOpen = useRef<DirectOpenTarget | null>(null)
   const foregroundReady = status === 'connected' && connectionId != null
     && workspaceKey !== '' && normalizeWorkspaceProjectKey(connectionKey) === workspaceKey
     && canReloadForegroundThreadList(projectKey, protocolWorkspacePath)
@@ -96,19 +97,31 @@ export function useForegroundThreadNavigation(props: Props) {
       resetWorkspaceScopedRendererState(!connectionLost && (!remoteWorkspace || projectKey.startsWith('remote:plugin:')))
       if (retainedSelection) useThreadStore.setState({ activeThreadId: retainedSelection })
       appliedNavigation.current = null
+      directOpen.current = null
     }
     if (!foregroundReady) return
     const request = useUIStore.getState().pendingProjectThreadOpen
     if (!request || request.projectKey !== workspaceKey) return
     const entry = readyWarmThread(warm, request.threadId)
-    if (!entry || entry.target.workspaceKey !== workspaceKey
-      || entry.target.connectionKey !== connectionKey || entry.target.connectionId !== connectionId) return
+    const isWarm = Boolean(entry && entry.target.workspaceKey === workspaceKey
+      && entry.target.connectionKey === connectionKey && entry.target.connectionId === connectionId)
     const consumed = useUIStore.getState().consumePendingProjectThreadOpen(
       workspaceKey, [request.threadId], request.requestId
     )
     if (!consumed) return
     recordNavigationTiming('foreground-ready', consumed)
-    appliedNavigation.current = consumed
+    if (isWarm) {
+      appliedNavigation.current = consumed
+      directOpen.current = null
+    } else {
+      appliedNavigation.current = null
+      directOpen.current = {
+        threadId: consumed.threadId,
+        workspaceKey,
+        connectionKey: connectionKey!,
+        connectionId: connectionId!
+      }
+    }
     useUIStore.getState().setActiveMainView('conversation')
     useThreadStore.getState().setActiveThreadId(consumed.threadId)
   }, [identityKey, connectionKey, connectionId, status, foregroundReady, workspaceKey,
@@ -116,7 +129,11 @@ export function useForegroundThreadNavigation(props: Props) {
 
   useStartupSessionRestore({ workspaceKey, foregroundReady, capabilities })
 
-  const restoration = useThreadRestoration({ workspaceKey, protocolWorkspacePath, locale }, warm)
+  const restoration = useThreadRestoration(
+    { workspaceKey, protocolWorkspacePath, locale },
+    warm,
+    directOpen
+  )
 
   useLayoutEffect(() => {
     const request = appliedNavigation.current

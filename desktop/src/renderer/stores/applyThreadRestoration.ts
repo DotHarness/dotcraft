@@ -3,7 +3,7 @@ import { getThreadConversation } from './conversationStore'
 import { restartThreadHistory } from './threadHistoryStore'
 import { useThreadStore } from './threadStore'
 import type { Thread } from '../types/thread'
-import { wireTurnToConversationTurn } from '../types/conversation'
+import { wireTurnToConversationTurn, type ConversationTurn } from '../types/conversation'
 import { runtimeSnapshotFromThread } from '../utils/threadRuntime'
 import { normalizeRemoteFileTransferProgress } from '../utils/remoteToolHostDisplay'
 import { mergeRestoredTurns } from './turnItemsHydration'
@@ -11,18 +11,48 @@ import { isResumableGoalStatus } from '../utils/threadGoal'
 
 export type ThreadResumeResult = ClientRequestMethods['thread/resume']['result']
 
+export interface ReusedPreviewTurns {
+  wireTurnsSignature: string
+  appliedTurns: ConversationTurn[]
+}
+
 export function applyThreadRestoration(
   result: ThreadResumeResult,
-  options: { background?: boolean } = {}
+  options: { background?: boolean; reusedPreview?: ReusedPreviewTurns } = {}
 ): void {
   const thread = result.thread as unknown as Thread
   const threadId = thread.id
   const store = getThreadConversation(threadId)
   if (!store) return
   const current = result.currentState
-  const snapshotTurns = [...(result.initialTurnsPage?.data ?? [])].reverse()
-    .map(turn => wireTurnToConversationTurn(turn as unknown as Record<string, unknown>))
-  const turns = mergeRestoredTurns(store.getState().turns, snapshotTurns)
+  const rawTurns = [...(result.initialTurnsPage?.data ?? [])].reverse()
+  const toolArguments = current.toolArguments
+  const toolProgress = current.toolProgress
+  const hasToolOverlay = (toolArguments != null && Object.keys(toolArguments).length > 0)
+    || (toolProgress != null && Object.keys(toolProgress).length > 0)
+  const runtime = runtimeSnapshotFromThread(thread)
+  const isLiveRuntime = runtime.running || runtime.waitingOnApproval || runtime.waitingOnInput
+  const canReusePreview = !hasToolOverlay
+    && !isLiveRuntime
+    && options.reusedPreview != null
+    && store.getState().turns === options.reusedPreview.appliedTurns
+    && JSON.stringify(rawTurns) === options.reusedPreview.wireTurnsSignature
+
+  let turns: ConversationTurn[]
+  let liveItem: ConversationTurn['items'][number] | undefined
+  if (canReusePreview) {
+    turns = options.reusedPreview!.appliedTurns
+  } else {
+    const snapshotTurns = rawTurns.map(turn => wireTurnToConversationTurn(turn as unknown as Record<string, unknown>))
+    turns = mergeRestoredTurns(store.getState().turns, snapshotTurns)
+    const activeTurnForLive = turns.find(turn => turn.id === current.turnId)
+    const active = activeTurnForLive?.status === 'running'
+      || activeTurnForLive?.status === 'waitingApproval'
+      || activeTurnForLive?.status === 'waitingInput'
+    liveItem = active ? snapshotTurns.find(turn => turn.id === current.turnId)?.items.findLast(item =>
+      item.status !== 'completed' && (item.type === 'agentMessage' || item.type === 'reasoningContent')
+      && activeTurnForLive?.items.find(candidate => candidate.id === item.id)?.status !== 'completed') : undefined
+  }
   const pending = new Set(current.pendingRequests.map(request => request.requestId))
   const threads = useThreadStore.getState()
   const approvals = threads.consumeParkedApprovals(threadId).filter(request =>
@@ -32,13 +62,30 @@ export function applyThreadRestoration(
   if (input && pending.has(String(input.rawParams.requestId))) threads.parkUserInput(threadId, input)
 
   restartThreadHistory(threadId, turns, result.initialTurnsPage?.nextCursor ?? null)
-  store.getState().setTurns(turns)
-  const runtime = runtimeSnapshotFromThread(thread)
   const activeTurn = turns.find(turn => turn.id === current.turnId)
-  const active = activeTurn?.status === 'running' || activeTurn?.status === 'waitingApproval' || activeTurn?.status === 'waitingInput'
-  const liveItem = active ? snapshotTurns.find(turn => turn.id === current.turnId)?.items.findLast(item =>
-    item.status !== 'completed' && (item.type === 'agentMessage' || item.type === 'reasoningContent')
-    && activeTurn?.items.find(candidate => candidate.id === item.id)?.status !== 'completed') : undefined
+  if (!canReusePreview) {
+    const hasOverlay = liveItem != null || hasToolOverlay
+    const overlaidTurns = hasOverlay
+      ? turns.map(turn => {
+          let turnChanged = false
+          const items = turn.items.map(item => {
+            const isLive = item.id === liveItem?.id && item.status !== 'streaming'
+            const argumentsPreview = toolArguments?.[item.id]
+            const progress = toolProgress?.[item.id]
+            if (!isLive && argumentsPreview == null && !progress) return item
+            turnChanged = true
+            return {
+              ...item,
+              ...(isLive ? { status: 'streaming' as const } : {}),
+              ...(argumentsPreview != null ? { argumentsPreview } : {}),
+              ...(progress ? { transferProgress: normalizeRemoteFileTransferProgress(progress.progress) ?? undefined } : {})
+            }
+          })
+          return turnChanged ? { ...turn, items } : turn
+        })
+      : turns
+    store.getState().setTurns(overlaidTurns)
+  }
   const old = store.getState()
   const pendingApprovals = old.pendingApprovals.filter(request => pending.has(request.requestId))
   store.setState({
@@ -57,20 +104,7 @@ export function applyThreadRestoration(
     pendingUserInput: old.pendingUserInput && pending.has(old.pendingUserInput.requestId) ? old.pendingUserInput : null,
     activeItemId: liveItem?.id ?? null,
     streamingMessage: liveItem?.type === 'agentMessage' ? liveItem.text ?? '' : '',
-    streamingReasoning: liveItem?.type === 'reasoningContent' ? liveItem.reasoning ?? '' : '',
-    turns: store.getState().turns.map(turn => ({
-      ...turn,
-      items: turn.items.map(item => {
-        const argumentsPreview = current.toolArguments?.[item.id]
-        const progress = current.toolProgress?.[item.id]
-        return {
-          ...item,
-          ...(item.id === liveItem?.id ? { status: 'streaming' as const } : {}),
-          ...(argumentsPreview != null ? { argumentsPreview } : {}),
-          ...(progress ? { transferProgress: normalizeRemoteFileTransferProgress(progress.progress) ?? undefined } : {})
-        }
-      })
-    }))
+    streamingReasoning: liveItem?.type === 'reasoningContent' ? liveItem.reasoning ?? '' : ''
   })
   store.getState().setContextUsage(thread.contextUsage ?? null)
   store.getState().setMaintenanceKind(runtime.maintenanceKind)

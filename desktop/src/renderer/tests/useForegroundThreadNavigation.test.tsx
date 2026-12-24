@@ -286,21 +286,41 @@ describe('foreground warm navigation', () => {
   })
 
   it('does not reuse a warm thread for another remote project with the same path and thread id', async () => {
-    const { view } = await warmB()
+    const { view, original } = await warmB()
     const remoteKey = 'remote:device:other:project'
     const list = deferred<{ data: Thread[] }>()
     sendRequest.mockReturnValue(list.promise)
     sendConnectionRequest.mockClear()
-    act(() => {
+    await act(async () => {
       pending(remoteKey)
       connect(remoteKey)
       view.rerender(<View path="/b" projectKey={remoteKey} />)
     })
-    expect(useThreadStore.getState().activeThreadId).toBeNull()
-    expect(useUIStore.getState().pendingProjectThreadOpen?.projectKey).toBe(remoteKey)
-    expect(sendConnectionRequest.mock.calls.filter(([, method]) => method === 'thread/read' || method === 'thread/resume')).toEqual([])
+    expect(useThreadStore.getState().activeThreadId).toBe(b.id)
+    expect(useUIStore.getState().pendingProjectThreadOpen).toBeNull()
+    expect(getThreadConversation(b.id)).not.toBe(original)
+    expect(sendConnectionRequest.mock.calls.filter(([key, method]) => key === remoteKey && method === 'thread/resume')).toHaveLength(1)
     await act(async () => { list.resolve({ data: [b] }) })
-    expect(sendConnectionRequest.mock.calls.some(([key, method]) => key === remoteKey && method === 'thread/resume')).toBe(true)
+    expect(sendConnectionRequest.mock.calls.filter(([key, method]) => key === remoteKey && method === 'thread/resume')).toHaveLength(1)
+  })
+
+  it('resumes a cold cross-workspace thread without waiting for thread/list', async () => {
+    const { view } = await warmB()
+    const list = deferred<{ data: Thread[] }>()
+    sendRequest.mockImplementation(method => method === 'thread/list' ? list.promise : Promise.resolve({}))
+    sendConnectionRequest.mockClear()
+    await act(async () => {
+      pending('/c', c.id)
+      connect('/c')
+      view.rerender(<View path="/c" />)
+    })
+    expect(useThreadStore.getState().activeThreadId).toBe(c.id)
+    expect(useUIStore.getState().pendingProjectThreadOpen).toBeNull()
+    expect(sendConnectionRequest.mock.calls.some(([key, method, params]) =>
+      key === '/c' && method === 'thread/resume' && params.threadId === c.id)).toBe(true)
+    expect(screen.getByRole('log')).toHaveTextContent('Answer thread-c')
+    await act(async () => { list.resolve({ data: [c] }) })
+    expect(sendConnectionRequest.mock.calls.filter(([key, method]) => key === '/c' && method === 'thread/resume')).toHaveLength(1)
   })
 
   it('loads target catalogs after the connection and workspace agree without losing their late responses', async () => {

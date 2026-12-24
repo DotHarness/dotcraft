@@ -25,6 +25,19 @@ internal static class ThreadRolloutWriteGate
         return new Releaser(key, entry);
     }
 
+    public static IDisposable? TryAcquire(string craftPath, string threadId)
+    {
+        var key = CreateKey(craftPath, threadId);
+        var entry = AddReference(key);
+        if (!entry.Semaphore.Wait(0))
+        {
+            ReleaseReference(key, entry);
+            return null;
+        }
+
+        return new Releaser(key, entry);
+    }
+
     public static IDisposable Acquire(string craftPath, string threadId)
     {
         var key = CreateKey(craftPath, threadId);

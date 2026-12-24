@@ -281,6 +281,9 @@ public sealed partial class SessionPersistenceService(
     internal void ReleaseResidentHistory(string threadId)
         => threadStore.ReleaseResidentHistory(threadId);
 
+    internal Task CloseRolloutWriterAsync(string threadId, CancellationToken ct = default)
+        => threadStore.CloseRolloutWriterAsync(threadId, ct);
+
     public Task RollbackThreadAsync(SessionThread thread, int numTurns, CancellationToken ct = default)
         => threadStore.RollbackThreadAsync(thread, numTurns, ct);
 

@@ -5,7 +5,7 @@ import { useConnectionStore } from '../stores/connectionStore'
 import { getThreadConversation, useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
-import { releaseThreadState } from '../stores/threadState'
+import { prepareThreadState, releaseThreadState } from '../stores/threadState'
 import { finishThreadRestoration, stageThreadNotification, useThreadRestorationStore } from '../stores/threadRestoration'
 import type { ThreadResumeResult } from '../stores/applyThreadRestoration'
 import type { Thread } from '../types/thread'
@@ -389,5 +389,65 @@ describe('thread restoration', () => {
     expect(useThreadRestorationStore.getState().restoringThreadId).toBe('thread-0')
     await act(async () => respond('thread-0', snapshot('thread-0', 'new connection')))
     expect(useConversationStore.getState().streamingMessage).toBe('new connection')
+  })
+
+  it('reuses an identical read-only preview without replacing the turns reference on idle resume', async () => {
+    let show!: (value: unknown) => void
+    preview = new Promise(resolve => { show = resolve })
+    const wireTurn = {
+      id: 'turn-1', threadId: 'thread-0', status: 'completed', startedAt: '2026-11-07T00:00:00Z',
+      itemsView: 'summary', itemCount: 1,
+      items: [{ id: 'msg-1', type: 'agentMessage', status: 'completed', payload: { text: 'Done' }, createdAt: '2026-11-07T00:00:01Z' }]
+    }
+    renderHook(() => useThreadRestoration(props))
+    await select('thread-0')
+    await act(async () => show({ data: [wireTurn], nextCursor: null }))
+    const previewTurns = useConversationStore.getState().turns
+    expect(previewTurns.map(turn => turn.id)).toEqual(['turn-1'])
+
+    const idleResult = snapshot('thread-0')
+    idleResult.initialTurnsPage = { data: [wireTurn] as unknown as ThreadResumeResult['initialTurnsPage']['data'], nextCursor: null }
+    await act(async () => respond('thread-0', idleResult))
+    expect(useConversationStore.getState().turns).toBe(previewTurns)
+  })
+
+  it('releases a read-only archived view immediately when navigating away without unsubscribing', async () => {
+    const archived = { ...thread('thread-0'), status: 'archived' as const }
+    useThreadStore.getState().setThreadList([archived, thread('thread-1')], 'workspace')
+    sendRequest.mockImplementation((method, params, _timeout, options) => {
+      if (method === 'thread/resume') {
+        return new Promise((resolve, reject) => requests.push({
+          threadId: params.threadId, apply: options.onResponse, resolve, reject
+        }))
+      }
+      if (method === 'thread/read') {
+        return Promise.resolve({ thread: params.threadId === 'thread-0' ? archived : thread(params.threadId) })
+      }
+      if (method === 'thread/turns/list') return preview
+      return Promise.resolve({})
+    })
+    renderHook(() => useThreadRestoration(props))
+    await select('thread-0')
+    await waitFor(() => expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull())
+    expect(getThreadConversation('thread-0')).toBeDefined()
+
+    sendRequest.mockClear()
+    await select('thread-1')
+    expect(getThreadConversation('thread-0')).toBeUndefined()
+    expect(getThreadConnection('thread-0')).toBeUndefined()
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/unsubscribe')).toBe(false)
+  })
+
+  it('skips read-only preview when cached turns are already present', async () => {
+    prepareThreadState('thread-0')
+    getThreadConversation('thread-0')!.getState().setTurns([{
+      id: 'cached-turn', threadId: 'thread-0', status: 'completed', startedAt: thread('thread-0').createdAt,
+      items: [{ id: 'cached-msg', type: 'agentMessage', status: 'completed', text: 'Cached', createdAt: thread('thread-0').createdAt }]
+    }])
+    renderHook(() => useThreadRestoration(props))
+    sendRequest.mockClear()
+    await select('thread-0')
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/turns/list')).toBe(false)
   })
 })
