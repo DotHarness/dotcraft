@@ -31,12 +31,12 @@ public sealed partial class SessionService
                 (previous, committer.ResidentBaseline) =
                     await LoadServerModelHistoryAsync(thread, turn.Id, CancellationToken.None);
             committer.PersistedModelHistoryCount = previous.Count;
-            previous.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn));
+            previous.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn, Persistence.BlobStore));
             committer.Session = previous;
         }
         else if (committer.Session != null && !initialInputRecorded)
         {
-            committer.Session.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn));
+            committer.Session.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn, Persistence.BlobStore));
         }
         if (appendMarker)
         {
@@ -68,7 +68,7 @@ public sealed partial class SessionService
                 return;
             if (priorPending.Count > 0)
                 pending.AddRange(priorPending);
-            pending.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn));
+            pending.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn, Persistence.BlobStore));
         }
         pending.Add(marker);
         await context.AppendLocalInputAsync(pending, ct);

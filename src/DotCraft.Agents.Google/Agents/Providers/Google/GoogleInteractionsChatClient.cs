@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
@@ -301,7 +303,7 @@ internal sealed class GoogleInteractionsChatClient : IChatClient
         var uri = GoogleInteractionsEndpoint.BuildOperationUri(_endpointBase, _authStrategy.InteractionsOperation);
         using var request = new HttpRequestMessage(HttpMethod.Post, uri)
         {
-            Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json")
+            Content = new PooledUtf8JsonHttpContent(payload)
         };
         if (acceptEventStream)
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
@@ -410,5 +412,100 @@ internal sealed class GoogleInteractionsChatClient : IChatClient
                 return remaining;
         }
         return null;
+    }
+
+    private sealed class PooledUtf8JsonHttpContent : HttpContent
+    {
+        private byte[]? _buffer;
+        private readonly int _length;
+
+        public PooledUtf8JsonHttpContent(System.Text.Json.Nodes.JsonNode payload)
+        {
+            var writerBuffer = new PooledBufferWriter();
+            try
+            {
+                using (var jsonWriter = new Utf8JsonWriter(writerBuffer))
+                    payload.WriteTo(jsonWriter);
+                (_buffer, _length) = writerBuffer.Detach();
+            }
+            catch
+            {
+                writerBuffer.Dispose();
+                throw;
+            }
+            Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            var buffer = _buffer ?? throw new ObjectDisposedException(nameof(PooledUtf8JsonHttpContent));
+            return stream.WriteAsync(buffer.AsMemory(0, _length), cancellationToken).AsTask();
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = _length;
+            return true;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                var buffer = Interlocked.Exchange(ref _buffer, null);
+                if (buffer is not null)
+                    ArrayPool<byte>.Shared.Return(buffer);
+            }
+            base.Dispose(disposing);
+        }
+
+        private sealed class PooledBufferWriter : IBufferWriter<byte>, IDisposable
+        {
+            private byte[]? _buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
+            private int _written;
+
+            public void Advance(int count) => _written += count;
+
+            public Memory<byte> GetMemory(int sizeHint = 0)
+            {
+                EnsureCapacity(sizeHint);
+                return _buffer.AsMemory(_written);
+            }
+
+            public Span<byte> GetSpan(int sizeHint = 0)
+            {
+                EnsureCapacity(sizeHint);
+                return _buffer.AsSpan(_written);
+            }
+
+            public (byte[] Buffer, int Length) Detach()
+            {
+                var buffer = _buffer!;
+                _buffer = null;
+                return (buffer, _written);
+            }
+
+            public void Dispose()
+            {
+                var buffer = Interlocked.Exchange(ref _buffer, null);
+                if (buffer is not null)
+                    ArrayPool<byte>.Shared.Return(buffer);
+            }
+
+            private void EnsureCapacity(int sizeHint)
+            {
+                var required = Math.Max(sizeHint, 1);
+                if (_buffer!.Length - _written >= required)
+                    return;
+                var nextSize = Math.Max(_buffer.Length * 2, _written + required);
+                var next = ArrayPool<byte>.Shared.Rent(nextSize);
+                Buffer.BlockCopy(_buffer, 0, next, 0, _written);
+                ArrayPool<byte>.Shared.Return(_buffer);
+                _buffer = next;
+            }
+        }
     }
 }

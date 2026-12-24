@@ -193,12 +193,10 @@ describe('useStartupSessionRestore', () => {
       },
       appServer: {
         sendRequest: vi.fn(async (method: string) => (method === 'thread/list' ? { data: [] } : {})),
-        sendConnectionRequest: vi.fn(async (_key: string, method: string, _params: unknown, _timeout: unknown, opts?: { onResponse?: (result: unknown) => void }) => {
+        sendConnectionRequest: vi.fn(async (_key: string, method: string) => {
           if (method === 'thread/read') return { thread: archived, turnCursor: null }
           if (method === 'thread/resume') {
-            const res = makeRestoreResult(archived)
-            opts?.onResponse?.(res)
-            return res
+            throw Object.assign(new Error('Thread not active'), { rpcCode: -32011 })
           }
           return {}
         })

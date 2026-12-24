@@ -13,13 +13,15 @@ internal static class RolloutPersistencePolicy
 
     private const int ArgumentsPreviewMaxBytes = 4096;
 
-    public static SessionTurn CapTurnItemsForPersistence(SessionTurn turn)
+    public static SessionTurn CapTurnItemsForPersistence(
+        SessionTurn turn,
+        RolloutImageBlobStore? blobStore = null)
     {
         List<SessionItem>? updated = null;
         for (var i = 0; i < turn.Items.Count; i++)
         {
             var original = turn.Items[i];
-            var capped = CapItemPayloadForPersistence(original);
+            var capped = CapItemPayloadForPersistence(original, blobStore);
             if (!ReferenceEquals(original, capped))
             {
                 updated ??= [.. turn.Items];
@@ -34,16 +36,63 @@ internal static class RolloutPersistencePolicy
         return turn;
     }
 
-    public static SessionItem CapItemPayloadForPersistence(SessionItem item) =>
+    public static SessionItem CapItemPayloadForPersistence(
+        SessionItem item,
+        RolloutImageBlobStore? blobStore = null) =>
         item.Payload switch
         {
             CommandExecutionPayload cmd => CapCommandExecution(item, cmd),
-            ToolResultPayload result => CapToolResult(item, result),
+            ToolResultPayload result => CapToolResult(item, result, blobStore),
             ToolCallPayload call => CapToolCall(item, call),
-            McpToolCallPayload mcpCall => CapMcpToolCall(item, mcpCall),
+            McpToolCallPayload mcpCall => CapMcpToolCall(item, mcpCall, blobStore),
+            DynamicToolCallPayload dynamicCall => CapDynamicToolCall(item, dynamicCall, blobStore),
+            ImageGenerationPayload image => CapImageGeneration(item, image, blobStore),
             ToolExecutionPayload exec => CapToolExecution(item, exec),
             _ => item
         };
+
+    public static ThreadRolloutRecord ExternalizeRecordImages(
+        ThreadRolloutRecord record,
+        RolloutImageBlobStore blobStore)
+    {
+        if (record.ItemAppended is { Item: { } appendedItem } itemAppended)
+        {
+            var updated = CapItemPayloadForPersistence(appendedItem, blobStore);
+            if (!ReferenceEquals(updated, appendedItem))
+            {
+                return new ThreadRolloutRecord
+                {
+                    Kind = record.Kind,
+                    Timestamp = record.Timestamp,
+                    ItemAppended = new ItemAppendedPayload
+                    {
+                        TurnId = itemAppended.TurnId,
+                        Item = updated
+                    }
+                };
+            }
+        }
+        else if (record.TurnStateReplaced is { Turn: { } replacedTurn } turnReplaced)
+        {
+            var copy = replacedTurn.Snapshot();
+            CapTurnItemsForPersistence(copy, blobStore);
+            return new ThreadRolloutRecord
+            {
+                Kind = record.Kind,
+                Timestamp = record.Timestamp,
+                TurnStateReplaced = new TurnStateReplacedPayload
+                {
+                    ThreadId = turnReplaced.ThreadId,
+                    Turn = copy,
+                    ThreadStatus = turnReplaced.ThreadStatus,
+                    LastActiveAt = turnReplaced.LastActiveAt,
+                    DisplayName = turnReplaced.DisplayName
+                }
+            };
+        }
+
+        return record;
+    }
 
     private static SessionItem CapCommandExecution(SessionItem item, CommandExecutionPayload payload)
     {
@@ -59,7 +108,10 @@ internal static class RolloutPersistencePolicy
         return CloneWithPayload(item, capped);
     }
 
-    private static SessionItem CapToolResult(SessionItem item, ToolResultPayload payload)
+    private static SessionItem CapToolResult(
+        SessionItem item,
+        ToolResultPayload payload,
+        RolloutImageBlobStore? blobStore)
     {
         var changed = false;
         var result = payload.Result;
@@ -76,7 +128,7 @@ internal static class RolloutPersistencePolicy
             changed = true;
         }
 
-        var contentItems = CapContentItems(payload.ContentItems);
+        var contentItems = CapContentItems(payload.ContentItems, blobStore);
         if (!ReferenceEquals(contentItems, payload.ContentItems))
             changed = true;
 
@@ -96,6 +148,30 @@ internal static class RolloutPersistencePolicy
         });
     }
 
+    private static SessionItem CapDynamicToolCall(
+        SessionItem item,
+        DynamicToolCallPayload payload,
+        RolloutImageBlobStore? blobStore)
+    {
+        var contentItems = CapContentItems(payload.ContentItems, blobStore);
+        return ReferenceEquals(contentItems, payload.ContentItems)
+            ? item
+            : CloneWithPayload(item, payload with { ContentItems = contentItems });
+    }
+
+    private static SessionItem CapImageGeneration(
+        SessionItem item,
+        ImageGenerationPayload payload,
+        RolloutImageBlobStore? blobStore)
+    {
+        if (blobStore is null || string.IsNullOrWhiteSpace(payload.Result))
+            return item;
+        var externalized = blobStore.ExternalizeBase64(payload.Result);
+        return string.Equals(externalized, payload.Result, StringComparison.Ordinal)
+            ? item
+            : CloneWithPayload(item, payload with { Result = externalized });
+    }
+
     private static SessionItem CapToolCall(SessionItem item, ToolCallPayload payload)
     {
         var cappedArgs = CapArgumentsObject(payload.Arguments);
@@ -104,7 +180,10 @@ internal static class RolloutPersistencePolicy
             : CloneWithPayload(item, payload with { Arguments = cappedArgs });
     }
 
-    private static SessionItem CapMcpToolCall(SessionItem item, McpToolCallPayload payload)
+    private static SessionItem CapMcpToolCall(
+        SessionItem item,
+        McpToolCallPayload payload,
+        RolloutImageBlobStore? blobStore)
     {
         var changed = false;
         var arguments = CapArgumentsObject(payload.Arguments);
@@ -129,7 +208,7 @@ internal static class RolloutPersistencePolicy
             }
         }
 
-        var modelContentItems = CapContentItems(payload.ModelContentItems);
+        var modelContentItems = CapContentItems(payload.ModelContentItems, blobStore);
         if (!ReferenceEquals(modelContentItems, payload.ModelContentItems))
             changed = true;
 
@@ -157,7 +236,8 @@ internal static class RolloutPersistencePolicy
     }
 
     private static IReadOnlyList<PluginFunctionContentItem>? CapContentItems(
-        IReadOnlyList<PluginFunctionContentItem>? contentItems)
+        IReadOnlyList<PluginFunctionContentItem>? contentItems,
+        RolloutImageBlobStore? blobStore)
     {
         if (contentItems is not { Count: > 0 })
             return contentItems;
@@ -166,14 +246,27 @@ internal static class RolloutPersistencePolicy
         for (var i = 0; i < contentItems.Count; i++)
         {
             var contentItem = contentItems[i];
-            if (!string.IsNullOrEmpty(contentItem.Text)
-                && Encoding.UTF8.GetByteCount(contentItem.Text) > ToolResultMaxBytes)
+            var next = contentItem;
+            if (!string.IsNullOrEmpty(next.Text)
+                && Encoding.UTF8.GetByteCount(next.Text) > ToolResultMaxBytes)
+            {
+                next = next with
+                {
+                    Text = TruncateUtf8HeadTail(next.Text, ToolResultMaxBytes)
+                };
+            }
+            if (blobStore is not null
+                && string.Equals(next.Type, "image", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(next.DataBase64))
+            {
+                var externalized = blobStore.ExternalizeBase64(next.DataBase64);
+                if (!string.Equals(externalized, next.DataBase64, StringComparison.Ordinal))
+                    next = next with { DataBase64 = externalized };
+            }
+            if (!ReferenceEquals(next, contentItem))
             {
                 updatedItems ??= [.. contentItems];
-                updatedItems[i] = contentItem with
-                {
-                    Text = TruncateUtf8HeadTail(contentItem.Text, ToolResultMaxBytes)
-                };
+                updatedItems[i] = next;
             }
         }
 

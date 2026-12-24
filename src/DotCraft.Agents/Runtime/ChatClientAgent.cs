@@ -112,10 +112,15 @@ public sealed class ChatClientAgent
                 cancellationToken)
             .ConfigureAwait(false);
         var updates = new List<ChatResponseUpdate>();
-        var invocationHistory = new AgentInvocationHistory(history, runOptions?.HistoryObserver, _options.MessageOrigin);
-        await invocationHistory.AppendAsync(inputMessages, cancellationToken, stampOrigin: false);
+        var invocationHistory = new AgentInvocationHistory(
+            history,
+            runOptions?.HistoryObserver,
+            _options.MessageOrigin,
+            trackResponseMessages: _contextProviders.Count > 0);
+        await invocationHistory.AppendAsync(inputMessages, cancellationToken, stampOrigin: false, recordAsResponse: false);
         Exception? failure = null;
         var completed = false;
+        IList<ChatMessage>? aggregatedMessages = null;
 
         var enumerator = invocation.ChatClient
             .GetStreamingResponseAsync(invocation.Messages, invocation.Options, cancellationToken)
@@ -142,7 +147,8 @@ public sealed class ChatClientAgent
                 }
 
                 update.AuthorName ??= Name;
-                updates.Add(update);
+                if (!invocationHistory.LoopObserved)
+                    updates.Add(update);
                 yield return update;
             }
         }
@@ -165,8 +171,16 @@ public sealed class ChatClientAgent
                 failure ??= new OperationCanceledException(
                     "The agent response stream was not consumed to completion.");
             }
+            else if (!invocationHistory.LoopObserved)
+            {
+                aggregatedMessages = updates.ToAgentResponse().Messages;
+            }
 
-            var responseMessages = completed ? updates.ToAgentResponse().Messages : null;
+            IEnumerable<ChatMessage>? responseMessages = !completed
+                ? null
+                : invocationHistory.LoopObserved
+                    ? invocationHistory.ResponseMessages
+                    : aggregatedMessages;
             await NotifyProvidersAsync(
                     invocation.Messages,
                     responseMessages,
@@ -175,9 +189,8 @@ public sealed class ChatClientAgent
                 .ConfigureAwait(false);
         }
 
-        var response = updates.ToAgentResponse();
-        if (!invocationHistory.LoopObserved)
-            await invocationHistory.AppendAsync(response.Messages, cancellationToken);
+        if (!invocationHistory.LoopObserved && aggregatedMessages is not null)
+            await invocationHistory.AppendAsync(aggregatedMessages, cancellationToken);
         invocationHistory.Commit();
     }
 
@@ -212,7 +225,7 @@ public sealed class ChatClientAgent
 
         ChatResponse response;
         var invocationHistory = new AgentInvocationHistory(history, runOptions?.HistoryObserver, _options.MessageOrigin);
-        await invocationHistory.AppendAsync(inputMessages, cancellationToken, stampOrigin: false);
+        await invocationHistory.AppendAsync(inputMessages, cancellationToken, stampOrigin: false, recordAsResponse: false);
         try
         {
             using var historyScope = AgentHistoryRuntimeScope.Set(invocationHistory);

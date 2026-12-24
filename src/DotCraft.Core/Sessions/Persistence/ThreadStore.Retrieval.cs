@@ -56,4 +56,23 @@ public sealed partial class ThreadStore
             static items => items.Count,
             ct);
     }
+
+    internal RolloutImageBlobStore BlobStore => _rolloutStore.BlobStore;
+
+    internal async Task<ThreadImageContent?> ReadThreadImageAsync(
+        string threadId,
+        string turnId,
+        string itemId,
+        int index,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(turnId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+        if (index < 0)
+            throw new ArgumentOutOfRangeException(nameof(index), "Image index must be non-negative.");
+        var items = await ReadThreadItemsAsync(threadId, turnId, [itemId], ct);
+        if (items.Count == 0)
+            return null;
+        return RolloutImageBlobStore.TryExtractImage(_rolloutStore.BlobStore, items[0].Item, index);
+    }
 }

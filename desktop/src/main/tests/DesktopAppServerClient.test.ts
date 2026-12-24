@@ -185,4 +185,315 @@ describe('DesktopAppServerClient', () => {
     push({ jsonrpc: '2.0', id: request.id, result: {} })
     await next
   })
+
+  it('coalesces identical in-flight read requests and invalidates coalescing after mutations', async () => {
+    const first = client.sendRequest('plugin/list', { includeDisabled: true, scope: 'workspace' })
+    const second = client.sendRequest('plugin/list', { scope: 'workspace', includeDisabled: true })
+    const wire = await readRequest()
+    expect(wire.method).toBe('plugin/list')
+
+    const mutation = client.sendRequest('plugin/install', { id: 'demo' })
+    const mutationWire = await readRequest()
+    expect(mutationWire.method).toBe('plugin/install')
+
+    const third = client.sendRequest('plugin/list', { includeDisabled: true, scope: 'workspace' })
+    const thirdWire = await readRequest()
+    expect(thirdWire.method).toBe('plugin/list')
+
+    push({ jsonrpc: '2.0', id: wire.id, result: { rev: 1 } })
+    push({ jsonrpc: '2.0', id: mutationWire.id, result: { ok: true } })
+    push({ jsonrpc: '2.0', id: thirdWire.id, result: { rev: 2 } })
+
+    await expect(first).resolves.toEqual({ rev: 1 })
+    await expect(second).resolves.toEqual({ rev: 1 })
+    await expect(mutation).resolves.toEqual({ ok: true })
+    await expect(third).resolves.toEqual({ rev: 2 })
+  })
+
+  it('defers background catalog requests while a critical thread/resume request is in flight', async () => {
+    const resume = client.sendRequest('thread/resume', { threadId: 't-1' })
+    const resumeWire = await readRequest()
+    expect(resumeWire.method).toBe('thread/resume')
+
+    const plugins = client.sendRequest('plugin/list', { includeDisabled: true })
+    const models = client.sendRequest('model/list', {})
+    const interactive = client.sendRequest('thread/read', { threadId: 't-1' })
+
+    // Interactive request dispatches immediately while background requests wait for critical resume.
+    const nextWire = await readRequest()
+    expect(nextWire.method).toBe('thread/read')
+
+    push({ jsonrpc: '2.0', id: nextWire.id, result: { thread: { id: 't-1' } } })
+    await expect(interactive).resolves.toEqual({ thread: { id: 't-1' } })
+
+    push({
+      jsonrpc: '2.0',
+      id: resumeWire.id,
+      result: { thread: { id: 't-1' }, currentState: { turnId: null, turnStatus: 'idle' } }
+    })
+    await expect(resume).resolves.toMatchObject({ thread: { id: 't-1' } })
+
+    const bg1 = await readRequest()
+    const bg2 = await readRequest()
+    expect([bg1.method, bg2.method].sort()).toEqual(['model/list', 'plugin/list'])
+    push({ jsonrpc: '2.0', id: bg1.id, result: { ok: 1 } })
+    push({ jsonrpc: '2.0', id: bg2.id, result: { ok: 2 } })
+    await expect(plugins).resolves.toBeDefined()
+    await expect(models).resolves.toBeDefined()
+  })
+
+  it('coalesces renderer-style reads carrying onResponse and onError hooks and queues automation/list', async () => {
+    const resume = client.sendRequest('thread/resume', { threadId: 't-2' })
+    const resumeWire = await readRequest()
+    expect(resumeWire.method).toBe('thread/resume')
+
+    const okCallbacks: unknown[] = []
+    const errCallbacks: unknown[] = []
+    const auto1 = client.sendRequest('automation/list', { scope: 'workspace' }, undefined, undefined,
+      result => okCallbacks.push(result), error => errCallbacks.push(error))
+    const auto2 = client.sendRequest('automation/list', { scope: 'workspace' }, undefined, undefined,
+      result => okCallbacks.push(result), error => errCallbacks.push(error))
+
+    const err1Callbacks: unknown[] = []
+    const err2Callbacks: unknown[] = []
+    const read1 = client.sendRequest('thread/read', { threadId: 't-err' }, undefined, undefined,
+      undefined, error => err1Callbacks.push(error))
+    const read2 = client.sendRequest('thread/read', { threadId: 't-err' }, undefined, undefined,
+      undefined, error => err2Callbacks.push(error))
+
+    const readWire = await readRequest()
+    expect(readWire.method).toBe('thread/read')
+    push({ jsonrpc: '2.0', id: readWire.id, error: { code: -32010, message: 'Thread not found' } })
+    await expect(read1).rejects.toThrow(/Thread not found/)
+    await expect(read2).rejects.toThrow(/Thread not found/)
+    expect(err1Callbacks).toHaveLength(1)
+    expect(err2Callbacks).toHaveLength(1)
+
+    push({
+      jsonrpc: '2.0',
+      id: resumeWire.id,
+      result: { thread: { id: 't-2' }, currentState: { turnId: null, turnStatus: 'idle' } }
+    })
+    await resume
+
+    const autoWire = await readRequest()
+    expect(autoWire.method).toBe('automation/list')
+    push({ jsonrpc: '2.0', id: autoWire.id, result: { automations: [] } })
+    await expect(auto1).resolves.toEqual({ automations: [] })
+    await expect(auto2).resolves.toEqual({ automations: [] })
+    expect(okCallbacks).toEqual([{ automations: [] }, { automations: [] }])
+    expect(errCallbacks).toEqual([])
+  })
+
+  it('expires queued background requests before sending them when their deadline elapses', async () => {
+    vi.useFakeTimers()
+    try {
+      const resume = client.sendRequest('thread/resume', { threadId: 't-slow' }, null)
+      const resumeWire = await readRequest()
+      expect(resumeWire.method).toBe('thread/resume')
+
+      const expiredErrors: unknown[] = []
+      const providerList = client.sendRequest('provider/list', {}, 1_000, undefined, undefined,
+        error => expiredErrors.push(error))
+      const outcome = providerList.then(value => ({ value }), error => ({ error }))
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      const settled = await outcome
+      expect('error' in settled).toBe(true)
+      expect(expiredErrors).toHaveLength(1)
+
+      push({
+        jsonrpc: '2.0',
+        id: resumeWire.id,
+        result: { thread: { id: 't-slow' }, currentState: { turnId: null, turnStatus: 'idle' } }
+      })
+      await resume
+
+      const marker = client.sendRequest('fixture/after-expire', {})
+      const nextWire = await readRequest()
+      expect(nextWire.method).toBe('fixture/after-expire')
+      push({ jsonrpc: '2.0', id: nextWire.id, result: {} })
+      await marker
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('invalidates in-flight MCP catalog reads before forwarding mcpServer/startupStatus/updated', async () => {
+    const firstList = client.sendRequest('mcp/list', {})
+    const firstStatus = client.sendRequest('mcpServerStatus/list', {})
+    const wireList1 = await readRequest()
+    const wireStatus1 = await readRequest()
+    expect(wireList1.method).toBe('mcp/list')
+    expect(wireStatus1.method).toBe('mcpServerStatus/list')
+
+    let refreshedList!: Promise<unknown>
+    let refreshedStatus!: Promise<unknown>
+    const notified = new Promise<void>(resolve => {
+      client.onNotification((method) => {
+        if (method !== 'mcpServer/startupStatus/updated') return
+        refreshedList = client.sendRequest('mcp/list', {})
+        refreshedStatus = client.sendRequest('mcpServerStatus/list', {})
+        resolve()
+      })
+    })
+
+    push({ jsonrpc: '2.0', method: 'mcpServer/startupStatus/updated', params: { status: 'ready' } })
+    await notified
+
+    const wireList2 = await readRequest()
+    const wireStatus2 = await readRequest()
+    expect(wireList2.method).toBe('mcp/list')
+    expect(wireStatus2.method).toBe('mcpServerStatus/list')
+    expect(wireList2.id).not.toBe(wireList1.id)
+    expect(wireStatus2.id).not.toBe(wireStatus1.id)
+
+    push({ jsonrpc: '2.0', id: wireList1.id, result: { rev: 1 } })
+    push({ jsonrpc: '2.0', id: wireStatus1.id, result: { rev: 1 } })
+    push({ jsonrpc: '2.0', id: wireList2.id, result: { rev: 2 } })
+    push({ jsonrpc: '2.0', id: wireStatus2.id, result: { rev: 2 } })
+
+    await expect(firstList).resolves.toEqual({ rev: 1 })
+    await expect(firstStatus).resolves.toEqual({ rev: 1 })
+    await expect(refreshedList).resolves.toEqual({ rev: 2 })
+    await expect(refreshedStatus).resolves.toEqual({ rev: 2 })
+  })
+
+  it('enforces independent deadlines for coalesced callers and subtracts queue wait from wire budget', async () => {
+    vi.useFakeTimers()
+    try {
+      const resume = client.sendRequest('thread/resume', { threadId: 't-budget' }, null)
+      const resumeWire = await readRequest()
+      expect(resumeWire.method).toBe('thread/resume')
+
+      const shortCall = client.sendRequest('provider/list', {}, 1_000)
+      const shortOutcome = shortCall.then(value => ({ value }), error => ({ error }))
+      const longCall = client.sendRequest('provider/list', {}, 5_000)
+      const longOutcome = longCall.then(value => ({ value }), error => ({ error }))
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect('error' in (await shortOutcome)).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(2_000)
+      push({
+        jsonrpc: '2.0',
+        id: resumeWire.id,
+        result: { thread: { id: 't-budget' }, currentState: { turnId: null, turnStatus: 'idle' } }
+      })
+      await resume
+
+      const providerWire = await readRequest()
+      expect(providerWire.method).toBe('provider/list')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect('error' in (await longOutcome)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shares an already-dispatched read across staggered equal-timeout callers and redispatches if the first times out', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = client.sendRequest('thread/image/read', { threadId: 't-1', turnId: 'u-1', itemId: 'i-1', index: 0 }, 1_000)
+      const firstOutcome = first.then(value => ({ value }), error => ({ error }))
+      const wire1 = await readRequest()
+      expect(wire1.method).toBe('thread/image/read')
+
+      await vi.advanceTimersByTimeAsync(200)
+      const second = client.sendRequest('thread/image/read', { threadId: 't-1', turnId: 'u-1', itemId: 'i-1', index: 0 }, 1_000)
+
+      await vi.advanceTimersByTimeAsync(200)
+      push({ jsonrpc: '2.0', id: wire1.id, result: { dataBase64: 'QQ==', mediaType: 'image/png' } })
+      expect(await firstOutcome).toEqual({ value: { dataBase64: 'QQ==', mediaType: 'image/png' } })
+      await expect(second).resolves.toEqual({ dataBase64: 'QQ==', mediaType: 'image/png' })
+
+      const slow1 = client.sendRequest('thread/image/read', { threadId: 't-1', turnId: 'u-1', itemId: 'i-2', index: 0 }, 1_000)
+      const slow1Outcome = slow1.then(value => ({ value }), error => ({ error }))
+      const slowWire1 = await readRequest()
+
+      await vi.advanceTimersByTimeAsync(400)
+      const slow2 = client.sendRequest('thread/image/read', { threadId: 't-1', turnId: 'u-1', itemId: 'i-2', index: 0 }, 1_000)
+
+      await vi.advanceTimersByTimeAsync(600)
+      expect('error' in (await slow1Outcome)).toBe(true)
+
+      const slowWire2 = await readRequest()
+      expect(slowWire2.id).not.toBe(slowWire1.id)
+      push({ jsonrpc: '2.0', id: slowWire2.id, result: { dataBase64: 'Qg==', mediaType: 'image/png' } })
+      await expect(slow2).resolves.toEqual({ dataBase64: 'Qg==', mediaType: 'image/png' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('prevents a warm thread/resume that timed out while serialized from attaching the thread', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = client.sendRequest('thread/resume', { threadId: 't-warm' }, null, 'warm')
+      const wire1 = await readRequest()
+      expect(wire1.method).toBe('thread/resume')
+
+      const second = client.sendRequest('thread/resume', { threadId: 't-warm' }, 1_000, 'warm')
+      const secondOutcome = second.then(value => ({ value }), error => ({ error }))
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect('error' in (await secondOutcome)).toBe(true)
+
+      push({ jsonrpc: '2.0', id: wire1.id, error: { code: -32000, message: 'failed' } })
+      await expect(first).rejects.toThrow(/failed/)
+
+      const marker = client.sendRequest('fixture/after-warm-timeout', {})
+      const nextWire = await readRequest()
+      expect(nextWire.method).toBe('fixture/after-warm-timeout')
+      push({ jsonrpc: '2.0', id: nextWire.id, result: {} })
+      await marker
+      expect(client.hasWarmThread('t-warm')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('invalidates in-flight catalog reads on config/changed notifications', async () => {
+    const first = client.sendRequest('mcpServerStatus/list', {})
+    const wire1 = await readRequest()
+    expect(wire1.method).toBe('mcpServerStatus/list')
+
+    let refreshed!: Promise<unknown>
+    const notified = new Promise<void>(resolve => {
+      client.onNotification((method) => {
+        if (method !== 'config/changed') return
+        refreshed = client.sendRequest('mcpServerStatus/list', {})
+        resolve()
+      })
+    })
+
+    push({ jsonrpc: '2.0', method: 'config/changed', params: { regions: ['mcp'] } })
+    await notified
+
+    const wire2 = await readRequest()
+    expect(wire2.method).toBe('mcpServerStatus/list')
+    expect(wire2.id).not.toBe(wire1.id)
+
+    push({ jsonrpc: '2.0', id: wire1.id, result: { rev: 1 } })
+    push({ jsonrpc: '2.0', id: wire2.id, result: { rev: 2 } })
+    await expect(first).resolves.toEqual({ rev: 1 })
+    await expect(refreshed).resolves.toEqual({ rev: 2 })
+  })
+
+  it('does not retry a coalesced read when the server returns a JSON-RPC error mentioning timed out', async () => {
+    const errors: unknown[] = []
+    const pending = client.sendRequest('model/list', {}, null, undefined, undefined, error => errors.push(error))
+    const wire = await readRequest()
+    expect(wire.method).toBe('model/list')
+
+    push({ jsonrpc: '2.0', id: wire.id, error: { code: -32000, message: 'Upstream model catalog timed out' } })
+    await expect(pending).rejects.toThrow(/timed out/)
+    expect(errors).toHaveLength(1)
+
+    const marker = client.sendRequest('fixture/after-server-timeout', {})
+    const nextWire = await readRequest()
+    expect(nextWire.method).toBe('fixture/after-server-timeout')
+    push({ jsonrpc: '2.0', id: nextWire.id, result: {} })
+    await marker
+  })
 })

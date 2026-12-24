@@ -13,7 +13,7 @@ public sealed partial class StreamingFunctionInvokingChatClient
             return [];
         var messages = await context.DrainAsync(boundary, cancellationToken);
         if (messages.Count > 0)
-            await AgentHistoryRuntimeScope.AppendAsync(messages, cancellationToken);
+            await AgentHistoryRuntimeScope.AppendAsync(messages, cancellationToken, recordAsResponse: false);
         return messages;
     }
 

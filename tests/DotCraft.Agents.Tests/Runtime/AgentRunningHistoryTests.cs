@@ -57,6 +57,55 @@ public sealed class AgentRunningHistoryTests
     }
 
     [Fact]
+    public async Task Context_provider_response_messages_exclude_steering_and_hook_feedback()
+    {
+        using var model = new BoundaryClient();
+        using var loop = new StreamingFunctionInvokingChatClient(model);
+        var provider = new CapturingContextProvider();
+        var probe = AIFunctionFactory.Create(() =>
+        {
+            StreamingToolFeedbackRuntimeScope.Report("PostToolUse", "hook-only-context", isBlockingFeedback: false);
+            return "result";
+        }, "probe");
+        var agent = new ChatClientAgent(
+            loop,
+            new ChatClientAgentOptions
+            {
+                ChatOptions = new ChatOptions { Tools = [probe] },
+                AIContextProviders = [provider]
+            });
+        var history = new List<ChatMessage>();
+        var pending = new Queue<ChatMessage>([new(ChatRole.User, "steering-input")]);
+        using var guidance = StreamingGuidanceRuntimeScope.Set(new StreamingGuidanceRuntimeContext
+        {
+            DrainAsync = (boundary, _) => Task.FromResult<IReadOnlyList<ChatMessage>>(
+                boundary == StreamingGuidanceBoundary.AfterTools && pending.TryDequeue(out var message) ? [message] : [])
+        });
+
+        await foreach (var _ in agent.RunStreamingAsync("initial", history)) { }
+
+        Assert.Contains(history, message => message.Text == "steering-input");
+        Assert.Contains(history, message => message.Text.Contains("hook-only-context", StringComparison.Ordinal));
+        Assert.NotNull(provider.ObservedResponseMessages);
+        Assert.Equal([ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant],
+            provider.ObservedResponseMessages!.Select(m => m.Role));
+        Assert.DoesNotContain(provider.ObservedResponseMessages!,
+            m => m.Text.Contains("steering-input", StringComparison.Ordinal)
+                 || m.Text.Contains("hook-only-context", StringComparison.Ordinal));
+    }
+
+    private sealed class CapturingContextProvider : AIContextProvider
+    {
+        public IReadOnlyList<ChatMessage>? ObservedResponseMessages { get; private set; }
+
+        protected override ValueTask InvokedCoreAsync(InvokedContext context, CancellationToken cancellationToken)
+        {
+            ObservedResponseMessages = context.ResponseMessages?.ToList();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task An_observer_receives_running_input_before_sampling_and_owns_the_history()
     {
         var observer = new Recorder();

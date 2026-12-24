@@ -74,11 +74,19 @@ export type ApprovalState =
 
 export type ItemStatus = 'started' | 'streaming' | 'completed'
 
+export interface ThreadImageRef {
+  turnId: string
+  itemId: string
+  index: number
+  mediaType: string
+}
+
 export interface PluginFunctionContentItem {
   type: string
   text?: string
   dataBase64?: string
   mediaType?: string
+  imageRef?: ThreadImageRef
 }
 
 export interface ToolSourceProvenance {
@@ -171,6 +179,7 @@ export interface ConversationItem {
   /** Lines written to the command's process through WriteStdin. */
   terminalInputs?: string[]
   imageGenerationStatus?: 'inProgress' | 'completed' | 'failed'
+  imageRef?: ThreadImageRef
   revisedPrompt?: string
   mediaType?: string
   /** Local path where the generated image was persisted */
@@ -370,6 +379,17 @@ function isStructuredInvocationType(type: ItemType): type is 'dynamicToolCall' |
   return type === 'dynamicToolCall' || type === 'mcpToolCall'
 }
 
+export function normalizeThreadImageRef(value: unknown): ThreadImageRef | undefined {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const obj = value as Record<string, unknown>
+  const turnId = typeof obj.turnId === 'string' && obj.turnId.length > 0 ? obj.turnId : undefined
+  const itemId = typeof obj.itemId === 'string' && obj.itemId.length > 0 ? obj.itemId : undefined
+  const index = typeof obj.index === 'number' && Number.isInteger(obj.index) && obj.index >= 0 ? obj.index : undefined
+  const mediaType = typeof obj.mediaType === 'string' && obj.mediaType.length > 0 ? obj.mediaType : 'image/png'
+  if (!turnId || !itemId || index === undefined) return undefined
+  return { turnId, itemId, index, mediaType }
+}
+
 export function normalizePluginFunctionContentItems(
   value: unknown
 ): PluginFunctionContentItem[] | undefined {
@@ -385,11 +405,13 @@ export function normalizePluginFunctionContentItems(
       const text = typeof obj.text === 'string' ? obj.text : undefined
       const dataBase64 = typeof obj.dataBase64 === 'string' ? obj.dataBase64 : undefined
       const mediaType = typeof obj.mediaType === 'string' ? obj.mediaType : undefined
+      const imageRef = normalizeThreadImageRef(obj.imageRef)
       return {
         type,
         ...(text !== undefined ? { text } : {}),
         ...(dataBase64 !== undefined ? { dataBase64 } : {}),
-        ...(mediaType !== undefined ? { mediaType } : {})
+        ...(mediaType !== undefined ? { mediaType } : {}),
+        ...(imageRef !== undefined ? { imageRef } : {})
       } satisfies PluginFunctionContentItem
     })
     .filter((item): item is PluginFunctionContentItem => item != null)
@@ -677,6 +699,9 @@ export function wireItemToConversationItem(raw: Record<string, unknown>): Conver
     terminalSessionId: type === 'commandExecution' ? (payload.sessionId as string | undefined) : undefined,
     imageGenerationStatus: type === 'imageGeneration'
       ? normalizeLifecycleStatus((raw.imageGenerationStatus as unknown) ?? (payload.status as unknown))
+      : undefined,
+    imageRef: type === 'imageGeneration'
+      ? normalizeThreadImageRef(raw.imageRef ?? payload.imageRef)
       : undefined,
     revisedPrompt: type === 'imageGeneration'
       ? ((raw.revisedPrompt as string | undefined) ?? (payload.revisedPrompt as string | undefined))

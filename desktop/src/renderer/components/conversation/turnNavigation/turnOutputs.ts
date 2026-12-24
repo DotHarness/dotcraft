@@ -14,7 +14,9 @@ const KIND_ORDER: readonly TurnOutputKind[] = ['webPreview', 'file', 'image']
 
 function isGeneratedImage(item: ConversationItem): boolean {
   const status = item.imageGenerationStatus ?? (item.status === 'completed' ? 'completed' : undefined)
-  return item.type === 'imageGeneration' && status === 'completed' && Boolean(item.result?.trim())
+  return item.type === 'imageGeneration'
+    && status === 'completed'
+    && Boolean(item.result?.trim() || item.imageRef)
 }
 
 export function deriveTurnOutputs(turn: ConversationTurn, turnDiffs: ReadonlyMap<string, TurnDiff>): TurnOutput[] {

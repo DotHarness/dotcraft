@@ -18,4 +18,12 @@ internal sealed partial class CoreTestableSessionService
         IReadOnlyList<string> itemIds,
         CancellationToken ct = default) =>
         _store.ReadThreadItemsAsync(threadId, turnId, itemIds, ct);
+
+    public Task<ThreadImageContent?> ReadThreadImageAsync(
+        string threadId,
+        string turnId,
+        string itemId,
+        int index = 0,
+        CancellationToken ct = default) =>
+        _store.ReadThreadImageAsync(threadId, turnId, itemId, index, ct);
 }

@@ -99,6 +99,7 @@ internal sealed class AppServerManagedPluginRefresher(
         string source,
         CancellationToken ct)
     {
+        PluginDiscoveryService.ClearCache();
         var discovery = RefreshPluginRuntime();
         await mcpConfig.RefreshEffectiveServersAsync(
                 await mcpConfig.GetWorkspaceServersAsync(ct).ConfigureAwait(false),

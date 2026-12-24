@@ -153,6 +153,7 @@ export interface ClientRequestMethods {
   "thread/goal/clear": { params: Models.ThreadGoalClearParams; result: Models.ThreadGoalClearResult };
   "thread/goal/get": { params: Models.ThreadGoalGetParams; result: Models.ThreadGoalGetResult };
   "thread/goal/set": { params: Models.ThreadGoalSetParams; result: Models.ThreadGoalSetResult };
+  "thread/image/read": { params: Models.ThreadImageReadParams; result: Models.ThreadImageReadResult };
   "thread/items/list": { params: Models.ThreadItemsListParams; result: Models.ThreadItemsListResult };
   "thread/items/read": { params: Models.ThreadItemsReadParams; result: Models.ThreadItemsReadResult };
   "thread/list": { params: Models.ThreadListParams; result: Models.ThreadListResult };

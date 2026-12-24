@@ -105,6 +105,86 @@ public sealed partial class AppServerThreadLifecycleTests
         Assert.Empty(wrongTurn.GetProperty("data").EnumerateArray());
     }
 
+    [Fact]
+    public async Task HistoryItemsDeferImagesToImageRefAndServeBytesViaThreadImageRead()
+    {
+        var imageBase64 = Convert.ToBase64String(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 9, 8, 7 });
+        var thread = await _h.Service.CreateThreadAsync(_h.Identity);
+        AddCompletedTurn(thread, "turn_img", "show image");
+        var turn = thread.Turns[0];
+        AddItem(turn, "gen_1", ItemType.ImageGeneration, new ImageGenerationPayload
+        {
+            CallId = "call_gen",
+            Status = "completed",
+            Result = imageBase64,
+            MediaType = "image/png"
+        });
+        AddItem(turn, "tool_1", ItemType.ToolResult, new ToolResultPayload
+        {
+            CallId = "call_tool",
+            ToolName = "Screenshot",
+            ProviderFlatName = "Screenshot",
+            Success = true,
+            ContentItems =
+            [
+                new DotCraft.Plugins.PluginFunctionContentItem
+                {
+                    Type = "image",
+                    DataBase64 = imageBase64,
+                    MediaType = "image/webp"
+                }
+            ]
+        });
+        await _h.Service.SeedThreadAsync(thread);
+
+        var itemsResult = await ReadRetrievalAsync(MethodNames.ThreadItemsRead, new
+        {
+            threadId = thread.Id,
+            turnId = turn.Id,
+            itemIds = new[] { "gen_1", "tool_1" }
+        });
+        var entries = itemsResult.GetProperty("data").EnumerateArray().ToArray();
+        Assert.Equal(2, entries.Length);
+
+        var genPayload = entries[0].GetProperty("item").GetProperty("payload");
+        Assert.False(genPayload.TryGetProperty("result", out _));
+        Assert.Equal("gen_1", genPayload.GetProperty("imageRef").GetProperty("itemId").GetString());
+        Assert.Equal(0, genPayload.GetProperty("imageRef").GetProperty("index").GetInt32());
+
+        var toolContent = entries[1].GetProperty("item").GetProperty("payload").GetProperty("contentItems")[0];
+        Assert.False(toolContent.TryGetProperty("dataBase64", out _));
+        Assert.Equal("tool_1", toolContent.GetProperty("imageRef").GetProperty("itemId").GetString());
+        Assert.Equal("image/webp", toolContent.GetProperty("imageRef").GetProperty("mediaType").GetString());
+
+        var readGen = await ReadRetrievalAsync(MethodNames.ThreadImageRead, new
+        {
+            threadId = thread.Id,
+            turnId = turn.Id,
+            itemId = "gen_1",
+            index = 0
+        });
+        Assert.Equal(imageBase64, readGen.GetProperty("dataBase64").GetString());
+        Assert.Equal("image/png", readGen.GetProperty("mediaType").GetString());
+
+        var readTool = await ReadRetrievalAsync(MethodNames.ThreadImageRead, new
+        {
+            threadId = thread.Id,
+            turnId = turn.Id,
+            itemId = "tool_1",
+            index = 0
+        });
+        Assert.Equal(imageBase64, readTool.GetProperty("dataBase64").GetString());
+        Assert.Equal("image/webp", readTool.GetProperty("mediaType").GetString());
+
+        await AssertInvalidParamsAsync(MethodNames.ThreadImageRead, new
+        {
+            threadId = thread.Id,
+            turnId = turn.Id,
+            itemId = "tool_1",
+            index = 5
+        });
+    }
+
     private async Task<JsonElement> ReadRetrievalAsync(string method, object parameters)
     {
         await _h.ExecuteRequestAsync(_h.BuildRequest(method, parameters));

@@ -78,3 +78,43 @@ public sealed class ThreadItemsReadResult : ExtensibleJsonObject
     [JsonPropertyName("data")]
     public required IReadOnlyList<ThreadItemListEntry> Data { get; init; }
 }
+
+public sealed class ThreadImageRef : ExtensibleJsonObject
+{
+    [JsonPropertyName("turnId")]
+    public required string TurnId { get; init; }
+
+    [JsonPropertyName("itemId")]
+    public required string ItemId { get; init; }
+
+    [JsonPropertyName("index")]
+    public required int Index { get; init; }
+
+    [JsonPropertyName("mediaType")]
+    public required string MediaType { get; init; }
+}
+
+public sealed class ThreadImageReadParams : ExtensibleJsonObject
+{
+    [JsonPropertyName("threadId")]
+    public required string ThreadId { get; init; }
+
+    [JsonPropertyName("turnId")]
+    public required string TurnId { get; init; }
+
+    [JsonPropertyName("itemId")]
+    public required string ItemId { get; init; }
+
+    [JsonPropertyName("index")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Index { get; init; }
+}
+
+public sealed class ThreadImageReadResult : ExtensibleJsonObject
+{
+    [JsonPropertyName("dataBase64")]
+    public required string DataBase64 { get; init; }
+
+    [JsonPropertyName("mediaType")]
+    public required string MediaType { get; init; }
+}

@@ -230,6 +230,10 @@ public sealed class ImageGenerationPayload : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Result { get; init; }
 
+    [JsonPropertyName("imageRef")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ThreadImageRef? ImageRef { get; init; }
+
     [JsonPropertyName("mediaType")]
     public required string MediaType { get; init; }
 

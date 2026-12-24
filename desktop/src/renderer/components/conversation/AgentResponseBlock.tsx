@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { memo, useContext, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { AsyncQuestionAnswerButton } from './AsyncQuestionDock'
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
 import { isToolLikeItemType } from '../../types/conversation'
@@ -36,7 +36,7 @@ import { UserMessageBlock } from './UserMessageBlock'
 import { ImageGenerationEntry } from './ImageGenerationEntry'
 import { WebSearchItemRow } from './WebSearchItemRow'
 import { useWebCitationSources } from './useWebCitationSources'
-import { toolOutputImages } from './imagePreview/galleryImages'
+import { ImageReadScopeContext, toolOutputImages } from './imagePreview/galleryImages'
 import { ViewedImagesRow } from './ViewedImagesRow'
 import { planToolRunRender } from '../../utils/toolCallAggregation'
 import type { AggregatedToolCall } from '../../utils/toolCallAggregation'
@@ -168,6 +168,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       .filter((item) => item.systemNotice?.kind !== 'contextHandoff' && !shouldHideCoordinationTool(item, memberRunning))
       .filter((item) => isDefaultRenderableItem(item) || (inSideChat && isSideChatMainMessageItem(item)))
 
+  const imageReadScope = useContext(ImageReadScopeContext) ?? undefined
   const leadingRenderable = leadingTurns.map((member) => ({
     turn: member,
     items: getTurnRenderableItems(member, false)
@@ -375,7 +376,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
               />
             )
           })
-          const images = toolRun.flatMap(toolOutputImages)
+          const images = toolRun.flatMap((member) => toolOutputImages(member, turn.threadId, imageReadScope))
           const singleLeadingTurnId = runEntries.every((member) => member.turnId === entryTurnId) ? nodeTurnId : undefined
 
           if (aggregated.every((aggEntry) => aggEntry.kind === 'reasoning')) {
@@ -411,7 +412,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
             key: item.id,
             kind: 'tool',
             turnId: nodeTurnId,
-            node: <ImageGenerationEntry item={item} />
+            node: <ImageGenerationEntry item={item} threadId={turn.threadId} />
           })
         } else if (item.type === 'userMessage' && item.deliveryMode === 'guidance') {
           nodes.push({

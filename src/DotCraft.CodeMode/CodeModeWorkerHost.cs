@@ -32,7 +32,8 @@ public sealed class CodeModeWorkerHost(
     {
         try
         {
-            await EnsureWorkerAsync(cancellationToken).ConfigureAwait(false);
+            var worker = await EnsureWorkerAsync(cancellationToken).ConfigureAwait(false);
+            worker.ScheduleIdleShutdownIfEmpty();
             return true;
         }
         catch (CodeModeUnavailableException)
@@ -41,21 +42,52 @@ public sealed class CodeModeWorkerHost(
         }
     }
 
-    public async Task<CodeModeCellSession> StartCellAsync(JsonObject payload, CancellationToken cancellationToken)
+    public Task<CodeModeCellSession> StartCellAsync(JsonObject payload, CancellationToken cancellationToken) =>
+        StartCellAsync(catalog: null, payload, cancellationToken);
+
+    internal async Task<CodeModeCellSession> StartCellAsync(
+        CodeModeCatalogSnapshot? catalog,
+        JsonObject payload,
+        CancellationToken cancellationToken)
     {
-        var worker = await EnsureWorkerAsync(cancellationToken).ConfigureAwait(false);
-        var session = new CodeModeCellSession("cell_" + Guid.NewGuid().ToString("N"), worker);
-        worker.Cells[session.Id] = session;
+        var (worker, session) = await AcquireCellAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await worker.Connection.WriteAsync(session.Id, CodeModeProtocol.CellStart, payload, cancellationToken).ConfigureAwait(false);
+            await worker.SendCellStartAsync(catalog, session.Id, payload, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             await worker.FailAsync($"the worker could not accept the script ({ex.Message})").ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            worker.Release(session);
+            throw;
+        }
         return session;
     }
+
+    private async Task<(Worker Worker, CodeModeCellSession Session)> AcquireCellAsync(CancellationToken cancellationToken)
+    {
+        await _startGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var worker = _worker is { IsAlive: true } existing
+                ? existing
+                : await StartAndAttachWorkerAsync(cancellationToken).ConfigureAwait(false);
+            worker.CancelIdleShutdown();
+            var session = new CodeModeCellSession("cell_" + Guid.NewGuid().ToString("N"), worker);
+            worker.Cells[session.Id] = session;
+            return (worker, session);
+        }
+        finally
+        {
+            _startGate.Release();
+        }
+    }
+
+    internal bool HasRunningWorker => _worker is { IsAlive: true };
 
     public async ValueTask DisposeAsync()
     {
@@ -82,15 +114,49 @@ public sealed class CodeModeWorkerHost(
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_worker is { IsAlive: true } existing)
                 return existing;
-            var worker = await StartWorkerAsync(cancellationToken).ConfigureAwait(false);
-            _worker = worker;
-            _unavailableReason = null;
-            return worker;
+            return await StartAndAttachWorkerAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _startGate.Release();
         }
+    }
+
+    private async Task<Worker> StartAndAttachWorkerAsync(CancellationToken cancellationToken)
+    {
+        var worker = await StartWorkerAsync(cancellationToken).ConfigureAwait(false);
+        _worker = worker;
+        _unavailableReason = null;
+        return worker;
+    }
+
+    private async Task TryReclaimIdleWorkerAsync(Worker worker)
+    {
+        try
+        {
+            await _startGate.WaitAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        var shouldShutdown = false;
+        try
+        {
+            if (!_disposed && ReferenceEquals(_worker, worker) && worker.Cells.IsEmpty)
+            {
+                _worker = null;
+                shouldShutdown = true;
+            }
+        }
+        finally
+        {
+            _startGate.Release();
+        }
+
+        if (shouldShutdown)
+            await worker.ShutdownIdleAsync().ConfigureAwait(false);
     }
 
     private async Task<Worker> StartWorkerAsync(CancellationToken cancellationToken)
@@ -132,11 +198,85 @@ public sealed class CodeModeWorkerHost(
     internal sealed class Worker(CodeModeWorkerHost host, ManagedChildProcess process, ScriptProtocolConnection connection)
     {
         private readonly CancellationTokenSource _lifetime = new();
+        private readonly SemaphoreSlim _catalogGate = new(1, 1);
+        private string? _syncedCatalogId;
+        private readonly Lock _idleLock = new();
+        private Timer? _idleTimer;
         private int _failed;
 
         public ScriptProtocolConnection Connection => connection;
         public ConcurrentDictionary<string, CodeModeCellSession> Cells { get; } = new(StringComparer.Ordinal);
         public bool IsAlive => Volatile.Read(ref _failed) == 0;
+
+        public async Task SendCellStartAsync(
+            CodeModeCatalogSnapshot? catalog,
+            string cellId,
+            JsonObject payload,
+            CancellationToken cancellationToken)
+        {
+            await _catalogGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (catalog is not null && !string.Equals(_syncedCatalogId, catalog.Id, StringComparison.Ordinal))
+                {
+                    await connection.WriteAsync(
+                        CodeModeProtocol.WorkerScope,
+                        CodeModeProtocol.CatalogSync,
+                        new JsonObject
+                        {
+                            ["catalogId"] = catalog.Id,
+                            ["toolsJson"] = catalog.ToolsJson,
+                            ["aliasesJson"] = catalog.AliasesJson
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                    _syncedCatalogId = catalog.Id;
+                }
+                await connection.WriteAsync(cellId, CodeModeProtocol.CellStart, payload, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _catalogGate.Release();
+            }
+        }
+
+        public void CancelIdleShutdown()
+        {
+            lock (_idleLock)
+            {
+                _idleTimer?.Dispose();
+                _idleTimer = null;
+            }
+        }
+
+        public void ScheduleIdleShutdownIfEmpty()
+        {
+            var timeout = host.Limits.WorkerIdleTimeout;
+            if (timeout <= TimeSpan.Zero || !IsAlive || !Cells.IsEmpty)
+                return;
+            lock (_idleLock)
+            {
+                if (!IsAlive || !Cells.IsEmpty)
+                    return;
+                _idleTimer?.Dispose();
+                _idleTimer = new Timer(
+                    static state =>
+                    {
+                        var self = (Worker)state!;
+                        _ = self.OnIdleTimerElapsedAsync();
+                    },
+                    this,
+                    timeout,
+                    Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        private async Task OnIdleTimerElapsedAsync()
+        {
+            CancelIdleShutdown();
+            if (!IsAlive || !Cells.IsEmpty)
+                return;
+            await host.TryReclaimIdleWorkerAsync(this).ConfigureAwait(false);
+        }
 
         public void Start()
         {
@@ -157,12 +297,28 @@ public sealed class CodeModeWorkerHost(
                 _lifetime.Token).ContinueWith(static task => _ = task.Exception, TaskScheduler.Default);
         }
 
-        public void Release(CodeModeCellSession session) => Cells.TryRemove(session.Id, out _);
+        public void Release(CodeModeCellSession session)
+        {
+            Cells.TryRemove(session.Id, out _);
+            ScheduleIdleShutdownIfEmpty();
+        }
+
+        public async Task ShutdownIdleAsync()
+        {
+            if (Interlocked.Exchange(ref _failed, 1) != 0)
+                return;
+            CancelIdleShutdown();
+            await _lifetime.CancelAsync().ConfigureAwait(false);
+            try { await process.DisposeAsync().ConfigureAwait(false); }
+            catch { }
+            host.Log("Code mode worker stopped after idle timeout.");
+        }
 
         public async Task FailAsync(string cause)
         {
             if (Interlocked.Exchange(ref _failed, 1) != 0)
                 return;
+            CancelIdleShutdown();
             if (ReferenceEquals(host._worker, this))
                 host._worker = null;
             await _lifetime.CancelAsync().ConfigureAwait(false);
@@ -185,7 +341,10 @@ public sealed class CodeModeWorkerHost(
                     if (!Cells.TryGetValue(frame.Scope, out var session))
                         continue;
                     if (frame.Type == CodeModeProtocol.CellDone)
+                    {
                         Cells.TryRemove(frame.Scope, out _);
+                        ScheduleIdleShutdownIfEmpty();
+                    }
                     session.Post(frame);
                 }
                 await FailAsync("the worker exited unexpectedly").ConfigureAwait(false);

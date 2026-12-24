@@ -22,6 +22,15 @@ internal sealed partial class CompactionPrecomputer
     private bool _idleOnly;
     internal TimeProvider Clock { get; } = clock ?? TimeProvider.System;
 
+    internal bool HasPendingOrIdle
+    {
+        get
+        {
+            lock (_gate)
+                return _idle is not null || _task is { IsCompleted: false };
+        }
+    }
+
     internal void ArmIdle(IdleCompactionRequest request, CompactionPipeline pipeline, Func<bool> stillIdle)
     {
         lock (_gate)

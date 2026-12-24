@@ -182,7 +182,7 @@ public sealed partial class ThreadStore
                 ct);
         var history = replayed.HasModelHistoryRecords
             ? replayed.Messages.ToList()
-            : BuildModelVisibleHistoryFromTurns(fallbackTurns);
+            : BuildModelVisibleHistoryFromTurns(fallbackTurns, _rolloutStore.BlobStore);
         history = MessageGrouper.NormalizeFunctionCallArguments(history).ToList();
         var projected = replayed.HasModelHistoryRecords
             ? replayed.FallbackTurnIds is { Count: > 0 }

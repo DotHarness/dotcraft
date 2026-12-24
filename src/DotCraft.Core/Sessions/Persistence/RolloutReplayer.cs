@@ -243,12 +243,13 @@ internal sealed class RolloutReplayer : IRolloutReplayer
         var fallbackTurns = tailFallbackIds.Count == 0
             ? new Dictionary<string, SessionTurn>(StringComparer.Ordinal)
             : (await readTurns(tailFallbackIds, ct)).ToDictionary(static turn => turn.Id, StringComparer.Ordinal);
+        var blobStore = RolloutImageBlobStore.FromRolloutPath(rolloutPath);
         for (var turnIndex = Math.Max(0, firstTailTurnIndex); turnIndex < orderedTurnIds.Count; turnIndex++)
         {
             var turnId = orderedTurnIds[turnIndex];
             var start = messages.Count;
             if (fallbackTurns.TryGetValue(turnId, out var turn))
-                messages.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn));
+                messages.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn, blobStore));
             else if (!fallbackTurnIds.Contains(turnId))
             {
                 foreach (var batch in batchesByTurn[turnId])

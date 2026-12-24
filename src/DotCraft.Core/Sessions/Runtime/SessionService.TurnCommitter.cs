@@ -40,7 +40,7 @@ public sealed partial class SessionService
             }
             else
             {
-                modelHistory = ThreadStore.BuildModelVisibleHistoryFromTurn(turn);
+                modelHistory = ThreadStore.BuildModelVisibleHistoryFromTurn(turn, owner.Persistence.BlobStore);
             }
 
             var checkpoint = PendingCompactionCheckpoint;

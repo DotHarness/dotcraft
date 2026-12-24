@@ -130,6 +130,9 @@ public sealed record ImageGenerationPayload
     /// </summary>
     public string? Result { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ThreadImageReference? ImageRef { get; init; }
+
     public string MediaType { get; init; } = "image/png";
 
     public string? SavedPath { get; init; }

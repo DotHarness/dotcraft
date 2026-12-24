@@ -83,6 +83,42 @@ public sealed partial class SessionServiceNativeCompactionTests
     }
 
     [Fact]
+    public async Task SubscribedIdleThread_TrimsResidentHistoryWhileStayingLoaded()
+    {
+        await using var factory = CreateFactory();
+        var store = new ThreadStore(Path.Combine(_workspace, ".craft"));
+        var service = CreateResidentService(factory, store);
+        await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        }, threadId: ResidentThreadId);
+        await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("before-trim")]));
+
+        using var subscription = new CancellationTokenSource();
+        await using var events = service.SubscribeThreadAsync(ResidentThreadId, ct: subscription.Token)
+            .GetAsyncEnumerator(subscription.Token);
+        var pending = events.MoveNextAsync();
+
+        var unloaded = await service.UnloadIdleThreadsAsync(
+            DateTimeOffset.UtcNow + SessionService.SubscribedIdleTrimDelay,
+            SessionService.ThreadIdleUnloadDelay);
+        Assert.Equal(0, unloaded);
+        Assert.NotNull(service.TryGetLoadedThread(ResidentThreadId));
+
+        var beforeNextTurn = store.RolloutReplayCount;
+        await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("after-trim")]));
+        var afterNextTurn = store.RolloutReplayCount;
+        Assert.True(afterNextTurn > beforeNextTurn);
+        await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("warm-again")]));
+        Assert.Equal(afterNextTurn, store.RolloutReplayCount);
+        AssertContainsOnce(_provider.Requests[^1], "before-trim");
+        AssertContainsOnce(_provider.Requests[^1], "after-trim");
+
+        Assert.True(await pending);
+        await subscription.CancelAsync();
+    }
+
+    [Fact]
     public async Task LoadedThread_KeepsOnlyTheEffectiveProviderHistoryAcrossReplacements()
     {
         await using var factory = CreateFactory();

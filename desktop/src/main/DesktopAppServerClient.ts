@@ -2,6 +2,7 @@ import { EventEmitter } from 'events'
 import { randomUUID } from 'crypto'
 import { BrowserTurnSubscriptions } from './browserTurnSubscriptions'
 import { readBrowserTurnNotification } from './browserTabLifecycle'
+import { ClientRequestQueue } from './requestQueue'
 import { createInterface } from 'readline'
 import type { Readable, Writable } from 'stream'
 import {
@@ -81,6 +82,7 @@ class DesktopStreamTransport implements Transport {
 export class DesktopAppServerClient extends EventEmitter {
   private readonly wire: DotCraftWireClient
   private readonly browserSubscriptions: BrowserTurnSubscriptions
+  private readonly requestQueue: ClientRequestQueue
   private readonly initializeTimeoutMs: number | null
   private readonly remoteHost: boolean
   private notificationCallbacks: NotificationCallback[] = []
@@ -101,9 +103,11 @@ export class DesktopAppServerClient extends EventEmitter {
       : new DesktopStreamTransport(stdoutOrTransport, stdinOrUndefined!)
     this.initializeTimeoutMs = options.initializeTimeoutMs ?? INITIALIZE_REQUEST_TIMEOUT_MS
     this.remoteHost = options.remoteHost ?? false
+    const defaultTimeoutMs = options.defaultTimeoutMs ?? 30_000
+    this.requestQueue = new ClientRequestQueue(defaultTimeoutMs)
     this.wire = new DotCraftWireClient(transport, {
       autoReconnect: options.autoReconnect ?? false,
-      defaultTimeoutMs: options.defaultTimeoutMs ?? 30_000,
+      defaultTimeoutMs,
       initializeTimeoutMs: this.initializeTimeoutMs
     })
     this.browserSubscriptions = new BrowserTurnSubscriptions(
@@ -130,6 +134,7 @@ export class DesktopAppServerClient extends EventEmitter {
 
   private bindWire(): void {
     this.wire.onAnyNotificationRaw((method, params) => {
+      this.requestQueue.invalidateForNotification(method)
       const turn = readBrowserTurnNotification(method, params)
       if (turn) this.browserSubscriptions.observeTurn(turn.threadId, turn.turnId, turn.terminal)
       for (const callback of [...this.notificationCallbacks]) {
@@ -147,6 +152,7 @@ export class DesktopAppServerClient extends EventEmitter {
       if (state === 'disconnected') {
         const connectionId = this.connectionLifetimeId
         this.connectionLifetimeId = null
+        this.requestQueue.clear()
         this.browserSubscriptions.clear()
         this.reconnectObserved = true
         this.emit('close', connectionId)
@@ -195,7 +201,29 @@ export class DesktopAppServerClient extends EventEmitter {
   ): Promise<T> {
     const requestTimeoutMs = method === 'thread/archive' && timeoutMs === undefined ? null : timeoutMs
     try {
-      return await this.browserSubscriptions.request(method, params, hook => this.wire.requestRaw<T>(method, params, requestTimeoutMs, { onResponse: hook, onError }), attachmentOwner, onResponse)
+      return await this.requestQueue.enqueue(
+        method,
+        params,
+        (onQueuedResponse, onQueuedError, wireTimeoutMs) => {
+          const deadline = wireTimeoutMs == null ? null : Date.now() + wireTimeoutMs
+          return this.browserSubscriptions.request(
+            method,
+            params,
+            hook => {
+              const remaining = deadline === null ? wireTimeoutMs : deadline - Date.now()
+              if (remaining != null && remaining <= 0) {
+                const error = Object.assign(new Error(`Request '${method}' timed out.`), { name: 'TimeoutError' })
+                onQueuedError?.(error)
+                return Promise.reject(error)
+              }
+              return this.wire.requestRaw<T>(method, params, remaining, { onResponse: hook, onError: onQueuedError })
+            },
+            attachmentOwner,
+            onQueuedResponse
+          )
+        },
+        { coalesce: attachmentOwner === undefined, timeoutMs: requestTimeoutMs, onResponse, onError }
+      )
     } catch (error) {
       throw normalizeDesktopRpcError(error)
     }
@@ -276,6 +304,7 @@ export class DesktopAppServerClient extends EventEmitter {
     const connectionId = this.connectionLifetimeId
     this.connectionLifetimeId = null
     this.emit('disposed', connectionId)
+    this.requestQueue.clear()
     this.browserSubscriptions.clear()
     this.notificationCallbacks = []
     this.serverRequestHandler = null

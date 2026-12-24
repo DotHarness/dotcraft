@@ -78,12 +78,13 @@ internal static class BuiltInPluginSourceResolver
         IReadOnlyList<string>? sourceRoots,
         List<PluginDiagnostic> diagnostics,
         AppConfig.PluginsConfig? pluginsConfig = null,
-        string? craftHome = null)
+        string? craftHome = null,
+        ICollection<string>? watchedPaths = null)
     {
         var sources = DiscoverHostBundled(sourceRoots, diagnostics).ToList();
         var seenKeys = new HashSet<string>(sources.Select(static s => s.Key), StringComparer.OrdinalIgnoreCase);
 
-        foreach (var registryPlugin in PluginSourceRegistryCatalog.Discover(pluginsConfig, diagnostics, craftHome))
+        foreach (var registryPlugin in PluginSourceRegistryCatalog.Discover(pluginsConfig, diagnostics, craftHome, watchedPaths))
         {
             if (seenKeys.Add(registryPlugin.Key))
                 sources.Add(registryPlugin);
@@ -92,7 +93,7 @@ internal static class BuiltInPluginSourceResolver
         return sources;
     }
 
-    private static IReadOnlyList<string> ResolveEnvironmentRoots()
+    internal static IReadOnlyList<string> ResolveEnvironmentRoots()
     {
         var value = Environment.GetEnvironmentVariable(EnvironmentVariableName);
         if (string.IsNullOrWhiteSpace(value))

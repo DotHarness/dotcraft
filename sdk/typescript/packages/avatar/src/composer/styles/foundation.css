@@ -48,6 +48,7 @@
   width: 58px;
   height: 58px;
   overflow: visible;
+  contain: layout style;
 }
 
 

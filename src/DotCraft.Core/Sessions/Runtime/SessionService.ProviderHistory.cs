@@ -208,7 +208,7 @@ public sealed partial class SessionService
             return (false, []);
 
         IReadOnlyList<ChatMessage> uncoveredTail = thread.Ephemeral
-            ? uncoveredTurns.SelectMany(ThreadStore.BuildModelVisibleHistoryFromTurn).ToList()
+            ? uncoveredTurns.SelectMany(turn => ThreadStore.BuildModelVisibleHistoryFromTurn(turn, Persistence.BlobStore)).ToList()
             : await persistence.LoadModelHistoryAfterTurnAsync(
                     thread,
                     snapshot.CoveredThroughTurnId!,

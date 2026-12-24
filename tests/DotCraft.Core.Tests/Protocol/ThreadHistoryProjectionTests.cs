@@ -39,6 +39,7 @@ public sealed partial class ThreadHistoryProjectionTests : IDisposable
         Assert.Contains("idx_thread_turns_rollout_ordinal", indexes);
         Assert.Contains("idx_thread_items_rollout_ordinal", indexes);
         Assert.Contains("idx_thread_items_turn_rollout_ordinal", indexes);
+        Assert.Contains("idx_thread_items_unfinished_commands", indexes);
     }
 
     [Fact]
@@ -153,6 +154,198 @@ public sealed partial class ThreadHistoryProjectionTests : IDisposable
         Assert.Same(reads, await Task.WhenAny(reads, Task.Delay(TimeSpan.FromSeconds(5))));
         var items = await _store.ListThreadItemsAsync(thread.Id, "turn_002", null, 10, ThreadHistorySortDirection.Ascending);
         Assert.Equal(2, items.Data.Count);
+    }
+
+    [Fact]
+    public async Task CommittedHistoryReads_DoNotWaitOnAnOpenWriteWhenRolloutGrows()
+    {
+        var thread = CreateThread(turnCount: 2, itemsPerTurn: 2);
+        await _store.SaveThreadAsync(thread);
+        await _store.FlushAndCloseAsync();
+        await _store.ListThreadTurnsAsync(thread.Id, null, 10, ThreadHistorySortDirection.Ascending);
+
+        var rolloutPath = new ThreadRolloutStore(_root).ResolveExistingPath(thread.Id)!;
+        using var gate = await ThreadRolloutWriteGate.AcquireAsync(_root, thread.Id);
+        const string record = "{\"kind\":\"provider_history_items_appended\",\"timestamp\":\"2026-01-01T00:00:10Z\","
+            + "\"providerHistoryItemsAppended\":{\"items\":\"in-flight\"}}";
+        await File.AppendAllTextAsync(rolloutPath, record + "\n", new UTF8Encoding(false));
+
+        var reads = Task.WhenAll(
+            _store.ReadThreadSnapshotAsync(thread.Id),
+            _store.ListThreadTurnsAsync(thread.Id, null, 10, ThreadHistorySortDirection.Descending),
+            _store.ListThreadSummariesAsync(thread.Id, null, 10, ThreadHistorySortDirection.Descending, []),
+            _store.ListThreadItemsAsync(thread.Id, "turn_002", null, 10, ThreadHistorySortDirection.Ascending));
+
+        Assert.Same(reads, await Task.WhenAny(reads, Task.Delay(TimeSpan.FromSeconds(5))));
+        var turns = await _store.ListThreadTurnsAsync(thread.Id, null, 10, ThreadHistorySortDirection.Ascending);
+        Assert.Equal(["turn_001", "turn_002"], turns.Data.Select(static turn => turn.Id));
+    }
+
+    [Fact]
+    public async Task ReadUnfinishedCommandItems_ReturnsOnlyNonCompletedCommands()
+    {
+        var thread = CreateThread(turnCount: 1, itemsPerTurn: 1);
+        var turn = thread.Turns[0];
+        turn.Items.Add(new SessionItem
+        {
+            Id = "cmd_done",
+            TurnId = turn.Id,
+            Type = ItemType.CommandExecution,
+            Status = ItemStatus.Completed,
+            CreatedAt = turn.StartedAt.AddMilliseconds(2),
+            CompletedAt = turn.StartedAt.AddMilliseconds(3),
+            Payload = new CommandExecutionPayload { Command = "echo done", ExitCode = 0 }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = "cmd_running",
+            TurnId = turn.Id,
+            Type = ItemType.CommandExecution,
+            Status = ItemStatus.Streaming,
+            CreatedAt = turn.StartedAt.AddMilliseconds(4),
+            Payload = new CommandExecutionPayload { Command = "sleep 5" }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = "msg_running",
+            TurnId = turn.Id,
+            Type = ItemType.AgentMessage,
+            Status = ItemStatus.Streaming,
+            CreatedAt = turn.StartedAt.AddMilliseconds(5),
+            Payload = new AgentMessagePayload { Text = "thinking" }
+        });
+        await _store.SaveThreadAsync(thread);
+
+        var unfinished = await _store.ReadUnfinishedCommandItemsAsync(thread.Id);
+        Assert.Equal(["cmd_running"], unfinished.Select(static entry => entry.Item.Id));
+    }
+
+    [Fact]
+    public async Task ReadUnfinishedCommandItemsAsync_RepairsMalformedItemJsonWithoutBlockingWorkspaceOpen()
+    {
+        var thread = CreateThread(turnCount: 1, itemsPerTurn: 1);
+        var turn = thread.Turns[0];
+        turn.Items.Add(new SessionItem
+        {
+            Id = "cmd_running",
+            TurnId = turn.Id,
+            Type = ItemType.CommandExecution,
+            Status = ItemStatus.Streaming,
+            CreatedAt = turn.StartedAt.AddMilliseconds(3),
+            Payload = new CommandExecutionPayload { Command = "sleep 5" }
+        });
+        await _store.SaveThreadAsync(thread);
+
+        using (var connection = new WorkspaceStateDatabase(_root).OpenConnection())
+        {
+            using var corrupt = connection.CreateCommand();
+            corrupt.CommandText = """
+                DROP INDEX IF EXISTS idx_thread_items_unfinished_commands;
+                UPDATE thread_items SET item_json = '{malformed' WHERE thread_id = $thread_id AND item_id = 'cmd_running';
+                """;
+            corrupt.Parameters.AddWithValue("$thread_id", thread.Id);
+            corrupt.ExecuteNonQuery();
+        }
+
+        using (var reopened = new WorkspaceStateDatabase(_root).OpenConnection())
+        {
+            Assert.Contains("idx_thread_items_unfinished_commands", ReadNames(reopened, "index"));
+        }
+
+        var unfinished = await _store.ReadUnfinishedCommandItemsAsync(thread.Id);
+        Assert.Equal(["cmd_running"], unfinished.Select(static entry => entry.Item.Id));
+    }
+
+    [Fact]
+    public async Task RolloutImageBlob_DeduplicatesExternalizedImagesAndRehydratesModelHistory()
+    {
+        var imageBase64 = Convert.ToBase64String(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4 });
+        var thread = CreateThread(turnCount: 1, itemsPerTurn: 1);
+        var turn = thread.Turns[0];
+        turn.Items.Add(new SessionItem
+        {
+            Id = "img_gen_1",
+            TurnId = turn.Id,
+            Type = ItemType.ImageGeneration,
+            Status = ItemStatus.Completed,
+            CreatedAt = turn.StartedAt.AddMilliseconds(2),
+            Payload = new ImageGenerationPayload
+            {
+                CallId = "call_img_1",
+                Status = "completed",
+                Result = imageBase64,
+                MediaType = "image/png"
+            }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = "tool_call_1",
+            TurnId = turn.Id,
+            Type = ItemType.ToolCall,
+            Status = ItemStatus.Completed,
+            CreatedAt = turn.StartedAt.AddMilliseconds(3),
+            Payload = new ToolCallPayload
+            {
+                CallId = "call_tool_1",
+                ToolName = "Screenshot",
+                ProviderFlatName = "Screenshot"
+            }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = "tool_result_1",
+            TurnId = turn.Id,
+            Type = ItemType.ToolResult,
+            Status = ItemStatus.Completed,
+            CreatedAt = turn.StartedAt.AddMilliseconds(4),
+            Payload = new ToolResultPayload
+            {
+                CallId = "call_tool_1",
+                ToolName = "Screenshot",
+                ProviderFlatName = "Screenshot",
+                Success = true,
+                ContentItems =
+                [
+                    new DotCraft.Plugins.PluginFunctionContentItem
+                    {
+                        Type = "image",
+                        DataBase64 = imageBase64,
+                        MediaType = "image/png"
+                    }
+                ]
+            }
+        });
+        await _store.SaveThreadAsync(thread);
+        await _store.FlushAndCloseAsync();
+
+        var rolloutPath = new ThreadRolloutStore(_root).ResolveExistingPath(thread.Id)!;
+        var rolloutText = await File.ReadAllTextAsync(rolloutPath);
+        Assert.DoesNotContain(imageBase64, rolloutText, StringComparison.Ordinal);
+        Assert.Contains(RolloutImageBlobStore.RefPrefix, rolloutText, StringComparison.Ordinal);
+
+        var blobsDir = Path.Combine(_root, "attachments", "blobs");
+        Assert.Single(Directory.GetFiles(blobsDir, "*.blob", SearchOption.AllDirectories));
+
+        var genImage = await _store.ReadThreadImageAsync(thread.Id, turn.Id, "img_gen_1", 0);
+        Assert.NotNull(genImage);
+        Assert.Equal(imageBase64, genImage.DataBase64);
+        Assert.Equal("image/png", genImage.MediaType);
+
+        var toolImage = await _store.ReadThreadImageAsync(thread.Id, turn.Id, "tool_result_1", 0);
+        Assert.NotNull(toolImage);
+        Assert.Equal(imageBase64, toolImage.DataBase64);
+
+        var reloaded = await _store.LoadThreadAsync(thread.Id);
+        Assert.NotNull(reloaded);
+        var modelHistory = ThreadStore.BuildModelVisibleHistoryFromTurn(reloaded!.Turns[0], _store.BlobStore);
+        var dataContents = modelHistory
+            .SelectMany(m => m.Contents)
+            .OfType<Microsoft.Extensions.AI.FunctionResultContent>()
+            .SelectMany(r => r.Result as IEnumerable<Microsoft.Extensions.AI.AIContent> ?? [])
+            .OfType<Microsoft.Extensions.AI.DataContent>()
+            .ToList();
+        Assert.Equal(2, dataContents.Count);
+        Assert.All(dataContents, content => Assert.Equal(Convert.FromBase64String(imageBase64), content.Data.ToArray()));
     }
 
     [Fact]

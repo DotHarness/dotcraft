@@ -116,6 +116,9 @@ public sealed record PluginFunctionContentItem
     public string? Url { get; init; }
 
     public string? MediaType { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DotCraft.Sessions.ThreadImageReference? ImageRef { get; init; }
 }
 
 /// <summary>

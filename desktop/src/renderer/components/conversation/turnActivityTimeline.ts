@@ -107,7 +107,7 @@ function isCompletedImageGenerationResult(item: ConversationItem): boolean {
   const status = item.imageGenerationStatus ?? (item.status === 'completed' ? 'completed' : undefined)
   return item.type === 'imageGeneration'
     && status === 'completed'
-    && (item.result ?? '').trim().length > 0
+    && ((item.result ?? '').trim().length > 0 || item.imageRef !== undefined)
 }
 
 function findLastImageGenerationIndexBefore(items: ConversationItem[], beforeIndex: number): number {

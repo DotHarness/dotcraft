@@ -151,7 +151,8 @@ internal sealed class OrderedRolloutWriter : IRolloutWriter
         {
             _jsonOptions = jsonOptions;
             _testFlush = testFlush;
-            _pump = Task.Run(PumpAsync);
+            using (ExecutionContext.SuppressFlow())
+                _pump = Task.Run(PumpAsync);
         }
 
         public IReadOnlyDictionary<string, long> LastFlushedRecordCounts { get; private set; } =

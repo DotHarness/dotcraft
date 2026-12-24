@@ -1111,4 +1111,136 @@ description: Test skill
             CancellationToken cancellationToken) =>
             ValueTask.FromResult(new PluginFunctionInvocationResult());
     }
+
+    [Fact]
+    public void DiscoverAll_CachesRepeatedCallsAndInvalidatesOnManifestChange()
+    {
+        var workspace = NewTempDir();
+        var botPath = Path.Combine(workspace, ".craft");
+        var pluginRoot = Path.Combine(botPath, "plugins", "cached-demo");
+        WriteSkillOnlyPlugin(pluginRoot, id: "cached-demo", displayName: "Before");
+        var config = new AppConfig();
+        var service = new PluginDiscoveryService(builtInPluginSourceRoots: []);
+
+        var first = service.DiscoverAll(config, workspace, botPath);
+        var second = service.DiscoverAll(config, workspace, botPath);
+        Assert.Same(first, second);
+        Assert.Equal("Before", Assert.Single(first.Plugins).Manifest.DisplayName);
+
+        WriteSkillOnlyPlugin(pluginRoot, id: "cached-demo", displayName: "After Updated");
+        var third = service.DiscoverAll(config, workspace, botPath);
+        Assert.NotSame(first, third);
+        Assert.Equal("After Updated", Assert.Single(third.Plugins).Manifest.DisplayName);
+    }
+
+    [Fact]
+    public void DiscoverAll_DoesNotCacheParseErrorAndRecoversAfterFix()
+    {
+        var workspace = NewTempDir();
+        var botPath = Path.Combine(workspace, ".craft");
+        var pluginRoot = Path.Combine(botPath, "plugins", "broken-demo");
+        var manifestPath = Path.Combine(pluginRoot, ".craft-plugin", "plugin.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        File.WriteAllText(manifestPath, "{ invalid json");
+        var config = new AppConfig();
+        var service = new PluginDiscoveryService(builtInPluginSourceRoots: []);
+
+        var broken = service.DiscoverAll(config, workspace, botPath);
+        Assert.Empty(broken.Plugins);
+        Assert.Contains(broken.Diagnostics, d => d.Severity == PluginDiagnosticSeverity.Error);
+
+        WriteSkillOnlyPlugin(pluginRoot, id: "broken-demo", displayName: "Repaired");
+        var repaired = service.DiscoverAll(config, workspace, botPath);
+        Assert.Equal("Repaired", Assert.Single(repaired.Plugins).Manifest.DisplayName);
+        Assert.DoesNotContain(repaired.Diagnostics, d => d.Severity == PluginDiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void DiscoverAll_InvalidatesCacheOnSettingsDescriptorAndMarketplaceChanges()
+    {
+        var root = NewTempDir();
+        var workspace = Path.Combine(root, "workspace");
+        var botPath = Path.Combine(workspace, ".craft");
+        var pluginRoot = Path.Combine(botPath, "plugins", "settings-demo");
+        WriteSkillOnlyPlugin(pluginRoot, id: "settings-demo", extra: ",\n  \"settings\": \"./settings.json\"");
+        var settingsPath = Path.Combine(pluginRoot, "settings.json");
+        File.WriteAllText(settingsPath, """{"fields":[{"key":"mode","type":"text"}]}""");
+
+        var marketplaceRoot = Path.Combine(root, "marketplace");
+        WriteRegistryMarketplace(marketplaceRoot, "market-plugin");
+        WriteSkillOnlyPlugin(Path.Combine(marketplaceRoot, "plugins", "market-plugin"), id: "market-plugin");
+
+        var zipSource = Path.Combine(root, "zip-source");
+        WriteRegistryMarketplace(zipSource, "zip-plugin");
+        WriteSkillOnlyPlugin(Path.Combine(zipSource, "plugins", "zip-plugin"), id: "zip-plugin", displayName: "Zip V1");
+        var zipPath = Path.Combine(root, "registry.zip");
+        ZipFile.CreateFromDirectory(zipSource, zipPath);
+
+        var userData = Path.Combine(root, "user-data");
+        var config = new AppConfig();
+        config.Plugins.PluginRegistries.Add(new AppConfig.PluginRegistryConfig { Url = marketplaceRoot });
+        config.Plugins.PluginRegistries.Add(new AppConfig.PluginRegistryConfig { Url = zipPath });
+        var service = new PluginDiscoveryService(Path.Combine(userData, "plugins"), [], userData);
+
+        var initial = service.DiscoverAll(config, workspace, botPath);
+        Assert.Equal("mode", Assert.Single(initial.Plugins.Single(p => p.Manifest.Id == "settings-demo").Manifest.Settings!.Fields).Key);
+        Assert.Contains(initial.Plugins, p => p.Manifest.Id == "market-plugin");
+        Assert.Equal("Zip V1", initial.Plugins.Single(p => p.Manifest.Id == "zip-plugin").Manifest.DisplayName);
+
+        File.WriteAllText(settingsPath, """{"fields":[{"key":"mode","type":"text"},{"key":"level","type":"number"}]}""");
+        var afterSettings = service.DiscoverAll(config, workspace, botPath);
+        Assert.NotSame(initial, afterSettings);
+        Assert.Equal(2, afterSettings.Plugins.Single(p => p.Manifest.Id == "settings-demo").Manifest.Settings!.Fields.Count);
+
+        File.WriteAllText(
+            Path.Combine(marketplaceRoot, ".craft", "plugins", "marketplace.json"),
+            """{"name":"test-registry","plugins":[]}""");
+        var afterMarketplace = service.DiscoverAll(config, workspace, botPath);
+        Assert.NotSame(afterSettings, afterMarketplace);
+        Assert.DoesNotContain(afterMarketplace.Plugins, p => p.Manifest.Id == "market-plugin");
+
+        WriteSkillOnlyPlugin(Path.Combine(zipSource, "plugins", "zip-plugin"), id: "zip-plugin", displayName: "Zip V2 Updated");
+        File.Delete(zipPath);
+        ZipFile.CreateFromDirectory(zipSource, zipPath);
+        File.SetLastWriteTimeUtc(zipPath, DateTime.UtcNow.AddSeconds(5));
+        var afterZip = service.DiscoverAll(config, workspace, botPath);
+        Assert.NotSame(afterMarketplace, afterZip);
+        Assert.Equal("Zip V2 Updated", afterZip.Plugins.Single(p => p.Manifest.Id == "zip-plugin").Manifest.DisplayName);
+    }
+
+    [Fact]
+    public void DiscoverAll_TreatsInvalidDesktopOutputAsCacheMissInsteadOfThrowing()
+    {
+        var root = NewTempDir();
+        var workspace = Path.Combine(root, "workspace");
+        var botPath = Path.Combine(workspace, ".craft");
+        var pluginRoot = Path.Combine(botPath, "plugins", "desktop-demo");
+        var distDir = Path.Combine(pluginRoot, "desktop", "dist");
+        Directory.CreateDirectory(distDir);
+        File.WriteAllText(Path.Combine(distDir, "index.mjs"), "export default {}");
+        WriteInterfaceOnlyPlugin(
+            pluginRoot,
+            id: "desktop-demo",
+            extra: ",\n  \"desktop\": { \"entry\": \"./desktop/dist/index.mjs\" }");
+        var config = new AppConfig();
+        var service = new PluginDiscoveryService(builtInPluginSourceRoots: []);
+
+        var first = service.DiscoverAll(config, workspace, botPath);
+        Assert.NotNull(Assert.Single(first.Plugins).Manifest.Desktop);
+
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "leak.js"), "export {}");
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(distDir, "escape"), outside);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return;
+        }
+
+        var second = service.DiscoverAll(config, workspace, botPath);
+        Assert.Contains(second.Diagnostics, d => d.Code == "InvalidPluginDesktopContent");
+    }
 }

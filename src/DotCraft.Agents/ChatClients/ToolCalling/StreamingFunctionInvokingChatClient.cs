@@ -383,7 +383,7 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
                         // Close the call/result pair here rather than leaving request-local repair
                         // to rewrite history.
                         var unavailable = ModelRequestHistorySanitizer.CreateSyntheticToolMessage(functionCalls);
-                        await AgentHistoryRuntimeScope.AppendAsync([unavailable], cancellationToken);
+                        await AgentHistoryRuntimeScope.AppendAsync([unavailable], cancellationToken, recordAsResponse: false);
                         reissueHistory.Add(unavailable);
                         (responseMessages ??= []).Add(unavailable);
                     }
@@ -416,7 +416,7 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
 
                         foreach (var message in recoveredTools.ModelOnlyMessages)
                         {
-                            await AgentHistoryRuntimeScope.AppendAsync([message], cancellationToken);
+                            await AgentHistoryRuntimeScope.AppendAsync([message], cancellationToken, recordAsResponse: false);
                             reissueHistory.Add(message);
                             (responseMessages ??= []).Add(message);
                         }
@@ -564,7 +564,7 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
 
             foreach (var message in toolMessages.ModelOnlyMessages)
             {
-                await AgentHistoryRuntimeScope.AppendAsync([message], cancellationToken);
+                await AgentHistoryRuntimeScope.AppendAsync([message], cancellationToken, recordAsResponse: false);
                 nextHistory.Add(message);
                 responseMessages.Add(message);
             }

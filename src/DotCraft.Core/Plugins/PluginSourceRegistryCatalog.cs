@@ -66,7 +66,8 @@ internal static partial class PluginSourceRegistryCatalog
     public static IReadOnlyList<BuiltInPluginSource> Discover(
         AppConfig.PluginsConfig? pluginsConfig,
         List<PluginDiagnostic> diagnostics,
-        string? craftHome = null)
+        string? craftHome = null,
+        ICollection<string>? watchedPaths = null)
     {
         var sources = ResolveSources(pluginsConfig, diagnostics);
         if (sources.Count == 0)
@@ -86,14 +87,25 @@ internal static partial class PluginSourceRegistryCatalog
         var plugins = new List<BuiltInPluginSource>();
         foreach (var source in sources)
         {
+            if (watchedPaths != null
+                && (source.Kind == MarketplaceSourceKind.Local
+                    || Directory.Exists(source.Url)
+                    || File.Exists(source.Url)))
+            {
+                watchedPaths.Add(Path.GetFullPath(source.Url));
+            }
+
             var snapshotRoot = ResolveSnapshotRoot(source, diagnostics, resolvedCraftHome, archiveCache);
             if (snapshotRoot == null)
                 continue;
 
+            watchedPaths?.Add(snapshotRoot);
             var location = MarketplaceDocumentLoader.Locate(
                 snapshotRoot, source.MarketplacePathConfigured ? source.MarketplacePath : null);
             if (location == null)
             {
+                if (watchedPaths != null && !string.IsNullOrWhiteSpace(source.MarketplacePath))
+                    watchedPaths.Add(Path.GetFullPath(Path.Combine(snapshotRoot, source.MarketplacePath)));
                 diagnostics.Add(PluginDiagnostic.Warning(
                     "PluginRegistryMarketplaceMissing",
                     $"Plugin marketplace '{source.Name}' does not contain '{source.MarketplacePath}'.",
@@ -104,6 +116,7 @@ internal static partial class PluginSourceRegistryCatalog
 
             var registryRoot = location.Root;
             var marketplacePath = location.DocumentPath;
+            watchedPaths?.Add(marketplacePath);
             var document = MarketplaceDocumentLoader.TryLoad(marketplacePath, out var loadError);
             if (document == null)
             {

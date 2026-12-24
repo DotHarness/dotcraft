@@ -27,4 +27,12 @@ public sealed partial class SessionService
         IReadOnlyList<string> itemIds,
         CancellationToken ct = default) =>
         ThreadAccess.ReadThreadItemsAsync(threadId, turnId, itemIds, ct);
+
+    public Task<ThreadImageContent?> ReadThreadImageAsync(
+        string threadId,
+        string turnId,
+        string itemId,
+        int index = 0,
+        CancellationToken ct = default) =>
+        ThreadAccess.ReadThreadImageAsync(threadId, turnId, itemId, index, ct);
 }

@@ -8,10 +8,10 @@ namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
-    private static bool TryAppendFailedTurnTailToSession(List<ChatMessage> session, SessionTurn turn)
+    private bool TryAppendFailedTurnTailToSession(List<ChatMessage> session, SessionTurn turn)
     {
         var history = session;
-        var turnTail = ThreadStore.BuildModelVisibleHistoryFromTurn(turn);
+        var turnTail = ThreadStore.BuildModelVisibleHistoryFromTurn(turn, Persistence.BlobStore);
         if (turnTail.Count == 0)
             return true;
 

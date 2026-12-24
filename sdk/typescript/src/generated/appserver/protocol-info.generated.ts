@@ -4,4 +4,4 @@ export const SDK_VERSION = "0.24.0";
 export const CONTRACT_FORMAT_VERSION = 1;
 export const CONTRACT_VERSION = "0.1.0";
 export const APPSERVER_PROTOCOL_VERSION = "1";
-export const CONTRACT_SHA256 = "047f2797d7137634da07203fbd0b42a3ad380523ae91a0ef06a4be2a9641c6a4";
+export const CONTRACT_SHA256 = "7e7c6eb93f8d10f0fc5a7582dafbcd8b64728344c842aa36c696cf71e7ff2f3e";

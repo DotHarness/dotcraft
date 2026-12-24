@@ -16,13 +16,20 @@ public interface IAgentHistoryObserver
 internal sealed class AgentInvocationHistory(
     IList<ChatMessage> target,
     IAgentHistoryObserver? observer,
-    ProviderMessageOrigin? origin = null)
+    ProviderMessageOrigin? origin = null,
+    bool trackResponseMessages = false)
 {
     private readonly List<ChatMessage>? _history = observer is null ? target.ToList() : null;
+    private readonly List<ChatMessage>? _responseMessages = trackResponseMessages ? [] : null;
     public ProviderMessageOrigin? Origin { get; } = origin;
     public bool LoopObserved { get; set; }
+    public IReadOnlyList<ChatMessage>? ResponseMessages => _responseMessages;
 
-    public async ValueTask AppendAsync(IEnumerable<ChatMessage> messages, CancellationToken ct, bool stampOrigin = true)
+    public async ValueTask AppendAsync(
+        IEnumerable<ChatMessage> messages,
+        CancellationToken ct,
+        bool stampOrigin = true,
+        bool recordAsResponse = true)
     {
         var batch = messages.Select(message =>
         {
@@ -31,6 +38,8 @@ internal sealed class AgentInvocationHistory(
             return message.Clone();
         }).ToArray();
         if (batch.Length == 0) return;
+        if (recordAsResponse && _responseMessages is not null)
+            _responseMessages.AddRange(batch);
         if (observer is not null)
             await observer.OnHistoryChangedAsync(new AgentHistoryUpdate(batch), ct);
         else
@@ -74,6 +83,9 @@ internal static class AgentHistoryRuntimeScope
         return new RestoreScope(() => Ambient.Value = previous);
     }
 
-    public static ValueTask AppendAsync(IEnumerable<ChatMessage> messages, CancellationToken ct) =>
-        Current?.AppendAsync(messages, ct) ?? ValueTask.CompletedTask;
+    public static ValueTask AppendAsync(
+        IEnumerable<ChatMessage> messages,
+        CancellationToken ct,
+        bool recordAsResponse = true) =>
+        Current?.AppendAsync(messages, ct, recordAsResponse: recordAsResponse) ?? ValueTask.CompletedTask;
 }

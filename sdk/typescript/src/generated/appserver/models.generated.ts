@@ -1288,6 +1288,7 @@ export interface DynamicToolCallResult {
 
 export interface DynamicToolContentItem {
   dataBase64?: string | null;
+  imageRef?: ThreadImageRef | null;
   mediaType?: string | null;
   text?: string | null;
   type: string;
@@ -1515,6 +1516,7 @@ export interface ImageGenerationPayload {
   errorCode?: string | null;
   errorMessage?: string | null;
   generationId?: string | null;
+  imageRef?: ThreadImageRef | null;
   imagegenRequestId?: string | null;
   mediaType: string;
   result?: string | null;
@@ -4021,6 +4023,28 @@ export interface ThreadGoalUpdatedNotification {
   goal?: ThreadGoal | null;
   threadId?: string;
   turnId?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ThreadImageReadParams {
+  index?: number | null;
+  itemId: string;
+  threadId: string;
+  turnId: string;
+  [key: string]: unknown;
+}
+
+export interface ThreadImageReadResult {
+  dataBase64: string;
+  mediaType: string;
+  [key: string]: unknown;
+}
+
+export interface ThreadImageRef {
+  index: number;
+  itemId: string;
+  mediaType: string;
+  turnId: string;
   [key: string]: unknown;
 }
 

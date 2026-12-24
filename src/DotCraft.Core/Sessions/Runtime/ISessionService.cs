@@ -489,6 +489,14 @@ public interface ISessionService : IBackgroundTaskNotifications
         CancellationToken ct = default) =>
         throw new NotSupportedException("Call-scoped history reads are not supported by this session service.");
 
+    Task<ThreadImageContent?> ReadThreadImageAsync(
+        string threadId,
+        string turnId,
+        string itemId,
+        int index = 0,
+        CancellationToken ct = default) =>
+        throw new NotSupportedException("On-demand thread image reads are not supported by this session service.");
+
     /// <summary>Returns one visible Turn with its Items, or null when the Thread has no such Turn.</summary>
     async Task<SessionTurn?> ReadThreadTurnAsync(string threadId, string turnId, CancellationToken ct = default) =>
         (await GetThreadAsync(threadId, ct).ConfigureAwait(false)).Turns

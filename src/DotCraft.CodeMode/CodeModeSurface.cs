@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using DotCraft.Tools;
 using Microsoft.Extensions.Logging;
 
@@ -6,11 +8,14 @@ namespace DotCraft.CodeMode;
 
 public sealed record CodeModeNestedTool(string JsName, ToolRegistration Registration, bool Listed, string Declaration);
 
+internal sealed record CodeModeCatalogSnapshot(string Id, string ToolsJson, string AliasesJson);
+
 public sealed class CodeModeSurface
 {
     public static readonly ToolName CodeModeToolName = new(null, "CodeMode");
 
     private readonly Dictionary<string, CodeModeNestedTool> _byJsName;
+    private CodeModeCatalogSnapshot? _catalog;
 
     private CodeModeSurface(
         IReadOnlyList<CodeModeNestedTool> tools,
@@ -30,6 +35,32 @@ public sealed class CodeModeSurface
     public IReadOnlyDictionary<string, string> NamespaceDescriptions { get; }
 
     public bool HasUnlistedTools => Tools.Any(static tool => !tool.Listed);
+
+    internal CodeModeCatalogSnapshot GetCatalogSnapshot() => _catalog ??= BuildCatalogSnapshot();
+
+    private CodeModeCatalogSnapshot BuildCatalogSnapshot()
+    {
+        var tools = new JsonArray();
+        foreach (var tool in Tools)
+        {
+            tools.Add(new JsonObject
+            {
+                ["name"] = tool.JsName,
+                ["description"] = tool.Declaration
+            });
+        }
+        var aliases = new JsonObject();
+        foreach (var (alias, target) in Aliases)
+            aliases[alias] = target;
+        var toolsJson = tools.ToJsonString();
+        var aliasesJson = aliases.ToJsonString();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(Encoding.UTF8.GetBytes(toolsJson));
+        hash.AppendData("\0"u8);
+        hash.AppendData(Encoding.UTF8.GetBytes(aliasesJson));
+        var id = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+        return new CodeModeCatalogSnapshot(id, toolsJson, aliasesJson);
+    }
 
     public bool TryResolve(string name, out CodeModeNestedTool tool)
     {
