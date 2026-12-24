@@ -146,6 +146,15 @@ describe('pet outfit', () => {
     expect(beanie.outfit).toMatchObject({ head: 'beanie', face: 'none' })
   })
 
+  it('keeps a covered item in the outfit but refuses to wear another one', () => {
+    let pet = settings({ bag: { crown: 1, 'cat-ears': 1, ghost: 1, galaxy: 1 } })
+    pet = wearItem(wearItem(pet, 'crown'), 'ghost')
+    expect(pet.outfit).toMatchObject({ head: 'crown', skin: 'ghost' })
+    expect(wearItem(pet, 'cat-ears')).toBe(pet)
+    expect(sanitizePetSettings(pet).outfit).toMatchObject({ head: 'crown', skin: 'ghost' })
+    expect(wearItem(wearItem(pet, 'galaxy'), 'cat-ears').outfit).toMatchObject({ head: 'cat-ears', skin: 'galaxy' })
+  })
+
   it('drops unknown or conflicting persisted items and keeps the paint while customization is off', () => {
     const raw = settings({
       palette: 4,

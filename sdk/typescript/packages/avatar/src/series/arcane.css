@@ -88,7 +88,7 @@
 .dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-veil-haze { animation: dca-ar-veil-haze 9s ease-in-out infinite; }
 .dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-veil-flash { animation: dca-ar-veil-flash 9s ease-out infinite; }
 .dca-robot[data-effects='live'][data-held-state='holding'][data-hand='veil-ring'][data-pose='idle'] .dca-part-robot { animation: dca-ar-veil 9s ease-in-out infinite; }
-.dca-robot[data-effects='live'][data-held-state='holding'][data-hand='veil-ring'][data-pose='idle'] .dca-part-robot > g > :not(.dca-face-motion, .dca-part-arm-l, .dca-part-glow, .dca-part-prop-laptop, .dca-part-prop-sign) { opacity: var(--dca-ar-veil); }
+.dca-robot[data-effects='live'][data-held-state='holding'][data-hand='veil-ring'][data-pose='idle'] :is(.dca-part-robot > g, .dca-part-sheet) > :not(.dca-face-motion, .dca-part-arm-l, .dca-part-glow, .dca-part-prop-laptop, .dca-part-prop-sign, .dca-part-sheet) { opacity: var(--dca-ar-veil); }
 .dca-robot[data-effects='live'][data-held-state='holding'][data-hand='veil-ring'][data-pose='idle'] .dca-face-motion { animation: dca-ar-veil-peek 9s ease-in-out infinite; }
 
 @keyframes dca-ar-wyrm-head {

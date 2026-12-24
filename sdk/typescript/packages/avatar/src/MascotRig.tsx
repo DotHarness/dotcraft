@@ -32,6 +32,7 @@ interface MascotRobotProps {
   surface?: ReactNode
   paint?: BodyPaint
   figure?: GrainFigure
+  robot?: (light: MascotLight) => ReactNode
   expression?: MascotExpression
   light?: MascotLight
   size?: number
@@ -48,7 +49,7 @@ export function MascotRig({
   size = 48,
   className,
   style,
-  avatar, paletteRegistry, top, headBack, back, front, surface, paint, figure, baseFace, accessory, faceplate, held, antenna = 'ball'
+  avatar, paletteRegistry, top, headBack, back, front, surface, paint, figure, robot, baseFace, accessory, faceplate, held, antenna = 'ball'
 }: MascotRobotProps): JSX.Element {
   const uid = useId().replace(/:/g, '')
   const blue = `dca-part-blue-${uid}`
@@ -131,6 +132,7 @@ export function MascotRig({
       <g transform="translate(512 528) scale(1.3) translate(-512 -512)">
         {back}
         {headBack}
+        {robot ? robot(light) : <>
         <g filter={figure ? figure.figureFilter : `url(#${softShadow})`}>
           <path d={BODY_SHELL_PATH} fill={outline} />
           {/* Centered on the blue band (233 / 791) with uniform capsule halo so the outline survives raised-arm rotations. */}
@@ -148,11 +150,12 @@ export function MascotRig({
           ? <path className="dca-part-glow" d={STAR_ANTENNA} fill={glowFill} stroke={glowFill} strokeWidth="30" strokeLinejoin="round" filter={figure?.screenFilter} />
           : <circle className="dca-part-glow" cx="512" cy="229" r="96" fill={glowFill} filter={figure?.screenFilter} />)}
         {top ?? (figure ? light !== 'default' && <g transform="translate(512 229) scale(1.45) translate(-512 -229)" opacity=".9">{antennaLight}</g> : antennaLight)}
+        </>}
 
         {held && <g className="dca-part-arm-l">{held}</g>}
         {accessory}
         {faceplate?.plate}
-        <g className="dca-face-motion" filter={faceplate ? undefined : figure?.glowFilter}>{faceplate ? faceplate.eyes : <Faces baseFace={baseFace} {...face} />}</g>
+        {!robot && <g className="dca-face-motion" filter={figure?.glowFilter}>{faceplate ? faceplate.eyes : <Faces baseFace={baseFace} {...face} />}</g>}
         {front}
 
         {/* A white frame would melt into the white face screen behind it, so the lid

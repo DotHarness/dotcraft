@@ -8,6 +8,7 @@ import { useLocale, useT } from '../../contexts/LocaleContext'
 import type { DailyGiftRoll } from '../../pet/dailyCheckInModel'
 import { useDailyCheckInStore } from '../../pet/dailyCheckInStore'
 import { clearDailyGift, presentDailyCheckIn, useGiftStore } from '../../pet/giftStore'
+import { isCovered } from '../../pet/petModel'
 import { usePetStore } from '../../pet/petStore'
 import { useUIStore } from '../../stores/uiStore'
 import { prefersReducedMotion } from '../../utils/appearance'
@@ -68,7 +69,7 @@ export interface DailyCheckInCardProps {
   phase: DailyCheckInPhase
   roll: DailyGiftRoll | null
   onOpen: () => void
-  onWear: () => void
+  onWear?: () => void
   onKeep: () => void
   onDone: () => void
   onOpenBag: () => void
@@ -190,7 +191,7 @@ export function DailyCheckInCard({
                 {t('pet.dailyCheckIn.later')}
               </button>
             </>
-          ) : phase === 'revealed' ? (
+          ) : phase === 'revealed' && onWear ? (
             <>
               <Button variant="primary" size="prominent" onClick={onWear}>
                 {t('pet.find.wear')}
@@ -199,6 +200,10 @@ export function DailyCheckInCard({
                 {t('pet.gift.keep')}
               </button>
             </>
+          ) : phase === 'revealed' ? (
+            <Button variant="primary" size="prominent" onClick={onKeep}>
+              {t('pet.gift.keep')}
+            </Button>
           ) : (
             <>
               <Button variant="primary" size="prominent" onClick={onDone}>
@@ -337,7 +342,7 @@ export function DailyCheckInDialog(): JSX.Element | null {
       phase={phase}
       roll={lastRoll}
       onOpen={handleOpen}
-      onWear={handleWear}
+      onWear={lastRoll && isCovered(petSettings.outfit, lastRoll.itemId) ? undefined : handleWear}
       onKeep={handleKeep}
       onDone={handleKeep}
       onOpenBag={handleOpenBag}

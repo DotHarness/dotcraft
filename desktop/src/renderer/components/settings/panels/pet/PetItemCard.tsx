@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type FocusEvent, type JSX, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { itemOf, rarityMeta, type ItemId } from '@dotcraft/avatar'
+import { coveredSlots, itemOf, rarityMeta, type ItemId } from '@dotcraft/avatar'
 import type { MessageKey } from '../../../../../shared/locales'
 import { useT } from '../../../../contexts/LocaleContext'
 import { useTransientOverlay } from '../../../../hooks/useTransientOverlay'
@@ -13,9 +13,10 @@ const VIEWPORT_PADDING = 8
 
 interface PetItemButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   item: ItemId
+  coveredBy?: string
 }
 
-export function PetItemButton({ item: id, onMouseEnter, onMouseLeave, onFocus, onBlur, children, ...props }: PetItemButtonProps): JSX.Element {
+export function PetItemButton({ item: id, coveredBy, onMouseEnter, onMouseLeave, onFocus, onBlur, children, ...props }: PetItemButtonProps): JSX.Element {
   const t = useT()
   const { visible, anchorRef, overlayRef, open, scheduleOpen, scheduleClose, hide } = useTransientOverlay<HTMLButtonElement, HTMLDivElement>({
     openDelayMs: DETAILS_CARD_OPEN_DELAY_MS,
@@ -60,6 +61,8 @@ export function PetItemButton({ item: id, onMouseEnter, onMouseLeave, onFocus, o
           </div>
           <span className="pet-settings-rarity-word">{t(`settings.pet.rarity.${item.rarity}` as MessageKey)}</span>
           <span className="pet-item-card-feature">{t(`pet.item.${id}.feature` as MessageKey)}</span>
+          {coveredBy && <span className="pet-item-card-cover">{coveredBy}</span>}
+          {coveredSlots(id).length > 0 && <span className="pet-item-card-cover">{t('settings.pet.bag.covers')}</span>}
         </div>,
         document.body
       )}

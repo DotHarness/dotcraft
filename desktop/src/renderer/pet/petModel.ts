@@ -1,4 +1,4 @@
-import { equip, isItemId, itemOf, items, originalAppearance, rarities, slots, type Appearance, type ItemId, type ItemOf, type Rarity, type Slot } from '@dotcraft/avatar'
+import { coveredSlots, equip, isItemId, itemOf, items, originalAppearance, rarities, slots, type Appearance, type ItemId, type ItemOf, type Rarity, type Slot } from '@dotcraft/avatar'
 import { DUPLICATE_LIMIT, FEATURED_FIND_COUNT, FEATURED_SERIES, type PetDropProgress, type PetOutfit, type PetSettings } from '../../shared/pet'
 
 export const FIND_RUNTIME_MS = 30 * 60_000
@@ -172,8 +172,11 @@ export function trayValid(bag: PetSettings['bag'], outfit: PetOutfit, tray: read
   return fitTray(bag, outfit, tray).length === tray.length
 }
 
+export function isCovered(outfit: PetOutfit, id: ItemId): boolean {
+  return coveredSlots(outfit.skin).includes(itemOf(id).slot)
+}
 export function wearItem(settings: PetSettings, id: ItemId): PetSettings {
-  if (!settings.bag[id]) return settings
+  if (!settings.bag[id] || isCovered(settings.outfit, id)) return settings
   const result = equip(appearanceOf({ ...settings, customization: true }), itemOf(id).slot, id)
   return { ...settings, outfit: outfitOf(result.appearance) }
 }

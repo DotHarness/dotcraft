@@ -180,4 +180,7 @@ export const coreSwatchViewBoxes: Partial<Record<ItemId, string>> = {
   ornithopter: '-117 -274 1258 1258',
   'hoard-wyrm': '-8 88 1160 1160',
   'boiler-pack': '165 -37 695 695',
+  pixel: '72 60 880 880',
+  ghost: '72 50 880 880',
+  'laser-sticker': '72 60 880 880',
 }

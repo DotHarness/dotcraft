@@ -21,7 +21,8 @@ model that every host renders.
   supplied by external hosts.
 - Outfit presets that apply coordinated multi-slot looks without replacing per-slot composition.
 - Rarity tiers and series as item metadata, including how rarity weights name derivation.
-- Zone occupancy as the single compatibility mechanism between items.
+- Zone occupancy as the single compatibility mechanism between items, and the slots a whole-figure
+  skin covers.
 - Size tiers that decide which layers and effects render at a given size.
 - Item-level visual effects implemented inside the SVG document.
 
@@ -97,7 +98,7 @@ names an item missing from the active registry, rendering treats that slot as `'
 | `face` | Brow band, a faceplate over the screen, or a rim site | Brow and rim items never paint on the screen. Rim items mount at one of two rim sites (section 6), combine with every hat, and are exclusive with brow items and faceplates because they share the slot. A faceplate replaces the native face with its own expression layers and stays visible at compact size because it defines the head silhouette. |
 | `hand` | Screen-left hand | Follows the arm and stows for laptop and question-sign work props. An item with a working story, such as a conducting item or a tool, stays in hand while working (sections 8.1 and 8.2). |
 | `back` | Behind the body, with an optional front layer under the work props | Wings, capes, packs, ribbons, rings, orbits, and auras. An orbiting body renders its far half behind and its near half in front, switching layer only where it is clear of the robot silhouette. A creature that holds on to the robot draws its gripping parts in the front layer. |
-| `skin` | Body and arm material, or the whole figure | Overlay skins keep the palette paint, whereas paint skins replace it. Face marks keep the palette in both kinds. A whole-figure skin replaces the outline, body, arms, antenna, and screen as well (section 9.3). |
+| `skin` | Body and arm material, or the whole figure | Overlay skins keep the palette paint, whereas paint skins replace it. Face marks keep the palette in both kinds. A whole-figure skin replaces the outline, body, arms, antenna, screen, and face marks as well, and covers the head and face slots (sections 6.1 and 9.3). |
 
 Slot precedence for derivation and conflict resolution is `head > face > hand > back > skin`.
 
@@ -112,6 +113,7 @@ Every item declares:
 | `rarity` | `common`, `uncommon`, `rare`, `epic`, or `legendary`. |
 | `series` | Thematic family: built-in `everyday`, `dev`, `tech`, `fantasy`, `nature`, `snack`, `critters`, `costume`, `cyberpunk`, `arcane`, or `steampunk`, or a pack-qualified `<namespace>:<series>`. |
 | `zones` | Regions the item occupies, from `top`, `brow`, `rim`, `screen`, `hand`, `back`, `body`. |
+| `covers` | Slots a whole-figure skin hides while it is worn (section 6.1). Other items omit it. |
 
 Presentation metadata (display name, defining feature, object palette, mounting explanation) lives
 next to the registry, keyed by `id`.
@@ -164,12 +166,27 @@ Two items conflict when they share at least one zone. Zones are the only compati
 - Only face-slot items may declare `rim`, so every hat combines with every rim item. A brow-band
   item may also declare `rim` when part of it runs up the temple.
 - Faceplates occupy `screen`, so a hat and a faceplate combine.
-- Hand, back, and skin items occupy their own zone and never conflict with other slots.
+- Hand, back, and skin items occupy their own zone and never conflict with other slots. A
+  whole-figure skin outranks the head and face slots by covering them (section 6.1), which is not a
+  conflict.
 
 `conflicts(a, b)` is the only compatibility predicate. `equip(appearance, slot, id)` sets the slot
 and clears every other slot whose item conflicts, returning the cleared slots so design tools can
 explain the change. `canEquip` and `equip` require the item to belong to the named slot: `canEquip`
 answers `false` for a mismatch and `equip` throws.
+
+### 6.1 Covered Slots
+
+Hats, brow and rim items, and faceplates are drawn for the standard outline, so they do not fit a
+whole-figure skin. Every whole-figure skin covers the `head` and `face` slots. `hand` and `back` stay
+available because those items do not depend on the outline.
+
+- Covering hides. The appearance record keeps the covered items, `AppearanceAvatar` does not render
+  them, and they show again once the skin comes off.
+- `coveredSlots(skin)` names the slots a skin covers, and `visibleAppearance(appearance)` returns the
+  appearance with those slots empty. The renderer applies it after any outfit, so every host follows
+  the same rule, including a role outfit that wears a covered slot.
+- Covering changes neither `equip` nor name derivation. The skin wins whichever was worn first.
 
 ## 7. Name Derivation
 
@@ -409,23 +426,39 @@ All of this is gated on `data-effects="live"`.
 ### 9.3 Whole-figure skins
 
 A whole-figure skin makes the robot out of one material, so no white outline separates it from the
-page. Afterglow and Blue hour are sprayed light: soft lights over a dark core, breaking into grain at
-the edge.
+page. These rules apply to all of them:
+
+- It covers the head and face slots (section 6.1). Held items, back items, and work props keep their
+  own contours.
+- Its parts follow the standard arms, antenna, and face channels, so poses, gestures, and work stories
+  play unchanged.
+- An error or success colours the antenna tip, and a story that flashes the antenna lights it.
+- It keeps to three filters and has none at compact size.
+- Its signature beat plays only while idle when the beat hides the face, and it ends at rest.
+- Reasoning energy washes the same surface in the material accent.
+- Whole-figure skins are built in. Extension packs register overlay and paint skins only.
+
+Afterglow and Blue hour are sprayed light: soft lights over a dark core, breaking into grain at the
+edge.
 
 - One field covers the outline, body, both arms, and antenna at rest. A moving arm or antenna keeps
   its own part of the field, while the grain stays fixed to the body.
 - The screen is the field's dark core. Face marks are off-white and glow instead of keeping the
-  palette, because palette marks would not read on it. They take no energy or held-item tint. A
-  faceplate still replaces the screen.
-- The antenna shows no light at rest. An error or success colours its whole tip, and a story that
-  flashes the antenna lights the tip off-white.
+  palette, because palette marks would not read on it. They take no energy or held-item tint.
+- The antenna shows no light at rest.
 - Grain is sized in screen pixels, one to two per dot, so it stays fine at every size and display
   scale. It is drawn by static filters that move with the body, which is the one exception to the
-  filter rule above. A whole-figure skin therefore keeps to three filters and has none at compact size.
+  filter rule above.
 - The signature beat dims the lights to the core, then brings them back one after another across the
-  body. Reasoning energy washes the same field in the material accent.
-- Worn items and work props keep their own contours.
-- Whole-figure skins are built in. Extension packs register overlay and paint skins only.
+  body.
+
+The other whole-figure skins draw their own silhouette and antenna, whichever antenna a preset names:
+
+| Skin | Silhouette | Signature beat |
+|------|------------|----------------|
+| Pixel | A sprite on a 38-unit grid, mirrored left to right, with one set of pixel expressions in place of the base faces. It is drawn as paths because a live mosaic filter costs more than any other skin. Compact size uses plain shapes. | Breaks into cells of two, then four, and snaps back. |
+| Ghost | A dome with a drifting hem that fades out downward, and a spirit flame for an antenna. The whole robot floats, including what it holds. | The body fades away and leaves the face and the flame. |
+| Laser sticker | One sheet of foil cut to the outline, with a dark screen and a lifted corner. The foil shifts with the gaze. | The corner peels over the face, sticks back down, and a glint crosses the sheet. |
 
 ## 10. Paint Contract For New Items
 
@@ -508,6 +541,8 @@ named profile, when the pet derives from the name. The energy and glow palette f
 record through `mascotPaletteOf`.
 
 Only items in the bag can be worn. Wearing follows `equip`; taking an item off leaves it in the bag.
+An item whose slot the worn skin covers cannot be worn, and the bag, gifts, and announcements offer no
+action to wear it. An item already worn there stays in the outfit, hidden, and still counts as worn.
 
 The detached pet sleeps after 90 s of ambient idle on the desktop. Hovering or clicking it, or
 anything that ends ambient idle, wakes it. Pointer movement and keys elsewhere on the desktop never
@@ -562,6 +597,9 @@ glow and wiggle now and then.
 
 - The bag lists every owned item with its copy count, filterable by all, wearing, or slot. Hovering
   an item tries it on; selecting wears it, or takes it off when worn.
+- Items in a covered slot are dimmed, do nothing when hovered or selected, and name the covering skin
+  on their card. They can still be taken off or added to the exchange from the context menu. The card
+  of a whole-figure skin says which slots it covers.
 - The exchange trades exactly ten spare items of one rarity for one random item of the next rarity.
   Legendaries trade for one random legendary other than the ones traded. A worn copy is
   never a spare. The person adds spares to the tray from the bag, one copy per action. Once the tray

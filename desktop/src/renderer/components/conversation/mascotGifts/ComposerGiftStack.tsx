@@ -6,6 +6,7 @@ import type { MessageKey } from '../../../../shared/locales'
 import { resolveDailyCheckInStatus } from '../../../../shared/dailyCheckIn'
 import { useDailyCheckInStore } from '../../../pet/dailyCheckInStore'
 import { cancelDailyCollect, registerGiftStage, useGiftStore } from '../../../pet/giftStore'
+import { isCovered } from '../../../pet/petModel'
 import { usePetStore } from '../../../pet/petStore'
 import { prefersReducedMotion } from '../../../utils/appearance'
 import { Button } from '../../ui/Button'
@@ -42,7 +43,7 @@ function GiftBox() {
   )
 }
 
-function GiftReveal({ id, onKeep, onWear }: { id: ItemId; onKeep: () => void; onWear: () => void }) {
+function GiftReveal({ id, onKeep, onWear }: { id: ItemId; onKeep: () => void; onWear?: () => void }) {
   const t = useT()
   const name = t(`pet.item.${id}.name` as MessageKey)
   const rarity = itemOf(id).rarity
@@ -60,7 +61,7 @@ function GiftReveal({ id, onKeep, onWear }: { id: ItemId; onKeep: () => void; on
       </div>
       <div className={styles.actions}>
         <Button size="sm" variant="secondary" onClick={onKeep}>{t('pet.gift.keep')}</Button>
-        <Button size="sm" variant="primary" onClick={onWear}>{t('pet.find.wear')}</Button>
+        {onWear && <Button size="sm" variant="primary" onClick={onWear}>{t('pet.find.wear')}</Button>}
       </div>
     </div>
   )
@@ -287,7 +288,7 @@ export function ComposerGiftStack() {
           key={opened.key}
           id={opened.id}
           onKeep={dismiss}
-          onWear={() => {
+          onWear={isCovered(petSettings.outfit, opened.id) ? undefined : () => {
             wear(opened.id)
             dismiss()
           }}

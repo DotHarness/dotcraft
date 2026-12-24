@@ -27,7 +27,10 @@
 .pet-settings-tile:is([data-rarity='rare'], [data-rarity='epic'], [data-rarity='legendary']) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pet-rarity) 55%, transparent); }
 .pet-settings-tile:hover { background: var(--bg-active); }
 .pet-settings-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.pet-settings-tile[data-traded='true'] > * { opacity: .45; }
+:is(.pet-settings-tile[data-traded='true'], .pet-settings-tile[data-covered='true']) > * { opacity: .45; }
+.pet-settings-tile[data-covered='true'] { cursor: default; }
+.pet-settings-tile[data-covered='true']:hover { background: var(--bg-tertiary); }
+.pet-settings-tile[data-covered='true']::before { opacity: .3; }
 .pet-settings-tile[data-worn='true'] { box-shadow: inset 0 0 0 1.5px var(--text-primary); }
 .pet-settings-tile > * { position: relative; }
 .pet-settings-tile-art { display: inline-flex; line-height: 0; }
@@ -56,6 +59,7 @@
 .pet-item-card-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .pet-item-card-slot { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; padding-top: 2px; color: var(--text-secondary); font-size: var(--type-hint-size); line-height: var(--type-hint-line-height); white-space: nowrap; }
 .pet-item-card-feature { color: var(--text-secondary); font-size: var(--type-secondary-size); line-height: var(--type-secondary-line-height); }
+.pet-item-card-cover { color: var(--text-primary); font-size: var(--type-secondary-size); line-height: var(--type-secondary-line-height); }
 .pet-find-art { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; line-height: 0; background: radial-gradient(72% 72% at 50% 50%, color-mix(in srgb, var(--pet-rarity) var(--pet-glow, 0%), transparent), transparent 80%); }
 .pet-find-art[data-rarity='uncommon'] { --pet-glow: 40%; }
 .pet-find-art[data-rarity='rare'] { --pet-glow: 50%; }

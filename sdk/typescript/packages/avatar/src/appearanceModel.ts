@@ -1,4 +1,4 @@
-import { conflicts, rarities, slots, type AnyItemId, type ItemId, type Rarity, type Slot, type SlotItemId, type Zone } from './items.js'
+import { conflicts, coveredSlots, rarities, slots, type AnyItemId, type ItemId, type Rarity, type Slot, type SlotItemId, type Zone } from './items.js'
 import { defaultRegistry, type AvatarOutfitPreset, type AvatarRegistry } from './registry.js'
 
 export interface Appearance {
@@ -61,6 +61,11 @@ export function equip<S extends Slot>(appearance: Appearance, slot: S, id: SlotV
 export function hasConflicts(appearance: Appearance, registry: AvatarRegistry = defaultRegistry): boolean {
   const ids = equippedIds(appearance, registry)
   return ids.some((a, index) => ids.slice(index + 1).some(b => conflicts(a, b, registry)))
+}
+
+export function visibleAppearance(appearance: Appearance): Appearance {
+  const covered = coveredSlots(appearance.skin)
+  return covered.length ? { ...appearance, ...Object.fromEntries(covered.map(slot => [slot, 'none'])) } : appearance
 }
 
 export function normalizeAppearance(appearance: Appearance, registry: AvatarRegistry = defaultRegistry): Appearance {

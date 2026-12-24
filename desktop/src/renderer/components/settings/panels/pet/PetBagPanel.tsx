@@ -5,7 +5,7 @@ import { itemOf, rarityMeta, slots, type ItemId, type Slot } from '@dotcraft/ava
 import type { MessageKey } from '../../../../../shared/locales'
 import type { PetSettings } from '../../../../../shared/pet'
 import { useT } from '../../../../contexts/LocaleContext'
-import { addToTray, bagEntries, isWorn } from '../../../../pet/petModel'
+import { addToTray, bagEntries, isCovered, isWorn } from '../../../../pet/petModel'
 import { ActionTooltip } from '../../../ui/ActionTooltip'
 import { Button } from '../../../ui/Button'
 import { ContextMenu, type ContextMenuPosition } from '../../../ui/ContextMenu'
@@ -70,13 +70,17 @@ export function PetBagPanel({ settings, tray, onToggle, onTryOn, onAddToTray }: 
             const left = entry.count - traded
             const name = t(`pet.item.${entry.id}.name` as MessageKey)
             const rarityLabel = t(`settings.pet.rarity.${rarity}` as MessageKey)
-            const label = [name, rarityLabel, left > 1 ? t('settings.pet.bag.copies', { count: left }) : '', worn ? t('settings.pet.bag.wearing') : '']
+            const covered = isCovered(outfit, entry.id)
+            const coveredBy = covered ? t('settings.pet.bag.coveredBy', { skin: t(`pet.item.${outfit.skin}.name` as MessageKey) }) : undefined
+            const label = [name, rarityLabel, left > 1 ? t('settings.pet.bag.copies', { count: left }) : '', worn ? t('settings.pet.bag.wearing') : '', coveredBy]
               .filter(Boolean).join(', ')
             return (
-              <PetItemButton key={entry.id} item={entry.id} className="pet-settings-tile" data-worn={worn} data-rarity={rarity} aria-pressed={worn}
+              <PetItemButton key={entry.id} item={entry.id} coveredBy={coveredBy} className="pet-settings-tile" data-worn={worn && !covered} data-covered={covered || undefined}
+                data-rarity={rarity} aria-pressed={worn} aria-disabled={covered || undefined}
                 data-traded={left === 0 || undefined} aria-haspopup="menu"
                 style={{ '--pet-rarity': rarityMeta[rarity].color } as CSSProperties} aria-label={label}
-                onMouseEnter={() => onTryOn(entry.id)} onFocus={() => onTryOn(entry.id)} onBlur={() => onTryOn(null)} onClick={() => onToggle(entry.id)}
+                onMouseEnter={() => onTryOn(entry.id)} onFocus={() => onTryOn(entry.id)} onBlur={() => onTryOn(null)}
+                onClick={() => { if (!covered) onToggle(entry.id) }}
                 onContextMenu={(event) => { event.preventDefault(); setMenu({ id: entry.id, position: { x: event.clientX, y: event.clientY } }) }}>
                 {(entry.count > 1 || traded > 0) && <span className="pet-settings-count">×{left}</span>}
                 <span className="pet-settings-tile-art">
@@ -95,7 +99,7 @@ export function PetBagPanel({ settings, tray, onToggle, onTryOn, onAddToTray }: 
           position={menu.position}
           onClose={() => setMenu(null)}
           items={[
-            { label: t(isWorn(outfit, menu.id) ? 'settings.pet.bag.takeOff' : 'settings.pet.bag.wear'), onClick: () => onToggle(menu.id) },
+            { label: t(isWorn(outfit, menu.id) ? 'settings.pet.bag.takeOff' : 'settings.pet.bag.wear'), disabled: isCovered(outfit, menu.id) && !isWorn(outfit, menu.id), onClick: () => onToggle(menu.id) },
             { label: t('settings.pet.bag.addToExchange'), disabled: !canAdd(menu.id), onClick: () => onAddToTray(menu.id) }
           ]}
         />

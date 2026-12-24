@@ -535,6 +535,11 @@
 
 .dca-fx-visor-heat, .dca-fx-visor-flash, .dca-fx-code-pulse, .dca-fx-code-cell, .dca-fx-mask-sweep, .dca-fx-void-burst,
 .dca-fx-prism-glint, .dca-fx-prism-fan, .dca-fx-prism-beam, .dca-fx-staff-pillar, .dca-fx-staff-flash, .dca-fx-staff-ring, .dca-fx-trophy-confetti, .dca-fx-trophy-sheen { opacity: 0; }
+.dca-fx-pixel-2, .dca-fx-pixel-4, .dca-fx-laser-sweep { opacity: 0; }
+.dca-fx-ghost-flame { transform-origin: 512px 322px; }
+.dca-fx-laser-foil { translate: calc(var(--dca-gaze-x, 0) * 260px) calc(var(--dca-gaze-y, 0) * 160px); transition: translate 260ms ease-out; }
+.dca-fx-laser-glints { transform-origin: 512px 621px; rotate: calc(var(--dca-gaze-x, 0) * 26deg); transition: rotate 260ms ease-out; }
+.dca-fx-laser-peel { transform-origin: 806px 872px; }
 .dca-fx-trophy-confetti { transform-box: fill-box; transform-origin: center; }
 .dca-fx-staff-halo { opacity: .55; }
 .dca-fx-trophy-halo { opacity: .4; }
@@ -566,6 +571,17 @@
 @keyframes dca-fx-void-burst { 0%, 70%, 100% { opacity: 0; transform: scale(.35); animation-timing-function: cubic-bezier(.2, .8, .4, 1); } 74% { opacity: 1; transform: scale(1); } 77.5% { opacity: 0; transform: scale(1.25); } }
 
 @keyframes dca-fx-grain-light { 0%, 62%, 80%, 100% { opacity: 1; } 67.5%, 73% { opacity: .05; } }
+@keyframes dca-fx-pixel-1 { 0%, 72%, 100% { opacity: 1; } 62% { opacity: 0; } }
+@keyframes dca-fx-pixel-2 { 0%, 63.5%, 72%, 100% { opacity: 0; } 62%, 70% { opacity: 1; } }
+@keyframes dca-fx-pixel-4 { 0%, 62%, 70%, 100% { opacity: 0; } 63.5% { opacity: 1; } }
+@keyframes dca-fx-ghost-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -28px; } }
+@keyframes dca-fx-ghost-hem { to { transform: translateX(248.8px); } }
+@keyframes dca-fx-ghost-flame { 0%, 100% { transform: scale(1) skewX(0deg); } 30% { transform: scale(.94, 1.09) skewX(-4deg); } 65% { transform: scale(1.04, .95) skewX(4deg); } }
+@keyframes dca-fx-ghost-fade { 0%, 62%, 82%, 100% { opacity: 1; } 68%, 75% { opacity: .1; } }
+@keyframes dca-fx-laser-foil { to { transform: translate(510px, -510px); } }
+@keyframes dca-fx-laser-glints { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+@keyframes dca-fx-laser-peel { 0%, 60%, 80%, 100% { transform: scale(1); animation-timing-function: cubic-bezier(.3, 0, .3, 1); } 67%, 71% { transform: scale(1.75); animation-timing-function: cubic-bezier(.5, 0, .7, .4); } 75% { transform: scale(.55); animation-timing-function: ease-out; } }
+@keyframes dca-fx-laser-sweep { 0%, 74% { opacity: 0; transform: translateX(0); } 75% { opacity: .75; transform: translateX(0); } 82% { opacity: .75; transform: translateX(1400px); } 83%, 100% { opacity: 0; transform: translateX(1400px); } }
 @keyframes dca-fx-prism-glint { 0%, 12%, 100% { opacity: 0; } 5% { opacity: .62; } }
 @keyframes dca-fx-prism-beam { 0%, 60% { opacity: 1; transform: translateX(-190px); animation-timing-function: ease-in; } 63.5%, 76% { opacity: 1; transform: translateX(0); } 80%, 100% { opacity: 0; transform: translateX(0); } }
 @keyframes dca-fx-prism-fan { 0%, 63%, 86%, 100% { opacity: 0; } 65%, 78% { opacity: .92; } }
@@ -595,6 +611,11 @@
 .dca-robot[data-effects='live'] .dca-fx-void-burst { animation: dca-fx-void-burst 12s infinite; }
 .dca-robot[data-effects='live'] .dca-fx-staff-orb { animation: dca-fx-staff-orb 2.8s ease-in-out infinite; }
 .dca-robot[data-effects='live'] .dca-fx-grain-light { animation: dca-fx-grain-light 12s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-skin='ghost'] .dca-part-robot { animation: dca-fx-ghost-float 4.4s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-fx-ghost-hem { animation: dca-fx-ghost-hem 3.6s linear infinite; }
+.dca-robot[data-effects='live'] .dca-fx-ghost-flame { animation: dca-fx-ghost-flame 1.7s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-fx-laser-foil { animation: dca-fx-laser-foil 14s linear infinite; }
+.dca-robot[data-effects='live'] .dca-fx-laser-glints { animation: dca-fx-laser-glints 9s ease-in-out infinite; }
 .dca-robot[data-effects='live'] .dca-fx-prism-glint { animation: dca-fx-prism-glint 4s ease-in-out infinite; }
 .dca-robot[data-effects='live'] .dca-fx-prism-beam { animation: dca-fx-prism-beam 12s linear infinite; }
 .dca-robot[data-effects='live'] .dca-fx-prism-fan { animation: dca-fx-prism-fan 12s ease-out infinite; }
@@ -602,6 +623,12 @@
 .dca-robot[data-effects='live'] .dca-fx-trophy-halo { animation: dca-fx-trophy-glow 2.8s ease-in-out infinite; }
 
 /* A beat restarts when the pose returns to idle, so the parts of one item never drift apart. */
+.dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-pixel-1 { animation: dca-fx-pixel-1 12s step-end infinite; }
+.dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-pixel-2 { animation: dca-fx-pixel-2 12s step-end infinite; }
+.dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-pixel-4 { animation: dca-fx-pixel-4 12s step-end infinite; }
+.dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-ghost-body { animation: dca-fx-ghost-fade 12s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-laser-peel { animation: dca-fx-laser-peel 12s ease infinite; }
+.dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-laser-sweep { animation: dca-fx-laser-sweep 12s ease-in-out infinite; }
 .dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-visor-lid { animation: dca-fx-visor-lid 11s ease-in-out infinite; }
 .dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-visor-slit { animation: dca-fx-visor-slit 11s ease-in-out infinite; }
 .dca-robot[data-effects='live'][data-motion='on'][data-pose='idle'] .dca-fx-visor-flash { animation: dca-fx-visor-flash 11s ease-out infinite; }

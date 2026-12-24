@@ -12,6 +12,7 @@ import { HandDecoration } from './HandDecorations.js'
 import { BackDecoration, BackFrontDecoration } from './BackDecorations.js'
 import { SkinOverlay, SkinPaintSurface, skinPaint } from './SkinDecorations.js'
 import { GrainSpecimen, isGrainSkin } from './GrainSkins.js'
+import { FigureSkin, isFigureSkin } from './FigureSkins.js'
 import { useAvatarCatalog, type AvatarCatalog, type AvatarSkinOverlayComponentItem, type AvatarSkinPaintComponentItem } from './pack.js'
 import { BODY_PATH, VISOR_PATH } from './rigGeometry.js'
 
@@ -66,7 +67,7 @@ export function SlotDecoration({ id, catalog, pixelsPerUnit = 1 }: { id: AnyItem
       : <g data-accessory={id}><FaceDecoration id={id as never} /></g>
     case 'hand': return <g data-accessory={id}><HandDecoration id={id as never} /></g>
     case 'back': return <g data-back={id}><BackDecoration id={id as never} /><BackFrontDecoration id={id as never} /></g>
-    case 'skin': return isGrainSkin(id) ? <GrainSpecimen id={id} pixelsPerUnit={pixelsPerUnit} /> : <SkinSpecimen id={id} />
+    case 'skin': return isFigureSkin(id) ? <g data-skin={id}><FigureSkin id={id} /></g> : isGrainSkin(id) ? <GrainSpecimen id={id} pixelsPerUnit={pixelsPerUnit} /> : <SkinSpecimen id={id} />
   }
 }
 

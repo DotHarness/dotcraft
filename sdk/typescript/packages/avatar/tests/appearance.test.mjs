@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   deriveAppearance, originalAppearance, items, itemsOf, slots, rarities, rarityWeights, slotPresence,
-  hasConflicts, conflicts, equip, canEquip, appearanceWall, createAvatarRegistry, applyOutfitPreset, normalizeAppearance, mascotPaletteOf,
+  hasConflicts, conflicts, equip, canEquip, appearanceWall, createAvatarRegistry, applyOutfitPreset, normalizeAppearance, mascotPaletteOf, visibleAppearance,
 } from '../dist/index.js'
 
 test('name derivation normalizes whitespace and Unicode NFC while empty names return originalAppearance', () => {
@@ -60,6 +60,15 @@ test('equip clears conflicting slots and reports them', () => {
   assert.equal(equip(hat.appearance, 'head', 'none').appearance.head, 'none')
   assert.ok(!canEquip(base, 'head', 'shield'))
   assert.throws(() => equip(base, 'head', 'shield'), TypeError)
+})
+
+test('a whole-figure skin hides head and face items without taking them off', () => {
+  const dressed = [['head', 'crown'], ['hand', 'coffee-mug'], ['skin', 'ghost']].reduce((look, [slot, id]) => equip(look, slot, id).appearance, originalAppearance)
+  assert.equal(dressed.head, 'crown')
+  const shown = visibleAppearance(dressed)
+  assert.deepEqual([shown.head, shown.hand, shown.skin], ['none', 'coffee-mug', 'ghost'])
+  const plain = equip(dressed, 'skin', 'galaxy').appearance
+  assert.equal(visibleAppearance(plain).head, 'crown')
 })
 
 test('walls reproduce from their seed and cells replay individually', () => {

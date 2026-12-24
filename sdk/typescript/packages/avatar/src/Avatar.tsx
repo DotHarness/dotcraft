@@ -3,7 +3,7 @@ import { AppearanceRig } from './AppearanceRig.js'
 import type { AvatarPose, MotionMode, AvatarExpression, AvatarGesture } from './characters.js'
 import type { BackId, FaceId, HandId, HeadId, SkinId } from './items.js'
 import { isItemId } from './items.js'
-import { deriveAppearance, type Appearance } from './appearanceModel.js'
+import { deriveAppearance, visibleAppearance, type Appearance } from './appearanceModel.js'
 import { fittedMotion } from './decorationMotion.js'
 import { AnimatedDecoration } from './AnimatedDecoration.js'
 import { CostumeHeadBackDecoration, hasCostumeHeadBack } from './CostumeDecorations.js'
@@ -12,7 +12,9 @@ import { HandDecoration } from './HandDecorations.js'
 import { BackDecoration, BackFrontDecoration, hasFrontPart } from './BackDecorations.js'
 import { SkinOverlay, SkinPaintSurface, skinPaint } from './SkinDecorations.js'
 import { grainFigure, isGrainSkin } from './GrainSkins.js'
+import { FigureSkin, isFigureSkin } from './FigureSkins.js'
 import { materialBounds } from './RigMaterial.js'
+import type { MascotLight } from './MascotRig.js'
 import { useAvatarCatalog, useOutfit, type AvatarCatalog } from './pack.js'
 import { useMotionEnvironment, useOnscreen, useTransitionPause } from './environment.js'
 import { useGesture } from './useGesture.js'
@@ -48,7 +50,8 @@ export interface AppearanceAvatarProps {
   onClipComplete?: (sequence: number) => void
 }
 export function AppearanceAvatar({ appearance: storedAppearance, catalog, state = 'idle', size = 44, motion = 'off', paused = false, label, eventSequence = 0, className, expression, gesture, gestureSequence = 0, onGestureComplete, clip, clipSequence = 0, onClipComplete }: AppearanceAvatarProps) {
-  const { appearance, catalog: activeCatalog } = useOutfit(storedAppearance, useAvatarCatalog(catalog))
+  const { appearance: dressed, catalog: activeCatalog } = useOutfit(storedAppearance, useAvatarCatalog(catalog))
+  const appearance = visibleAppearance(dressed)
   const { registry } = activeCatalog
   const ref = useRef<HTMLSpanElement>(null)
   const uid = useId().replace(/:/g, '')
@@ -125,7 +128,8 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
       : isItemId(skinId) ? skinPaint(skinId as SkinId) : undefined
 
   const figure = isGrainSkin(skinId) ? grainFigure(skinId, size, uid, compact) : undefined
-  const overlay = compact || figure || skinId === 'none'
+  const robot = isFigureSkin(skinId) ? (light: MascotLight) => <FigureSkin id={skinId} light={light} baseFace={appearance.baseFace} compact={compact} /> : undefined
+  const overlay = compact || figure || robot || skinId === 'none'
     ? undefined
     : customSkin?.slot === 'skin'
       ? (customSkin.kind === 'paint'
@@ -197,7 +201,7 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
       <g className="dca-body-motion"><g className={classes}>
         <AppearanceRig appearance={appearance} pose={pose} expression={animated ? shownExpression : expression}
           top={top} headBack={headBack} held={heldNode} accessory={accessory}
-          faceplate={faceplate} back={back} front={front} surface={overlay} paint={paint} figure={figure} paletteRegistry={registry} />
+          faceplate={faceplate} back={back} front={front} surface={overlay} paint={paint} figure={figure} robot={robot} paletteRegistry={registry} />
       </g></g>
       {fullMotion && pose === 'working' && heldStory === 'tool' && !exiting && <ToolStoryFx hand={handId} />}
       {fullMotion && clip && <ClipFx clip={clip} />}

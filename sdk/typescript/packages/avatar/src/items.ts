@@ -15,6 +15,7 @@ export interface ItemSpec<S extends Slot = Slot, I extends string = string> {
   rarity: Rarity
   series: AnySeries
   zones: readonly Zone[]
+  covers?: readonly Slot[]
 }
 
 const hat = <I extends string>(id: I, rarity: Rarity, series: Series = 'everyday') =>
@@ -33,6 +34,8 @@ const back = <I extends string>(id: I, rarity: Rarity, series: Series) =>
   ({ id, slot: 'back', rarity, series, zones: ['back'] }) as const satisfies ItemSpec<'back', I>
 const skin = <I extends string>(id: I, rarity: Rarity, series: Series) =>
   ({ id, slot: 'skin', rarity, series, zones: ['body'] }) as const satisfies ItemSpec<'skin', I>
+const wholeFigure = <I extends string>(id: I, series: Series) =>
+  ({ ...skin(id, 'legendary', series), covers: ['head', 'face'] }) as const satisfies ItemSpec<'skin', I>
 
 // Registry order is presentation order and also decides which item a name draws within its rarity.
 export const items = [
@@ -109,7 +112,9 @@ export const items = [
   skin('bumblebee', 'epic', 'critters'), skin('aurora', 'epic', 'nature'), skin('terminal', 'epic', 'dev'), skin('patina', 'epic', 'nature'),
   skin('candy', 'epic', 'everyday'), skin('racer', 'epic', 'everyday'), skin('plush-fleece', 'epic', 'costume'),
   skin('holographic', 'legendary', 'tech'), skin('galaxy', 'legendary', 'fantasy'), skin('thermal', 'legendary', 'tech'),
-  skin('prism', 'legendary', 'tech'), skin('void', 'legendary', 'fantasy'), skin('afterglow', 'legendary', 'nature'), skin('blue-hour', 'legendary', 'nature'),
+  skin('prism', 'legendary', 'tech'), skin('void', 'legendary', 'fantasy'),
+  wholeFigure('afterglow', 'nature'), wholeFigure('blue-hour', 'nature'),
+  wholeFigure('pixel', 'dev'), wholeFigure('ghost', 'fantasy'), wholeFigure('laser-sticker', 'everyday'),
   skin('waistcoat', 'uncommon', 'steampunk'), skin('deepstone-runes', 'rare', 'arcane'), skin('brass-plating', 'rare', 'steampunk'),
   skin('rain-jacket', 'epic', 'cyberpunk'), skin('moonsilver-mail', 'epic', 'arcane'),
 ] as const
@@ -128,6 +133,10 @@ export type SkinId = ItemOf<'skin'>
 const byId = new Map<string, Item>(items.map(item => [item.id, item]))
 export function itemOf(id: ItemId): Item { return byId.get(id)! }
 export function isItemId(id: string): id is ItemId { return byId.has(id) }
+export function coveredSlots(skin: string): readonly Slot[] {
+  const item = byId.get(skin)
+  return item && 'covers' in item ? item.covers : []
+}
 export function itemsOf<S extends Slot>(slot: S): Extract<Item, { slot: S }>[] {
   return items.filter((item): item is Extract<Item, { slot: S }> => item.slot === slot)
 }
