@@ -372,7 +372,8 @@ internal static class WorkspaceStateSchema
                                     summary_call_id, summary_namespace, summary_tool_name);
                 CREATE INDEX IF NOT EXISTS idx_thread_items_unfinished_commands
                     ON thread_items(thread_id, rollout_ordinal)
-                    WHERE item_type = 3 AND json_extract(item_json, '$.status') <> 'Completed';
+                    WHERE item_type = 3
+                      AND CASE WHEN json_valid(item_json) THEN json_extract(item_json, '$.status') <> 'Completed' ELSE 1 END;
                 """;
         WorkspaceStateDatabase.InitializeStage(logger, "workspace-state-indexes", () => usageIndexes.ExecuteNonQuery());
     }

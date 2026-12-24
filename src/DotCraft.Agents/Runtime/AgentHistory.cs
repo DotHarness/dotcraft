@@ -25,7 +25,11 @@ internal sealed class AgentInvocationHistory(
     public bool LoopObserved { get; set; }
     public IReadOnlyList<ChatMessage>? ResponseMessages => _responseMessages;
 
-    public async ValueTask AppendAsync(IEnumerable<ChatMessage> messages, CancellationToken ct, bool stampOrigin = true)
+    public async ValueTask AppendAsync(
+        IEnumerable<ChatMessage> messages,
+        CancellationToken ct,
+        bool stampOrigin = true,
+        bool recordAsResponse = true)
     {
         var batch = messages.Select(message =>
         {
@@ -34,7 +38,7 @@ internal sealed class AgentInvocationHistory(
             return message.Clone();
         }).ToArray();
         if (batch.Length == 0) return;
-        if (stampOrigin && _responseMessages is not null)
+        if (recordAsResponse && _responseMessages is not null)
             _responseMessages.AddRange(batch);
         if (observer is not null)
             await observer.OnHistoryChangedAsync(new AgentHistoryUpdate(batch), ct);
@@ -79,6 +83,9 @@ internal static class AgentHistoryRuntimeScope
         return new RestoreScope(() => Ambient.Value = previous);
     }
 
-    public static ValueTask AppendAsync(IEnumerable<ChatMessage> messages, CancellationToken ct) =>
-        Current?.AppendAsync(messages, ct) ?? ValueTask.CompletedTask;
+    public static ValueTask AppendAsync(
+        IEnumerable<ChatMessage> messages,
+        CancellationToken ct,
+        bool recordAsResponse = true) =>
+        Current?.AppendAsync(messages, ct, recordAsResponse: recordAsResponse) ?? ValueTask.CompletedTask;
 }

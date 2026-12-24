@@ -105,6 +105,7 @@ export function useForegroundThreadNavigation(props: Props) {
     const entry = readyWarmThread(warm, request.threadId)
     const isWarm = Boolean(entry && entry.target.workspaceKey === workspaceKey
       && entry.target.connectionKey === connectionKey && entry.target.connectionId === connectionId)
+    if (!isWarm && request.includeArchived) return
     const consumed = useUIStore.getState().consumePendingProjectThreadOpen(
       workspaceKey, [request.threadId], request.requestId
     )

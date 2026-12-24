@@ -107,7 +107,9 @@ public sealed class PluginDiscoveryService(
         var additional = new List<DiscoveredPlugin>();
 
         LogStage("plugin-local-manifests");
-        var builtInDiscovery = new BuiltInPluginCatalog(builtInPluginSourceRoots, config.Plugins, craftHome).Discover();
+        var registryWatchedPaths = new List<string>();
+        var builtInDiscovery = new BuiltInPluginCatalog(builtInPluginSourceRoots, config.Plugins, craftHome)
+            .Discover(registryWatchedPaths);
         diagnostics.AddRange(builtInDiscovery.Diagnostics);
         foreach (var entry in builtInDiscovery.Plugins)
         {
@@ -135,11 +137,14 @@ public sealed class PluginDiscoveryService(
             AdditionalCatalogEntries = projected.Skip(discovered.Count).ToArray()
         };
         LogStage("plugin-dependency-projection");
-        StoreCachedDiscovery(
-            cacheKey,
-            result,
-            CollectWatchedPaths(config, workspacePath, botPath, result),
-            CollectDesktopTreeStamps(result));
+        if (!result.Diagnostics.Any(static diagnostic => diagnostic.Severity == PluginDiagnosticSeverity.Error))
+        {
+            StoreCachedDiscovery(
+                cacheKey,
+                result,
+                CollectWatchedPaths(config, workspacePath, botPath, result, registryWatchedPaths),
+                CollectDesktopTreeStamps(result));
+        }
         return result;
 
         void LogStage(string stage)
@@ -399,7 +404,8 @@ public sealed class PluginDiscoveryService(
         AppConfig config,
         string workspacePath,
         string botPath,
-        PluginDiscoveryResult result)
+        PluginDiscoveryResult result,
+        IReadOnlyList<string> registryWatchedPaths)
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var paths = new HashSet<string>(comparer)
@@ -434,6 +440,12 @@ public sealed class PluginDiscoveryService(
                 paths.Add(Path.GetFullPath(root));
         }
 
+        foreach (var path in registryWatchedPaths)
+        {
+            if (!string.IsNullOrWhiteSpace(path))
+                paths.Add(Path.GetFullPath(path));
+        }
+
         foreach (var plugin in result.CatalogEntries)
         {
             if (!string.IsNullOrWhiteSpace(plugin.SourceRoot))
@@ -447,6 +459,13 @@ public sealed class PluginDiscoveryService(
             }
             if (!string.IsNullOrWhiteSpace(plugin.Manifest.ManifestPath))
                 paths.Add(Path.GetFullPath(plugin.Manifest.ManifestPath));
+            if (plugin.Manifest.Settings is { } settings)
+                paths.Add(Path.GetFullPath(settings.Path));
+            if (plugin.Manifest.Channel is { } channel)
+            {
+                paths.Add(Path.GetFullPath(channel.ManifestPath));
+                paths.Add(Path.GetFullPath(channel.EntryPath));
+            }
         }
 
         var stamps = new PathStamp[paths.Count];
@@ -513,7 +532,7 @@ public sealed class PluginDiscoveryService(
             signature = PluginContentTree.ReadMetadata(outputRoot).Signature;
             return true;
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             signature = string.Empty;
             return false;

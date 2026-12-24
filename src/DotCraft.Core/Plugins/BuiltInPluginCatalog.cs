@@ -13,10 +13,12 @@ public sealed class BuiltInPluginCatalog(
     /// <summary>
     /// Discovers installable built-in plugins from bundled roots and configured marketplaces.
     /// </summary>
-    public PluginDiscoveryResult Discover()
+    public PluginDiscoveryResult Discover() => Discover(watchedPaths: null);
+
+    internal PluginDiscoveryResult Discover(ICollection<string>? watchedPaths)
     {
         var diagnostics = new List<PluginDiagnostic>();
-        var sources = BuiltInPluginSourceResolver.Discover(sourceRoots, diagnostics, pluginsConfig, craftHome);
+        var sources = BuiltInPluginSourceResolver.Discover(sourceRoots, diagnostics, pluginsConfig, craftHome, watchedPaths);
         var plugins = sources
             .Select(source => new DiscoveredPlugin(
                 source.Manifest,

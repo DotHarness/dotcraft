@@ -128,13 +128,26 @@ internal sealed partial class ThreadHistoryProjectionStore
         CancellationToken ct)
     {
         await EnsureCurrentAsync(threadId, rolloutPath, ct).ConfigureAwait(false);
+        try
+        {
+            return QueryUnfinishedCommandItems(threadId);
+        }
+        catch (JsonException)
+        {
+            await RebuildCurrentAsync(threadId, rolloutPath, ct).ConfigureAwait(false);
+            return QueryUnfinishedCommandItems(threadId);
+        }
+    }
+
+    private List<ThreadHistoryItem> QueryUnfinishedCommandItems(string threadId)
+    {
         using var connection = stateDatabase.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT turn_id, item_json FROM thread_items
             WHERE thread_id = $thread_id
               AND item_type = 3
-              AND json_extract(item_json, '$.status') <> 'Completed'
+              AND CASE WHEN json_valid(item_json) THEN json_extract(item_json, '$.status') <> 'Completed' ELSE 1 END
             ORDER BY rollout_ordinal
             """;
         command.Parameters.AddWithValue("$thread_id", threadId);

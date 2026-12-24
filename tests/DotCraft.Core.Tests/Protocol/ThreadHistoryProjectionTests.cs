@@ -221,6 +221,42 @@ public sealed partial class ThreadHistoryProjectionTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadUnfinishedCommandItemsAsync_RepairsMalformedItemJsonWithoutBlockingWorkspaceOpen()
+    {
+        var thread = CreateThread(turnCount: 1, itemsPerTurn: 1);
+        var turn = thread.Turns[0];
+        turn.Items.Add(new SessionItem
+        {
+            Id = "cmd_running",
+            TurnId = turn.Id,
+            Type = ItemType.CommandExecution,
+            Status = ItemStatus.Streaming,
+            CreatedAt = turn.StartedAt.AddMilliseconds(3),
+            Payload = new CommandExecutionPayload { Command = "sleep 5" }
+        });
+        await _store.SaveThreadAsync(thread);
+
+        using (var connection = new WorkspaceStateDatabase(_root).OpenConnection())
+        {
+            using var corrupt = connection.CreateCommand();
+            corrupt.CommandText = """
+                DROP INDEX IF EXISTS idx_thread_items_unfinished_commands;
+                UPDATE thread_items SET item_json = '{malformed' WHERE thread_id = $thread_id AND item_id = 'cmd_running';
+                """;
+            corrupt.Parameters.AddWithValue("$thread_id", thread.Id);
+            corrupt.ExecuteNonQuery();
+        }
+
+        using (var reopened = new WorkspaceStateDatabase(_root).OpenConnection())
+        {
+            Assert.Contains("idx_thread_items_unfinished_commands", ReadNames(reopened, "index"));
+        }
+
+        var unfinished = await _store.ReadUnfinishedCommandItemsAsync(thread.Id);
+        Assert.Equal(["cmd_running"], unfinished.Select(static entry => entry.Item.Id));
+    }
+
+    [Fact]
     public async Task ProviderHistoryPayload_IsSkippedWithoutEnteringProjection()
     {
         var thread = CreateThread(turnCount: 1, itemsPerTurn: 1);

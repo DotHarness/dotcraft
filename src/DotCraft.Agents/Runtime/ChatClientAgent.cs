@@ -117,7 +117,7 @@ public sealed class ChatClientAgent
             runOptions?.HistoryObserver,
             _options.MessageOrigin,
             trackResponseMessages: _contextProviders.Count > 0);
-        await invocationHistory.AppendAsync(inputMessages, cancellationToken, stampOrigin: false);
+        await invocationHistory.AppendAsync(inputMessages, cancellationToken, stampOrigin: false, recordAsResponse: false);
         Exception? failure = null;
         var completed = false;
         IList<ChatMessage>? aggregatedMessages = null;
@@ -225,7 +225,7 @@ public sealed class ChatClientAgent
 
         ChatResponse response;
         var invocationHistory = new AgentInvocationHistory(history, runOptions?.HistoryObserver, _options.MessageOrigin);
-        await invocationHistory.AppendAsync(inputMessages, cancellationToken, stampOrigin: false);
+        await invocationHistory.AppendAsync(inputMessages, cancellationToken, stampOrigin: false, recordAsResponse: false);
         try
         {
             using var historyScope = AgentHistoryRuntimeScope.Set(invocationHistory);

@@ -402,7 +402,7 @@ export function useThreadRestoration(
         startWelcome()
       }
     }).catch(error => {
-      if (preview && readAppServerErrorFields(error).rpcCode !== -32010) {
+      if (preview && !isStartupRestoredThread(threadId) && readAppServerErrorFields(error).rpcCode !== -32010) {
         void preview.then(result => {
           if (result.thread.status === 'archived') {
             applyArchivedPreview(result)
