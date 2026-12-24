@@ -452,4 +452,48 @@ describe('DesktopAppServerClient', () => {
       vi.useRealTimers()
     }
   })
+
+  it('invalidates in-flight catalog reads on config/changed notifications', async () => {
+    const first = client.sendRequest('mcpServerStatus/list', {})
+    const wire1 = await readRequest()
+    expect(wire1.method).toBe('mcpServerStatus/list')
+
+    let refreshed!: Promise<unknown>
+    const notified = new Promise<void>(resolve => {
+      client.onNotification((method) => {
+        if (method !== 'config/changed') return
+        refreshed = client.sendRequest('mcpServerStatus/list', {})
+        resolve()
+      })
+    })
+
+    push({ jsonrpc: '2.0', method: 'config/changed', params: { regions: ['mcp'] } })
+    await notified
+
+    const wire2 = await readRequest()
+    expect(wire2.method).toBe('mcpServerStatus/list')
+    expect(wire2.id).not.toBe(wire1.id)
+
+    push({ jsonrpc: '2.0', id: wire1.id, result: { rev: 1 } })
+    push({ jsonrpc: '2.0', id: wire2.id, result: { rev: 2 } })
+    await expect(first).resolves.toEqual({ rev: 1 })
+    await expect(refreshed).resolves.toEqual({ rev: 2 })
+  })
+
+  it('does not retry a coalesced read when the server returns a JSON-RPC error mentioning timed out', async () => {
+    const errors: unknown[] = []
+    const pending = client.sendRequest('model/list', {}, null, undefined, undefined, error => errors.push(error))
+    const wire = await readRequest()
+    expect(wire.method).toBe('model/list')
+
+    push({ jsonrpc: '2.0', id: wire.id, error: { code: -32000, message: 'Upstream model catalog timed out' } })
+    await expect(pending).rejects.toThrow(/timed out/)
+    expect(errors).toHaveLength(1)
+
+    const marker = client.sendRequest('fixture/after-server-timeout', {})
+    const nextWire = await readRequest()
+    expect(nextWire.method).toBe('fixture/after-server-timeout')
+    push({ jsonrpc: '2.0', id: nextWire.id, result: {} })
+    await marker
+  })
 })

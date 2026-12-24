@@ -30,14 +30,17 @@ const COALESCED_READ_METHODS = new Set([
 ])
 
 const NOTIFICATION_INVALIDATIONS: Record<string, readonly string[]> = {
+  'config/changed': [...BACKGROUND_METHODS],
   'mcpServer/startupStatus/updated': ['mcp/list', 'mcpServerStatus/list'],
   'mcpServer/oauthLogin/completed': ['mcp/list', 'mcpServerStatus/list'],
-  'plugin/snapshot/updated': ['plugin/list', 'skills/list'],
+  'plugin/snapshot/updated': [...BACKGROUND_METHODS],
   'automation/updated': ['automation/list'],
   'automation/run/updated': ['automation/list'],
   'provider/auth/updated': ['provider/list', 'model/list'],
   'turn/started': ['thread/list', 'thread/read', 'thread/turns/list'],
-  'turn/completed': ['thread/list', 'thread/read', 'thread/turns/list']
+  'turn/completed': ['thread/list', 'thread/read', 'thread/turns/list'],
+  'turn/failed': ['thread/list', 'thread/read', 'thread/turns/list'],
+  'turn/cancelled': ['thread/list', 'thread/read', 'thread/turns/list']
 }
 
 const THREAD_READ_METHODS = new Set(['thread/list', 'thread/read', 'thread/turns/list'])
@@ -217,7 +220,7 @@ export class ClientRequestQueue {
       return
     }
 
-    const wireTimeoutMs = computeWireTimeoutMs(entry.waiters)
+    const { timeoutMs: wireTimeoutMs, deadlineMs: dispatchedDeadlineMs } = computeWireBudget(entry.waiters)
     if (wireTimeoutMs !== null && wireTimeoutMs <= 0) {
       this.failEntry(entry, createQueueTimeoutError(entry.method, 0))
       return
@@ -231,7 +234,7 @@ export class ClientRequestQueue {
       for (const waiter of entry.waiters) waiter.onResponse?.(result)
     }
     const notifyErrors = (error: unknown): void => {
-      if (shouldRedispatchAfterTimeout(entry, error)) return
+      if (shouldRedispatchAfterTimeout(entry, error, dispatchedDeadlineMs)) return
       for (const waiter of entry.waiters) waiter.onError?.(error)
     }
 
@@ -247,7 +250,7 @@ export class ClientRequestQueue {
         entry.waiters.clear()
       },
       (error) => {
-        if (shouldRedispatchAfterTimeout(entry, error)) {
+        if (shouldRedispatchAfterTimeout(entry, error, dispatchedDeadlineMs)) {
           redispatch = true
           return
         }
@@ -304,18 +307,24 @@ export class ClientRequestQueue {
   }
 }
 
-function shouldRedispatchAfterTimeout(entry: PendingEntry, error: unknown): boolean {
-  if (entry.coalesceKey === null || entry.waiters.size === 0) return false
-  if (!isTimeoutError(error)) return false
-  const remaining = computeWireTimeoutMs(entry.waiters)
-  return remaining === null || remaining > 0
+function shouldRedispatchAfterTimeout(
+  entry: PendingEntry,
+  error: unknown,
+  dispatchedDeadlineMs: number | null
+): boolean {
+  if (entry.coalesceKey === null || dispatchedDeadlineMs === null || entry.waiters.size === 0) return false
+  if (!isWireTimeoutError(error)) return false
+  const now = Date.now()
+  for (const waiter of entry.waiters) {
+    if (waiter.deadlineMs === null || (waiter.deadlineMs > dispatchedDeadlineMs && waiter.deadlineMs > now)) {
+      return true
+    }
+  }
+  return false
 }
 
-function isTimeoutError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  return error.name === 'TimeoutError'
-    || error.name === 'RequestTimeoutError'
-    || /\btimed?\s*out\b/i.test(error.message)
+function isWireTimeoutError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'RequestTimeoutError'
 }
 
 function clearWaiterTimer(waiter: RequestWaiter): void {
@@ -325,13 +334,16 @@ function clearWaiterTimer(waiter: RequestWaiter): void {
   }
 }
 
-function computeWireTimeoutMs(waiters: Set<RequestWaiter>): number | null {
-  let maxRemaining = 0
+function computeWireBudget(waiters: Set<RequestWaiter>): { timeoutMs: number | null; deadlineMs: number | null } {
+  let maxDeadline = 0
   for (const waiter of waiters) {
-    if (waiter.deadlineMs === null) return null
-    maxRemaining = Math.max(maxRemaining, waiter.deadlineMs - Date.now())
+    if (waiter.deadlineMs === null) return { timeoutMs: null, deadlineMs: null }
+    maxDeadline = Math.max(maxDeadline, waiter.deadlineMs)
   }
-  return maxRemaining
+  return {
+    timeoutMs: maxDeadline - Date.now(),
+    deadlineMs: maxDeadline
+  }
 }
 
 function createQueueTimeoutError(method: string, timeoutMs: number): Error {
