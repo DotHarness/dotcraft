@@ -30,14 +30,14 @@
 }
 
 .header {
-  display: inline-flex;
+  display: flex;
   width: fit-content;
   max-width: 100%;
   min-width: 0;
   align-items: center;
   align-self: flex-start;
   gap: 6px;
-  padding: 3px 0;
+  padding: 0;
   border: none;
   border-radius: 0;
   background: transparent;

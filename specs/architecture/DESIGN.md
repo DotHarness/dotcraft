@@ -105,7 +105,7 @@ components:
   turn-activity-status:
     color: "{colors.text-dimmed}"
     typography: "conversation body, regular, tabular numerals"
-    padding: "3px 0, content-width inline label flush with tool-row and reply text"
+    padding: "0, content-width inline label flush with tool-row and reply text"
     divider: "none, left-aligned inline status/disclosure row without horizontal hairlines"
     spacing: "16px from the header to expanded activity or final response content"
     behavior: "Shown once work items appear, or when stopped or woken by a background task. Omitted while waiting for the first work item and on direct replies without process items. Final answer enables collapse, and cancellation keeps output expanded."

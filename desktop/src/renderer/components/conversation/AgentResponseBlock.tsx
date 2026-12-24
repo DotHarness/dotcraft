@@ -616,7 +616,7 @@ function ConversationNodeFlow({
         const previous = nodes[index - 1]
         const marginTop =
           index > 0
-            ? previous?.kind === 'tool' || entry.kind === 'tool'
+            ? previous?.kind === 'tool' && entry.kind === 'tool'
               ? 'var(--conversation-tool-run-gap)'
               : defaultGap
             : undefined

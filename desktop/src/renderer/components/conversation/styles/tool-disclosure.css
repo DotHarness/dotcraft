@@ -13,14 +13,14 @@
 .dc-tool-row > summary,
 .dc-tool-row-static,
 .dc-thinking-row {
-  display: inline-flex;
+  display: flex;
   width: fit-content;
   max-width: 100%;
   min-width: 0;
   height: calc-size(auto, round(up, size, 1px));
   align-items: center;
   align-self: flex-start;
-  padding: 3px 0;
+  padding: 0;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -148,7 +148,7 @@
 
 .dc-tool-panel {
   min-width: 0;
-  padding: 2px 0 6px;
+  padding: 5px 0 6px;
   color: var(--text-secondary);
   font-size: var(--conversation-secondary-size);
   line-height: var(--conversation-line-height);
@@ -180,8 +180,10 @@
 .dc-tool-children {
   display: flex;
   flex-direction: column;
+  gap: 6px;
   max-height: 224px;
   margin: 0 0 4px;
+  padding: 3px 0;
   overflow-y: auto;
   mask-image: linear-gradient(
     to bottom,
@@ -318,7 +320,7 @@
 }
 
 .dc-subagent-chips {
-  padding: 3px 0;
+  padding: 0;
   color: var(--text-dimmed);
   font-size: var(--conversation-font-size);
   line-height: var(--conversation-line-height);

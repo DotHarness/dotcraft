@@ -3,7 +3,7 @@
   min-width: 0;
   align-items: center;
   gap: 6px;
-  padding: 3px 0;
+  padding: 0;
   color: var(--text-dimmed);
   font-size: var(--conversation-font-size);
   line-height: var(--conversation-line-height);
