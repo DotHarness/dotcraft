@@ -241,4 +241,81 @@ describe('DesktopAppServerClient', () => {
     await expect(plugins).resolves.toBeDefined()
     await expect(models).resolves.toBeDefined()
   })
+
+  it('coalesces renderer-style reads carrying onResponse and onError hooks and queues automation/list', async () => {
+    const resume = client.sendRequest('thread/resume', { threadId: 't-2' })
+    const resumeWire = await readRequest()
+    expect(resumeWire.method).toBe('thread/resume')
+
+    const okCallbacks: unknown[] = []
+    const errCallbacks: unknown[] = []
+    const auto1 = client.sendRequest('automation/list', { scope: 'workspace' }, undefined, undefined,
+      result => okCallbacks.push(result), error => errCallbacks.push(error))
+    const auto2 = client.sendRequest('automation/list', { scope: 'workspace' }, undefined, undefined,
+      result => okCallbacks.push(result), error => errCallbacks.push(error))
+
+    const err1Callbacks: unknown[] = []
+    const err2Callbacks: unknown[] = []
+    const read1 = client.sendRequest('thread/read', { threadId: 't-err' }, undefined, undefined,
+      undefined, error => err1Callbacks.push(error))
+    const read2 = client.sendRequest('thread/read', { threadId: 't-err' }, undefined, undefined,
+      undefined, error => err2Callbacks.push(error))
+
+    const readWire = await readRequest()
+    expect(readWire.method).toBe('thread/read')
+    push({ jsonrpc: '2.0', id: readWire.id, error: { code: -32010, message: 'Thread not found' } })
+    await expect(read1).rejects.toThrow(/Thread not found/)
+    await expect(read2).rejects.toThrow(/Thread not found/)
+    expect(err1Callbacks).toHaveLength(1)
+    expect(err2Callbacks).toHaveLength(1)
+
+    push({
+      jsonrpc: '2.0',
+      id: resumeWire.id,
+      result: { thread: { id: 't-2' }, currentState: { turnId: null, turnStatus: 'idle' } }
+    })
+    await resume
+
+    const autoWire = await readRequest()
+    expect(autoWire.method).toBe('automation/list')
+    push({ jsonrpc: '2.0', id: autoWire.id, result: { automations: [] } })
+    await expect(auto1).resolves.toEqual({ automations: [] })
+    await expect(auto2).resolves.toEqual({ automations: [] })
+    expect(okCallbacks).toEqual([{ automations: [] }, { automations: [] }])
+    expect(errCallbacks).toEqual([])
+  })
+
+  it('expires queued background requests before sending them when their deadline elapses', async () => {
+    vi.useFakeTimers()
+    try {
+      const resume = client.sendRequest('thread/resume', { threadId: 't-slow' }, null)
+      const resumeWire = await readRequest()
+      expect(resumeWire.method).toBe('thread/resume')
+
+      const expiredErrors: unknown[] = []
+      const providerList = client.sendRequest('provider/list', {}, 1_000, undefined, undefined,
+        error => expiredErrors.push(error))
+      const outcome = providerList.then(value => ({ value }), error => ({ error }))
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      const settled = await outcome
+      expect('error' in settled).toBe(true)
+      expect(expiredErrors).toHaveLength(1)
+
+      push({
+        jsonrpc: '2.0',
+        id: resumeWire.id,
+        result: { thread: { id: 't-slow' }, currentState: { turnId: null, turnStatus: 'idle' } }
+      })
+      await resume
+
+      const marker = client.sendRequest('fixture/after-expire', {})
+      const nextWire = await readRequest()
+      expect(nextWire.method).toBe('fixture/after-expire')
+      push({ jsonrpc: '2.0', id: nextWire.id, result: {} })
+      await marker
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -82,7 +82,7 @@ class DesktopStreamTransport implements Transport {
 export class DesktopAppServerClient extends EventEmitter {
   private readonly wire: DotCraftWireClient
   private readonly browserSubscriptions: BrowserTurnSubscriptions
-  private readonly requestQueue = new ClientRequestQueue()
+  private readonly requestQueue: ClientRequestQueue
   private readonly initializeTimeoutMs: number | null
   private readonly remoteHost: boolean
   private notificationCallbacks: NotificationCallback[] = []
@@ -103,9 +103,11 @@ export class DesktopAppServerClient extends EventEmitter {
       : new DesktopStreamTransport(stdoutOrTransport, stdinOrUndefined!)
     this.initializeTimeoutMs = options.initializeTimeoutMs ?? INITIALIZE_REQUEST_TIMEOUT_MS
     this.remoteHost = options.remoteHost ?? false
+    const defaultTimeoutMs = options.defaultTimeoutMs ?? 30_000
+    this.requestQueue = new ClientRequestQueue(defaultTimeoutMs)
     this.wire = new DotCraftWireClient(transport, {
       autoReconnect: options.autoReconnect ?? false,
-      defaultTimeoutMs: options.defaultTimeoutMs ?? 30_000,
+      defaultTimeoutMs,
       initializeTimeoutMs: this.initializeTimeoutMs
     })
     this.browserSubscriptions = new BrowserTurnSubscriptions(
@@ -201,14 +203,14 @@ export class DesktopAppServerClient extends EventEmitter {
       return await this.requestQueue.enqueue(
         method,
         params,
-        (onQueuedResponse) => this.browserSubscriptions.request(
+        (onQueuedResponse, onQueuedError, wireTimeoutMs) => this.browserSubscriptions.request(
           method,
           params,
-          hook => this.wire.requestRaw<T>(method, params, requestTimeoutMs, { onResponse: hook, onError }),
+          hook => this.wire.requestRaw<T>(method, params, wireTimeoutMs, { onResponse: hook, onError: onQueuedError }),
           attachmentOwner,
           onQueuedResponse
         ),
-        { coalesce: attachmentOwner === undefined && onError === undefined, onResponse }
+        { coalesce: attachmentOwner === undefined, timeoutMs: requestTimeoutMs, onResponse, onError }
       )
     } catch (error) {
       throw normalizeDesktopRpcError(error)

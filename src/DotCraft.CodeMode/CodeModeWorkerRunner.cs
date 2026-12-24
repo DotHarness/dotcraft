@@ -21,7 +21,7 @@ public static class CodeModeWorkerRunner
         await using var errorWriter = new StreamWriter(error, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
         await using var connection = new ScriptProtocolConnection(input, output, new CodeModeLimits().MaxFrameBytes);
         var cells = new ConcurrentDictionary<string, WorkerCell>(StringComparer.Ordinal);
-        var catalogs = new ConcurrentDictionary<string, (string ToolsJson, string AliasesJson)>(StringComparer.Ordinal);
+        (string Id, string ToolsJson, string AliasesJson)? latestCatalog = null;
         var running = new ConcurrentDictionary<Task, byte>();
         try
         {
@@ -39,14 +39,14 @@ public static class CodeModeWorkerRunner
                         var toolsJson = syncPayload["toolsJson"]?.GetValue<string>()
                             ?? throw new ScriptProtocolException("protocol_message_invalid", "catalog.sync requires toolsJson.");
                         var aliasesJson = syncPayload["aliasesJson"]?.GetValue<string>() ?? "{}";
-                        catalogs[catalogId] = (toolsJson, aliasesJson);
+                        latestCatalog = (catalogId, toolsJson, aliasesJson);
                         break;
                     case CodeModeProtocol.CellStart:
                         var cell = new WorkerCell(
                             frame.Scope,
                             frame.Payload as JsonObject
                                 ?? throw new ScriptProtocolException("protocol_message_invalid", "cell.start requires an object payload."),
-                            catalogs);
+                            latestCatalog);
                         if (!cells.TryAdd(cell.Id, cell))
                             throw new ScriptProtocolException("protocol_cell_duplicate", $"Cell '{cell.Id}' is already running.");
                         var task = Task.Factory.StartNew(
@@ -268,14 +268,14 @@ public static class CodeModeWorkerRunner
         public WorkerCell(
             string id,
             JsonObject payload,
-            ConcurrentDictionary<string, (string ToolsJson, string AliasesJson)>? catalogs = null)
+            (string Id, string ToolsJson, string AliasesJson)? latestCatalog = null)
         {
             Id = id;
             Source = payload["source"]?.GetValue<string>()
                 ?? throw new ScriptProtocolException("protocol_message_invalid", "cell.start requires source.");
             if (payload["catalogId"]?.GetValue<string>() is { } catalogId)
             {
-                if (catalogs is null || !catalogs.TryGetValue(catalogId, out var synced))
+                if (latestCatalog is not { } synced || !string.Equals(synced.Id, catalogId, StringComparison.Ordinal))
                     throw new ScriptProtocolException("protocol_message_invalid", $"cell.start references unknown catalog '{catalogId}'.");
                 ToolsJson = synced.ToolsJson;
                 AliasesJson = synced.AliasesJson;

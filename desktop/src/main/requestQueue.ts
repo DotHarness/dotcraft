@@ -15,7 +15,8 @@ const BACKGROUND_METHODS = new Set([
   'model/list',
   'skills/list',
   'mcp/list',
-  'automations/list',
+  'mcpServerStatus/list',
+  'automation/list',
   'provider/list',
   'command/list'
 ])
@@ -33,12 +34,14 @@ const MAX_CONCURRENT_BACKGROUND = 4
 interface CoalescedEntry {
   promise: Promise<unknown>
   onResponses: ((result: unknown) => void)[]
+  onErrors: ((error: unknown) => void)[]
 }
 
 interface QueuedBackgroundTask {
-  key: string | null
   run: () => void
+  expire: () => void
   reject: (error: Error) => void
+  timer: ReturnType<typeof setTimeout> | null
 }
 
 export function classifyRequestPriority(method: string): RequestPriority {
@@ -53,13 +56,21 @@ export class ClientRequestQueue {
   private activeCritical = 0
   private activeBackground = 0
 
+  constructor(private readonly defaultTimeoutMs = 30_000) {}
+
   enqueue<T>(
     method: string,
     params: unknown,
-    dispatch: (onResponse?: (result: T) => void) => Promise<T>,
+    dispatch: (
+      onResponse?: (result: T) => void,
+      onError?: (error: unknown) => void,
+      timeoutMs?: number | null
+    ) => Promise<T>,
     options?: {
       coalesce?: boolean
+      timeoutMs?: number | null
       onResponse?: (result: T) => void
+      onError?: (error: unknown) => void
     }
   ): Promise<T> {
     const isRead = COALESCED_READ_METHODS.has(method)
@@ -67,12 +78,18 @@ export class ClientRequestQueue {
       this.inFlightReads.clear()
     }
 
-    const coalesceKey = isRead && options?.coalesce !== false ? buildCoalesceKey(method, params) : null
+    const effectiveTimeoutMs = options?.timeoutMs === undefined ? this.defaultTimeoutMs : options.timeoutMs
+    const coalesceKey = isRead && options?.coalesce !== false
+      ? buildCoalesceKey(method, params, effectiveTimeoutMs)
+      : null
     if (coalesceKey !== null) {
       const existing = this.inFlightReads.get(coalesceKey)
       if (existing) {
         if (options?.onResponse) {
           existing.onResponses.push(options.onResponse as (result: unknown) => void)
+        }
+        if (options?.onError) {
+          existing.onErrors.push(options.onError)
         }
         return existing.promise as Promise<T>
       }
@@ -82,6 +99,10 @@ export class ClientRequestQueue {
     const onResponses: ((result: unknown) => void)[] = options?.onResponse
       ? [options.onResponse as (result: unknown) => void]
       : []
+    const onErrors: ((error: unknown) => void)[] = options?.onError ? [options.onError] : []
+    const deadlineMs = typeof effectiveTimeoutMs === 'number' && Number.isFinite(effectiveTimeoutMs)
+      ? Date.now() + Math.max(0, effectiveTimeoutMs)
+      : null
 
     let resolveOuter!: (value: T) => void
     let rejectOuter!: (reason: unknown) => void
@@ -90,9 +111,21 @@ export class ClientRequestQueue {
       rejectOuter = reject
     })
 
-    const entry: CoalescedEntry = { promise, onResponses }
+    const entry: CoalescedEntry = { promise, onResponses, onErrors }
     if (coalesceKey !== null) {
       this.inFlightReads.set(coalesceKey, entry)
+    }
+
+    const clearCoalesced = (): void => {
+      if (coalesceKey !== null && this.inFlightReads.get(coalesceKey) === entry) {
+        this.inFlightReads.delete(coalesceKey)
+      }
+    }
+
+    const failLocally = (error: Error): void => {
+      clearCoalesced()
+      for (const callback of onErrors) callback(error)
+      rejectOuter(error)
     }
 
     const notifyResponses = onResponses.length > 0 || coalesceKey !== null
@@ -100,22 +133,33 @@ export class ClientRequestQueue {
         for (const callback of onResponses) callback(result)
       }
       : undefined
+    const notifyErrors = onErrors.length > 0 || coalesceKey !== null
+      ? (error: unknown): void => {
+        for (const callback of onErrors) callback(error)
+      }
+      : undefined
 
     const execute = (): void => {
+      let wireTimeoutMs = options?.timeoutMs
+      if (deadlineMs !== null) {
+        const remainingMs = deadlineMs - Date.now()
+        if (remainingMs <= 0) {
+          failLocally(createQueueTimeoutError(method, effectiveTimeoutMs!))
+          return
+        }
+        wireTimeoutMs = remainingMs
+      }
+
       if (priority === 'critical') this.activeCritical += 1
       else if (priority === 'background') this.activeBackground += 1
 
-      dispatch(notifyResponses).then(
+      dispatch(notifyResponses, notifyErrors, wireTimeoutMs).then(
         (result) => {
-          if (coalesceKey !== null && this.inFlightReads.get(coalesceKey) === entry) {
-            this.inFlightReads.delete(coalesceKey)
-          }
+          clearCoalesced()
           resolveOuter(result)
         },
         (error) => {
-          if (coalesceKey !== null && this.inFlightReads.get(coalesceKey) === entry) {
-            this.inFlightReads.delete(coalesceKey)
-          }
+          clearCoalesced()
           rejectOuter(error)
         }
       ).finally(() => {
@@ -126,16 +170,38 @@ export class ClientRequestQueue {
     }
 
     if (priority === 'background' && (this.activeCritical > 0 || this.activeBackground >= MAX_CONCURRENT_BACKGROUND)) {
-      this.backgroundQueue.push({
-        key: coalesceKey,
-        run: execute,
-        reject: (error) => {
-          if (coalesceKey !== null && this.inFlightReads.get(coalesceKey) === entry) {
-            this.inFlightReads.delete(coalesceKey)
+      if (deadlineMs !== null && deadlineMs <= Date.now()) {
+        failLocally(createQueueTimeoutError(method, effectiveTimeoutMs!))
+        return promise
+      }
+      const task: QueuedBackgroundTask = {
+        run: () => {
+          if (task.timer !== null) {
+            clearTimeout(task.timer)
+            task.timer = null
           }
-          rejectOuter(error)
-        }
-      })
+          execute()
+        },
+        expire: () => {
+          task.timer = null
+          const index = this.backgroundQueue.indexOf(task)
+          if (index < 0) return
+          this.backgroundQueue.splice(index, 1)
+          failLocally(createQueueTimeoutError(method, effectiveTimeoutMs!))
+        },
+        reject: (error) => {
+          if (task.timer !== null) {
+            clearTimeout(task.timer)
+            task.timer = null
+          }
+          failLocally(error)
+        },
+        timer: null
+      }
+      if (deadlineMs !== null) {
+        task.timer = setTimeout(task.expire, Math.max(0, deadlineMs - Date.now()))
+      }
+      this.backgroundQueue.push(task)
     } else {
       execute()
     }
@@ -163,8 +229,14 @@ export class ClientRequestQueue {
   }
 }
 
-function buildCoalesceKey(method: string, params: unknown): string {
-  return `${method}\u0000${stableStringify(params)}`
+function createQueueTimeoutError(method: string, timeoutMs: number): Error {
+  const error = new Error(`Request '${method}' timed out after ${timeoutMs}ms while queued.`)
+  error.name = 'TimeoutError'
+  return error
+}
+
+function buildCoalesceKey(method: string, params: unknown, timeoutMs: number | null): string {
+  return `${method}\u0000${timeoutMs ?? 'none'}\u0000${stableStringify(params)}`
 }
 
 function stableStringify(value: unknown): string {

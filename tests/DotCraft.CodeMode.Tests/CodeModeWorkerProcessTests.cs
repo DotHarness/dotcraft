@@ -166,6 +166,20 @@ public sealed class CodeModeWorkerProcessTests
             Assert.Equal("1:function", (await worker.ReadAsync())["payload"]!["text"]!.GetValue<string>());
             Assert.Equal("completed", (await worker.ReadAsync())["payload"]!["outcome"]!.GetValue<string>());
         }
+
+        await worker.WriteAsync("worker", "catalog.sync", new JsonObject
+        {
+            ["catalogId"] = "cat-2",
+            ["toolsJson"] = """[{"name":"Beta","description":"Beta tool"}]""",
+            ["aliasesJson"] = """{}"""
+        });
+        var replaced = StartPayload("text(ALL_TOOLS[0].name);");
+        replaced.Remove("tools");
+        replaced.Remove("aliases");
+        replaced["catalogId"] = "cat-2";
+        await worker.WriteAsync("cell_3", "cell.start", replaced);
+        Assert.Equal("Beta", (await worker.ReadAsync())["payload"]!["text"]!.GetValue<string>());
+        Assert.Equal("completed", (await worker.ReadAsync())["payload"]!["outcome"]!.GetValue<string>());
     }
 
     [Fact]

@@ -53,9 +53,7 @@ public sealed class CodeModeWorkerHost(
         var (worker, session) = await AcquireCellAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (catalog is not null)
-                await worker.EnsureCatalogSyncedAsync(catalog, cancellationToken).ConfigureAwait(false);
-            await worker.Connection.WriteAsync(session.Id, CodeModeProtocol.CellStart, payload, cancellationToken).ConfigureAwait(false);
+            await worker.SendCellStartAsync(catalog, session.Id, payload, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -201,7 +199,7 @@ public sealed class CodeModeWorkerHost(
     {
         private readonly CancellationTokenSource _lifetime = new();
         private readonly SemaphoreSlim _catalogGate = new(1, 1);
-        private readonly HashSet<string> _syncedCatalogs = new(StringComparer.Ordinal);
+        private string? _syncedCatalogId;
         private readonly Lock _idleLock = new();
         private Timer? _idleTimer;
         private int _failed;
@@ -210,24 +208,30 @@ public sealed class CodeModeWorkerHost(
         public ConcurrentDictionary<string, CodeModeCellSession> Cells { get; } = new(StringComparer.Ordinal);
         public bool IsAlive => Volatile.Read(ref _failed) == 0;
 
-        public async Task EnsureCatalogSyncedAsync(CodeModeCatalogSnapshot catalog, CancellationToken cancellationToken)
+        public async Task SendCellStartAsync(
+            CodeModeCatalogSnapshot? catalog,
+            string cellId,
+            JsonObject payload,
+            CancellationToken cancellationToken)
         {
             await _catalogGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                if (_syncedCatalogs.Contains(catalog.Id))
-                    return;
-                await connection.WriteAsync(
-                    CodeModeProtocol.WorkerScope,
-                    CodeModeProtocol.CatalogSync,
-                    new JsonObject
-                    {
-                        ["catalogId"] = catalog.Id,
-                        ["toolsJson"] = catalog.ToolsJson,
-                        ["aliasesJson"] = catalog.AliasesJson
-                    },
-                    cancellationToken).ConfigureAwait(false);
-                _syncedCatalogs.Add(catalog.Id);
+                if (catalog is not null && !string.Equals(_syncedCatalogId, catalog.Id, StringComparison.Ordinal))
+                {
+                    await connection.WriteAsync(
+                        CodeModeProtocol.WorkerScope,
+                        CodeModeProtocol.CatalogSync,
+                        new JsonObject
+                        {
+                            ["catalogId"] = catalog.Id,
+                            ["toolsJson"] = catalog.ToolsJson,
+                            ["aliasesJson"] = catalog.AliasesJson
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                    _syncedCatalogId = catalog.Id;
+                }
+                await connection.WriteAsync(cellId, CodeModeProtocol.CellStart, payload, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
