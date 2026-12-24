@@ -318,4 +318,76 @@ describe('DesktopAppServerClient', () => {
       vi.useRealTimers()
     }
   })
+
+  it('invalidates in-flight MCP catalog reads before forwarding mcpServer/startupStatus/updated', async () => {
+    const firstList = client.sendRequest('mcp/list', {})
+    const firstStatus = client.sendRequest('mcpServerStatus/list', {})
+    const wireList1 = await readRequest()
+    const wireStatus1 = await readRequest()
+    expect(wireList1.method).toBe('mcp/list')
+    expect(wireStatus1.method).toBe('mcpServerStatus/list')
+
+    let refreshedList!: Promise<unknown>
+    let refreshedStatus!: Promise<unknown>
+    const notified = new Promise<void>(resolve => {
+      client.onNotification((method) => {
+        if (method !== 'mcpServer/startupStatus/updated') return
+        refreshedList = client.sendRequest('mcp/list', {})
+        refreshedStatus = client.sendRequest('mcpServerStatus/list', {})
+        resolve()
+      })
+    })
+
+    push({ jsonrpc: '2.0', method: 'mcpServer/startupStatus/updated', params: { status: 'ready' } })
+    await notified
+
+    const wireList2 = await readRequest()
+    const wireStatus2 = await readRequest()
+    expect(wireList2.method).toBe('mcp/list')
+    expect(wireStatus2.method).toBe('mcpServerStatus/list')
+    expect(wireList2.id).not.toBe(wireList1.id)
+    expect(wireStatus2.id).not.toBe(wireStatus1.id)
+
+    push({ jsonrpc: '2.0', id: wireList1.id, result: { rev: 1 } })
+    push({ jsonrpc: '2.0', id: wireStatus1.id, result: { rev: 1 } })
+    push({ jsonrpc: '2.0', id: wireList2.id, result: { rev: 2 } })
+    push({ jsonrpc: '2.0', id: wireStatus2.id, result: { rev: 2 } })
+
+    await expect(firstList).resolves.toEqual({ rev: 1 })
+    await expect(firstStatus).resolves.toEqual({ rev: 1 })
+    await expect(refreshedList).resolves.toEqual({ rev: 2 })
+    await expect(refreshedStatus).resolves.toEqual({ rev: 2 })
+  })
+
+  it('enforces independent deadlines for coalesced callers and subtracts queue wait from wire budget', async () => {
+    vi.useFakeTimers()
+    try {
+      const resume = client.sendRequest('thread/resume', { threadId: 't-budget' }, null)
+      const resumeWire = await readRequest()
+      expect(resumeWire.method).toBe('thread/resume')
+
+      const shortCall = client.sendRequest('provider/list', {}, 1_000)
+      const shortOutcome = shortCall.then(value => ({ value }), error => ({ error }))
+      const longCall = client.sendRequest('provider/list', {}, 5_000)
+      const longOutcome = longCall.then(value => ({ value }), error => ({ error }))
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect('error' in (await shortOutcome)).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(2_000)
+      push({
+        jsonrpc: '2.0',
+        id: resumeWire.id,
+        result: { thread: { id: 't-budget' }, currentState: { turnId: null, turnStatus: 'idle' } }
+      })
+      await resume
+
+      const providerWire = await readRequest()
+      expect(providerWire.method).toBe('provider/list')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect('error' in (await longOutcome)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -29,19 +29,44 @@ const COALESCED_READ_METHODS = new Set([
   'thread/image/read'
 ])
 
-const MAX_CONCURRENT_BACKGROUND = 4
-
-interface CoalescedEntry {
-  promise: Promise<unknown>
-  onResponses: ((result: unknown) => void)[]
-  onErrors: ((error: unknown) => void)[]
+const NOTIFICATION_INVALIDATIONS: Record<string, readonly string[]> = {
+  'mcpServer/startupStatus/updated': ['mcp/list', 'mcpServerStatus/list'],
+  'mcpServer/oauthLogin/completed': ['mcp/list', 'mcpServerStatus/list'],
+  'plugin/snapshot/updated': ['plugin/list', 'skills/list'],
+  'automation/updated': ['automation/list'],
+  'automation/run/updated': ['automation/list'],
+  'provider/auth/updated': ['provider/list', 'model/list'],
+  'turn/started': ['thread/list', 'thread/read', 'thread/turns/list'],
+  'turn/completed': ['thread/list', 'thread/read', 'thread/turns/list']
 }
 
-interface QueuedBackgroundTask {
-  run: () => void
-  expire: () => void
-  reject: (error: Error) => void
+const THREAD_READ_METHODS = new Set(['thread/list', 'thread/read', 'thread/turns/list'])
+
+const MAX_CONCURRENT_BACKGROUND = 4
+
+interface RequestWaiter {
+  resolve: (value: unknown) => void
+  reject: (reason: unknown) => void
+  onResponse?: (result: unknown) => void
+  onError?: (error: unknown) => void
+  deadlineMs: number | null
+  timeoutMs: number | null
   timer: ReturnType<typeof setTimeout> | null
+}
+
+interface PendingEntry {
+  method: string
+  coalesceKey: string | null
+  priority: RequestPriority
+  dispatched: boolean
+  settled: boolean
+  wireDeadlineMs: number | null
+  waiters: Set<RequestWaiter>
+  dispatch: (
+    onResponse?: (result: unknown) => void,
+    onError?: (error: unknown) => void,
+    timeoutMs?: number | null
+  ) => Promise<unknown>
 }
 
 export function classifyRequestPriority(method: string): RequestPriority {
@@ -51,8 +76,8 @@ export function classifyRequestPriority(method: string): RequestPriority {
 }
 
 export class ClientRequestQueue {
-  private readonly inFlightReads = new Map<string, CoalescedEntry>()
-  private readonly backgroundQueue: QueuedBackgroundTask[] = []
+  private readonly inFlightReads = new Map<string, PendingEntry>()
+  private readonly backgroundQueue: PendingEntry[] = []
   private activeCritical = 0
   private activeBackground = 0
 
@@ -79,134 +104,84 @@ export class ClientRequestQueue {
     }
 
     const effectiveTimeoutMs = options?.timeoutMs === undefined ? this.defaultTimeoutMs : options.timeoutMs
-    const coalesceKey = isRead && options?.coalesce !== false
-      ? buildCoalesceKey(method, params, effectiveTimeoutMs)
-      : null
-    if (coalesceKey !== null) {
-      const existing = this.inFlightReads.get(coalesceKey)
-      if (existing) {
-        if (options?.onResponse) {
-          existing.onResponses.push(options.onResponse as (result: unknown) => void)
-        }
-        if (options?.onError) {
-          existing.onErrors.push(options.onError)
-        }
-        return existing.promise as Promise<T>
-      }
-    }
-
-    const priority = classifyRequestPriority(method)
-    const onResponses: ((result: unknown) => void)[] = options?.onResponse
-      ? [options.onResponse as (result: unknown) => void]
-      : []
-    const onErrors: ((error: unknown) => void)[] = options?.onError ? [options.onError] : []
     const deadlineMs = typeof effectiveTimeoutMs === 'number' && Number.isFinite(effectiveTimeoutMs)
       ? Date.now() + Math.max(0, effectiveTimeoutMs)
       : null
 
-    let resolveOuter!: (value: T) => void
-    let rejectOuter!: (reason: unknown) => void
+    let resolveWaiter!: (value: T) => void
+    let rejectWaiter!: (reason: unknown) => void
     const promise = new Promise<T>((resolve, reject) => {
-      resolveOuter = resolve
-      rejectOuter = reject
+      resolveWaiter = resolve
+      rejectWaiter = reject
     })
 
-    const entry: CoalescedEntry = { promise, onResponses, onErrors }
+    if (deadlineMs !== null && deadlineMs <= Date.now()) {
+      const error = createQueueTimeoutError(method, effectiveTimeoutMs!)
+      options?.onError?.(error)
+      rejectWaiter(error)
+      return promise
+    }
+
+    const waiter: RequestWaiter = {
+      resolve: resolveWaiter as (value: unknown) => void,
+      reject: rejectWaiter,
+      onResponse: options?.onResponse as ((result: unknown) => void) | undefined,
+      onError: options?.onError,
+      deadlineMs,
+      timeoutMs: effectiveTimeoutMs,
+      timer: null
+    }
+
+    const coalesceKey = isRead && options?.coalesce !== false ? buildCoalesceKey(method, params) : null
+    if (coalesceKey !== null) {
+      const existing = this.inFlightReads.get(coalesceKey)
+      if (existing && !existing.settled
+        && (!existing.dispatched || existing.wireDeadlineMs === null
+          || (deadlineMs !== null && deadlineMs <= existing.wireDeadlineMs))) {
+        this.attachWaiter(existing, waiter)
+        return promise
+      }
+    }
+
+    const entry: PendingEntry = {
+      method,
+      coalesceKey,
+      priority: classifyRequestPriority(method),
+      dispatched: false,
+      settled: false,
+      wireDeadlineMs: null,
+      waiters: new Set(),
+      dispatch: dispatch as PendingEntry['dispatch']
+    }
     if (coalesceKey !== null) {
       this.inFlightReads.set(coalesceKey, entry)
     }
+    this.attachWaiter(entry, waiter)
 
-    const clearCoalesced = (): void => {
-      if (coalesceKey !== null && this.inFlightReads.get(coalesceKey) === entry) {
-        this.inFlightReads.delete(coalesceKey)
-      }
-    }
-
-    const failLocally = (error: Error): void => {
-      clearCoalesced()
-      for (const callback of onErrors) callback(error)
-      rejectOuter(error)
-    }
-
-    const notifyResponses = onResponses.length > 0 || coalesceKey !== null
-      ? (result: T): void => {
-        for (const callback of onResponses) callback(result)
-      }
-      : undefined
-    const notifyErrors = onErrors.length > 0 || coalesceKey !== null
-      ? (error: unknown): void => {
-        for (const callback of onErrors) callback(error)
-      }
-      : undefined
-
-    const execute = (): void => {
-      let wireTimeoutMs = options?.timeoutMs
-      if (deadlineMs !== null) {
-        const remainingMs = deadlineMs - Date.now()
-        if (remainingMs <= 0) {
-          failLocally(createQueueTimeoutError(method, effectiveTimeoutMs!))
-          return
-        }
-        wireTimeoutMs = remainingMs
-      }
-
-      if (priority === 'critical') this.activeCritical += 1
-      else if (priority === 'background') this.activeBackground += 1
-
-      dispatch(notifyResponses, notifyErrors, wireTimeoutMs).then(
-        (result) => {
-          clearCoalesced()
-          resolveOuter(result)
-        },
-        (error) => {
-          clearCoalesced()
-          rejectOuter(error)
-        }
-      ).finally(() => {
-        if (priority === 'critical') this.activeCritical = Math.max(0, this.activeCritical - 1)
-        else if (priority === 'background') this.activeBackground = Math.max(0, this.activeBackground - 1)
-        this.drainBackground()
-      })
-    }
-
-    if (priority === 'background' && (this.activeCritical > 0 || this.activeBackground >= MAX_CONCURRENT_BACKGROUND)) {
-      if (deadlineMs !== null && deadlineMs <= Date.now()) {
-        failLocally(createQueueTimeoutError(method, effectiveTimeoutMs!))
-        return promise
-      }
-      const task: QueuedBackgroundTask = {
-        run: () => {
-          if (task.timer !== null) {
-            clearTimeout(task.timer)
-            task.timer = null
-          }
-          execute()
-        },
-        expire: () => {
-          task.timer = null
-          const index = this.backgroundQueue.indexOf(task)
-          if (index < 0) return
-          this.backgroundQueue.splice(index, 1)
-          failLocally(createQueueTimeoutError(method, effectiveTimeoutMs!))
-        },
-        reject: (error) => {
-          if (task.timer !== null) {
-            clearTimeout(task.timer)
-            task.timer = null
-          }
-          failLocally(error)
-        },
-        timer: null
-      }
-      if (deadlineMs !== null) {
-        task.timer = setTimeout(task.expire, Math.max(0, deadlineMs - Date.now()))
-      }
-      this.backgroundQueue.push(task)
+    if (entry.priority === 'background'
+      && (this.activeCritical > 0 || this.activeBackground >= MAX_CONCURRENT_BACKGROUND)) {
+      this.backgroundQueue.push(entry)
     } else {
-      execute()
+      this.dispatchEntry(entry)
     }
 
     return promise
+  }
+
+  invalidateForNotification(method: string): void {
+    const exact = NOTIFICATION_INVALIDATIONS[method]
+    const targets = exact
+      ? new Set(exact)
+      : method.startsWith('thread/')
+        ? THREAD_READ_METHODS
+        : null
+    if (!targets) return
+    for (const key of [...this.inFlightReads.keys()]) {
+      const requestMethod = key.slice(0, key.indexOf('\u0000'))
+      if (targets.has(requestMethod)) {
+        this.inFlightReads.delete(key)
+      }
+    }
   }
 
   clear(reason = new Error('AppServer connection closed')): void {
@@ -214,7 +189,96 @@ export class ClientRequestQueue {
     this.activeCritical = 0
     this.activeBackground = 0
     while (this.backgroundQueue.length > 0) {
-      this.backgroundQueue.shift()?.reject(reason)
+      const entry = this.backgroundQueue.shift()!
+      this.failEntry(entry, reason)
+    }
+  }
+
+  private attachWaiter(entry: PendingEntry, waiter: RequestWaiter): void {
+    entry.waiters.add(waiter)
+    if (waiter.deadlineMs !== null) {
+      const delay = Math.max(0, waiter.deadlineMs - Date.now())
+      waiter.timer = setTimeout(() => {
+        waiter.timer = null
+        if (!entry.waiters.delete(waiter)) return
+        const error = createQueueTimeoutError(entry.method, waiter.timeoutMs ?? 0)
+        waiter.onError?.(error)
+        waiter.reject(error)
+        if (!entry.dispatched && entry.waiters.size === 0) {
+          entry.settled = true
+          this.removeCoalesced(entry)
+          const index = this.backgroundQueue.indexOf(entry)
+          if (index >= 0) this.backgroundQueue.splice(index, 1)
+        }
+      }, delay)
+    }
+  }
+
+  private dispatchEntry(entry: PendingEntry): void {
+    if (entry.settled || entry.waiters.size === 0) {
+      entry.settled = true
+      this.removeCoalesced(entry)
+      return
+    }
+
+    const wireTimeoutMs = computeWireTimeoutMs(entry.waiters)
+    if (wireTimeoutMs !== null && wireTimeoutMs <= 0) {
+      this.failEntry(entry, createQueueTimeoutError(entry.method, 0))
+      return
+    }
+
+    entry.dispatched = true
+    entry.wireDeadlineMs = wireTimeoutMs === null ? null : Date.now() + wireTimeoutMs
+    if (entry.priority === 'critical') this.activeCritical += 1
+    else if (entry.priority === 'background') this.activeBackground += 1
+
+    const notifyResponses = (result: unknown): void => {
+      for (const waiter of entry.waiters) waiter.onResponse?.(result)
+    }
+    const notifyErrors = (error: unknown): void => {
+      for (const waiter of entry.waiters) waiter.onError?.(error)
+    }
+
+    entry.dispatch(notifyResponses, notifyErrors, wireTimeoutMs).then(
+      (result) => {
+        entry.settled = true
+        this.removeCoalesced(entry)
+        for (const waiter of entry.waiters) {
+          clearWaiterTimer(waiter)
+          waiter.resolve(result)
+        }
+        entry.waiters.clear()
+      },
+      (error) => {
+        entry.settled = true
+        this.removeCoalesced(entry)
+        for (const waiter of entry.waiters) {
+          clearWaiterTimer(waiter)
+          waiter.reject(error)
+        }
+        entry.waiters.clear()
+      }
+    ).finally(() => {
+      if (entry.priority === 'critical') this.activeCritical = Math.max(0, this.activeCritical - 1)
+      else if (entry.priority === 'background') this.activeBackground = Math.max(0, this.activeBackground - 1)
+      this.drainBackground()
+    })
+  }
+
+  private failEntry(entry: PendingEntry, error: Error): void {
+    entry.settled = true
+    this.removeCoalesced(entry)
+    for (const waiter of entry.waiters) {
+      clearWaiterTimer(waiter)
+      waiter.onError?.(error)
+      waiter.reject(error)
+    }
+    entry.waiters.clear()
+  }
+
+  private removeCoalesced(entry: PendingEntry): void {
+    if (entry.coalesceKey !== null && this.inFlightReads.get(entry.coalesceKey) === entry) {
+      this.inFlightReads.delete(entry.coalesceKey)
     }
   }
 
@@ -224,19 +288,35 @@ export class ClientRequestQueue {
       && this.activeBackground < MAX_CONCURRENT_BACKGROUND
       && this.backgroundQueue.length > 0
     ) {
-      this.backgroundQueue.shift()?.run()
+      this.dispatchEntry(this.backgroundQueue.shift()!)
     }
   }
 }
 
+function clearWaiterTimer(waiter: RequestWaiter): void {
+  if (waiter.timer !== null) {
+    clearTimeout(waiter.timer)
+    waiter.timer = null
+  }
+}
+
+function computeWireTimeoutMs(waiters: Set<RequestWaiter>): number | null {
+  let maxRemaining = 0
+  for (const waiter of waiters) {
+    if (waiter.deadlineMs === null) return null
+    maxRemaining = Math.max(maxRemaining, waiter.deadlineMs - Date.now())
+  }
+  return maxRemaining
+}
+
 function createQueueTimeoutError(method: string, timeoutMs: number): Error {
-  const error = new Error(`Request '${method}' timed out after ${timeoutMs}ms while queued.`)
+  const error = new Error(`Request '${method}' timed out after ${timeoutMs}ms.`)
   error.name = 'TimeoutError'
   return error
 }
 
-function buildCoalesceKey(method: string, params: unknown, timeoutMs: number | null): string {
-  return `${method}\u0000${timeoutMs ?? 'none'}\u0000${stableStringify(params)}`
+function buildCoalesceKey(method: string, params: unknown): string {
+  return `${method}\u0000${stableStringify(params)}`
 }
 
 function stableStringify(value: unknown): string {

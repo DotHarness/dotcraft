@@ -134,6 +134,7 @@ export class DesktopAppServerClient extends EventEmitter {
 
   private bindWire(): void {
     this.wire.onAnyNotificationRaw((method, params) => {
+      this.requestQueue.invalidateForNotification(method)
       const turn = readBrowserTurnNotification(method, params)
       if (turn) this.browserSubscriptions.observeTurn(turn.threadId, turn.turnId, turn.terminal)
       for (const callback of [...this.notificationCallbacks]) {
