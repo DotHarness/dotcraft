@@ -17,7 +17,8 @@ export const enSections: DocSection[] = [
       {
         text: 'Get started',
         items: [
-          { text: withIcon('play', 'Getting Started'), link: '/start/' }
+          { text: withIcon('play', 'Getting Started'), link: '/start/' },
+          { text: withIcon('history', 'Changelog'), link: '/changelog' }
         ]
       },
       {
@@ -273,7 +274,8 @@ export const zhSections: DocSection[] = [
       {
         text: '快速开始',
         items: [
-          { text: withIcon('play', '快速开始'), link: '/zh/start/' }
+          { text: withIcon('play', '快速开始'), link: '/zh/start/' },
+          { text: withIcon('history', '更新日志'), link: '/zh/changelog' }
         ]
       },
       {

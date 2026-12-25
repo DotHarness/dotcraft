@@ -3,14 +3,17 @@ import { onMounted, ref } from 'vue'
 import HomeClose from './HomeClose.vue'
 import HomeHarness from './HomeHarness.vue'
 import HomeHero from './HomeHero.vue'
+import HomeNews from './HomeNews.vue'
 import HomeProducts from './HomeProducts.vue'
-import HomeTour from './HomeTour.vue'
+import HomeStory from './HomeStory.vue'
 import { homeCopy, type Locale } from './copy'
 import { localHref, provideHome, type InstallOs } from './home'
 import './home.css'
 import './controls.css'
 import './stage.css'
+import './figures.css'
 import './sections.css'
+import './story.css'
 import './harness.css'
 
 const props = defineProps<{ locale: Locale }>()
@@ -28,9 +31,10 @@ onMounted(() => {
 <template>
   <div class="dc-sheet">
     <HomeHero />
-    <HomeTour />
+    <HomeStory />
     <HomeHarness />
     <HomeProducts />
+    <HomeNews />
     <HomeClose />
   </div>
 </template>

@@ -101,7 +101,7 @@ function firstSentence(text: string): string {
   return `${sentence.slice(0, DESCRIPTION_MAX).replace(/\s+\S*$/, '')}…`
 }
 
-/** Only the home pages carry frontmatter; every other page opens with an H1 and a lede that supply title and description. */
+/** Only the component pages, home and Changelog, carry frontmatter; every other page opens with an H1 and a lede that supply title and description. */
 export function readPageSummary(file: string): { title: string; description: string; body: string } {
   const { data, body } = splitFrontmatter(readFileSync(file, 'utf-8'))
   const lines = body.split(/\r?\n/)
@@ -178,8 +178,8 @@ export function renderLlmsFullTxt(sections: PageSection[], hostname: string): st
     for (const page of section.pages) {
       const { title, description, body } = readPageSummary(page.file)
       out.push(`# ${title}`, '', `Source: ${pageUrl(hostname, page.link)}`, '')
-      // The home page body is hero markup rather than prose.
-      out.push(page.link === '/' ? description : bodyWithoutHeading(body), '')
+      // A component page's body is markup rather than prose.
+      out.push(body.trimStart().startsWith('<script setup>') ? description : bodyWithoutHeading(body), '')
     }
   }
 

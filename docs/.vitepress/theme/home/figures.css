@@ -1,0 +1,34 @@
+.dc-shot {
+  display: block;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: var(--dc-window-shadow);
+}
+
+.dc-shot img {
+  width: 100%;
+  height: auto;
+}
+
+.dc-shot img[data-theme="dark"],
+.dark .dc-shot img[data-theme="light"] {
+  display: none;
+}
+
+.dark .dc-shot img[data-theme="dark"] {
+  display: block;
+}
+
+.dc-robot {
+  display: inline-grid;
+  flex-shrink: 0;
+  width: var(--size);
+  height: var(--size);
+}
+
+.dc-robot :is(.dca-robot, .dca-canvas) {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}

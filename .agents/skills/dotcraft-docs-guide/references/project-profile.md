@@ -10,7 +10,7 @@ conventions of their owning project; sample and example READMEs follow `sample-r
 ## Doc system
 
 - Static site generator: **VitePress**, sources under `docs/`.
-- Ordinary content pages use one `#` H1 as the title and carry no frontmatter. The English and Chinese locale home pages use frontmatter and custom HTML instead; preserve their existing structure.
+- Ordinary content pages use one `#` H1 as the title and carry no frontmatter. The home and Changelog pages of each locale use frontmatter and a theme component instead; preserve their existing structure. A new Changelog entry goes first in `docs/.vitepress/theme/changelog/entries.ts`, with its captures in the resources repository and their sizes in `docs/.vitepress/theme/shots.ts`.
 - Local preview / build: `npm run dev` / `npm run build` in `docs/`.
 
 ## Section layout (audience map)

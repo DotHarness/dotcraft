@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AppearanceAvatar, Avatar } from '../../../../sdk/typescript/packages/avatar/src/Avatar'
-import { originalAppearance } from '../../../../sdk/typescript/packages/avatar/src/appearanceModel'
+import { CONDUCTOR_OUTFIT } from '../../../../desktop/src/renderer/components/conductor/conductorOutfit'
+import { AppearanceAvatar } from '../../../../sdk/typescript/packages/avatar/src/Avatar'
+import { originalAppearance, type Appearance } from '../../../../sdk/typescript/packages/avatar/src/appearanceModel'
+import { AvatarOutfitProvider } from '../../../../sdk/typescript/packages/avatar/src/pack'
 
 let serial = 0
 
@@ -18,10 +20,14 @@ function unique(markup: string): string {
   return out
 }
 
-export function renderMascot(size: number): string {
-  return unique(renderToStaticMarkup(<AppearanceAvatar appearance={originalAppearance} state="idle" size={size} motion="system" />))
+export function renderMascot(size: number, items: Partial<Appearance> = {}): string {
+  return unique(renderToStaticMarkup(<AppearanceAvatar appearance={{ ...originalAppearance, ...items }} state="idle" size={size} motion="system" />))
 }
 
-export function renderAgent(name: string, size: number): string {
-  return unique(renderToStaticMarkup(<Avatar name={name} state="idle" size={size} motion="system" />))
+export function renderConductor(size: number): string {
+  return unique(renderToStaticMarkup(
+    <AvatarOutfitProvider {...CONDUCTOR_OUTFIT}>
+      <AppearanceAvatar appearance={originalAppearance} state="working" expression="operator" size={size} motion="system" />
+    </AvatarOutfitProvider>
+  ))
 }

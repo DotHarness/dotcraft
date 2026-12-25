@@ -2815,11 +2815,21 @@ the top band and above the footer.
   lockup, language, appearance, and GitHub, transparent over the hero until hover,
   focus, or scroll. Content pages add the Desktop sidebar grammar and set the page
   on the main surface, with a sticky top band following the catalog top-bar rules.
-- The home page runs hero, tour, Harness, product cards, then the closing call to
-  action; each section says something the others do not.
+- The home page runs hero, story, Harness, product cards, latest updates, then the
+  closing call to action; each section says something the others do not.
+- The story follows one task through three steps. With room to pin, the stage stays
+  in place while the page scroll moves the steps. Elsewhere they advance by
+  themselves, pause under the pointer, and stop once one is chosen. The title meets
+  the top of the stage and the steps meet its bottom. Agents and Plugins follow as
+  two small cards.
+- The Changelog page is a dated timeline of the features worth showing, not a list of
+  releases. Each entry has a short description and a real product capture on the
+  colour field. The home page lists its latest entries as plain rows.
 - Every product visual on the home page sits on the same colour field, each showing
-  a different slice. Product cards crop real product UI at the card edge and show
-  the core clients only. The Harness code window is a static figure.
+  a different slice. Captures come in light and dark, in English for every locale.
+  Product cards crop real product UI at the card edge and show the core clients only.
+  The Desktop card starts from the app window's title bar and sidebar, so it reads as
+  an app. The Harness code window is a static figure.
 - Page text uses the conversation type rules retuned for reading; tables, inline
   code, links, and code blocks follow their Desktop counterparts. The page foot is a
   small last-updated line and plain Previous/Next text links, with no boxed pager
@@ -2831,6 +2841,9 @@ the top band and above the footer.
   box centres.
 - A perched mascot stands on its surface over a soft contact shadow, inset from the
   corner radius, never overlapping a title bar; it changes pose in place.
+- Mascots stay few. Each has a part to play, such as conducting the story's first
+  step, showing the Agents card's range, or heading the Changelog. Rows in a list and
+  entries in the timeline carry none.
 - The live Desktop demo renders at its real resolution, never transform-scaled.
   The home page shows an empty window surface until the embedded demo reports that
   its initial conversation and workspace resources are ready.

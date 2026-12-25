@@ -1,15 +1,13 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from 'esbuild'
 import { createMarkdownRenderer, defineLoader, type SiteConfig } from 'vitepress'
 import { lucideParts, simpleIconParts, type IconParts } from '../icons'
-import type * as Avatars from './avatars'
+import { avatarSources, loadAvatars } from './avatarMarkup'
 
 export interface HomeData {
-  mascots: Record<'hero' | 'close', string>
-  agents: string[]
+  mascots: Record<'hero' | 'close' | 'conducting' | 'repair', string>
+  team: string[]
   icons: Record<string, IconParts>
   program: string
 }
@@ -23,30 +21,10 @@ const docs = resolve(repo, 'docs')
 const harnessPage = resolve(docs, 'extend/harness/index.md')
 
 const lucide = [
-  'arrow-right', 'blocks', 'bot', 'check', 'chevron-down', 'chevron-right', 'copy', 'cpu', 'download', 'external-link',
-  'file-code', 'layers', 'monitor', 'mouse-pointer-2', 'puzzle'
+  'arrow-right', 'check', 'chevron-down', 'chevron-right', 'copy', 'cpu', 'download', 'external-link',
+  'file-code', 'layers', 'mouse-pointer-2'
 ]
 const simple = ['android', 'apple', 'dotnet', 'github', 'linux', 'npm', 'nuget', 'windows']
-
-async function loadAvatars(): Promise<typeof Avatars> {
-  const result = await build({
-    entryPoints: [resolve(here, 'avatars.tsx')],
-    bundle: true,
-    write: false,
-    platform: 'node',
-    format: 'cjs',
-    jsx: 'automatic',
-    external: ['react', 'react-dom', 'react/*', 'react-dom/*'],
-    logLevel: 'warning'
-  })
-  const module = { exports: {} as typeof Avatars }
-  new Function('module', 'exports', 'require', result.outputFiles[0].text)(
-    module,
-    module.exports,
-    createRequire(resolve(docs, 'package.json'))
-  )
-  return module.exports
-}
 
 async function highlightProgram(): Promise<string> {
   const source = readFileSync(harnessPage, 'utf8').replace(/\r\n/g, '\n')
@@ -66,12 +44,24 @@ async function highlightProgram(): Promise<string> {
 }
 
 export default defineLoader({
-  watch: ['./avatars.tsx', '../../../extend/harness/index.md', '../../../../sdk/typescript/packages/avatar/src/*.{ts,tsx}'],
+  watch: [...avatarSources, '../../../extend/harness/index.md'],
   async load(): Promise<HomeData> {
-    const avatars = await loadAvatars()
+    const { renderConductor, renderMascot } = await loadAvatars()
     return {
-      mascots: { hero: avatars.renderMascot(84), close: avatars.renderMascot(72) },
-      agents: ['Leader', 'Explorer', 'Builder', 'Reviewer', 'Operator'].map((name) => avatars.renderAgent(name, 26)),
+      mascots: {
+        hero: renderMascot(84),
+        close: renderMascot(72),
+        conducting: renderConductor(96),
+        repair: renderMascot(96, { hand: 'wrench', head: 'hard-hat' })
+      },
+      team: [
+        renderMascot(96, { skin: 'ghost' }),
+        renderMascot(96, { skin: 'afterglow' }),
+        renderMascot(96, { skin: 'lava', back: 'dragon-wings', face: 'dragon-visor' }),
+        renderMascot(96, { skin: 'pixel' }),
+        renderMascot(96, { back: 'great-wave', face: 'porthole-helmet' }),
+        renderMascot(96, { skin: 'laser-sticker' })
+      ],
       icons: Object.fromEntries([
         ...lucide.map((name) => [name, lucideParts(name)]),
         ...simple.map((name) => [name, simpleIconParts(name)])

@@ -1,44 +1,11 @@
 export type Locale = 'en' | 'zh'
 
-export interface Link {
-  text: string
-  href: string
-}
-
-export interface Story {
-  icon: string
-  name: string
-  line: string
-  media: { light: string; dark: string; alt: string; width: number; height: number }
-  links: Link[]
-  team?: boolean
-}
-
 export interface Product {
   id: ProductId
   label: string
   hint: string
   get: string
   href: string
-}
-
-const raw = 'https://github.com/DotHarness/resources/raw/master/'
-
-function stories(text: { name: string; line: string; alt: string; links: string[] }[]): Story[] {
-  const shape = [
-    { icon: 'monitor', src: 'dotcraft/docs/tour-desktop', hrefs: ['/start/desktop', '/start/'] },
-    { icon: 'bot', src: 'dotcraft/docs/tour-agents', hrefs: ['/guide/agent-profiles', '/guide/subagents', '/guide/automations'], team: true },
-    { icon: 'puzzle', src: 'dotcraft/docs/tour-plugins', hrefs: ['/extend/dotnet-extensions', '/extend/desktop-extensions'] },
-    { icon: 'blocks', src: 'dotcraft/docs/tour-apps', hrefs: ['/extend/harness/', '/extend/mcp-apps', '/extend/sdks/'] }
-  ]
-  return shape.map((story, index) => ({
-    icon: story.icon,
-    name: text[index].name,
-    line: text[index].line,
-    media: { light: `${raw}${story.src}-light.webp`, dark: `${raw}${story.src}-dark.webp`, alt: text[index].alt, width: 1600, height: 900 },
-    links: story.hrefs.map((href, at) => ({ text: text[index].links[at], href })),
-    team: story.team
-  }))
 }
 
 const productHrefs: Record<ProductId, string> = {
@@ -73,15 +40,15 @@ export const homeCopy = {
       try: 'Try the live demo',
       frame: 'DotCraft Desktop live demo'
     },
-    tour: {
-      title: 'From the app to your own product.',
-      readMore: 'Read more',
-      stories: stories([
-        { name: 'DotCraft Desktop', line: 'Plan, build, review, and automate in one app.', alt: 'DotCraft Desktop working through a Ship dark mode plan: two subagents run, the in-app browser checks the settings page, and a weekly contrast check is set up as an automation', links: ['Desktop', 'Getting Started'] },
-        { name: 'Agent Builder + Profiles', line: 'Build your own Agent team through conversation.', alt: 'Agent Builder turning a short description into a contrast-checker agent with its own avatar, tools and skills', links: ['Agent Profiles', 'Subagents', 'Automations'] },
-        { name: 'Plugins', line: 'Extend the runtime in C#, and Desktop in TypeScript.', alt: 'A .NET extension adding review tools and lifecycle hooks, then a Desktop extension changing the app wallpaper', links: ['.NET Extensions', 'Desktop Extensions'] },
-        { name: 'Built for applications', line: 'Bring DotCraft into your own product.', alt: 'Code that hosts DotCraft Harness in a .NET app, exposes tools over MCP, and streams a reply with the SDK', links: ['DotCraft Harness', 'MCP Apps', 'SDKs'] }
-      ])
+    story: {
+      title: 'From one message to a release.',
+      steps: [
+        { name: 'Ask once', line: 'Tell the Conductor what you need. It starts the chats and comes to you only when it has to.', href: '/start/desktop', more: 'Desktop', alt: 'One request to the Conductor starts two chats for the 2.4 release' },
+        { name: 'Let it fix the rest', line: 'A failed check or a review comment wakes the chat, and it pushes the fix.', href: '/guide/pull-request-auto-fix', more: 'Auto-fix', alt: 'Two failed checks wake the chat, which fixes them and pushes a commit' },
+        { name: 'Never explain it twice', line: 'What it learned goes into memory, ready for the next release.', href: '/guide/memory', more: 'Memory', alt: 'The memory journal lists what the release taught it' }
+      ],
+      team: { name: 'Agents', line: 'Describe one in a sentence, and it gets its own tools and face.', href: '/guide/agent-profiles' },
+      plugins: { name: 'Plugins', line: 'Install one, or write your own in C# or TypeScript.', href: '/guide/plugins-tools', names: ['GitHub', 'Playwright', 'Blender', 'Unity', 'Claude Code', 'Telegram', 'Feishu', 'WeCom'] }
     },
     products: {
       title: 'Explore DotCraft',
@@ -103,6 +70,7 @@ export const homeCopy = {
       nuget: { text: 'NuGet package', href: '/extend/harness/nuget-package' },
       viewer: 'Harness example'
     },
+    news: { title: 'What’s new', all: 'All updates' },
     close: { title: 'All set — over to you.' },
     footer: { copyright: 'Copyright © DotHarness · Apache License 2.0', label: 'Project' }
   },
@@ -125,21 +93,21 @@ export const homeCopy = {
       try: '试一试 Live Demo',
       frame: 'DotCraft Desktop 交互演示'
     },
-    tour: {
-      title: '从应用到你自己的产品。',
-      readMore: '了解更多',
-      stories: stories([
-        { name: 'DotCraft Desktop', line: '规划、执行、审阅和自动化，都在一个桌面应用里完成。', alt: 'DotCraft Desktop 按「Ship dark mode」计划推进：两个子智能体并行工作，应用内浏览器检查设置页，再把每周对比度检查设为自动化任务', links: ['Desktop', '快速开始'] },
-        { name: 'Agent Builder + Profiles', line: '通过对话，打造属于你的 Agent 团队。', alt: 'Agent Builder 把一段描述变成 contrast-checker Agent，带上它自己的形象、工具和技能', links: ['Agent Profiles', 'Subagents', '自动化'] },
-        { name: '插件', line: '用 C# 扩展运行时，用 TypeScript 扩展 Desktop。', alt: '一个 .NET 扩展添加评审工具和生命周期钩子，再由一个桌面扩展更换应用壁纸', links: ['.NET 扩展', '桌面扩展'] },
-        { name: '为应用而生', line: '把 DotCraft 带进你自己的产品。', alt: '在 .NET 应用中托管 DotCraft Harness、通过 MCP 暴露工具，并用 SDK 流式输出回复的代码', links: ['DotCraft Harness', 'MCP Apps', 'SDK'] }
-      ])
+    story: {
+      title: '从一句话到发布。',
+      steps: [
+        { name: '交代一次', line: '告诉指挥家要做什么，它来分派对话，需要你时才来找你。', href: '/start/desktop', more: 'Desktop', alt: '对指挥家说一句话，2.4 发布的两个对话同时开工' },
+        { name: '剩下的它来修', line: '检查失败或有人评审，对话就会醒来，把修复推上去。', href: '/guide/pull-request-auto-fix', more: '自动修复', alt: '两个检查失败后对话醒来，修好并推送了提交' },
+        { name: '下次不用再说', line: '学到的东西会写进记忆，下次发布直接用上。', href: '/guide/memory', more: '记忆', alt: '记忆日记列出这次发布学到的内容' }
+      ],
+      team: { name: 'Agent', line: '一句话描述一个，它就有自己的工具和形象。', href: '/guide/agent-profiles' },
+      plugins: { name: '插件', line: '直接安装，也可以用 C# 或 TypeScript 自己写。', href: '/guide/plugins-tools', names: ['GitHub', 'Playwright', 'Blender', 'Unity', 'Claude Code', 'Telegram', '飞书', '企业微信'] }
     },
     products: {
       title: '探索 DotCraft',
       rows: products([
         ['desktop', 'Desktop', '在你的项目里规划、动手、自己验收。', '下载'],
-        ['mobile', '手机 App', '在手机上跟进和处理你的聊天。', '下载'],
+        ['mobile', '手机 App', '在手机上跟进和处理你的对话。', '下载'],
         ['cli', 'CLI', '一条命令，答案直接回到终端。', '安装脚本']
       ])
     },
@@ -155,6 +123,7 @@ export const homeCopy = {
       nuget: { text: 'NuGet 包', href: '/extend/harness/nuget-package' },
       viewer: 'Harness 示例'
     },
+    news: { title: '最近更新', all: '全部更新' },
     close: { title: '一切就绪，就等你了。' },
     footer: { copyright: 'Copyright © DotHarness · Apache License 2.0', label: '项目' }
   }
