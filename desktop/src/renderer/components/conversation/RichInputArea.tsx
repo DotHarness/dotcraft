@@ -162,6 +162,11 @@ function linearLengthOfNode(node: Node): number {
   return total
 }
 
+function isEditorEmpty(editor: HTMLElement): boolean {
+  const length = linearLengthOfNode(editor)
+  return length === 0 || (length === 1 && editor.querySelector('br') !== null)
+}
+
 function linearOffsetFromPoint(root: HTMLElement, node: Node, offset: number): number | null {
   if (!root.contains(node) && root !== node) return null
   const range = document.createRange()
@@ -865,14 +870,9 @@ export const RichInputArea = forwardRef(function RichInputArea(
           const el = editorRef.current
           const selection = readSelectionRange()
           if (!hasModifier && el && selection && selection.start === selection.end) {
-            const content = serializeEditor(el)
-            const linearLength = linearLengthOfNode(el)
-            const isSingleLine = !content.includes('\n')
-            const atStart = selection.start === 0
-            const atEnd = selection.end === linearLength
-            const shouldOfferHistory = historyNavigationActive ||
-              isSingleLine ||
-              (e.key === 'ArrowUp' ? atStart : atEnd)
+            const shouldOfferHistory = historyNavigationActive
+              ? selection.end === linearLengthOfNode(el)
+              : e.key === 'ArrowUp' && isEditorEmpty(el)
             if (shouldOfferHistory) {
               const handled = onHistoryNavigate(e.key === 'ArrowUp' ? 'previous' : 'next')
               if (handled) {

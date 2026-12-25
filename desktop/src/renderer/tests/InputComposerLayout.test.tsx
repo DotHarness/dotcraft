@@ -146,6 +146,27 @@ describe('InputComposer interactions', () => {
       .map(([, params]) => params.providerId)).toEqual(['anthropicapi'])
   })
 
+  it('continues from the newest message after stepping back past the oldest', () => {
+    useConversationStore.setState({
+      turns: ['oldest', 'newest'].map((text) => ({
+        id: text, threadId: 'thread-1', status: 'completed', startedAt: '2026-01-01T00:00:00.000Z',
+        items: [{ id: `${text}-item`, type: 'userMessage', status: 'completed', text, createdAt: '2026-01-01T00:00:00.000Z' }]
+      }))
+    })
+    renderComposer()
+    const textbox = screen.getByRole('textbox')
+    act(() => {
+      textbox.focus()
+      window.getSelection()?.collapse(textbox, 0)
+    })
+
+    const visited = ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown'].map((key) => {
+      fireEvent.keyDown(textbox, { key })
+      return textbox.textContent
+    })
+    expect(visited).toEqual(['newest', 'oldest', 'newest', ''])
+  })
+
   it('cancels Steering after the active turn ends through turn/queue/update', async () => {
     useConversationStore.setState({
       activeTurnId: null,

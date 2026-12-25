@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.24.3 |
 | **Status** | Living |
-| **Date** | 2026-12-25 |
+| **Date** | 2026-12-26 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -424,6 +424,7 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 - Entering or cancelling inline editing leaves history unchanged. Desktop retains the original input, rolls back the latest Turn, and resubmits it with the edited text through `turn/start`. A failed resubmission keeps the draft and attachments; retry does not roll back again. Requests remain scoped to the originating workspace connection and thread.
 - Right-clicking the composer's text, including a reference chip in it, opens a native menu with Cut, Copy, Paste, and Select All. Cut and Copy are disabled without a selection. With a selection, the menu starts with Search with Google. The commands act as their keyboard shortcuts do, so copied references, pasted images, and long pastes behave the same. macOS omits Select All, and a disabled composer has no menu.
 - The client prevents submission of an empty turn.
+- `ArrowUp` in an empty composer recalls the thread's latest sent message. While browsing, `ArrowUp` and `ArrowDown` step through sent messages only with the caret at the end of the text. Elsewhere they move the caret. Stepping back past the oldest message continues from the newest. Stepping forward past the newest restores the draft that browsing started from, and editing a recalled message ends browsing. With a written draft, the arrow keys only move the caret.
 - The composer placeholder is one short shared invitation. It changes only when input means something else, in priority order: connecting, waiting on an approval or answer, composing a thread goal, then Plan mode.
 - A submission while the thread is running follows [Composer System Actions](#513-composer-system-actions); the path taken is visible before submission.
 - Queued image thumbnails use the composer attachment actions. Clicking opens the image. The context menu offers Open image, Copy image where the clipboard supports it, and Download a copy. Actions target the original image in that queued message and leave the draft and queue unchanged.

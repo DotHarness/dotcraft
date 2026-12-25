@@ -159,6 +159,64 @@ describe('RichInputArea keyboard submit behavior', () => {
   })
 })
 
+describe('RichInputArea history navigation', () => {
+  function setup(text: string, caret: number, active = false) {
+    const ref = createRef<RichInputAreaHandle>()
+    const onHistoryNavigate = vi.fn(() => true)
+    render(
+      <RichInputArea
+        ref={ref}
+        onSubmit={vi.fn()}
+        onHistoryNavigate={onHistoryNavigate}
+        historyNavigationActive={active}
+      />
+    )
+    act(() => {
+      ref.current?.setPlainText(text)
+      ref.current?.setSelectionRange({ start: caret, end: caret })
+    })
+    return { textbox: screen.getByRole('textbox'), onHistoryNavigate }
+  }
+
+  it('recalls the previous message from an empty composer', () => {
+    const { textbox, onHistoryNavigate } = setup('', 0)
+    expect(fireEvent.keyDown(textbox, { key: 'ArrowUp' })).toBe(false)
+    expect(onHistoryNavigate).toHaveBeenCalledWith('previous')
+  })
+
+  it('treats the line break left by deleting all text as empty', () => {
+    const { textbox, onHistoryNavigate } = setup('', 0)
+    textbox.replaceChildren(document.createElement('br'))
+    window.getSelection()?.collapse(textbox, 0)
+    fireEvent.keyDown(textbox, { key: 'ArrowUp' })
+    expect(onHistoryNavigate).toHaveBeenCalledWith('previous')
+  })
+
+  it.each([
+    ['a draft without line breaks', 'one long draft that wraps', 25],
+    ['the start of a multi-line draft', 'first\nsecond', 0]
+  ])('leaves the arrow keys to the caret in %s', (_, text, caret) => {
+    const { textbox, onHistoryNavigate } = setup(text, caret)
+    expect(fireEvent.keyDown(textbox, { key: 'ArrowUp' })).toBe(true)
+    expect(fireEvent.keyDown(textbox, { key: 'ArrowDown' })).toBe(true)
+    expect(onHistoryNavigate).not.toHaveBeenCalled()
+  })
+
+  it('steps through recalled messages only with the caret at the end', () => {
+    const { textbox, onHistoryNavigate } = setup('first\nsecond', 12, true)
+    fireEvent.keyDown(textbox, { key: 'ArrowUp' })
+    fireEvent.keyDown(textbox, { key: 'ArrowDown' })
+    expect(onHistoryNavigate.mock.calls).toEqual([['previous'], ['next']])
+
+    const range = document.createRange()
+    range.setStart(textbox, 0)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+    expect(fireEvent.keyDown(textbox, { key: 'ArrowUp' })).toBe(true)
+    expect(onHistoryNavigate).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('RichInputArea catalog-aware paste parsing', () => {
   it('keeps unmatched slash and skill tokens as plain text when pasted', () => {
     const ref = createRef<RichInputAreaHandle>()

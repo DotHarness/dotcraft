@@ -703,11 +703,10 @@ function InputComposerCore({
 
     if (direction === 'previous') {
       const currentCursor = Math.min(Math.max(historyCursor ?? historyCount, 0), historyCount)
-      if (currentCursor <= 0) return false
       if (historyCursor === null) {
         historyDraftRef.current = captureComposerDraft()
       }
-      const nextCursor = currentCursor - 1
+      const nextCursor = (currentCursor + historyCount - 1) % historyCount
       const entry = composerHistory[nextCursor]
       if (!entry) return false
       setHistoryCursor(nextCursor)
