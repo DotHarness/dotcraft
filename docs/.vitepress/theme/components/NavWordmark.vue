@@ -1,13 +1,12 @@
 <template>
-  <svg class="nav-wordmark" xmlns="http://www.w3.org/2000/svg" viewBox="-9.5 -9.5 580 119" role="img" aria-label="DotCraft">
+  <svg class="nav-wordmark" xmlns="http://www.w3.org/2000/svg" viewBox="-9.5 -9.5 589 119" role="img" aria-label="DotCraft">
     <path
-      d="M8 8V92H38A42 42 0 0 0 38 8ZM198 6V100M178 38H218M314 25A42 42 0 1 0 314 75M342 100V30M342 64C342 46 354 38 374 38M395 65A27 27 0 1 0 449 65A27 27 0 1 0 395 65M449 30V100M488 100V24C488 14 494 8 504 8H512M541 6V100M470 38H561"
+      d="M8 8V92H38A42 42 0 0 0 38 8ZM111 65A27 27 0 1 0 165 65A27 27 0 1 0 111 65M207 6V100M187 38H227M323 25A42 42 0 1 0 323 75M351 100V30M351 64C351 46 363 38 383 38M404 65A27 27 0 1 0 458 65A27 27 0 1 0 404 65M458 30V100M497 100V24C497 14 503 8 513 8H521M550 6V100M479 38H570"
       fill="none"
       stroke="currentColor"
       stroke-width="19"
       stroke-miterlimit="2"
     />
-    <circle cx="132" cy="67" r="33" fill="#F6B500" />
   </svg>
 </template>
 
