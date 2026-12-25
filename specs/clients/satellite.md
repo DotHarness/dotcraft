@@ -135,27 +135,41 @@ Within `connected` its states have the precedence `approval > running > compact`
 pauses sharing for every machine:
 
 - **Compact** names the peer and when it connected, or counts machines when there are several.
-- **Running** names the machine and the current operation in the approval vocabulary, previews the
-  command on one truncated line, and counts concurrent tools.
+- **Running** names the machine and the current operation in the approval vocabulary, and counts
+  concurrent tools. The command itself appears only once the pill is opened.
 - **Approval** opens the pill into a card that names the inviter, operation, and target, counts
-  queued requests, shows the time left, and offers Decline and Allow once. Pressing the card lets
-  the keyboard answer, and Decline takes focus first.
+  queued requests, shows the time left, and offers Decline and Allow once. The running operation
+  steps aside so only the requested one is on screen. Pressing the card lets the keyboard answer,
+  and Decline takes focus first.
 
 Pressing the pill's line in `compact` or `running` opens it into a card with one row per connected
-machine: its access mode and connection time, disconnect, and open task folder. Pressing the line
-again or Escape closes it. The tray menu offers the same per-machine actions.
+machine: its access mode and connection time, disconnect, and open task folder. While a machine's
+tool runs, its row previews the command on one truncated line in place of the access mode and time,
+so the card keeps its height. With one machine the line already names it, so its row does not repeat
+the name. Pressing the line again or Escape closes it. The tray menu offers the same per-machine
+actions.
+
+Opening and closing move the pill's size and everything on it together, and nothing already on
+screen jumps to a new place. An open card is never narrower than the pill it grew from.
 
 Within `connected` each connected machine appears as a robot derived from its display name, using
 the shared DotCraft avatar. Several machines stack, and the one whose tool is running leads. The
 robot's pose follows the pill: idle in compact, working while a tool runs, waiting during an
-approval. Outside `connected` the pill shows the Satellite glyph instead, since nobody is there.
+approval. Each machine has exactly one robot on screen: when several machines are listed, the robots
+leave the stack for their rows and return to it on closing. Outside `connected` the pill shows the
+Satellite glyph instead, since nobody is there.
 
 While a machine's screen is being viewed, an eye follows the pill's words and that machine's row
-says the screen is shared. The marker changes no mode, uses no colour, and has no action. Pause is
-the owner's answer.
+says the screen is shared, with the eye beside the command while its tool runs. The marker changes
+no mode, uses no colour, and has no action. Pause is the owner's answer.
 
 Text from a peer or inviter is attacker-influenced: it MUST be rendered as plain text, length-capped,
 and truncated to one line, with the full value on hover.
+
+Controls follow the Desktop action hierarchy: Allow once is the neutral inverted primary and the
+other actions are quiet or outlined. The brand accent marks keyboard focus only. Icon actions answer
+the pointer with their colour, never a filled highlight. The pill's edge is an even hairline that
+stays legible on light and dark wallpapers.
 
 ### Edge glow
 

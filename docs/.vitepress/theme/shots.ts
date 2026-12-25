@@ -24,7 +24,7 @@ const sizes = {
   'changelog/phone-home': [390, 844],
   'changelog/phone-running': [390, 844],
   'changelog/preview-card': [670, 461],
-  'changelog/satellite': [440, 202],
+  'changelog/satellite': [440, 148],
   'changelog/space-usage': [1012, 744],
   'changelog/spaces': [1012, 744],
   'changelog/themes': [952, 638],

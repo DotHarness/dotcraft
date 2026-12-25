@@ -7,6 +7,7 @@ export interface IslandPeer {
   name: string
   meta: string
   canOpenFolder: boolean
+  watching: boolean
 }
 
 export interface IslandState {

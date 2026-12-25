@@ -1,19 +1,17 @@
-import { useLayoutEffect, useRef, useState, type Ref } from 'react'
-import type { AvatarPose } from '@dotcraft/avatar'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import {
   Island,
   IslandBadge,
-  IslandBody,
   IslandButton,
   IslandChoices,
   IslandCountdown,
   IslandDetail,
   IslandHead,
-  IslandRobots,
+  titleWhenCut,
   type IslandBodyContent,
-  type IslandRobot,
 } from '@dotcraft/island/react'
-import { Dish, Eye, Folder, Pause, Resume, Unplug } from './icons'
+import { Dish, Eye, Pause, Resume } from './icons'
+import { MachineList, MachineRobots, stackWidth } from './machines'
 import type { IslandAction, IslandBounds, IslandMessage, IslandState } from './types'
 
 export interface SatelliteIslandProps {
@@ -24,17 +22,6 @@ export interface SatelliteIslandProps {
 }
 
 const QUIET = new Set(['standby', 'paused', 'offline'])
-
-function robots(state: IslandState): IslandRobot[] {
-  const active = state.approval?.peerId ?? state.running?.peerId ?? state.peers[0]?.id
-  return state.peers.map((peer) => ({ id: peer.id, name: peer.name, pose: pose(state, peer.id), lead: peer.id === active }))
-}
-
-function pose(state: IslandState, peerId: string): AvatarPose {
-  if (state.approval?.peerId === peerId) return 'waiting'
-  if (state.running?.peerId === peerId) return 'working'
-  return 'idle'
-}
 
 function box(element: HTMLElement | null): IslandBounds | null {
   if (!element) return null
@@ -48,12 +35,16 @@ export function SatelliteIsland({ state: incoming, onMessage, decisionRef, defau
   const state = incoming.visible ? incoming : held
   const leaving = !incoming.visible
   const [open, setOpen] = useState(defaultOpen)
+  const [scrollTop, setScrollTop] = useState<number | null>(null)
   const pill = useRef<HTMLDivElement>(null)
   const { running, approval, reduceMotion } = state
   const quiet = QUIET.has(state.mode)
-  const animate = !reduceMotion
-  const name = running ? state.peers.find((peer) => peer.id === running.peerId)?.name ?? state.label : state.label
-  const send = (action: IslandAction, peer?: string) => () => onMessage({ type: 'action', name: action, peer })
+  const listed = open && !quiet && !approval
+  const rows = listed && state.peers.length > 1
+  const peerName = (id?: string) => state.peers.find((peer) => peer.id === id)?.name
+  const name = approval?.title ?? peerName(running?.peerId) ?? state.label
+  const asking = peerName(approval?.peerId) ?? ''
+  const act = (action: IslandAction, peer?: string) => onMessage({ type: 'action', name: action, peer })
 
   // The window polls the cursor against this box to decide where clicks pass through.
   useLayoutEffect(() => {
@@ -71,42 +62,20 @@ export function SatelliteIsland({ state: incoming, onMessage, decisionRef, defau
         key: `approval:${approval.title}:${approval.targetFull}`,
         node: (
           <IslandChoices
-            title={approval.title}
-            detail={(
-              <>
-                <IslandCountdown fraction={approval.fraction} label={approval.countdown} />
-                <IslandDetail lead={approval.operation} title={approval.targetFull}>{approval.target}</IslandDetail>
-                {approval.queued > 0 && <IslandBadge>+{approval.queued}</IslandBadge>}
-              </>
-            )}
+            label={approval.title}
+            detail={<IslandDetail lead={approval.operation} full={approval.targetFull}>{approval.target}</IslandDetail>}
+            note={approval.queued > 0 && <IslandBadge>+{approval.queued}</IslandBadge>}
             choices={[
               { id: 'deny', label: approval.deny },
               { id: 'allow', label: approval.allow, primary: true },
             ]}
-            onChoose={(id) => onMessage({ type: 'action', name: id as IslandAction })}
+            onChoose={(id) => act(id as IslandAction)}
             firstRef={decisionRef}
           />
         ),
       }
-    : open && !quiet
-      ? {
-          key: 'machines',
-          node: (
-            <ul className="sat-peers">
-              {state.peers.map((peer) => (
-                <li key={peer.id}>
-                  <IslandRobots robots={[{ id: peer.id, name: peer.name, pose: pose(state, peer.id) }]} size={24} animate={animate} />
-                  <span className="sat-peer">
-                    <span className="sat-peer__name" title={peer.name}>{peer.name}</span>
-                    <span className="sat-peer__meta" title={peer.meta}>{peer.meta}</span>
-                  </span>
-                  <IslandButton variant="icon" aria-label={`${state.disconnect} · ${peer.name}`} title={state.disconnect} onClick={send('disconnect', peer.id)}><Unplug /></IslandButton>
-                  <IslandButton variant="icon" aria-label={`${state.openFolder} · ${peer.name}`} title={state.openFolder} disabled={!peer.canOpenFolder} onClick={send('openFolder', peer.id)}><Folder /></IslandButton>
-                </li>
-              ))}
-            </ul>
-          ),
-        }
+    : listed
+      ? { key: 'machines', node: <MachineList state={state} onScroll={setScrollTop} onAction={act} /> }
       : null
 
   return (
@@ -116,44 +85,45 @@ export function SatelliteIsland({ state: incoming, onMessage, decisionRef, defau
         className="sat-island"
         theme={state.theme}
         reduceMotion={reduceMotion}
-        card={Boolean(body)}
+        body={body}
         leaving={leaving}
         aria-label={state.summary}
+        style={{ '--sat-stack': quiet ? '0px' : `${stackWidth(state.peers.length)}px` } as CSSProperties}
         onPointerDown={() => onMessage({ type: 'press' })}
         onKeyDown={(event) => { if (event.key === 'Escape' && open) { event.preventDefault(); setOpen(false) } }}
       >
-        <div className="sat-line">
+        <div className="sat-line" data-trailing={quiet ? undefined : approval ? 'countdown' : 'pause'}>
           <IslandHead open={open} onToggle={() => setOpen((value) => !value)} disabled={quiet || Boolean(approval)} expandLabel={state.expand} collapseLabel={state.collapse}>
-            {quiet
-              ? <span className="sat-glyph"><Dish /></span>
-              : <IslandRobots robots={robots(state)} animate={animate} />}
-            <span className="sat-text" key={`${state.mode}:${running?.command ?? ''}`}>
-              {quiet
-                ? <span className="sat-quiet">{state.label}</span>
-                : <strong className="sat-name" title={name}>{name}</strong>}
-              {running && (
-                <span className="sat-step">
-                  <span className={animate ? 'dci-live' : undefined}>{running.operation}</span>
-                  <code title={running.commandFull}>{running.command}</code>
-                </span>
-              )}
-              {!running && !quiet && state.since && <span className="sat-step">{state.since}</span>}
+            {quiet && <span className="sat-glyph"><Dish /></span>}
+            <span className="sat-words" data-rows={rows || undefined}>
+              <span className="sat-text" key={`${state.mode}:${running?.operation ?? ''}`}>
+                {quiet
+                  ? <span className="sat-quiet">{state.label}</span>
+                  : <strong className="sat-name" onPointerEnter={titleWhenCut(name)}>{name}</strong>}
+                {approval
+                  ? <span className="sat-machine" onPointerEnter={titleWhenCut(asking)}>{asking}</span>
+                  : running
+                    ? <span className="sat-step"><span className={reduceMotion ? undefined : 'dci-live'}>{running.operation}</span></span>
+                    : !quiet && state.since && <span className="sat-step sat-since" data-hidden={listed || undefined}>{state.since}</span>}
+              </span>
+              {!approval && running && running.concurrency > 0 && <IslandBadge>+{running.concurrency}</IslandBadge>}
+              {state.watching && <span className="sat-eye" title={state.watchingLabel}><Eye /></span>}
             </span>
-            {running && running.concurrency > 0 && <IslandBadge>+{running.concurrency}</IslandBadge>}
-            {state.watching && <span className="sat-eye" title={state.watchingLabel}><Eye /></span>}
           </IslandHead>
-          {!quiet && !approval && (
-            <IslandButton variant="icon" aria-label={state.pause} title={state.pause} onClick={send('pause')}>
-              <Pause />
-            </IslandButton>
-          )}
+          {!quiet && (approval
+            ? <span className="sat-trailing"><IslandCountdown fraction={approval.fraction} label={approval.countdown} /></span>
+            : (
+                <IslandButton variant="icon" className="sat-trailing" aria-label={state.pause} title={state.pause} onClick={() => act('pause')}>
+                  <Pause />
+                </IslandButton>
+              ))}
           {state.resume && (
-            <IslandButton className="sat-resume" onClick={send('resume')}>
+            <IslandButton className="sat-resume" onClick={() => act('resume')}>
               <Resume />{state.resume}
             </IslandButton>
           )}
         </div>
-        <IslandBody body={body} />
+        {!quiet && <MachineRobots state={state} listed={rows} scrollTop={scrollTop} />}
       </Island>
       <p className="sat-announce" role="status" aria-live="polite">{state.summary}</p>
     </div>

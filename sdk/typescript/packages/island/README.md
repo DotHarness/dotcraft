@@ -33,8 +33,8 @@ export function Working() {
 }
 ```
 
-Set `card` and render `IslandBody` to open the island into a card. `IslandChoices` asks the user a
-question in that card.
+Pass `body` to open the island into a card under its line. `IslandChoices` asks the user for a
+decision in that card, and `IslandDetail` shows what the decision is about.
 
 ## Show the edge glow
 

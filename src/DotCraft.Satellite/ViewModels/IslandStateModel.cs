@@ -15,7 +15,7 @@ internal enum IslandMode
     Approval
 }
 
-internal sealed record IslandPeer(string PeerId, string Name, string Meta, bool CanOpenFolder);
+internal sealed record IslandPeer(string PeerId, string Name, string Meta, bool CanOpenFolder, bool Watching);
 
 /// <summary>Everything the island derives its state from, with no user interface types.</summary>
 internal sealed record IslandInputs(
@@ -202,7 +202,7 @@ internal sealed record IslandStateModel
         }] + " · " + Since(peer, strings);
         if (peer.ScreenViewers > 0)
             meta += " · " + strings["island.watching"];
-        return new IslandPeer(peer.PeerId, Cap(peer.DisplayName), meta, !string.IsNullOrEmpty(peer.WorkspacePath));
+        return new IslandPeer(peer.PeerId, Cap(peer.DisplayName), meta, !string.IsNullOrEmpty(peer.WorkspacePath), peer.ScreenViewers > 0);
     }
 
     private static string Since(RemoteToolPeer peer, SatelliteStrings strings) =>

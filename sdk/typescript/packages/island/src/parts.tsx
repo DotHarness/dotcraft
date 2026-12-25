@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
+import type { ButtonHTMLAttributes, PointerEvent, ReactNode, Ref } from 'react'
 import type { AvatarPose } from '@dotcraft/avatar'
 import { Avatar } from '@dotcraft/avatar/react'
 
@@ -22,12 +22,17 @@ export function IslandRobots({ robots, size = 30, animate = true }: { robots: Is
   )
 }
 
-export function IslandDetail({ children, title, lead }: { children: string; title?: string; lead?: string }) {
+export const titleWhenCut = (shown: string, full = shown) => (event: PointerEvent<HTMLElement>) => {
+  const node = event.currentTarget
+  node.title = shown !== full || node.scrollWidth > node.clientWidth ? full : ''
+}
+
+export function IslandDetail({ children, full, lead }: { children: string; full?: string; lead: string }) {
   return (
-    <span className="dci-detail" title={title ?? children}>
-      {lead && <b>{lead}</b>}
-      <span>{children}</span>
-    </span>
+    <div className="dci-detail">
+      <span>{lead}</span>
+      <code onPointerEnter={titleWhenCut(children, full)}>{children}</code>
+    </div>
   )
 }
 

@@ -1,18 +1,17 @@
-export { Island, type IslandProps } from './Island.js'
+export { Island, type IslandBodyContent, type IslandProps } from './Island.js'
 export {
   IslandBadge,
   IslandButton,
   IslandCountdown,
   IslandDetail,
   IslandRobots,
+  titleWhenCut,
   type IslandButtonVariant,
   type IslandRobot,
 } from './parts.js'
 export {
-  IslandBody,
   IslandChoices,
   IslandHead,
-  type IslandBodyContent,
   type IslandChoice,
   type IslandChoicesProps,
   type IslandHeadProps,

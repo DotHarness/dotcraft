@@ -22,8 +22,48 @@ body {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 2px;
-  padding-right: 6px;
+}
+
+.sat-line[data-trailing="pause"] {
+  padding-right: 34px;
+}
+
+.sat-line[data-trailing="countdown"] {
+  max-width: 440px;
+  box-sizing: border-box;
+  margin-right: -6px;
+  padding-right: 66px;
+}
+
+.sat-trailing {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  height: 32px;
+  align-items: center;
+}
+
+.sat-line[data-trailing="countdown"] .sat-trailing {
+  right: 12px;
+}
+
+.sat-island .dci-head {
+  gap: 0;
+}
+
+.sat-words {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding-left: calc(var(--sat-stack) + 8px);
+  transition: translate var(--dci-morph);
+}
+
+.sat-words[data-rows] {
+  translate: calc(3px - var(--sat-stack)) 0;
 }
 
 .sat-text {
@@ -48,23 +88,48 @@ body {
   text-overflow: ellipsis;
 }
 
-/* The command gives way six times faster than the words that name the operation. */
-.sat-step {
-  display: flex;
-  min-width: 72px;
-  flex: 0 6 auto;
-  align-items: baseline;
-  gap: 6px;
+.sat-line[data-trailing="countdown"] .sat-name {
+  max-width: none;
+}
+
+.sat-step,
+.sat-machine {
   color: var(--dci-text-secondary);
 }
 
-.sat-step code {
+.sat-machine {
   min-width: 0;
+  flex: 0 100 auto;
   overflow: hidden;
-  color: var(--dci-text-dimmed);
-  font-family: var(--dci-font-mono);
-  font-size: 12px;
   text-overflow: ellipsis;
+}
+
+.sat-since {
+  transition: opacity 180ms var(--dci-ease);
+}
+
+.sat-since[data-hidden],
+.sat-robots .dci-robot[data-hidden] {
+  opacity: 0;
+}
+
+.sat-robots {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sat-robots .dci-robot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  transition: translate var(--dci-morph), opacity 120ms var(--dci-ease);
+}
+
+.sat-robots[data-scrolled] .dci-robot {
+  transition: opacity 120ms var(--dci-ease);
 }
 
 .sat-glyph {
@@ -87,15 +152,12 @@ body {
 .sat-resume {
   height: 30px;
   margin-left: 4px;
-  border-radius: 999px;
 }
 
 .sat-peers {
-  display: grid;
   max-height: 200px;
-  gap: 2px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 8px;
   overflow: auto;
   list-style: none;
   scrollbar-width: none;
@@ -103,15 +165,14 @@ body {
 
 .sat-peers li {
   display: flex;
-  min-height: 44px;
+  height: 44px;
   align-items: center;
-  gap: 8px;
-  padding: 4px 4px 4px 6px;
-  border-radius: 12px;
+  padding: 0 6px 0 51px;
 }
 
-.sat-peers li:hover {
-  background: var(--dci-hover);
+.sat-peers[data-single] li {
+  height: 32px;
+  padding-left: 47px;
 }
 
 .sat-peer {
@@ -128,13 +189,28 @@ body {
 }
 
 .sat-peer__meta {
-  color: var(--dci-text-dimmed);
+  color: var(--dci-text-secondary);
   font-size: 12px;
   line-height: 16px;
 }
 
+code.sat-peer__meta {
+  font-family: var(--dci-font-mono);
+}
+
+.sat-peer__running {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
 .dci-island[data-reduce-motion="on"] .sat-text {
   animation: none;
+}
+
+.dci-island[data-reduce-motion="on"] :is(.sat-words, .sat-since, .dci-robot) {
+  transition: none;
 }
 
 .sat-announce {

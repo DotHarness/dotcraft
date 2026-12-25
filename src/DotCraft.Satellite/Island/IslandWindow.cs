@@ -311,7 +311,8 @@ internal sealed class IslandWindow : Window, IDisposable
                     id = peer.PeerId,
                     name = peer.Name,
                     meta = peer.Meta,
-                    canOpenFolder = peer.CanOpenFolder
+                    canOpenFolder = peer.CanOpenFolder,
+                    watching = peer.Watching
                 }),
                 running = state.ShowRunning
                     ? new
