@@ -334,5 +334,5 @@ export function EnvironmentSection({ services, threadId, workspacePath, roots, c
     <EnvironmentSetupTip items={createEntries} onDismiss={services.environmentSetup.dismissTip} />
   ) : null
 
-  return environment(actions, <>{changesRow}{tip}</>)
+  return environment(actions, changesRow || tip ? <>{changesRow}{tip}</> : null)
 }

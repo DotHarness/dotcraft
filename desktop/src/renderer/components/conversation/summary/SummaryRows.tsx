@@ -100,7 +100,7 @@ export function Section({
   /** Hides the section while its rows render nothing, for rows contributed by plugins. */
   hideWhenEmpty?: boolean
   listRef?: Ref<HTMLUListElement>
-  children: ReactNode
+  children?: ReactNode
 }): JSX.Element {
   const { sectionExpanded } = useSummaryView()
   const [localExpanded, setLocalExpanded] = useState(defaultExpanded)
@@ -118,6 +118,19 @@ export function Section({
     return (
       <section ref={sectionRef} className="conversation-summary-section" data-hide-empty={hideWhenEmpty || undefined}>
         {list}
+      </section>
+    )
+  }
+
+  const actionsSlot = actions ? <div className="conversation-summary-section__actions">{actions}</div> : null
+
+  if (children == null) {
+    return (
+      <section ref={sectionRef} className="conversation-summary-section" aria-label={title}>
+        <div className="conversation-summary-section__header">
+          <h3 className="conversation-summary-section__title">{title}</h3>
+          {actionsSlot}
+        </div>
       </section>
     )
   }
@@ -149,7 +162,7 @@ export function Section({
             <span className="conversation-summary-section__collapsed-summary">{collapsedSummary}</span>
           ) : null}
         </button>
-        {actions ? <div className="conversation-summary-section__actions">{actions}</div> : null}
+        {actionsSlot}
       </div>
       <div
         className="conversation-summary-section__body"

@@ -2405,7 +2405,10 @@ Content beside the conversation stays quieter than the conversation itself.
   dimmed summary on the trailing edge. When a collapsed section carries both a
   trailing summary and header actions, the actions swap in over the summary slot
   on hover, keyboard focus, or while a menu is open so collapsed summaries stay
-  right-aligned. Expansion state persists per section key.
+  right-aligned. Expansion state persists per section key. A section with a
+  title and actions but no rows is a plain heading: no chevron, toggle, or body,
+  with its actions always visible. It becomes collapsible when its first row
+  arrives.
   Rows are single-line at UI size with a 16px leading glyph and no trailing meta
   (except line totals, `+N` in `--success` and `-M` in `--error`, tabular, zero
   side omitted); a trailing row action stays hidden until hover or focus and is a
@@ -2436,7 +2439,9 @@ Content beside the conversation stays quieter than the conversation itself.
 - **Summary folder sections.** A multi-folder project's Summary sections are
   titled with the folder name and use the same collapsible section toggle as
   other sections, with the primary folder expanded by default and secondary
-  folders collapsed by default.
+  folders collapsed by default. The primary folder without changes stays as a
+  plain heading for its environment actions. A secondary folder without changes
+  is left out.
 - **Summary context.** The Context section is one row with no leading glyph (the
   composer ring already shows usage): "n% used" followed by an inline chevron
   (shown while collapsed, and appearing on hover or keyboard focus while expanded,
