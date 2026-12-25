@@ -66,10 +66,11 @@ export function ProviderListGroup({
   onAdd
 }: ProviderListGroupProps): JSX.Element {
   const t = useT()
+  const scopeKey = useProvidersStore((state) => state.scopeKey)
   const refreshUsage = useProvidersStore((state) => state.refreshUsage)
   useEffect(() => {
     for (const provider of providers) void refreshUsage(provider.id)
-  }, [providers, refreshUsage])
+  }, [providers, scopeKey, refreshUsage])
   const countLabel = providers.length === 1
     ? t('settings.llm.providersCount.one', { count: providers.length })
     : t('settings.llm.providersCount.other', { count: providers.length })

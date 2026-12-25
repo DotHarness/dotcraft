@@ -37,6 +37,7 @@ import {
 import { setSettingsCloseGuard, useUIStore } from '../../stores/uiStore'
 import { isRemoteProjectKey } from '../../../shared/workspaceProjectKey'
 import { useConnectionStore } from '../../stores/connectionStore'
+import { useProvidersStore } from '../../stores/providersStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import {
   readConfigValue,
@@ -691,8 +692,10 @@ export function SettingsView({
 
   async function refreshAfterProviderSignIn(providerId: string): Promise<void> {
     if (!resourceScope || !isSettingsResourceScopeCurrent(resourceScope)) return
+    useProvidersStore.getState().invalidateUsage(providerId, { clear: true })
     const refreshed = await reloadProviders()
     if (!refreshed || !isSettingsResourceScopeCurrent(resourceScope)) return
+    void useProvidersStore.getState().refreshUsage(providerId, { force: true })
     useModelCatalogStore.getState().handleConfigChanged(['providers'])
     if (selectedProviderIdRef.current === providerId) void reloadProviderPreferences(providerId)
   }

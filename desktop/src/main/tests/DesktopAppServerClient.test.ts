@@ -210,6 +210,34 @@ describe('DesktopAppServerClient', () => {
     await expect(third).resolves.toEqual({ rev: 2 })
   })
 
+  it('coalesces identical in-flight provider/auth/usage reads and invalidates coalescing on turn completion', async () => {
+    const first = client.sendRequest('provider/auth/usage', { providerId: 'agy' })
+    const second = client.sendRequest('provider/auth/usage', { providerId: 'agy' })
+    const wire = await readRequest()
+    expect(wire.method).toBe('provider/auth/usage')
+
+    let afterTurn!: Promise<unknown>
+    const notified = new Promise<void>(resolve => {
+      client.onNotification((method) => {
+        if (method !== 'turn/completed') return
+        afterTurn = client.sendRequest('provider/auth/usage', { providerId: 'agy' })
+        resolve()
+      })
+    })
+    push({ jsonrpc: '2.0', method: 'turn/completed', params: { turn: { id: 't1', threadId: 'th1', status: 'completed' } } })
+    await notified
+    const afterTurnWire = await readRequest()
+    expect(afterTurnWire.method).toBe('provider/auth/usage')
+    expect(afterTurnWire.id).not.toBe(wire.id)
+
+    push({ jsonrpc: '2.0', id: wire.id, result: { available: true, fetchedAt: '1' } })
+    push({ jsonrpc: '2.0', id: afterTurnWire.id, result: { available: true, fetchedAt: '2' } })
+
+    await expect(first).resolves.toEqual({ available: true, fetchedAt: '1' })
+    await expect(second).resolves.toEqual({ available: true, fetchedAt: '1' })
+    await expect(afterTurn).resolves.toEqual({ available: true, fetchedAt: '2' })
+  })
+
   it('defers background catalog requests while a critical thread/resume request is in flight', async () => {
     const resume = client.sendRequest('thread/resume', { threadId: 't-1' })
     const resumeWire = await readRequest()

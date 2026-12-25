@@ -23,6 +23,7 @@ const BACKGROUND_METHODS = new Set([
 
 const COALESCED_READ_METHODS = new Set([
   ...BACKGROUND_METHODS,
+  'provider/auth/usage',
   'thread/list',
   'thread/read',
   'thread/turns/list',
@@ -30,16 +31,17 @@ const COALESCED_READ_METHODS = new Set([
 ])
 
 const NOTIFICATION_INVALIDATIONS: Record<string, readonly string[]> = {
-  'config/changed': [...BACKGROUND_METHODS],
+  'config/changed': [...BACKGROUND_METHODS, 'provider/auth/usage'],
   'mcpServer/startupStatus/updated': ['mcp/list', 'mcpServerStatus/list'],
   'mcpServer/oauthLogin/completed': ['mcp/list', 'mcpServerStatus/list'],
-  'plugin/snapshot/updated': [...BACKGROUND_METHODS],
+  'plugin/snapshot/updated': [...BACKGROUND_METHODS, 'provider/auth/usage'],
   'automation/updated': ['automation/list'],
   'automation/run/updated': ['automation/list'],
-  'provider/auth/updated': ['provider/list', 'model/list'],
+  'provider/auth/updated': ['provider/list', 'model/list', 'provider/auth/usage'],
+  'provider/auth/usage/updated': ['provider/auth/usage'],
   'turn/started': ['thread/list', 'thread/read', 'thread/turns/list'],
-  'turn/completed': ['thread/list', 'thread/read', 'thread/turns/list'],
-  'turn/failed': ['thread/list', 'thread/read', 'thread/turns/list'],
+  'turn/completed': ['thread/list', 'thread/read', 'thread/turns/list', 'provider/auth/usage'],
+  'turn/failed': ['thread/list', 'thread/read', 'thread/turns/list', 'provider/auth/usage'],
   'turn/cancelled': ['thread/list', 'thread/read', 'thread/turns/list']
 }
 

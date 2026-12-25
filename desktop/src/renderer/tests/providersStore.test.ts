@@ -29,7 +29,7 @@ function installRequest(sendConnectionRequest = vi.fn().mockResolvedValue({})) {
   return sendConnectionRequest
 }
 
-it('restores each live workspace list without restoring stale usage', async () => {
+it('restores each live workspace list and cached usage without bleeding across workspaces', async () => {
   const request = installRequest(vi.fn().mockImplementation(async (key, method) => method === 'provider/list'
     ? { managedBy: key, providers: [{ id: 'shared', displayName: key, hasApiKey: true, backendSettings: { region: key } }] }
     : { available: true, values: { usage: 1 } }))
@@ -40,14 +40,18 @@ it('restores each live workspace list without restoring stale usage', async () =
   expect(useProvidersStore.getState()).toMatchObject({ status: 'idle', providers: [], usage: {} })
   await store.reload()
   expect(useProvidersStore.getState().providers[0].displayName).toBe('/b')
+  expect(useProvidersStore.getState().usage).toEqual({})
 
   store.activate(a)
   expect(useProvidersStore.getState()).toMatchObject({
-    status: 'ready', providers: [{ id: 'shared', displayName: '/a' }], usage: {}
+    status: 'ready',
+    providers: [{ id: 'shared', displayName: '/a' }],
+    usage: { shared: { available: true, values: { usage: 1 } } }
   })
   expect(useProvidersStore.getState().listResult).toEqual({
     managedBy: '/a', providers: [{ id: 'shared', displayName: '/a', hasApiKey: true, backendSettings: { region: '/a' } }]
   })
+  await store.refreshUsage('shared')
   expect(request).toHaveBeenCalledTimes(3)
   expect(request).toHaveBeenCalledWith('/a', 'provider/list', {}, 15_000, { connectionId: 'a-1' })
   expect(request).toHaveBeenCalledWith('/a', 'provider/auth/usage', { providerId: 'shared' }, 30_000, { connectionId: 'a-1' })
@@ -244,4 +248,97 @@ it('does not issue requests or accept usage without an active scope', async () =
     credits: null, balances: null, limitReachedKind: null, fetchedAt: null, pluginId: null })
   expect(request).not.toHaveBeenCalled()
   expect(useProvidersStore.getState().usage).toEqual({})
+})
+
+it('reuses fresh usage until stale or forced and preserves usable snapshots across transient failures', async () => {
+  vi.useFakeTimers()
+  try {
+    const request = installRequest(vi.fn()
+      .mockResolvedValueOnce({ available: true, values: { usage: 1 }, pluginId: 'antigravity' })
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ available: false })
+      .mockResolvedValueOnce({ available: true, values: { usage: 3 }, pluginId: 'antigravity' }))
+    const store = activate()
+
+    await store.refreshUsage('agy')
+    expect(useProvidersStore.getState().usage.agy.values?.usage).toBe(1)
+
+    await store.refreshUsage('agy')
+    expect(request).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(60_001)
+    await store.refreshUsage('agy')
+    expect(useProvidersStore.getState().usage.agy.values?.usage).toBe(1)
+
+    await store.refreshUsage('agy')
+    expect(useProvidersStore.getState().usage.agy.values?.usage).toBe(1)
+
+    await store.refreshUsage('agy', { force: true })
+    expect(useProvidersStore.getState().usage.agy.values?.usage).toBe(3)
+    expect(request).toHaveBeenCalledTimes(4)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('retries cold usage failures with backoff and recovers tracked plugin providers on turn completion', async () => {
+  vi.useFakeTimers()
+  try {
+    let notify: (payload: KnownNotificationPayload) => void = () => undefined
+    const request = vi.fn().mockImplementation(async (_key, method) => {
+      if (method === 'provider/list') {
+        return {
+          providers: [{
+            id: 'agy', displayName: 'Antigravity', protocol: 'antigravity',
+            backendId: 'antigravity', pluginId: 'antigravity', isAuthenticated: true
+          }]
+        }
+      }
+      return { available: false }
+    })
+    installDesktopApiMock({ appServer: {
+      sendConnectionRequest: request,
+      onNotification: callback => { notify = callback; return () => undefined }
+    } })
+    const store = activate()
+    await store.reload()
+
+    request.mockRejectedValueOnce(new Error('timeout'))
+    await store.refreshUsage('agy')
+    expect(useProvidersStore.getState().usage.agy).toBeUndefined()
+
+    request.mockResolvedValueOnce({ available: false })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(useProvidersStore.getState().usage.agy?.available).toBe(false)
+
+    request.mockResolvedValueOnce({ available: true, pluginId: 'antigravity', values: { usage: 42 } })
+    notify({ method: 'turn/completed', params: { turn: {
+      id: 'turn', threadId: 'thread', status: 'completed', startedAt: '2026-01-01T00:00:00Z'
+    } } })
+    await vi.waitFor(() => expect(useProvidersStore.getState().usage.agy?.available).toBe(true))
+    expect(useProvidersStore.getState().usage.agy.values?.usage).toBe(42)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('re-subscribes notifications when returning to cached usage and refreshes on completed auth updates', async () => {
+  let notify: (payload: KnownNotificationPayload) => void = () => undefined
+  const request = vi.fn()
+    .mockResolvedValueOnce({ available: true, pluginId: 'antigravity', values: { usage: 10 } })
+    .mockResolvedValueOnce({ available: true, pluginId: 'antigravity', values: { usage: 20 } })
+  installDesktopApiMock({ appServer: {
+    sendConnectionRequest: request,
+    onNotification: callback => { notify = callback; return () => undefined }
+  } })
+  const store = activate()
+  await store.refreshUsage('agy')
+  store.activate(b)
+  store.activate(a)
+  expect(useProvidersStore.getState().usage.agy.values?.usage).toBe(10)
+
+  notify({ method: 'provider/auth/updated', params: {
+    loginId: 'l1', providerId: 'agy', revision: 1, status: 'completed'
+  } })
+  await vi.waitFor(() => expect(useProvidersStore.getState().usage.agy?.values?.usage).toBe(20))
 })

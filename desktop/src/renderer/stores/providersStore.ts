@@ -6,6 +6,7 @@ export interface ProviderSummary {
   displayName: string
   protocol: string
   authMethod: 'apiKey' | 'chatgptOAuth'
+  isAuthenticated?: boolean
   backendId?: string
   pluginId?: string
   endPoint?: string
@@ -47,6 +48,7 @@ export interface ProviderUsageSnapshot {
 }
 
 interface ProvidersState {
+  scopeKey: string | null
   providers: ProviderSummary[]
   listResult: unknown | null
   status: 'idle' | 'loading' | 'ready' | 'error'
@@ -60,10 +62,16 @@ interface ProvidersStore extends ProvidersState {
   reload(): Promise<void>
   reset(): void
   applyUsage(providerId: string, snapshot: ProviderUsageSnapshot | null): void
-  refreshUsage(providerId: string): Promise<void>
+  refreshUsage(providerId: string, options?: { force?: boolean }): Promise<void>
+  invalidateUsage(providerId?: string, options?: { clear?: boolean; refresh?: boolean }): void
 }
 
+const USAGE_FRESH_MS = 60_000
+const USAGE_ERROR_RETRY_DELAYS_MS = [5_000, 15_000, 30_000]
+const USAGE_UNAVAILABLE_RETRY_DELAYS_MS = [12_000, 25_000]
+
 const initialState: ProvidersState = {
+  scopeKey: null,
   providers: [],
   listResult: null,
   status: 'idle',
@@ -78,17 +86,40 @@ interface ProviderListEntry {
   status: ProvidersState['status']
   error: string | null
   inFlight: Promise<void> | null
+  usage: Record<string, ProviderUsageSnapshot>
+  usageFetchedAt: Record<string, number>
+  usageVersions: Record<string, number>
+  usageEpoch: number
+  trackedUsageProviders: Set<string>
 }
 
 const entries = new Map<string, ProviderListEntry>()
 let activeEntry: ProviderListEntry | null = null
 let usageGeneration = 0
 const inFlightUsage = new Map<string, Promise<void>>()
+const usageRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const usageRetryAttempts = new Map<string, number>()
 let usageNotificationUnsubscribe: (() => void) | null = null
+
+function clearUsageRetry(key: string, resetAttempts = false): void {
+  const timer = usageRetryTimers.get(key)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    usageRetryTimers.delete(key)
+  }
+  if (resetAttempts) usageRetryAttempts.delete(key)
+}
+
+function clearAllUsageRetries(): void {
+  for (const timer of usageRetryTimers.values()) clearTimeout(timer)
+  usageRetryTimers.clear()
+  usageRetryAttempts.clear()
+}
 
 function detachUsage(): void {
   usageGeneration += 1
   inFlightUsage.clear()
+  clearAllUsageRetries()
   usageNotificationUnsubscribe?.()
   usageNotificationUnsubscribe = null
 }
@@ -185,11 +216,33 @@ export const useProvidersStore = create<ProvidersStore>((set, get) => {
       }
       let entry = entries.get(key)
       if (!entry) {
-        entry = { scope, providers: [], listResult: null, status: 'idle', error: null, inFlight: null }
+        entry = {
+          scope,
+          providers: [],
+          listResult: null,
+          status: 'idle',
+          error: null,
+          inFlight: null,
+          usage: {},
+          usageFetchedAt: {},
+          usageVersions: {},
+          usageEpoch: 0,
+          trackedUsageProviders: new Set()
+        }
         entries.set(key, entry)
       }
       activeEntry = entry
-      set({ providers: entry.providers, listResult: entry.listResult, status: entry.status, error: entry.error, usage: {} })
+      set({
+        scopeKey: key,
+        providers: entry.providers,
+        listResult: entry.listResult,
+        status: entry.status,
+        error: entry.error,
+        usage: entry.usage
+      })
+      if (entry.trackedUsageProviders.size > 0 || Object.keys(entry.usage).length > 0) {
+        ensureUsageSubscription(entry)
+      }
     },
     prune(liveKeys) {
       for (const [key, entry] of entries) {
@@ -227,6 +280,7 @@ export const useProvidersStore = create<ProvidersStore>((set, get) => {
                 displayName: typeof raw.displayName === 'string' ? raw.displayName : id,
                 protocol: typeof raw.protocol === 'string' ? raw.protocol : '',
                 authMethod: authMethodRaw === 'chatgptoauth' ? 'chatgptOAuth' : 'apiKey',
+                isAuthenticated: typeof raw.isAuthenticated === 'boolean' ? raw.isAuthenticated : undefined,
                 backendId: typeof raw.backendId === 'string' && raw.backendId ? raw.backendId : undefined,
                 pluginId: typeof raw.pluginId === 'string' && raw.pluginId ? raw.pluginId : undefined,
                 endPoint: typeof raw.endPoint === 'string' ? raw.endPoint : undefined,
@@ -248,27 +302,101 @@ export const useProvidersStore = create<ProvidersStore>((set, get) => {
       return next
     },
     applyUsage(providerId, snapshot) {
-      if (!activeEntry) return
+      const entry = activeEntry
+      if (!entry) return
       const key = usageKey(providerId)
-      const usage = { ...get().usage }
-      if (snapshot) usage[key] = snapshot
-      else delete usage[key]
+      if (!key) return
+      const usage = { ...entry.usage }
+      if (snapshot) {
+        usage[key] = snapshot
+        if (snapshot.available) {
+          entry.usageFetchedAt[key] = Date.now()
+          clearUsageRetry(key, true)
+        } else {
+          delete entry.usageFetchedAt[key]
+        }
+      } else {
+        delete usage[key]
+        delete entry.usageFetchedAt[key]
+      }
+      entry.usage = usage
       set({ usage })
     },
-    async refreshUsage(providerId) {
+    invalidateUsage(providerId, options) {
+      const entry = activeEntry
+      if (!entry) return
+      const clear = options?.clear === true
+      const refresh = options?.refresh === true
+      if (providerId) {
+        const key = usageKey(providerId)
+        if (!key) return
+        entry.usageVersions[key] = (entry.usageVersions[key] ?? 0) + 1
+        delete entry.usageFetchedAt[key]
+        inFlightUsage.delete(key)
+        clearUsageRetry(key, true)
+        if (clear && key in entry.usage) {
+          const usage = { ...entry.usage }
+          delete usage[key]
+          entry.usage = usage
+          set({ usage })
+        }
+        if (refresh) void get().refreshUsage(providerId, { force: true })
+        return
+      }
+      const targets = refresh ? new Set([...entry.trackedUsageProviders, ...Object.keys(entry.usage)]) : null
+      entry.usageEpoch += 1
+      entry.usageFetchedAt = {}
+      inFlightUsage.clear()
+      clearAllUsageRetries()
+      if (clear) {
+        entry.usage = {}
+        set({ usage: {} })
+      }
+      if (targets) {
+        for (const key of targets) void get().refreshUsage(key, { force: true })
+      }
+    },
+    async refreshUsage(providerId, options) {
       const entry = activeEntry
       const key = usageKey(providerId)
       if (!entry || !key) return
+      entry.trackedUsageProviders.add(key)
+      ensureUsageSubscription(entry)
+      const force = options?.force === true
+      const existing = entry.usage[key]
+      if (!force && existing?.available && Date.now() - (entry.usageFetchedAt[key] ?? 0) < USAGE_FRESH_MS) {
+        return
+      }
       const pending = inFlightUsage.get(key)
       if (pending) return pending
-      ensureUsageSubscription(entry)
+      clearUsageRetry(key)
       const generation = usageGeneration
+      const requestEpoch = entry.usageEpoch
+      const requestVersion = entry.usageVersions[key] ?? 0
+      const isCurrent = (): boolean =>
+        activeEntry === entry &&
+        generation === usageGeneration &&
+        entry.usageEpoch === requestEpoch &&
+        (entry.usageVersions[key] ?? 0) === requestVersion
       const next = (async () => {
         try {
           const result = await requestWorkspaceResource(entry.scope, 'provider/auth/usage', { providerId: providerId.trim() }, 30_000)
-          if (activeEntry === entry && generation === usageGeneration) get().applyUsage(providerId, parseUsage(result))
+          if (!isCurrent()) return
+          const parsed = parseUsage(result)
+          if (parsed?.available) {
+            get().applyUsage(providerId, parsed)
+            return
+          }
+          if (entry.usage[key]?.available && !force) return
+          get().applyUsage(providerId, parsed)
+          if (shouldRetryUnavailable(get().providers, key)) {
+            scheduleUsageRetry(entry, generation, providerId, key, USAGE_UNAVAILABLE_RETRY_DELAYS_MS)
+          }
         } catch {
-          return
+          if (!isCurrent()) return
+          if (!entry.usage[key]?.available) {
+            scheduleUsageRetry(entry, generation, providerId, key, USAGE_ERROR_RETRY_DELAYS_MS)
+          }
         }
       })()
       inFlightUsage.set(key, next)
@@ -281,6 +409,31 @@ export const useProvidersStore = create<ProvidersStore>((set, get) => {
   }
 })
 
+function shouldRetryUnavailable(providers: ProviderSummary[], key: string): boolean {
+  const provider = providers.find((candidate) => usageKey(candidate.id) === key)
+  if (!provider) return false
+  return provider.isAuthenticated === true && Boolean(provider.backendId || provider.pluginId)
+}
+
+function scheduleUsageRetry(
+  entry: ProviderListEntry,
+  generation: number,
+  providerId: string,
+  key: string,
+  delays: readonly number[]
+): void {
+  const attempt = usageRetryAttempts.get(key) ?? 0
+  if (attempt >= delays.length) return
+  usageRetryAttempts.set(key, attempt + 1)
+  clearUsageRetry(key)
+  const timer = setTimeout(() => {
+    usageRetryTimers.delete(key)
+    if (activeEntry !== entry || generation !== usageGeneration) return
+    void useProvidersStore.getState().refreshUsage(providerId, { force: true })
+  }, delays[attempt])
+  usageRetryTimers.set(key, timer)
+}
+
 function ensureUsageSubscription(entry: ProviderListEntry): void {
   if (usageNotificationUnsubscribe) return
   const generation = usageGeneration
@@ -288,22 +441,38 @@ function ensureUsageSubscription(entry: ProviderListEntry): void {
     if (generation !== usageGeneration || activeEntry !== entry || payload.foreground === false) return
     if (payload.connectionKey && payload.connectionKey !== entry.scope.connectionKey) return
     if (payload.connectionId && payload.connectionId !== entry.scope.connectionId) return
-    if (payload?.method === 'turn/completed') {
-      refreshMeteredUsage()
+    if (payload.method === 'turn/completed') {
+      refreshMeteredUsage(entry)
       return
     }
-    if (payload?.method !== 'provider/auth/usage/updated') return
+    if (payload.method === 'provider/auth/updated') {
+      const params = payload.params as { providerId?: unknown; status?: unknown } | undefined
+      if (typeof params?.providerId === 'string' && params.status === 'completed') {
+        useProvidersStore.getState().invalidateUsage(params.providerId, { clear: true, refresh: true })
+      }
+      return
+    }
+    if (payload.method !== 'provider/auth/usage/updated') return
     const params = payload.params as { providerId?: unknown } | undefined
     if (typeof params?.providerId !== 'string') return
     useProvidersStore.getState().applyUsage(params.providerId, parseUsage(params))
   })
 }
 
-function refreshMeteredUsage(): void {
+function refreshMeteredUsage(entry: ProviderListEntry): void {
   const store = useProvidersStore.getState()
+  const targets = new Set<string>()
   for (const [key, snapshot] of Object.entries(store.usage)) {
-    if (snapshot.balances || snapshot.labels?.scope === 'apiKey' || snapshot.pluginId) void store.refreshUsage(key)
+    if (snapshot.balances || snapshot.labels?.scope === 'apiKey' || snapshot.pluginId) targets.add(key)
   }
+  for (const key of entry.trackedUsageProviders) {
+    const provider = store.providers.find((candidate) => usageKey(candidate.id) === key)
+    if (!provider || provider.authMethod === 'chatgptOAuth' || provider.isAuthenticated === false) continue
+    const snapshot = store.usage[key]
+    const meteredOrPlugin = Boolean(provider.backendId || provider.pluginId || provider.webSearchBackend === 'deepseek')
+    if (meteredOrPlugin || !snapshot) targets.add(key)
+  }
+  for (const key of targets) void store.refreshUsage(key, { force: true })
 }
 
 export function useProviderSummary(providerId: string | null | undefined): ProviderSummary | null {

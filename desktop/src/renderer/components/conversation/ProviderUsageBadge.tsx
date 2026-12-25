@@ -39,6 +39,7 @@ export function ProviderUsageBadge({ provider }: ProviderUsageBadgeProps): JSX.E
   const locale = useLocale()
   const providers = useUsageProviders(provider)
   const usageById = useProvidersStore((state) => state.usage)
+  const scopeKey = useProvidersStore((state) => state.scopeKey)
   const providerManagement = useConnectionStore((state) => state.capabilities?.providerManagement === true)
   const refreshUsage = useProvidersStore((state) => state.refreshUsage)
   const providerIds = providers.map((candidate) => candidate.id).join('\n')
@@ -46,7 +47,7 @@ export function ProviderUsageBadge({ provider }: ProviderUsageBadgeProps): JSX.E
   useEffect(() => {
     if (!providerManagement) return
     for (const id of providerIds.split('\n')) if (id) void refreshUsage(id)
-  }, [providerIds, providerManagement, refreshUsage])
+  }, [providerIds, providerManagement, scopeKey, refreshUsage])
 
   const toEntry = (candidate: ProviderSummary): UsageEntry[] => {
     const usage = usageById[candidate.id.trim().toLowerCase()] ?? null
@@ -76,13 +77,9 @@ function ProviderQuotaUsageBadge({ provider }: ProviderUsageBadgeProps): JSX.Ele
   const [open, setOpen] = useState(false)
   const hover = useUsageHover()
   useEffect(() => {
-    if (open && providerId && providerManagement) void refreshUsage(providerId)
+    if (open && providerId && providerManagement) void refreshUsage(providerId, { force: true })
   }, [open, providerId, providerManagement, refreshUsage])
   const wrapperRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (providerId && providerManagement) void refreshUsage(providerId)
-  }, [providerId, providerManagement, refreshUsage])
 
   useEffect(() => {
     if (!open) return

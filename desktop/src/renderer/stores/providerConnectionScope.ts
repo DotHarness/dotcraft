@@ -57,6 +57,7 @@ export function applyWorkspacePluginSnapshotChange(source: Partial<AppServerConn
   if (!matchesScope(scope, source)) return false
   if (useConnectionStore.getState().capabilities?.providerManagement === true) {
     void useProvidersStore.getState().reload()
+    useProvidersStore.getState().invalidateUsage(undefined, { refresh: true })
   }
   return true
 }
@@ -70,9 +71,11 @@ export function applyWorkspaceResourceConfigChange(
   const capabilities = useConnectionStore.getState().capabilities
   useConfigStore.getState().handleConfigChanged(regions)
   if (capabilities?.modelCatalogManagement === true) useModelCatalogStore.getState().handleConfigChanged(regions)
+  const providersChanged = regions.includes('providers') || regions.includes('plugins')
   if (capabilities?.providerManagement === true &&
-      (regions.includes('providers') || regions.includes('plugins') || hasConfigKeyPathChange(regions, 'ProviderId'))) {
+      (providersChanged || hasConfigKeyPathChange(regions, 'ProviderId'))) {
     void useProvidersStore.getState().reload()
+    if (providersChanged) useProvidersStore.getState().invalidateUsage(undefined, { refresh: true })
   }
   return true
 }

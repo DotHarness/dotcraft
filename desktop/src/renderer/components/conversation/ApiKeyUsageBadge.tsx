@@ -13,6 +13,7 @@ export function ApiKeyUsageBadge({ provider, markKind }: { provider: ProviderSum
   const t = useT()
   const locale = useLocale()
   const usage = useProviderUsage(provider.id)
+  const scopeKey = useProvidersStore((state) => state.scopeKey)
   const refresh = useProvidersStore((state) => state.refreshUsage)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -24,10 +25,10 @@ export function ApiKeyUsageBadge({ provider, markKind }: { provider: ProviderSum
   const hover = useUsageHover()
   const reading = readProviderUsage(usage, locale, t)
 
-  useEffect(() => { void refresh(provider.id) }, [provider.id, refresh])
+  useEffect(() => { void refresh(provider.id) }, [provider.id, scopeKey, refresh])
   useEffect(() => {
     if (!open) return
-    void refresh(provider.id)
+    void refresh(provider.id, { force: true })
     const outside = (event: PointerEvent): void => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
     const escape = (event: KeyboardEvent): void => { if (event.key === 'Escape') setOpen(false) }
     document.addEventListener('pointerdown', outside)
