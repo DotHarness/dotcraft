@@ -1,9 +1,13 @@
+import { createElement } from 'react'
 import { create } from 'zustand'
 import { normalizeLocale, translate } from '../../shared/locales'
 import type { DesktopPluginSource } from '../../shared/desktopPluginSource'
+import { projectIdentity, projectLabel, workspaceSlug } from '../components/conversation/workspaceProjectMenu'
+import { PluginInterfaceList } from '../components/plugins/PluginInterfaceList'
 import { requestConfirmDialog, type ConfirmDialogRequest } from '../components/ui/ConfirmDialog'
 import { useConnectionStore } from '../stores/connectionStore'
-import { usePluginStore } from '../stores/pluginStore'
+import { hasActiveInterface, usePluginStore } from '../stores/pluginStore'
+import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { releasePreservedExternalProjectsForSource } from './desktopPluginHost'
 import type { DesktopPluginRuntime } from './desktopPluginLifecycle'
 
@@ -37,6 +41,12 @@ export function prepareDesktopPluginWorkspaceChange(localTarget: boolean): void 
 export function retryDesktopPlugins(): void { retry?.() }
 export async function authorizeDesktopPlugins(): Promise<void> { await authorize?.() }
 export async function revokeDesktopPlugins(): Promise<void> { await revoke?.() }
+
+function projectName(source: DesktopPluginSource): string {
+  const { projects, foregroundProjectId } = useWorkspaceProjectsStore.getState()
+  const project = projects.find(candidate => projectIdentity(candidate) === foregroundProjectId)
+  return project ? projectLabel(project) : workspaceSlug(source.workspacePath)
+}
 
 export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () => void {
   let issued = 0
@@ -75,14 +85,15 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
       const plugins = usePluginStore.getState().plugins
       if (!source.trusted) {
         runtime.reconcile([])
-        const hasDesktop = plugins.some(plugin => plugin.installed && plugin.enabled && plugin.desktop)
-        if (!forcePrompt && (!hasDesktop || asked.has(source.sourceKey))) return
+        const interfaces = plugins.filter(hasActiveInterface)
+        if (!forcePrompt && (!interfaces.length || asked.has(source.sourceKey))) return
         asked.add(source.sourceKey)
         dialog = requestConfirmDialog({
-          title: t('desktopPlugins.remote.authorize'),
-          message: t('desktopPlugins.remote.confirm', { workspace: source.workspacePath }),
+          title: t('desktopPlugins.remote.confirmTitle', { project: projectName(source) }),
+          message: t('desktopPlugins.remote.confirm'),
+          details: createElement(PluginInterfaceList, { plugins: interfaces }),
           confirmLabel: t('desktopPlugins.remote.allow'),
-          cancelLabel: t('common.cancel')
+          cancelLabel: t('desktopPlugins.remote.notNow')
         })
         const pendingDialog = dialog
         const allowed = await pendingDialog.result

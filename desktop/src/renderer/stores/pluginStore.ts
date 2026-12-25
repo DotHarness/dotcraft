@@ -183,6 +183,10 @@ export interface PluginEntry {
   diagnostics?: PluginDiagnosticEntry[]
 }
 
+export function hasActiveInterface(plugin: PluginEntry): boolean {
+  return plugin.installed && plugin.enabled && plugin.desktop != null
+}
+
 export interface PluginDiagnosticEntry {
   severity: string
   code: string

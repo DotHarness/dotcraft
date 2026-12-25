@@ -1,4 +1,3 @@
-import { RemoteDesktopPluginControls } from './RemoteDesktopPluginControls'
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useT } from '../../contexts/LocaleContext'
@@ -18,6 +17,7 @@ import { PillSwitch } from '../ui/PillSwitch'
 import { SkeletonList } from '../ui/Skeleton'
 import { PluginIcon, pluginSourceLabel, pluginSubtitle, pluginTitle } from './PluginCatalogItem'
 import { PluginDiagnosticsBanner } from './PluginDiagnosticsBanner'
+import { RemotePluginInterfacesRow, useRemoteInterfaceIssue } from './RemotePluginInterfaces'
 import { Button } from '../ui/Button'
 
 type Surface = PluginCatalogSurface
@@ -45,6 +45,7 @@ export function PluginManageSurface({
   onInstallPlugin,
   onTogglePlugin,
   onToggleSkill,
+  serverName,
   scrollContainerRef
 }: {
   surface: Surface
@@ -69,13 +70,13 @@ export function PluginManageSurface({
   onInstallPlugin: (plugin: PluginEntry) => void
   onTogglePlugin: (plugin: PluginEntry, enabled: boolean) => void
   onToggleSkill: (skill: SkillEntry, enabled: boolean) => void
+  serverName: string | null
   scrollContainerRef?: (element: HTMLElement | null) => void
 }): JSX.Element {
   const t = useT()
   return (
     <div style={page}>
       <CatalogTopBar
-        actions={<RemoteDesktopPluginControls />}
         navigation={(
           <CatalogBreadcrumb
             parentLabel={surface === 'plugins' ? t('plugins.pageTitle') : t('skills.pageTitle')}
@@ -103,6 +104,8 @@ export function PluginManageSurface({
           diagnostics={diagnostics}
           plugins={plugins}
           pendingPluginIds={pendingPluginIds}
+          searching={pluginQuery.trim() !== ''}
+          serverName={serverName}
           onOpen={onOpenPlugin}
           onInstall={onInstallPlugin}
           onToggle={onTogglePlugin}
@@ -216,6 +219,8 @@ function PluginsManageList({
   diagnostics,
   plugins,
   pendingPluginIds,
+  searching,
+  serverName,
   onOpen,
   onInstall,
   onToggle,
@@ -227,12 +232,15 @@ function PluginsManageList({
   diagnostics: PluginDiagnosticEntry[]
   plugins: PluginEntry[]
   pendingPluginIds: ReadonlySet<string>
+  searching: boolean
+  serverName: string | null
   onOpen: (plugin: PluginEntry) => void
   onInstall: (plugin: PluginEntry) => void
   onToggle: (plugin: PluginEntry, enabled: boolean) => void
   scrollContainerRef?: (element: HTMLElement | null) => void
 }): JSX.Element {
   const t = useT()
+  const interfaceIssue = useRemoteInterfaceIssue()
 
   return (
     <CatalogScrollArea ref={scrollContainerRef} variant="manage">
@@ -247,11 +255,13 @@ function PluginsManageList({
       )}
       {error && <p style={{ ...emptyText, color: 'var(--error)' }} role="alert">{error}</p>}
       <PluginDiagnosticsBanner diagnostics={diagnostics} column={catalogStyles.manageColumn} />
+      {!searching && <RemotePluginInterfacesRow serverName={serverName} />}
       {plugins.map((plugin) => (
         <PluginManageItem
           key={plugin.key}
           plugin={plugin}
           pending={pendingPluginIds.has(plugin.id)}
+          interfaceFailed={interfaceIssue(plugin) === 'failed'}
           onOpen={() => onOpen(plugin)}
           onInstall={() => onInstall(plugin)}
           onToggle={(enabled) => onToggle(plugin, enabled)}
@@ -264,12 +274,14 @@ function PluginsManageList({
 function PluginManageItem({
   plugin,
   pending,
+  interfaceFailed,
   onOpen,
   onInstall,
   onToggle
 }: {
   plugin: PluginEntry
   pending: boolean
+  interfaceFailed: boolean
   onOpen: () => void
   onInstall: () => void
   onToggle: (enabled: boolean) => void
@@ -289,7 +301,7 @@ function PluginManageItem({
         <PluginIcon plugin={plugin} role="list" size={38} />
         <span style={pluginText}>
           <strong style={rowTitle}>{pluginTitle(plugin)}</strong>
-          <span style={rowDesc}>{pluginSubtitle(plugin)}</span>
+          <span style={rowDesc}>{interfaceFailed ? t('desktopPlugins.remote.failedStatus') : pluginSubtitle(plugin)}</span>
         </span>
       </button>
       <span style={manageSource} title={developer}>

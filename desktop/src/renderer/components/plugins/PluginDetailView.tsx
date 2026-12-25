@@ -17,6 +17,7 @@ import { PluginIcon, pluginSubtitle, pluginTitle } from './PluginCatalogItem'
 import { PluginContentIcon } from './PluginContentIcon'
 import { PluginOriginBadge, pluginOriginTitleClassName } from './PluginOriginBadge'
 import { PluginSkillsSection } from './PluginSkillsSection'
+import { RemotePluginInterfaceNotice } from './RemotePluginInterfaces'
 import { displayCategory } from './pluginCatalogModel'
 import styles from './PluginDetailView.module.css'
 
@@ -36,7 +37,8 @@ export function PluginDetailView({
   onEnableLsp,
   onTryInChat,
   onOpenSkill,
-  onOpenChannel
+  onOpenChannel,
+  serverName
 }: {
   plugin: PluginEntry
   loading: boolean
@@ -52,6 +54,7 @@ export function PluginDetailView({
   onTryInChat: () => void
   onOpenSkill: (skillName: string) => void
   onOpenChannel?: () => void
+  serverName: string | null
 }): JSX.Element {
   const t = useT()
   const info = plugin.interface
@@ -109,6 +112,7 @@ export function PluginDetailView({
       <main className="dc-scrollbar-stable" style={detailMain}>
         <div style={detailContent}>
           {loading && <p style={emptyText}>{t('plugins.loading')}</p>}
+          <RemotePluginInterfaceNotice plugin={plugin} serverName={serverName} />
           <div className={styles.promptPreview} style={promptPreview} data-plugin-prompt-preview>
             <span className={styles.promptBubble} style={promptBubble}>
               <span style={promptBubblePrefix}>

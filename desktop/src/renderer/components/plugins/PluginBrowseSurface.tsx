@@ -1,4 +1,3 @@
-import { RemoteDesktopPluginControls } from './RemoteDesktopPluginControls'
 import { useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { AtSign, Settings, Tags, Trash2 } from 'lucide-react'
@@ -130,7 +129,6 @@ export function PluginBrowseSurface({
         navigation={<PluginSurfaceTabs value={surface} onChange={onSurfaceChange} />}
         actions={(
           <>
-            <RemoteDesktopPluginControls />
             <CatalogToolbarIconButton
               label={t('plugins.refresh')}
               onClick={onRefresh}

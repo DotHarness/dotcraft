@@ -36,9 +36,12 @@ Manage plugin app accounts in [App Settings](./connected-apps). Use the chat's a
 
 ## Remote plugin interfaces
 
-Plugins install on the remote host. Authorize the workspace
-to run its plugin interfaces on this computer. That permission covers future installs and
-updates in the workspace. Use the Plugins page to stop or retry an interface.
+Plugins install on the remote host. DotCraft asks once before showing a project's plugin
+interfaces on this computer. Allowing them also covers plugins added or updated later.
+
+To change your choice, open **Manage** on the Plugins page and use
+**Show plugin interfaces on this computer**. If an interface doesn't load, open the plugin
+and select **Retry**.
 
 ## Install from disk
 

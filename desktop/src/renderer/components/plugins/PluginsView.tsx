@@ -503,6 +503,7 @@ export function PluginsView(): JSX.Element {
         <PluginDetailView
           plugin={selectedPlugin}
           loading={detailLoading}
+          serverName={machineName}
           onBack={() => clearSelection()}
           onManage={() => {
             setManagePluginQuery(pluginTitle(selectedPlugin))
@@ -606,6 +607,7 @@ export function PluginsView(): JSX.Element {
         <PluginManageSurface
           surface={surface}
           pluginManagement={pluginManagement}
+          serverName={machineName}
           loading={initialPluginLoading}
           error={error}
           diagnostics={visibleDiagnostics}

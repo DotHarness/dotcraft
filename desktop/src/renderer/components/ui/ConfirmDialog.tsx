@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useId, useRef, useState } from 'react'
+import { useEffect, useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import { Button } from './Button'
 import { ModalDialog, ModalFooter } from './ModalDialog'
@@ -7,6 +7,7 @@ import styles from './ConfirmDialog.module.css'
 export interface ConfirmDialogOptions {
   title: string
   message: string
+  details?: ReactNode
   confirmLabel?: string
   cancelLabel?: string
   danger?: boolean
@@ -26,6 +27,7 @@ interface ConfirmDialogProps extends ConfirmDialogOptions {
 export function ConfirmDialog({
   title,
   message,
+  details,
   confirmLabel = 'Confirm',
   cancelLabel,
   danger = false,
@@ -52,7 +54,7 @@ export function ConfirmDialog({
   return (
     <ModalDialog
       titleId={titleId}
-      width={360}
+      width={details ? 420 : 360}
       onDismiss={onCancel}
       header={<h2 id={titleId} className={styles.title}>{title}</h2>}
       footer={(
@@ -79,6 +81,7 @@ export function ConfirmDialog({
       )}
     >
       <p className={styles.message}>{message}</p>
+      {details}
     </ModalDialog>
   )
 }
