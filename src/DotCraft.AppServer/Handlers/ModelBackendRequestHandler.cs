@@ -49,15 +49,7 @@ internal sealed class ModelBackendRequestHandler(
             return Task.FromResult<object?>(new RpcEmpty());
         });
         Map(table, Contract.AppServerRpc.ProviderAuthStatus, async (p, ct) =>
-        {
-            var config = Config();
-            var providerId = Required(p.ProviderId);
-            var token = p.IncludeToken || p.RefreshToken
-                ? await Authentication.GetAccessTokenAsync(config, providerId, p.RefreshToken, ct).ConfigureAwait(false)
-                : null;
-            var status = await Authentication.GetStatusAsync(config, providerId, ct).ConfigureAwait(false);
-            return MapStatus(status, p.IncludeToken ? token : null);
-        });
+            MapStatus(await Authentication.GetStatusAsync(Config(), Required(p.ProviderId), ct).ConfigureAwait(false)));
         Map(table, Contract.AppServerRpc.ProviderAuthLogout, async (p, ct) =>
         {
             await Authentication.LogoutAsync(Config(), Required(p.ProviderId), ct).ConfigureAwait(false);
@@ -136,11 +128,10 @@ internal sealed class ModelBackendRequestHandler(
             }
         });
 
-    private static Contract.ProviderAuthStatusResult MapStatus(ProviderAuthenticationStatus status, string? authToken = null) => new()
+    private static Contract.ProviderAuthStatusResult MapStatus(ProviderAuthenticationStatus status) => new()
     {
         IsAuthenticated = status.IsAuthenticated, AccountId = status.AccountId, DisplayName = status.DisplayName,
-        PlanType = status.PlanType, Email = status.Email, FailureCode = status.FailureCode, FailureMessage = status.FailureMessage,
-        AuthToken = authToken
+        PlanType = status.PlanType, Email = status.Email, FailureCode = status.FailureCode, FailureMessage = status.FailureMessage
     };
 
     private static Contract.ProviderAuthLoginState MapState(ProviderLoginState state) => new()

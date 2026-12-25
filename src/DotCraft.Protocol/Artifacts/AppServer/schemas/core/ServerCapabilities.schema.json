@@ -146,6 +146,9 @@
     "toolCatalog": {
       "type": "boolean"
     },
+    "transcription": {
+      "type": "boolean"
+    },
     "usageTelemetry": {
       "type": "boolean"
     },

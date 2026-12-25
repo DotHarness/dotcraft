@@ -108,7 +108,7 @@ export interface ClientRequestMethods {
   "provider/auth/login": { params: Models.ProviderAuthLoginParams; result: Models.ProviderAuthLoginState };
   "provider/auth/logout": { params: Models.ProviderAuthInstanceParams; result: Models.RpcEmpty };
   "provider/auth/state": { params: Models.ProviderAuthOperationParams; result: Models.ProviderAuthLoginState };
-  "provider/auth/status": { params: Models.ProviderAuthStatusParams; result: Models.ProviderAuthStatusResult };
+  "provider/auth/status": { params: Models.ProviderAuthInstanceParams; result: Models.ProviderAuthStatusResult };
   "provider/auth/usage": { params: Models.ProviderAuthInstanceParams; result: Models.ProviderAuthUsageResult };
   "provider/backend/list": { params: Models.RpcEmpty; result: Models.ProviderBackendListResult };
   "provider/list": { params: Models.ProviderListParams; result: Models.ProviderListResult };
@@ -175,6 +175,10 @@ export interface ClientRequestMethods {
   "thread/unsubscribe": { params: Models.ThreadUnsubscribeParams; result: Models.RpcEmpty };
   "thread/worktree/handoff": { params: Models.ThreadWorktreeHandoffParams; result: Models.ThreadWorktreeHandoffResponse };
   "tool/list": { params: Models.ToolListParams; result: Models.ToolListResult };
+  "transcription/create": { params: Models.TranscriptionCreateParams; result: Models.TranscriptionResult };
+  "transcription/stream/cancel": { params: Models.TranscriptionStreamParams; result: Models.RpcEmpty };
+  "transcription/stream/finish": { params: Models.TranscriptionStreamParams; result: Models.TranscriptionResult };
+  "transcription/stream/start": { params: Models.TranscriptionStreamStartParams; result: Models.TranscriptionStreamStartResult };
   "turn/enqueue": { params: Models.TurnEnqueueParams; result: Models.TurnEnqueueResult };
   "turn/interrupt": { params: Models.TurnInterruptParams; result: Models.RpcEmpty };
   "turn/notify": { params: Models.TurnNotifyParams; result: Models.TurnNotifyResult };

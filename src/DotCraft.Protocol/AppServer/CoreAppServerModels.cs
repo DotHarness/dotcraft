@@ -3530,6 +3530,10 @@ public sealed partial class ProviderInfo : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<bool> SupportsImageGeneration { get; init; }
 
+    [JsonPropertyName("supportsTranscription")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<bool> SupportsTranscription { get; init; }
+
 }
 
 public sealed class ProviderListParams : ExtensibleJsonObject

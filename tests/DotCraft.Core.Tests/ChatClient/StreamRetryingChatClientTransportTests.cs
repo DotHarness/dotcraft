@@ -102,7 +102,7 @@ public sealed partial class StreamRetryingChatClientTests
         public List<string> Sends { get; } = [];
 
         public Task<ChatGptResponsesWebSocketHandshake> ConnectAsync(
-            Uri uri, IReadOnlyList<KeyValuePair<string, string>> headers, CancellationToken cancellationToken)
+            Uri uri, IReadOnlyList<KeyValuePair<string, string>> headers, string? subProtocol, CancellationToken cancellationToken)
         {
             Sends.Add("websocket");
             return Task.FromResult(new ChatGptResponsesWebSocketHandshake(null, status, new Dictionary<string, string>()));

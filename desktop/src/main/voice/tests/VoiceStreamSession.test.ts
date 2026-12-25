@@ -1,58 +1,123 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { VoiceStreamSession } from '../VoiceStreamSession'
-import { VoiceRuntimeError } from '../VoiceRuntimeService'
+import { describe, expect, it, vi } from 'vitest'
 
-const { fetch, connect } = vi.hoisted(() => ({ fetch: vi.fn(), connect: vi.fn() }))
-vi.mock('electron', () => ({ net: { fetch } }))
-vi.mock('../ChatGptDictation', async (load) => ({
-  ...await load<typeof import('../ChatGptDictation')>(),
-  openDictationSocket: connect
-}))
+import { VoiceStreamSession } from '../VoiceStreamSession'
+import { FakeSpeechAppServer, rpcFailure } from './fakeSpeechAppServer'
 
 const input = {
   sessionId: 'voice', intent: 'insert' as const, durationMs: 1000,
   webm: new Uint8Array([1, 2, 3]).buffer
 }
-const readAuth = async () => ({ authToken: 'test' })
 const speech = new Int16Array(256).fill(1024).buffer
+const recording = {
+  method: 'transcription/create',
+  params: { providerId: 'chatgpt', accountId: 'account-a', data: 'AQID', mimeType: 'audio/webm' }
+}
 
-beforeEach(() => {
-  fetch.mockReset()
-  connect.mockReset().mockRejectedValue(new Error('disconnected'))
-})
+function setup(handlers: ConstructorParameters<typeof FakeSpeechAppServer>[0] = {}) {
+  const server = new FakeSpeechAppServer({
+    'transcription/stream/start': () => ({ streamId: 'stream-a' }),
+    'transcription/stream/finish': () => ({ text: 'final text' }),
+    'transcription/stream/cancel': () => ({}),
+    'transcription/create': () => ({ text: 'recovered' }),
+    ...handlers
+  })
+  const stop = vi.fn()
+  const live = vi.fn()
+  const stream = new VoiceStreamSession(
+    { client: server, providerId: 'chatgpt', accountId: 'account-a' }, 48_000, stop, live)
+  return { server, stream, stop, live }
+}
 
-describe('live recording recovery', () => {
-  it('uploads one complete WebM on network failure and reuses it on manual retry', async () => {
-    fetch.mockResolvedValueOnce(new Response(null, { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ text: 'done' }))
-    const stream = new VoiceStreamSession('voice', 48_000, readAuth, vi.fn(), vi.fn())
+describe('live recording through AppServer', () => {
+  it('keeps capture order across the start of the stream and returns the finished text', async () => {
+    let start!: (result: unknown) => void
+    const { server, stream } = setup({ 'transcription/stream/start': () => new Promise((resolve) => { start = resolve }) })
+    stream.append(new Uint8Array([1, 0]).buffer)
+    stream.append(new Uint8Array([2, 0]).buffer)
+    expect(server.methods()).toEqual(['transcription/stream/start'])
+    start({ streamId: 'stream-a' })
+    await vi.waitFor(() => expect(server.sent).toHaveLength(3), { interval: 1 })
+    stream.append(new Uint8Array([3, 0]).buffer)
+    await expect(stream.transcribe(input)).resolves.toEqual({ transcript: 'final text' })
+    expect(server.sent).toEqual([
+      { method: 'transcription/stream/start', params: { providerId: 'chatgpt', accountId: 'account-a', sampleRate: 48_000 } },
+      ...['AQA=', 'AgA=', 'AwA='].map((data) => (
+        { method: 'transcription/stream/append', params: { streamId: 'stream-a', data } })),
+      { method: 'transcription/stream/finish', params: { streamId: 'stream-a' } }
+    ])
+  })
+
+  it('forwards live text and the stop request of its own stream only', async () => {
+    const { server, stream, stop, live } = setup()
+    await vi.waitFor(() => {
+      server.push('transcription/stream/updated', { streamId: 'stream-a', text: 'hello' })
+      expect(live).toHaveBeenCalledWith('hello')
+    }, { interval: 1 })
+    live.mockClear()
+    server.push('transcription/stream/updated', { streamId: 'other', text: 'other' })
+    server.push('transcription/stream/stopRequested', { streamId: 'other' })
+    expect(live).not.toHaveBeenCalled()
+    expect(stop).not.toHaveBeenCalled()
+    server.push('transcription/stream/stopRequested', { streamId: 'stream-a' })
+    expect(stop).toHaveBeenCalledOnce()
+    await stream.transcribe(input)
+    server.push('transcription/stream/updated', { streamId: 'stream-a', text: 'late' })
+    expect(live).not.toHaveBeenCalled()
+  })
+
+  it.each(['networkError', 'transcriptionFailed'])('sends the whole recording after %s and again on retry', async (code) => {
+    const create = vi.fn().mockRejectedValueOnce(rpcFailure('transcriptionFailed')).mockResolvedValueOnce({ text: 'done' })
+    const { server, stream } = setup({
+      'transcription/stream/finish': () => { throw rpcFailure(code) }, 'transcription/create': create
+    })
     stream.append(speech)
     await expect(stream.transcribe(input)).rejects.toMatchObject({ code: 'transcription-failed' })
-    expect(fetch).toHaveBeenCalledOnce()
-    const file = fetch.mock.calls[0][1].body.get('file') as File
-    expect(file.type).toBe('audio/webm')
-    expect(await file.arrayBuffer()).toEqual(input.webm)
     await expect(stream.transcribe(input)).resolves.toEqual({ transcript: 'done' })
-    expect(connect).toHaveBeenCalledOnce()
-    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(server.sent.slice(-2)).toEqual([recording, recording])
+    expect(server.methods().filter((method) => method === 'transcription/stream/finish')).toHaveLength(1)
   })
 
-  it.each(['auth-required', 'usage-limit'] as const)('never reuploads after %s', async (code) => {
-    connect.mockRejectedValueOnce(new VoiceRuntimeError(code))
-    const stream = new VoiceStreamSession('voice', 48_000, readAuth, vi.fn(), vi.fn())
+  it('recovers a recording whose connection was lost, without sending more audio to the old stream', async () => {
+    const { server, stream } = setup()
+    stream.append(speech)
+    await vi.waitFor(() => expect(server.sent).toHaveLength(2), { interval: 1 })
+    server.emit('close')
+    stream.append(speech)
+    await expect(stream.transcribe(input)).resolves.toEqual({ transcript: 'recovered' })
+    expect(server.methods()).toEqual(['transcription/stream/start', 'transcription/stream/append', 'transcription/create'])
+  })
+
+  it.each([['authRequired', 'auth-required'], ['usageLimit', 'usage-limit']])('never sends the recording again after %s', async (failure, code) => {
+    const { server, stream } = setup({ 'transcription/stream/start': () => { throw rpcFailure(failure) } })
     stream.append(speech)
     await expect(stream.transcribe(input)).rejects.toMatchObject({ code })
-    expect(fetch).not.toHaveBeenCalled()
+    expect(server.methods()).toEqual(['transcription/stream/start'])
   })
 
-  it('does not recover silence or a cancelled recording', async () => {
-    const silent = new VoiceStreamSession('voice', 16_000, readAuth, vi.fn(), vi.fn())
-    silent.append(new ArrayBuffer(32))
-    await expect(silent.transcribe(input)).resolves.toEqual({ transcript: '' })
-    const cancelled = new VoiceStreamSession('voice', 16_000, readAuth, vi.fn(), vi.fn())
-    cancelled.append(speech)
-    cancelled.cancel()
-    await expect(cancelled.transcribe(input)).rejects.toMatchObject({ code: 'cancelled' })
-    expect(fetch).not.toHaveBeenCalled()
+  it('does not recover silence', async () => {
+    const { server, stream } = setup({ 'transcription/stream/finish': () => { throw rpcFailure('networkError') } })
+    stream.append(new ArrayBuffer(32))
+    await expect(stream.transcribe(input)).resolves.toEqual({ transcript: '' })
+    expect(server.methods()).not.toContain('transcription/create')
+  })
+
+  it('cancels the stream even when it was still starting', async () => {
+    const { server, stream } = setup()
+    stream.append(speech)
+    stream.cancel()
+    await expect(stream.transcribe(input)).rejects.toMatchObject({ code: 'cancelled' })
+    await vi.waitFor(() => expect(server.methods()).toEqual(['transcription/stream/start', 'transcription/stream/cancel']), { interval: 1 })
+  })
+
+  it('drops a recovery that is cancelled while it runs', async () => {
+    const { server, stream } = setup({
+      'transcription/stream/finish': () => { throw rpcFailure('networkError') },
+      'transcription/create': () => new Promise(() => {})
+    })
+    stream.append(speech)
+    const transcription = stream.transcribe(input)
+    await vi.waitFor(() => expect(server.methods()).toContain('transcription/create'), { interval: 1 })
+    stream.cancel()
+    await expect(transcription).rejects.toMatchObject({ code: 'cancelled' })
   })
 })

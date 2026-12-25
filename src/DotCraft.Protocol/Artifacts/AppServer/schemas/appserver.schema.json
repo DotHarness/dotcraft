@@ -10721,40 +10721,11 @@
         "message"
       ]
     },
-    "ProviderAuthStatusParams": {
-      "title": "ProviderAuthStatusParams",
-      "type": "object",
-      "properties": {
-        "includeToken": {
-          "type": "boolean"
-        },
-        "providerId": {
-          "type": "string"
-        },
-        "refreshToken": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": true,
-      "required": [
-        "providerId"
-      ]
-    },
     "ProviderAuthStatusResult": {
       "title": "ProviderAuthStatusResult",
       "type": "object",
       "properties": {
         "accountId": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "authToken": {
           "anyOf": [
             {
               "type": "string"
@@ -11342,6 +11313,9 @@
           ]
         },
         "supportsImageGeneration": {
+          "type": "boolean"
+        },
+        "supportsTranscription": {
           "type": "boolean"
         },
         "webSearchBackend": {
@@ -12417,6 +12391,9 @@
           "type": "boolean"
         },
         "toolCatalog": {
+          "type": "boolean"
+        },
+        "transcription": {
           "type": "boolean"
         },
         "usageTelemetry": {
@@ -19767,6 +19744,136 @@
       "required": [
         "kind",
         "sourceId"
+      ]
+    },
+    "TranscriptionCreateParams": {
+      "title": "TranscriptionCreateParams",
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "providerId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "data",
+        "mimeType",
+        "providerId"
+      ]
+    },
+    "TranscriptionResult": {
+      "title": "TranscriptionResult",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "text"
+      ]
+    },
+    "TranscriptionStreamAppendNotification": {
+      "title": "TranscriptionStreamAppendNotification",
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "string"
+        },
+        "streamId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "data",
+        "streamId"
+      ]
+    },
+    "TranscriptionStreamParams": {
+      "title": "TranscriptionStreamParams",
+      "type": "object",
+      "properties": {
+        "streamId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "streamId"
+      ]
+    },
+    "TranscriptionStreamStartParams": {
+      "title": "TranscriptionStreamStartParams",
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "type": "string"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "sampleRate": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "providerId",
+        "sampleRate"
+      ]
+    },
+    "TranscriptionStreamStartResult": {
+      "title": "TranscriptionStreamStartResult",
+      "type": "object",
+      "properties": {
+        "streamId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "streamId"
+      ]
+    },
+    "TranscriptionStreamStopRequestedNotification": {
+      "title": "TranscriptionStreamStopRequestedNotification",
+      "type": "object",
+      "properties": {
+        "streamId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "streamId"
+      ]
+    },
+    "TranscriptionStreamUpdatedNotification": {
+      "title": "TranscriptionStreamUpdatedNotification",
+      "type": "object",
+      "properties": {
+        "streamId": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "streamId",
+        "text"
       ]
     },
     "TurnDiffUpdatedNotification": {

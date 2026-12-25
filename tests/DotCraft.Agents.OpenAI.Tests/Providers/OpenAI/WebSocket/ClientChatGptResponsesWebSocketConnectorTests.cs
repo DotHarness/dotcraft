@@ -28,6 +28,7 @@ public sealed class ClientChatGptResponsesWebSocketConnectorTests
                 new("User-Agent", "codex_cli_rs/1.0 (linux; x64) dotcraft"),
                 new("OpenAI-Beta", ChatGptResponsesWebSocketHandler.WebSocketsBetaValue)
             ],
+            null,
             CancellationToken.None);
         var (requestHeaders, server) = await accepted;
 
@@ -56,6 +57,7 @@ public sealed class ClientChatGptResponsesWebSocketConnectorTests
         var handshake = await ClientChatGptResponsesWebSocketConnector.Instance.ConnectAsync(
             new Uri(prefix.Replace("http://", "ws://") + "responses"),
             [],
+            null,
             CancellationToken.None);
         await rejected;
 

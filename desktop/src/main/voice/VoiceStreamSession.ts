@@ -1,8 +1,13 @@
-import { ChatGptDictation, openDictationSocket } from './ChatGptDictation'
-import { ChatGptVoiceTranscriber, type ReadVoiceChatGptAuth } from './VoiceChatGptTranscriber'
+import type { VoiceStreamEnd } from '../../shared/voice'
+import {
+  requestTranscript,
+  toBase64,
+  toVoiceError,
+  transcribeRecording,
+  type VoiceChatGptAccount
+} from './AppServerTranscription'
 import { VoiceRuntimeError } from './VoiceRuntimeService'
 import type { VoiceTranscriptionResult } from './VoiceWorkerClient'
-import type { VoiceStreamEnd } from '../../shared/voice'
 
 export interface VoiceStream {
   append(pcm: ArrayBuffer): void
@@ -11,25 +16,39 @@ export interface VoiceStream {
 }
 
 export class VoiceStreamSession implements VoiceStream {
-  private readonly upload: ChatGptVoiceTranscriber
-  private dictation?: ChatGptDictation
-  private cancelled = false
+  private readonly started: Promise<string>
+  private readonly cancellation = rejection()
+  private readonly stopListening: () => void
+  private readonly early: ArrayBuffer[] = []
+  private streamId: string | null = null
+  private streaming = true
+  private finished = false
   private hasSignal = false
 
   constructor(
-    private readonly sessionId: string,
+    private readonly account: VoiceChatGptAccount,
     sampleRate: number,
-    readAuth: ReadVoiceChatGptAuth,
     onStop: () => void,
     onTranscript: (text: string) => void
   ) {
-    this.upload = new ChatGptVoiceTranscriber(readAuth)
-    this.dictation = new ChatGptDictation(sampleRate, async () => {
-      const auth = await readAuth(false)
-      if (!auth) throw new VoiceRuntimeError('auth-required')
-      if (this.cancelled) throw new VoiceRuntimeError('cancelled')
-      return openDictationSocket(auth)
-    }, onStop, onTranscript)
+    const { client } = account
+    const unsubscribe = client.onNotification((method, params) => {
+      if (!method.startsWith('transcription/stream/')) return
+      const { streamId, text } = params as { streamId: string; text: string }
+      if (!this.streaming || streamId !== this.streamId) return
+      if (method === 'transcription/stream/updated') onTranscript(text)
+      else if (method === 'transcription/stream/stopRequested') onStop()
+    })
+    const lose = (): void => this.release()
+    client.once('close', lose)
+    client.once('disposed', lose)
+    this.stopListening = () => {
+      unsubscribe()
+      client.off('close', lose)
+      client.off('disposed', lose)
+    }
+    this.started = this.start(sampleRate)
+    this.started.catch(() => this.release())
   }
 
   append(pcm: ArrayBuffer): void {
@@ -39,29 +58,70 @@ export class VoiceStreamSession implements VoiceStream {
       for (const sample of samples) energy += sample * sample
       this.hasSignal = Math.sqrt(energy / samples.length) >= 0.003 * 32768
     }
-    this.dictation?.append(pcm)
+    if (!this.streaming) return
+    if (this.streamId) this.send(this.streamId, pcm)
+    else this.early.push(pcm)
   }
 
   async transcribe(input: VoiceStreamEnd): Promise<VoiceTranscriptionResult> {
-    if (this.dictation) {
+    if (!this.finished) {
+      this.finished = true
       try {
-        return { transcript: await this.dictation.finish() }
+        return await Promise.race([this.finish(), this.cancellation.promise])
       } catch (error) {
-        if (!(error instanceof VoiceRuntimeError) ||
-          (error.code !== 'network-error' && error.code !== 'transcription-failed')) throw error
+        const failure = toVoiceError(error)
+        if (failure.code !== 'network-error' && failure.code !== 'transcription-failed') throw failure
         if (!this.hasSignal) return { transcript: '' }
       } finally {
-        this.dictation = undefined
+        this.release()
       }
     }
-    if (this.cancelled) throw new VoiceRuntimeError('cancelled')
-    const audio = new Blob([input.webm], { type: 'audio/webm' })
-    return this.upload.transcribe(this.sessionId, audio)
+    return Promise.race([
+      transcribeRecording(this.account, new Uint8Array(input.webm), 'audio/webm'),
+      this.cancellation.promise
+    ])
   }
 
   cancel(): void {
-    this.cancelled = true
-    this.dictation?.cancel()
-    void this.upload.cancel(this.sessionId)
+    this.cancellation.reject(new VoiceRuntimeError('cancelled'))
+    if (!this.streaming) return
+    this.release()
+    void this.started
+      .then((streamId) => this.account.client.sendRequest('transcription/stream/cancel', { streamId }))
+      .catch(() => {})
   }
+
+  private async start(sampleRate: number): Promise<string> {
+    const { client, providerId, accountId } = this.account
+    const { streamId } = await client.sendRequest<{ streamId: string }>(
+      'transcription/stream/start', { providerId, accountId, sampleRate })
+    this.streamId = streamId
+    for (const pcm of this.early.splice(0)) this.send(streamId, pcm)
+    return streamId
+  }
+
+  private async finish(): Promise<VoiceTranscriptionResult> {
+    const streamId = await this.started
+    if (!this.streaming) throw new VoiceRuntimeError('network-error')
+    return requestTranscript(this.account.client, 'transcription/stream/finish', { streamId })
+  }
+
+  private send(streamId: string, pcm: ArrayBuffer): void {
+    void this.account.client
+      .sendNotification('transcription/stream/append', { streamId, data: toBase64(new Uint8Array(pcm)) })
+      .catch(() => {})
+  }
+
+  private release(): void {
+    this.streaming = false
+    this.early.length = 0
+    this.stopListening()
+  }
+}
+
+function rejection(): { promise: Promise<never>; reject: (error: Error) => void } {
+  let reject!: (error: Error) => void
+  const promise = new Promise<never>((_resolve, fail) => { reject = fail })
+  promise.catch(() => {})
+  return { promise, reject }
 }

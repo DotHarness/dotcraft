@@ -138,6 +138,7 @@ public sealed class AppServerRequestHandler(
 
     private AppServerMethodTable? _domainMethods;
     private AppServerNotificationTable? _clientNotifications;
+    private TranscriptionRequestHandler? _transcriptionHandler;
 
     /// <summary>
     /// Built lazily so domain handlers can capture the connection-scoped services initialized above.
@@ -145,6 +146,14 @@ public sealed class AppServerRequestHandler(
     private AppServerMethodTable DomainMethods => _domainMethods ??= BuildDomainMethods();
 
     private AppServerNotificationTable ClientNotifications => _clientNotifications ??= BuildClientNotifications();
+
+    private TranscriptionRequestHandler TranscriptionHandler =>
+        LazyInitializer.EnsureInitialized(ref _transcriptionHandler, () => new TranscriptionRequestHandler(
+            transport,
+            connection,
+            services.ChatClientRegistry,
+            () => services.AppConfigMonitor?.Current ?? WorkspaceConfig.LoadCurrentMergedConfig(),
+            services.LoggerFactory?.CreateLogger<TranscriptionRequestHandler>()));
 
     private AppServerMethodTable BuildDomainMethods()
     {
@@ -158,6 +167,7 @@ public sealed class AppServerRequestHandler(
     {
         var table = new AppServerNotificationTable();
         table.Map(Contract.AppServerRpc.Initialized, _ => connection.MarkClientReady());
+        TranscriptionHandler.RegisterNotifications(table);
         return table;
     }
 
@@ -198,6 +208,7 @@ public sealed class AppServerRequestHandler(
             services.ChatClientRegistry?.RuntimeResolver,
             services.ProviderAuthentication),
         new ModelBackendRequestHandler(transport, connection, services, WorkspaceConfig),
+        TranscriptionHandler,
         new WorkspaceRequestHandler(services.CommitMessageSuggest, _configSchema, services.MemoryStore, services.DreamsService, services.AppConfigMonitor),
         new MemoryRequestHandler(services.MemoryManagement),
         new ConfigRequestHandler(services.Configuration),

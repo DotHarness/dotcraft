@@ -80,6 +80,8 @@ public static class ProviderContractMapper
             SupportsImageGeneration = custom
                 ? runtime is { IsRemote: false, Capabilities.ImageGeneration: true }
                 : builtInValid && ModelProviderResolver.ResolveImageGenerationSupport(provider),
+            SupportsTranscription = builtInValid && !managedByModelService
+                && ModelProviderResolver.ResolveTranscriptionSupport(provider),
             AuthMethod = authMethod,
             Capabilities = MapProviderCapabilities(custom
                 ? runtime?.Capabilities ?? emptyCapabilities

@@ -4,6 +4,7 @@ import type * as Models from "./models.generated.js";
 
 export interface ClientNotificationMethods {
   "initialized": { params: Models.RpcEmpty; result: Models.RpcEmpty };
+  "transcription/stream/append": { params: Models.TranscriptionStreamAppendNotification; result: Models.RpcEmpty };
 }
 
 export type ClientNotificationMethod = keyof ClientNotificationMethods;

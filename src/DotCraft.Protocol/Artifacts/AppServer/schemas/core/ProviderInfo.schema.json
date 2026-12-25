@@ -91,6 +91,9 @@
     "supportsImageGeneration": {
       "type": "boolean"
     },
+    "supportsTranscription": {
+      "type": "boolean"
+    },
     "webSearchBackend": {
       "type": "string"
     }

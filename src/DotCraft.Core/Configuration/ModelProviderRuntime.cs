@@ -108,6 +108,9 @@ public static partial class ModelProviderResolver
         return provider.SupportsImageGeneration ?? ResolveOpenAIHostedCapabilityDefault(provider);
     }
 
+    public static bool ResolveTranscriptionSupport(AppConfig.ModelProviderConfig provider) =>
+        string.IsNullOrWhiteSpace(provider.BackendId) && ModelProviderAuthMethods.IsChatGptOAuth(provider.AuthMethod);
+
     public static bool ResolveFreeformToolSupport(AppConfig.ModelProviderConfig provider)
     {
         ArgumentNullException.ThrowIfNull(provider);

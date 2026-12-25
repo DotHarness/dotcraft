@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.23.1 |
+| **Version** | 0.25.0 |
 | **Status** | Living |
-| **Date** | 2026-12-23 |
+| **Date** | 2026-12-26 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -196,6 +196,7 @@ The surface id is the channel of every Turn the connection starts, enqueues, or 
 | `channelStatus` | `channel/status`. |
 | `providerManagement` | `provider/list`, `provider/test`, and provider authentication ([Section 21.6](#216-provider-authentication)). Providers are edited through configuration writes. |
 | `modelCatalogManagement` | `model/list`. |
+| `transcription` | `transcription/*` ([Transcription](transcription.md)). |
 | `workspaceConfigManagement` | `config/schema`, `config/read`, `config/value/write`, `config/batchWrite`. |
 | `sourceControlManagement` | `sourceControl/*` and provider extensions advertised by `sourceControl/get.capabilities`. |
 | `fileSystem` | `fs/*` ([Section 25B](#25b-file-system-methods)). |
@@ -1179,6 +1180,7 @@ Errors use the JSON-RPC 2.0 error object. `error.message` is always an English d
 | `-32106` | Worktree environment | Worktree methods ([Section 4.17.7](#4177-environments)): `error.data.code` is `environmentInvalid`, `creationCancelled`, or `cleanupFailed`; `cleanupFailed` carries `error.data.params.path`, `exitCode`, and `outputTail`. |
 | `-32107` | Worktree in use | `thread/worktree/handoff` to local: another program holds the worktree folder; `error.data.params.path` is the folder. |
 | `-32108` | Git review | `sourceControl/review/*`: a Git command failed or timed out, with `error.data.code` `GitCommandFailed` or `Timeout`. |
+| `-32109` | Transcription | `transcription/*`: the provider failed; `error.data.code` names the case ([Transcription](transcription.md)). |
 
 Automation task methods (`automation/*`) share this error space; their params, results, and persisted shapes are owned by the automations feature.
 
@@ -1838,6 +1840,7 @@ Non-obvious fields:
 - `streamMaxRetries` (default 5, range 0-100) and `streamIdleTimeoutMs` (default 300000): provider-specific stream reconnection settings; `networkTimeoutSeconds` overrides the timeout.
 - `webSearchBackend`: optional built-in search backend (`"deepseek"` for official DeepSeek search); remote providers require service-advertised support.
 - `supportsImageGeneration`: the provider can create images, through the OpenAI Images API or, for a model backend, its declared image generation. `Tools.ImageGeneration.Enabled` must also be on before the image generation tool is exposed.
+- `supportsTranscription`: the provider can turn speech into text through [transcription](transcription.md).
 - `capabilities`: provider-neutral flags (streaming, tool calling, model listing, token usage, prompt-cache shaping, extended thinking, tool-choice controls, metadata passthrough, `responsesApi`, and `nativeDeferredToolLoading`, which is valid for OpenAI Responses and Anthropic beta tool-reference providers).
 
 ### 21.3 Provider Methods

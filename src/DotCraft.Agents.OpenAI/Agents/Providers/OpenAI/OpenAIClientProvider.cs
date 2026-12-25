@@ -10,6 +10,7 @@ using OpenAI.Chat;
 using OpenAI.Responses;
 
 #pragma warning disable OPENAI001
+#pragma warning disable MEAI001
 
 namespace DotCraft.Agents;
 
@@ -20,6 +21,7 @@ public sealed partial class OpenAIClientProvider :
     IModelProvider,
     IProviderRuntimeIdentityResolver,
     IProviderImageGeneration,
+    IProviderSpeechToText,
     IProviderWebSearch,
     IProviderNativeCompactorFactory,
     IProviderHistorySessionFactory,

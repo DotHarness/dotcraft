@@ -31,13 +31,6 @@ public sealed class ProviderAuthInstanceParams
     [JsonPropertyName("providerId")] public string ProviderId { get; init; } = string.Empty;
 }
 
-public sealed class ProviderAuthStatusParams
-{
-    [JsonPropertyName("providerId")] public string ProviderId { get; init; } = string.Empty;
-    [JsonPropertyName("includeToken")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IncludeToken { get; init; }
-    [JsonPropertyName("refreshToken")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool RefreshToken { get; init; }
-}
-
 public sealed class ProviderAuthLoginParams
 {
     [JsonPropertyName("providerId")] public string ProviderId { get; init; } = string.Empty;
@@ -65,7 +58,6 @@ public sealed class ProviderAuthStatusResult
     [JsonPropertyName("email")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Email { get; init; }
     [JsonPropertyName("failureCode")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FailureCode { get; init; }
     [JsonPropertyName("failureMessage")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FailureMessage { get; init; }
-    [JsonPropertyName("authToken")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? AuthToken { get; init; }
 }
 
 public sealed class ProviderAuthEvent

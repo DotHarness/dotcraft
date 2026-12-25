@@ -45,6 +45,7 @@ internal sealed class FakeResponsesWebSocketServer : IChatGptResponsesWebSocketC
     public Task<ChatGptResponsesWebSocketHandshake> ConnectAsync(
         Uri uri,
         IReadOnlyList<KeyValuePair<string, string>> headers,
+        string? subProtocol,
         CancellationToken cancellationToken)
     {
         var index = Handshakes.Count;

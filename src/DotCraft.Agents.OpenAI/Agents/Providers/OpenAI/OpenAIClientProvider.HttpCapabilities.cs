@@ -24,10 +24,7 @@ public sealed partial class OpenAIClientProvider
         var accountId = runtime.AccountId;
         if (!runtime.IsRemote)
         {
-            var auth = _openAIAuthService!;
-            var (token, tokenAccountId) = auth is OpenAIAuthManager manager
-                ? await manager.GetAccessCredentialsAsync(forceRefresh, cancellationToken).ConfigureAwait(false)
-                : (await auth.GetAccessTokenAsync(forceRefresh, cancellationToken).ConfigureAwait(false), auth.GetAccountId());
+            var (token, tokenAccountId) = await GetChatGptCredentialsAsync(forceRefresh, cancellationToken).ConfigureAwait(false);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             accountId = tokenAccountId;
         }

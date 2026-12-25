@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.20.0 |
+| Version | 0.25.0 |
 | Status | Living |
-| Date | 2026-12-19 |
+| Date | 2026-12-26 |
 | Parent Spec | [Session Core](session-core.md) |
 
 ## 1. Overview
@@ -312,6 +312,14 @@ through separate `IChatClient` adapters.
 The provider registry rejects duplicate protocol ownership and reports an unsupported-provider
 error when no registered provider owns the requested protocol. Core caches clients and resolves
 product configuration from immutable provider-neutral runtime requests.
+
+A provider that transcribes speech supplies an MEAI `ISpeechToTextClient` for a resolved runtime. Its
+streaming input is mono PCM16 at the rate named in the options. Each streaming update names its utterance in the
+response id and carries that utterance's whole text, as provisional or final text. The host joins utterances
+in first-seen order, so every provider produces live text the same way. A provider asks for the end of
+recording through a DotCraft-defined update kind, because MEAI has none. MEAI marks this interface as
+experimental, so plugin model backends cannot supply it: an upstream change must not break published
+plugins.
 
 Provider-native conversation state crosses the boundary through an opaque history contract. The
 provider owns MEAI-to-native mapping, entry identity, attempt bookkeeping, and native compaction.

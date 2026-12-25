@@ -335,7 +335,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                     // The socket outlives the request, so it must not hold the request's ambient context.
                     Task<ChatGptResponsesWebSocketHandshake> connecting;
                     using (ExecutionContext.SuppressFlow())
-                        connecting = owner._connector.ConnectAsync(_uri, BuildHandshakeHeaders(request), timeout.Token);
+                        connecting = owner._connector.ConnectAsync(_uri, BuildHandshakeHeaders(request), null, timeout.Token);
                     handshake = await connecting.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
