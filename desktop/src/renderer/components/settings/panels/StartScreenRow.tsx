@@ -33,10 +33,10 @@ export function StartScreenRow(): JSX.Element {
     <SettingsRow
       label={t('settings.general.startScreen')}
       description={t('settings.general.startScreenHint')}
-      htmlFor="settings-start-screen"
       control={
         <SettingsSelect
           id="settings-start-screen"
+          ariaLabel={t('settings.general.startScreen')}
           value={mode}
           onValueChange={(value) => {
             void changeMode(normalizeStartScreenMode(value))

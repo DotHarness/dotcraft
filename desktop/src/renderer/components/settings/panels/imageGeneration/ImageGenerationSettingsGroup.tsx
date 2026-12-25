@@ -88,7 +88,6 @@ export function ImageGenerationSettingsGroup({
       <SettingsRow
         label={t('settings.llm.imageGeneration.provider')}
         description={t('settings.llm.imageGeneration.providerHint')}
-        htmlFor={SELECT_ID}
         control={
           <ActionTooltip
             label=""

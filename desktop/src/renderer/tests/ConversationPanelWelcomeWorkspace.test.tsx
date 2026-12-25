@@ -2,6 +2,7 @@ import './setupPluginRuntime'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ConversationPanel } from '../components/layout/ConversationPanel'
+import { stageChatDraft } from '../components/conversation/skillRequestDraft'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { clearDesktopPluginRegistry } from '../plugins/desktopPluginRegistry'
 import { useComposerDraftStore } from '../stores/composerDraftStore'
@@ -152,4 +153,36 @@ it('previews the selected project draft and uses the shared approval preference 
   })))
   expect(useUIStore.getState().pendingThreadCreation?.text).toBe('Draft for workspace B')
   expect(ui.getWelcomeDraftForWorkspace(first.projectKey)?.text).toBe('Edited draft for workspace A')
+})
+
+it('stages a memory edit draft into the active workspace Welcome composer without leaking into a previously visited workspace', async () => {
+  const ui = useUIStore.getState()
+  ui.setWelcomeDraft({ text: 'Draft in workspace A', images: [], mode: 'agent', model: 'Default' }, first.projectKey)
+  const view = render(panel(first))
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('Draft in workspace A'))
+
+  await act(async () => {
+    await activate(second)
+    useThreadStore.getState().setActiveThreadId('thread-b')
+    useThreadStore.getState().setActiveThread({
+      id: 'thread-b', displayName: 'Thread in B', status: 'active',
+      originChannel: 'dotcraft-desktop', userId: 'local', workspacePath: second.projectKey,
+      metadata: {}, turns: [], createdAt: new Date(0).toISOString(),
+      lastActiveAt: new Date(0).toISOString()
+    })
+    view.rerender(panel(second))
+  })
+
+  act(() => {
+    stageChatDraft('Update the memory prefs.md: ', [{ type: 'text', value: 'Update the memory prefs.md: ' }])
+  })
+
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('Update the memory prefs.md:'))
+  expect(useUIStore.getState().getWelcomeDraftForWorkspace(first.projectKey)?.text).toBe('Draft in workspace A')
+
+  await act(async () => {
+    await activate(first)
+    view.rerender(panel(first))
+  })
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('Draft in workspace A'))
 })

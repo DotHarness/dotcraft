@@ -1191,17 +1191,13 @@ export function SettingsView({
     const segments: ComposerDraftSegment[] = [{ type: 'skill', skillName: 'browser' }]
     if (prompt) segments.push({ type: 'text', value: ` ${prompt}` })
     const text = stringifyComposerDraftSegments(segments)
-    const ui = useUIStore.getState()
-    const existing = ui.welcomeDraft
-    ui.stageWelcomeDraft({
+    useUIStore.getState().stageWelcomeDraft({
       text,
       segments,
       selectionStart: text.length,
       selectionEnd: text.length,
       images: [],
-      files: [],
-      mode: existing?.mode ?? 'agent',
-      model: existing?.model || 'Default'
+      files: []
     })
   }
 
@@ -1441,10 +1437,10 @@ export function SettingsView({
                 >
                   <SettingsRow
                     label={t('settings.language')}
-                    htmlFor="settings-language"
                     control={
                       <SettingsSelect
                         id="settings-language"
+                        ariaLabel={t('settings.language')}
                         value={locale}
                         onValueChange={(nextLocale) => {
                           void handleLocaleChange(nextLocale as AppLocale)

@@ -95,11 +95,12 @@ function SettingsItem({ item, server, state, disabled }: {
   const value = state.pendingChange?.name === item.property ? state.pendingChange.value : definition.values[item.property]
   const label = property.title || item.property
   const textField = property.type === 'string' && !property.enum
+  const labelTarget = typeof value !== 'boolean' && !(property.enum && typeof value === 'string')
   return (
     <SettingsRow
       label={label}
       description={property.description}
-      htmlFor={controlId}
+      htmlFor={labelTarget ? controlId : undefined}
       orientation={textField ? 'block' : 'inline'}
       control={(
         <SettingsControl

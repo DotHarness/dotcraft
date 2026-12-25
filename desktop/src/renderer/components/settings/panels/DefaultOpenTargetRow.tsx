@@ -25,10 +25,10 @@ export function DefaultOpenTargetRow(): JSX.Element {
     <SettingsRow
       label={t('settings.general.defaultOpenTarget')}
       description={t('settings.general.defaultOpenTargetHint')}
-      htmlFor="settings-default-open-target"
       control={
         <SettingsSelect
           id="settings-default-open-target"
+          ariaLabel={t('settings.general.defaultOpenTarget')}
           value={current?.id ?? ''}
           disabled={view.targets.length === 0}
           onValueChange={(targetId) => { useOpenTargetsStore.getState().setGlobal(targetId) }}

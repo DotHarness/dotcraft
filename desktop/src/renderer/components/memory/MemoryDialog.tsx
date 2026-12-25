@@ -20,6 +20,7 @@ import { EntryDate } from './journal/EntryDate'
 import { closeMemoryDialog, notifyMemoryDeleted, useMemoryDialogStore, type MemoryDialogRequest } from './memoryDialogStore'
 import { MemoryNotes } from './MemoryNotes'
 import serif from './memorySerif.module.css'
+import { useSettingsResourceScope } from '../settings/useSettingsProviderResources'
 import { useMemoryClient } from './useMemoryData'
 import styles from './MemoryDialog.module.css'
 
@@ -39,6 +40,7 @@ export function MemoryDialogHost(): JSX.Element | null {
 
 function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onClose(): void }): JSX.Element {
   const t = useT()
+  const resourceScope = useSettingsResourceScope(true)
   const client = useMemoryClient(true)
   const titleId = useId()
   const { fileName } = request
@@ -89,7 +91,7 @@ function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onCl
         ? t('memory.dialog.editWorkspacePrompt', { file: fileName })
         : t('memory.dialog.editStorePrompt', { file: fileName, store: target.displayName })
     onClose()
-    stageChatDraft(prompt, [{ type: 'text', value: prompt }])
+    stageChatDraft(prompt, [{ type: 'text', value: prompt }], resourceScope?.projectKey)
   }
 
   const remove = async (target: MemoryStore): Promise<void> => {

@@ -103,10 +103,10 @@ export function WorkspaceSegment({
         <SettingsRow
           label={t('settings.connection.mode')}
           description={t('settings.connectionModeHint')}
-          htmlFor="settings-connection-mode"
           control={
             <SettingsSelect
               id="settings-connection-mode"
+              ariaLabel={t('settings.connection.mode')}
               value={connectionMode}
               onValueChange={(mode) => {
                 onConnectionModeChange(mode as ConnectionMode)
@@ -163,10 +163,10 @@ export function WorkspaceSegment({
             : resolvedBinaryPath
               ? t('settings.binarySource.hint')
               : <span style={settingsErrorTextStyle(false)}>{t(BINARY_SOURCE_KEYS[binarySource].notFound)}</span>}
-          htmlFor="settings-binary-source"
           control={
             <SettingsSelect
               id="settings-binary-source"
+              ariaLabel={t('settings.binarySource.label')}
               value={binarySource}
               onValueChange={(source) => onBinarySourceChange(source as BinarySource)}
               options={BINARY_SOURCES.map((source) => ({

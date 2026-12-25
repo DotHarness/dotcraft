@@ -14,7 +14,6 @@ export function CodeModeSettingsRow(): JSX.Element {
     <SettingsRow
       label={t('settings.codeMode.label')}
       description={t('settings.codeMode.description')}
-      htmlFor={SELECT_ID}
       control={
         <SettingsSelect
           id={SELECT_ID}

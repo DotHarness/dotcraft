@@ -110,7 +110,7 @@
 }
 
 .chip[data-sortable] {
-  cursor: grab;
+  cursor: var(--cursor-grab);
   user-select: none;
 }
 

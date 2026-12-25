@@ -6,13 +6,13 @@
   border-radius: var(--shell-window-radius);
   background: var(--bg-primary);
   box-shadow: var(--shadow-level-2);
-  cursor: grab;
+  cursor: var(--cursor-grab);
   touch-action: none;
   -webkit-app-region: no-drag;
 }
 
 .dock[data-dragging] {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing);
 }
 
 .dock:focus-visible {

@@ -111,13 +111,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: grab;
+  cursor: var(--cursor-grab);
   touch-action: none;
 }
 
 .dragActivator:active,
 .row[data-dragging='true'] .dragActivator {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing);
 }
 
 .dragActivator:focus-visible {

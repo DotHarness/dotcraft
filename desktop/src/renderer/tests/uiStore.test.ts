@@ -1,7 +1,9 @@
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { getRendererTestState, setRendererTestState } from './panelTestState'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { activateWorkspaceResources } from '../stores/providerConnectionScope'
 import { useThreadStore } from '../stores/threadStore'
+import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import {
   DETAIL_DEFAULT_WIDTH,
   DETAIL_DEFAULT_WIDTH_RATIO,
@@ -47,6 +49,8 @@ describe('uiStore sidebar section preferences', () => {
 
 describe('uiStore welcome state', () => {
   beforeEach(() => {
+    activateWorkspaceResources(null)
+    useWorkspaceProjectsStore.getState().reset()
     useThreadStore.getState().reset()
     setRendererTestState({
       activeMainView: 'agents',
@@ -95,6 +99,54 @@ describe('uiStore welcome state', () => {
     ui().clearWelcomeDraft('/workspace/b')
     expect(ui().getWelcomeDraftForWorkspace('/workspace/a')?.text).toBe('Draft A')
     expect(ui().getWelcomeDraftForWorkspace('/workspace/b')).toBeNull()
+  })
+
+  it('does not let saving another workspace draft clobber the active welcomeDraftWorkspacePath', () => {
+    ui().setWelcomeDraftWorkspace('/workspace/b')
+    ui().setWelcomeDraft({
+      text: 'Flushed A on unmount',
+      images: [],
+      files: [],
+      mode: 'agent',
+      model: 'Default'
+    }, '/workspace/a')
+
+    expect(ui().welcomeDraftWorkspacePath).toBe('/workspace/b')
+    expect(ui().welcomeDraft).toBeNull()
+    expect(ui().getWelcomeDraftForWorkspace('/workspace/a')?.text).toBe('Flushed A on unmount')
+  })
+
+  it('stages welcome drafts into the active workspace instead of a stale welcomeDraftWorkspacePath', () => {
+    ui().setWelcomeDraft({
+      text: 'Unrelated draft in A',
+      images: [],
+      files: [],
+      mode: 'plan',
+      model: 'model-a'
+    }, '/workspace/a')
+    ui().setWelcomeDraftWorkspace('/workspace/a')
+
+    activateWorkspaceResources({
+      projectKey: '/workspace/b',
+      connectionKey: '/workspace/b',
+      connectionId: 'b-1'
+    })
+    useThreadStore.getState().setActiveThreadId('thread-in-b')
+
+    ui().stageWelcomeDraft({
+      text: 'Update the memory test.md: ',
+      segments: [{ type: 'text', value: 'Update the memory test.md: ' }],
+      selectionStart: 27,
+      selectionEnd: 27,
+      images: [],
+      files: []
+    })
+
+    expect(useThreadStore.getState().activeThreadId).toBeNull()
+    expect(ui().welcomeDraftWorkspacePath).toBe('/workspace/b')
+    expect(ui().getWelcomeDraftForWorkspace('/workspace/b')?.text).toBe('Update the memory test.md: ')
+    expect(ui().getWelcomeDraftForWorkspace('/workspace/b')?.mode).toBe('agent')
+    expect(ui().getWelcomeDraftForWorkspace('/workspace/a')?.text).toBe('Unrelated draft in A')
   })
 
   it('consumes pending welcome turns only for their thread as first-turn transport data', () => {

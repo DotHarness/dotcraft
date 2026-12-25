@@ -437,7 +437,6 @@ export function AppearancePanel(): JSX.Element {
         <SettingsRow
           label={t('settings.appearance.composerTyping.label')}
           description={t('settings.appearance.composerTyping.hint')}
-          htmlFor="settings-composer-typing"
           control={
             <SettingsSelect<ComposerTypingEffect>
               id="settings-composer-typing"

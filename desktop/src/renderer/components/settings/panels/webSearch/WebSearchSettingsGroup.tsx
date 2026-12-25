@@ -129,7 +129,6 @@ export function WebSearchSettingsGroup({
       <SettingsRow
         label={t('settings.llm.webSearch.service')}
         description={t('settings.llm.webSearch.serviceHint')}
-        htmlFor="settings-web-search-provider"
         control={
           <SettingsSelect
             id="settings-web-search-provider"
@@ -178,7 +177,6 @@ export function WebSearchSettingsGroup({
             <SettingsRow
               label={t('settings.llm.webSearch.deepSeekProvider')}
               description={t('settings.llm.webSearch.deepSeekProviderHint')}
-              htmlFor="settings-web-search-deepseek-provider"
                 control={
                   <SettingsSelect
                     id="settings-web-search-deepseek-provider"

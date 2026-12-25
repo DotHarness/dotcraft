@@ -7,6 +7,8 @@ import { normalizeSettingsTab, type SettingsTab } from '../types/settings'
 import type { DiffMarkerMode } from '../../shared/appearance'
 import { useThreadStore } from './threadStore'
 import { useDetailPanelStore } from './detailPanelStore'
+import { useWorkspaceResourcesStore } from './providerConnectionScope'
+import { useWorkspaceProjectsStore } from './workspaceProjectsStore'
 import type { ThreadTitleRequest } from '../utils/threadTitleGeneration'
 import type { TurnModelSettings } from '../utils/turnModelSettings'
 import { markUserMessageSent } from '../utils/userMessageEntrance'
@@ -197,7 +199,10 @@ interface UIStore extends UIState, ProjectThreadNavigationActions {
   cancelPendingWelcomeTurnForThread(threadId: string): void
   setWelcomeDraft(draft: Omit<WelcomeDraft, 'updatedAt'> | null, workspacePath?: string): void
   clearWelcomeDraft(workspacePath?: string): void
-  stageWelcomeDraft(draft: Omit<WelcomeDraft, 'updatedAt'>): void
+  stageWelcomeDraft(
+    draft: Omit<WelcomeDraft, 'updatedAt' | 'mode' | 'model'> & { mode?: ThreadMode; model?: string },
+    workspacePath?: string
+  ): void
   setWelcomeDraftWorkspace(workspacePath: string): void
   getWelcomeDraftForWorkspace(workspacePath: string): WelcomeDraft | null
   dismissPlanApproval(turnId: string): void
@@ -231,6 +236,15 @@ export function resolveResponsivePanels(
 
 function normalizeWorkspaceDraftKey(path: string | null | undefined): string {
   return (path ?? '').trim().replace(/\\/g, '/').replace(/\/+$/u, '').toLowerCase()
+}
+
+function resolveActiveWelcomeDraftWorkspace(fallback: string | null): string {
+  const scopeProjectKey = useWorkspaceResourcesStore.getState().scope?.projectKey
+  if (scopeProjectKey) return scopeProjectKey
+  const { foregroundProjectId, foregroundWorkspacePath } = useWorkspaceProjectsStore.getState()
+  if (foregroundProjectId) return foregroundProjectId
+  if (foregroundWorkspacePath) return foregroundWorkspacePath
+  return fallback ?? ''
 }
 
 function cloneWelcomeDraft(draft: WelcomeDraft): WelcomeDraft {
@@ -570,12 +584,15 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
       selectionEnd: draft.selectionEnd,
       updatedAt: Date.now()
     }
-    set({
-      welcomeDraft: nextDraft,
-      welcomeDraftWorkspacePath: rawPath,
-      welcomeDraftsByWorkspace: {
-        ...get().welcomeDraftsByWorkspace,
-        [key]: nextDraft
+    set((state) => {
+      const shouldMirror = state.welcomeDraftWorkspacePath == null
+        || normalizeWorkspaceDraftKey(state.welcomeDraftWorkspacePath) === key
+      return {
+        welcomeDraftsByWorkspace: {
+          ...state.welcomeDraftsByWorkspace,
+          [key]: nextDraft
+        },
+        ...(shouldMirror ? { welcomeDraft: nextDraft, welcomeDraftWorkspacePath: rawPath } : {})
       }
     })
   },
@@ -584,10 +601,16 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
     get().setWelcomeDraft(null, workspacePath)
   },
 
-  stageWelcomeDraft(draft) {
-    get().setWelcomeDraft(draft)
+  stageWelcomeDraft(draft, workspacePath) {
+    const targetWorkspacePath = workspacePath ?? resolveActiveWelcomeDraftWorkspace(get().welcomeDraftWorkspacePath)
+    const existing = get().getWelcomeDraftForWorkspace(targetWorkspacePath)
+    get().setWelcomeDraft({
+      ...draft,
+      mode: draft.mode ?? existing?.mode ?? 'agent',
+      model: draft.model || existing?.model || 'Default'
+    }, targetWorkspacePath)
     set((state) => ({ welcomeDraftStageSeq: state.welcomeDraftStageSeq + 1 }))
-    get().goToNewChat()
+    get().goToNewChat(targetWorkspacePath ? { workspacePath: targetWorkspacePath } : undefined)
   },
 
   setWelcomeDraftWorkspace(workspacePath) {

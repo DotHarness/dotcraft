@@ -65,10 +65,10 @@ export function NotificationsSettingsGroup(): JSX.Element {
       <SettingsRow
         label={t('settings.notifications.taskCompletion')}
         description={t('settings.notifications.taskCompletionHint')}
-        htmlFor={TASK_COMPLETION_SELECT_ID}
         control={
           <SettingsSelect
             id={TASK_COMPLETION_SELECT_ID}
+            ariaLabel={t('settings.notifications.taskCompletion')}
             value={preferences.taskCompletionMode}
             onValueChange={(mode) => {
               void save({ taskCompletionMode: mode as TaskCompletionNotificationMode })

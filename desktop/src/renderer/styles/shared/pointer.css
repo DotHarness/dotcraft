@@ -1,9 +1,13 @@
 :root {
   --cursor-interaction: default;
+  --cursor-grab: default;
+  --cursor-grabbing: default;
 }
 
 :root[data-pointer-cursors="true"] {
   --cursor-interaction: pointer;
+  --cursor-grab: grab;
+  --cursor-grabbing: grabbing;
 }
 
 :where(

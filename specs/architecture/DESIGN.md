@@ -376,9 +376,9 @@ The Appearance settings expose:
 - Diff markers (`color` vs `+/-`) for every diff view.
 - Reduced motion (`system | on | off`), which gates animations.
 - Use pointer cursors is off by default. Interactive controls, including sidebar
-  project and thread rows, use `--cursor-interaction`: the standard arrow unless
-  the user opts into the hand. Text, drag, resize, and disabled states keep
-  their own cursors.
+  project and thread rows, use `--cursor-interaction`, and drag handles use
+  `--cursor-grab` / `--cursor-grabbing`: the standard arrow unless the user opts
+  into pointer cursors. Text, resize, and disabled states keep their own cursors.
 - The [Welcome backdrop](#welcome-backdrop) is off by default.
 
 Animated, accent-driven, or code-sized UI relies on these tokens and preferences
@@ -671,8 +671,11 @@ Pressing the mark or wordmark plays a hidden beat, escalating with presses less
 than 0.9s apart: a hop with the antenna bulb lit (1–2), the bulb popping up (3–4),
 the bulb glowing with sparks while the prompt cursor blinks and the wordmark
 ripples (5–9), and one spin (10, which restarts the count). The brand never moves
-on its own, keeps the mark in `--text-primary`, and uses the bulb's yellow as its
-only colour; reduced motion keeps only the bulb.
+on its own, sets the wordmark at `--type-heading-weight` (`600`), keeps the mark and
+wordmark in `--text-primary` on dark surfaces and an optically softened opaque mix of
+`--text-primary` on light surfaces so the solid mark and semibold wordmark balance
+with the navigation rows below, and uses the bulb's yellow as its only colour. Reduced
+motion keeps only the bulb.
 
 When the conversation, or the workspace default, runs on a plugin model backend or a
 subscription sign-in, hovering or focusing the brand reveals that backend after a `14px`

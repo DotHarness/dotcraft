@@ -83,7 +83,7 @@ function ConfigFieldRow({ field, state, disabled }: {
     ? <>{field.description && <span className={styles.fieldDescription}>{field.description}</span>}{t('plugins.settings.setByWorkspace')}</>
     : field.description
   const block = BLOCK_TYPES.has(field.type)
-  const list = field.type === 'stringList' || field.type === 'keyValueMap'
+  const labelTarget = field.type !== 'stringList' && field.type !== 'keyValueMap' && field.type !== 'bool' && field.type !== 'select'
   const control = (
     <ConfigControl
       id={controlId}
@@ -98,7 +98,7 @@ function ConfigFieldRow({ field, state, disabled }: {
     <SettingsRow
       label={label}
       description={description}
-      htmlFor={list ? undefined : controlId}
+      htmlFor={labelTarget ? controlId : undefined}
       orientation={block ? 'block' : 'inline'}
       control={control}
     />

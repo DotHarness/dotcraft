@@ -21,17 +21,13 @@ export async function stageSkillRequestInChat(skillName: string, prompt: string)
   stageChatDraft(stringifyComposerDraftSegments(segments), segments)
 }
 
-export function stageChatDraft(text: string, segments: ComposerDraftSegment[]): void {
-  const ui = useUIStore.getState()
-  const existing = ui.welcomeDraft
-  ui.stageWelcomeDraft({
+export function stageChatDraft(text: string, segments: ComposerDraftSegment[], workspacePath?: string): void {
+  useUIStore.getState().stageWelcomeDraft({
     text,
     segments,
     selectionStart: text.length,
     selectionEnd: text.length,
     images: [],
-    files: [],
-    mode: existing?.mode ?? 'agent',
-    model: existing?.model || 'Default'
-  })
+    files: []
+  }, workspacePath)
 }

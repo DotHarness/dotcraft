@@ -91,7 +91,10 @@ export function Select<T extends string = string>({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const openingRef = useRef(false)
+  const openRef = useRef(false)
+  const dismissedByPointerDownRef = useRef(false)
   const [open, setOpen] = useState(false)
+  openRef.current = open
   const [position, setPosition] = useState<MenuPosition | null>(null)
   const selectedIndex = options.findIndex((option) => option.value === value)
   const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : placeholder === undefined ? options[0] : undefined
@@ -218,6 +221,16 @@ export function Select<T extends string = string>({
       const target = event.target as Node | null
       if (!target) return
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      dismissedByPointerDownRef.current = true
+      window.addEventListener(
+        'mouseup',
+        () => {
+          window.setTimeout(() => {
+            dismissedByPointerDownRef.current = false
+          }, 0)
+        },
+        { capture: true, once: true }
+      )
       setOpen(false)
     }
 
@@ -250,6 +263,24 @@ export function Select<T extends string = string>({
       window.removeEventListener('resize', handleResize)
     }
   }, [open, updatePosition])
+
+  useEffect(() => {
+    const handleAssociatedLabelClick = (event: MouseEvent): void => {
+      const trigger = triggerRef.current
+      const target = event.target
+      if (!trigger || !(target instanceof Element) || trigger.contains(target)) return
+      const label = target.closest('label')
+      if (!label || label.control !== trigger) return
+      event.preventDefault()
+      const dismissed = dismissedByPointerDownRef.current
+      dismissedByPointerDownRef.current = false
+      if (!dismissed && !openRef.current && !trigger.disabled) {
+        trigger.focus()
+      }
+    }
+    document.addEventListener('click', handleAssociatedLabelClick, true)
+    return () => document.removeEventListener('click', handleAssociatedLabelClick, true)
+  }, [])
 
   useEffect(() => {
     if (disabled) setOpen(false)

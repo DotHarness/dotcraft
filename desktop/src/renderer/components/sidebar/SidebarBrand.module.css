@@ -1,11 +1,16 @@
 .brand {
+  --sidebar-brand-ink: var(--text-primary);
   position: relative;
   display: inline-flex;
   min-width: 0;
   align-items: center;
   gap: 10px;
-  color: var(--text-primary);
+  color: var(--sidebar-brand-ink);
   user-select: none;
+}
+
+:global(html[data-theme='light']) .brand {
+  --sidebar-brand-ink: color-mix(in srgb, var(--text-primary) calc(81.5% + var(--contrast-k) * 10%), var(--bg-primary));
 }
 
 .self {
@@ -42,7 +47,7 @@
 .wordmark {
   display: inline-flex;
   font-size: var(--type-heading-size);
-  font-weight: 650;
+  font-weight: var(--type-heading-weight);
   line-height: 24px;
   white-space: nowrap;
 }
@@ -89,7 +94,7 @@
   justify-content: center;
   width: 18px;
   height: 18px;
-  color: var(--text-primary);
+  color: var(--sidebar-brand-ink);
 }
 
 .partnerMarkInner {
@@ -116,7 +121,7 @@
 
 .partnerInitial {
   font-size: var(--type-hint-size);
-  font-weight: 650;
+  font-weight: var(--type-heading-weight);
 }
 
 @container sidebar-header (max-width: 150px) {

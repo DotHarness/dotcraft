@@ -444,7 +444,6 @@ export function SourceControlPanel({ workspacePath }: SourceControlPanelProps): 
               />
               <SettingsRow
                 label={t('settings.sourceControl.perforce.charset')}
-                htmlFor="sc-p4-charset"
                 orientation="block"
                 control={
                   <SettingsSelect

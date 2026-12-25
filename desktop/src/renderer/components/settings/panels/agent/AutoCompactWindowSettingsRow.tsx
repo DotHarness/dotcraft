@@ -32,7 +32,6 @@ export function AutoCompactWindowSettingsRow(): JSX.Element {
     <SettingsRow
       label={t('settings.autoCompactWindow.label')}
       description={t('settings.autoCompactWindow.description')}
-      htmlFor={SELECT_ID}
       control={
         <SettingsSelect
           id={SELECT_ID}

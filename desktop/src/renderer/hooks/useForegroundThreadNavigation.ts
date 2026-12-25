@@ -67,6 +67,10 @@ export function useForegroundThreadNavigation(props: Props) {
   const chat = useWorkspaceProjectsStore((state) => state.chat)
 
   useLayoutEffect(() => {
+    if (workspaceKey) useUIStore.getState().setWelcomeDraftWorkspace(workspaceKey)
+  }, [workspaceKey])
+
+  useLayoutEffect(() => {
     activateWorkspaceResources(foregroundReady ? {
       projectKey: workspaceKey, connectionKey: connectionKey!, connectionId: connectionId!
     } : null)

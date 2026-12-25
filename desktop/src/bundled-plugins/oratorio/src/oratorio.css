@@ -63,7 +63,7 @@
 .ora-column[data-drag-target='true'] .ora-column__stack::-webkit-scrollbar-thumb { background: var(--border-active); }
 .ora-column__stack::-webkit-scrollbar-thumb:hover { background: var(--text-dimmed); }
 .ora-card { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 8px; margin: 0 0 10px; padding: 12px; overflow: hidden; border: 1px solid var(--border-default); border-radius: 8px; color: inherit; background: var(--bg-primary); font: inherit; text-align: left; cursor: var(--cursor-interaction); transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease; }
-.ora-card:active { cursor: grabbing; }
+.ora-card:active { cursor: var(--cursor-grabbing); }
 .ora-card:hover { border-color: var(--border-active); background: var(--bg-active); transform: translateY(-1px); }
 .ora-card[data-selected='true'] { border-color: var(--border-active); background: var(--bg-active); }
 .ora-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

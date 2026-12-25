@@ -66,7 +66,6 @@ export function AgentSettingsGroup({
       <SettingsRow
         label={t('settings.permissions.workspaceDefault.label')}
         description={t('settings.permissions.workspaceDefault.description')}
-        htmlFor={APPROVAL_SELECT_ID}
         control={
           <SettingsSelect
             id={APPROVAL_SELECT_ID}

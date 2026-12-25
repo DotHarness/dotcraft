@@ -170,7 +170,7 @@
   gap: 12px;
   padding: 0 8px;
   border-radius: 8px;
-  cursor: grab;
+  cursor: var(--cursor-grab);
 }
 
 .dc-automation-list-rows article:hover,
@@ -179,7 +179,7 @@
   background: var(--bg-hover);
 }
 
-.dc-automation-list-rows article:active { cursor: grabbing; }
+.dc-automation-list-rows article:active { cursor: var(--cursor-grabbing); }
 
 .dc-automation-task-main {
   min-width: 0;

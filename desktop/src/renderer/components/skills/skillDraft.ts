@@ -11,16 +11,12 @@ import type { ComposerDraftSegment } from '../../types/composerDraft'
 export function stageSkillTryInChat(skill: SkillEntry): void {
   const segments: ComposerDraftSegment[] = [{ type: 'skill', skillName: skill.name }]
   const text = stringifyComposerDraftSegments(segments)
-  const ui = useUIStore.getState()
-  const existing = ui.welcomeDraft
-  ui.stageWelcomeDraft({
+  useUIStore.getState().stageWelcomeDraft({
     text,
     segments,
     selectionStart: 1,
     selectionEnd: 1,
     images: [],
-    files: [],
-    mode: existing?.mode ?? 'agent',
-    model: existing?.model || 'Default'
+    files: []
   })
 }

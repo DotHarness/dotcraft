@@ -215,12 +215,12 @@
   border-radius: var(--control-radius-md);
   background: transparent;
   color: var(--text-dimmed);
-  cursor: grab;
+  cursor: var(--cursor-grab);
   touch-action: none;
 }
 
 .tileHandle:active {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing);
 }
 
 .tileHandle:focus-visible {

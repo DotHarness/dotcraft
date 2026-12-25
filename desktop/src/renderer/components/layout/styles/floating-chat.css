@@ -265,12 +265,12 @@
   gap: 8px;
   height: 40px;
   padding: 0 10px 0 12px;
-  cursor: grab;
+  cursor: var(--cursor-grab);
   user-select: none;
 }
 
 .dc-floating-chat-header:active {
-  cursor: grabbing;
+  cursor: var(--cursor-grabbing);
 }
 
 .dc-floating-chat-header__left {

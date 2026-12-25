@@ -102,11 +102,7 @@ export function SettingsRow({
       >
         {(label || description) && (
           <div style={{ minWidth: 0 }}>
-            {label && (
-              <label data-settings-label htmlFor={htmlFor} style={settingsLabelStyle()}>
-                {label}
-              </label>
-            )}
+            {label && renderRowLabel(label, htmlFor)}
             {description && <div style={settingsHintStyle()}>{description}</div>}
           </div>
         )}
@@ -119,11 +115,7 @@ export function SettingsRow({
   return (
     <div className="dc-settings-row" data-orientation="inline" onContextMenu={onContextMenu} style={{ ...rowStyle(), alignItems: align, ...style }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        {label && (
-          <label data-settings-label htmlFor={htmlFor} style={settingsLabelStyle()}>
-            {label}
-          </label>
-        )}
+        {label && renderRowLabel(label, htmlFor)}
         {description && <div style={settingsHintStyle()}>{description}</div>}
       </div>
       {control !== undefined && <div style={{ flexShrink: 0, minWidth: controlMinWidth, maxWidth: '100%' }}>{control}</div>}
@@ -142,6 +134,21 @@ export function SettingsEmptyRow({ tone = 'dimmed', action, children }: Settings
     <div className="dc-settings-row" style={emptyRowStyle(tone)}>
       <span>{children}</span>
       {action}
+    </div>
+  )
+}
+
+function renderRowLabel(label: ReactNode, htmlFor?: string): JSX.Element {
+  if (htmlFor) {
+    return (
+      <label data-settings-label htmlFor={htmlFor} style={{ ...settingsLabelStyle(), width: 'fit-content', maxWidth: '100%' }}>
+        {label}
+      </label>
+    )
+  }
+  return (
+    <div data-settings-label style={settingsLabelStyle()}>
+      {label}
     </div>
   )
 }
