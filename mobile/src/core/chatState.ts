@@ -9,6 +9,11 @@ export function chatState(runtime: ThreadRuntimeState | null, lastTurnFailed: bo
   return lastTurnFailed ? 'failed' : 'done'
 }
 
+export function showsRunning(runtime: ThreadRuntimeState | null, state: ChatState, unread: boolean): boolean {
+  return state === 'running'
+    || (state === 'done' && (runtime?.hasBackgroundWork === true || (runtime?.waitingOnTerminal === true && !unread)))
+}
+
 export function needsYou(state: ChatState): boolean {
   return state === 'needs-approval' || state === 'needs-answer'
 }

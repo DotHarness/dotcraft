@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.23.1 |
+| **Version** | 0.24.3 |
 | **Status** | Living |
-| **Date** | 2026-12-23 |
+| **Date** | 2026-12-25 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -852,8 +852,9 @@ A workspace-level broadcast of a thread's aggregated **runtime snapshot**, deliv
 - `maintenanceKind`: current blocking maintenance (`"compacting"`), omitted when none.
 - `queuePaused`: the latest Turn was cancelled, so queued input waits for `turn/queue/start` ([5.2.6](#526-turnqueuestart)).
 - `hasBackgroundWork`: a SubAgent, Workflow run, or contributed custom `IBackgroundTaskKind` task the thread owns is still working ([Background Tasks §5.4](../architecture/background-tasks.md#54-background-work)). Background terminals do not count.
+- `waitingOnTerminal`: a background terminal is running whose ending will start the thread's next turn ([Background Tasks §5.5](../architecture/background-tasks.md#55-waiting-on-a-terminal)). Clients use it only to show the thread as running in lists.
 
-Emitted when the snapshot changes because a turn starts or ends, an approval or user-input request is created or resolved, plan confirmation is set or cleared, maintenance starts or completes, or the thread's background work starts or ends. The server should emit only on effective change; duplicates are allowed and the latest payload replaces the cached snapshot. Clients ignore unknown `runtime` fields.
+Emitted when the snapshot changes because a turn starts or ends, an approval or user-input request is created or resolved, plan confirmation is set or cleared, maintenance starts or completes, the thread's background work starts or ends, or its wait on a terminal does. The server should emit only on effective change; duplicates are allowed and the latest payload replaces the cached snapshot. Clients ignore unknown `runtime` fields.
 
 For each connection and thread, the runtime update precedes the corresponding Turn lifecycle notification. Thread creation and runtime broadcasts share that ordered delivery path, using [Session Core's published state](../architecture/session-core.md#35-published-presentation-state).
 

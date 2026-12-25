@@ -147,7 +147,8 @@ describe('threadStore.setThreadList', () => {
       waitingOnInput: false,
       waitingOnPlanConfirmation: false,
       maintenanceKind: null,
-      hasBackgroundWork: false
+      hasBackgroundWork: false,
+      waitingOnTerminal: false
     })
     expect([...state.pendingApprovalThreadIds]).toEqual(['approval'])
     expect([...state.pendingUserInputThreadIds]).toEqual(['input'])

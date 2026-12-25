@@ -17666,6 +17666,9 @@
         },
         "waitingOnPlanConfirmation": {
           "type": "boolean"
+        },
+        "waitingOnTerminal": {
+          "type": "boolean"
         }
       },
       "additionalProperties": true

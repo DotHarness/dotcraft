@@ -12,7 +12,7 @@ public sealed partial class RemoteExecutionSession
     private readonly Dictionary<string, List<RemoteTerminalEvent>> _earlyTerminalEvents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _threadReleases = new(StringComparer.Ordinal);
 
-    /// <summary>Raised with the completion and stall notices of background terminals that Exec started in this session.</summary>
+    /// <summary>Raised when Exec starts a background terminal in this session, when it ends, and with the notices it owes.</summary>
     public event Action<BackgroundTerminalEvent>? TerminalEvent;
 
     /// <summary>Lists the background terminals a thread started in this session, without network work.</summary>
@@ -81,6 +81,7 @@ public sealed partial class RemoteExecutionSession
                     TurnId = turnId,
                     CallId = callId
                 });
+                notices.Add(new BackgroundTerminalEvent { EventType = BackgroundTerminalEventTypes.Backgrounded, Terminal = terminal.Snapshot });
                 foreach (var held in early ?? [])
                     Apply(terminal, held, notices);
                 if (released)
@@ -99,6 +100,7 @@ public sealed partial class RemoteExecutionSession
         if (reported.EventType == BackgroundTerminalEventTypes.Completed)
         {
             terminal.Snapshot = owned with { Output = string.Empty };
+            notices.Add(new BackgroundTerminalEvent { EventType = reported.EventType, Terminal = terminal.Snapshot });
             return;
         }
         if (reported.EventType == BackgroundTerminalEventTypes.CompletionNotice)

@@ -18,7 +18,10 @@ public sealed partial class BackgroundTerminalService
                 return;
             }
             _metadata[terminal.SessionId] = background;
-            var snapshot = terminal.CreateSnapshot(includeOutput: false);
+            var snapshot = terminal.CreateSnapshot(includeOutput: false) with
+            {
+                CompletionNoticeArmed = terminal.Request.NotifyOnCompletion
+            };
             if (!terminal.CompletionStarted && !terminal.Process.HasExited)
                 Raise(BackgroundTerminalEventTypes.Backgrounded, snapshot, null);
         }

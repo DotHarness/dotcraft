@@ -221,9 +221,10 @@ public sealed class RemoteExecutionSessionTests
         await Assert.ThrowsAsync<KeyNotFoundException>(() => session.StopTerminalAsync("other-thread", sessionId).AsTask());
         Assert.Equal(BackgroundTerminalStatus.Killed, (await session.StopTerminalAsync("thread", sessionId)).Status);
 
-        await fixture.WaitAsync(() => !events.IsEmpty, TimeSpan.FromSeconds(30));
-        var notice = Assert.Single(events);
-        Assert.Equal(BackgroundTerminalEventTypes.CompletionNotice, notice.EventType);
+        await fixture.WaitAsync(() => events.Count == 3, TimeSpan.FromSeconds(30));
+        Assert.Single(events, evt => evt.EventType == BackgroundTerminalEventTypes.Backgrounded);
+        Assert.Single(events, evt => evt.EventType == BackgroundTerminalEventTypes.Completed);
+        var notice = Assert.Single(events, evt => evt.EventType == BackgroundTerminalEventTypes.CompletionNotice);
         Assert.Equal(sessionId, notice.Terminal.SessionId);
         Assert.Equal("thread", notice.Terminal.ThreadId);
         Assert.Equal(BackgroundTerminalStatus.Killed, notice.Terminal.Status);
@@ -242,7 +243,7 @@ public sealed class RemoteExecutionSessionTests
             session.ReleaseThreadAsync("thread", new CancellationToken(canceled: true)).AsTask());
 
         Assert.Equal(BackgroundTerminalStatus.Running, Assert.Single(session.ListTerminals("thread")).Status);
-        Assert.Empty(events);
+        Assert.Equal(BackgroundTerminalEventTypes.Backgrounded, Assert.Single(events).EventType);
         Assert.Equal(BackgroundTerminalStatus.Killed, (await session.StopTerminalAsync("thread", sessionId)).Status);
     }
 

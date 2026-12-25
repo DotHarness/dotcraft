@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
+import { showsRunning } from '../core/chatState'
 import { stateOf, type ChatSummary, type ProjectInfo } from '../core/state'
 import { useI18n, type I18n } from '../i18n'
 import { Icon, type IconName } from './icons'
@@ -73,13 +74,14 @@ export function ChatRow({
 }) {
   const { t, ago } = useI18n()
   const state = stateOf(chat)
+  const unread = chat.readState?.firstUnread != null
   const status = state === 'done' ? ago(chat.updatedAt) : t(STATE_LABEL[state])
   return (
     <Row
       onPress={onPress}
       title={chatTitle(chat, t('chat.untitled'))}
       meta={projectName ? `${projectName} · ${status}` : status}
-      trail={<StateMark state={state} live={live} unread={chat.readState?.firstUnread != null} />}
+      trail={<StateMark state={state} running={live && showsRunning(chat.runtime, state, unread)} unread={unread} />}
     />
   )
 }

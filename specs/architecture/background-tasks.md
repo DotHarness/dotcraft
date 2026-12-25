@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.0 |
+| **Version** | 0.24.3 |
 | **Status** | Living |
-| **Date** | 2026-12-09 |
+| **Date** | 2026-12-25 |
 | **Parent Specs** | [Session Core](session-core.md), [Tool Architecture](tools-architecture.md) |
 | **Related Specs** | [Prompt Cache](prompt-cache.md), [Remote Tool Host](remote-tool-host.md), [.NET Extensions](dotnet-extensions.md), [Desktop Extensions](desktop-plugins.md) |
 
@@ -261,6 +261,23 @@ and republishes the runtime of the owner Thread and each of its ancestors whenev
 A Turn that completes while its Thread has background work has not finished the user's task: it does
 not mark the Thread unread or request a Hub turn notification. The Turn that the last task
 notification starts finishes it.
+
+### 5.5 Waiting on a terminal
+
+A Thread waits on a terminal while a shell task it owns runs in the background and its ending will
+start the Thread's next Turn. Session Core reports this as the Thread runtime's `waitingOnTerminal`,
+separately from `hasBackgroundWork`. It is true only while all of these hold:
+
+- The shell task is armed (§5.1), and it went to the background less than 30 minutes ago.
+- Its command does not look long-lived, such as a development server, a file watcher, or a followed
+  log, because such a command is not expected to end by itself.
+- Completion delivery is `wake`, the Thread is Active, its latest Turn was not cancelled, and it is
+  not waiting for plan confirmation.
+
+It covers the owner Thread only: a SubAgent's terminal wakes that SubAgent. When the terminal ends it
+stays true until the notification is delivered, so it does not drop out before the next Turn starts.
+It is a display signal. The Turn that left the terminal running finishes normally: it marks the Thread
+unread and requests its notification.
 
 ## 6. Clients
 

@@ -26,7 +26,8 @@ export function applyThreadTurnRuntime(
     waitingOnApproval: false,
     waitingOnInput: false,
     waitingOnPlanConfirmation,
-    hasBackgroundWork: previous?.hasBackgroundWork
+    hasBackgroundWork: previous?.hasBackgroundWork,
+    waitingOnTerminal: previous?.waitingOnTerminal
   })
   threads.applyRuntimeSnapshot(threadId, runtime, {
     isDesktopOrigin: (summary?.originChannel

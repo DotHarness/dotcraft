@@ -32,4 +32,5 @@ public enum SessionThreadRuntimeSignal
     /// </summary>
     MaintenanceCompleted,
     BackgroundWorkChanged,
+    TerminalWaitChanged,
 }

@@ -89,8 +89,7 @@ public sealed class AppServerEventDispatcher
 
         if (evt.RuntimeSnapshot is { } runtime && CanSendToClient(Contract.AppServerRpc.ThreadStatusChanged.Name))
         {
-            var wire = runtime.ToWireRuntimeState();
-            wire.HasBackgroundWork = _sessionService.HasBackgroundWork(evt.ThreadId);
+            var wire = runtime.ToWireRuntimeState().WithBackgroundState(_sessionService, evt.ThreadId);
             await SendNotificationAsync(Contract.AppServerRpc.ThreadStatusChanged.Name, new Contract.ThreadStatusChangedNotification
             {
                 ThreadId = evt.ThreadId,

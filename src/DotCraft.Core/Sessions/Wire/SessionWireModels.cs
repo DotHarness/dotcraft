@@ -162,6 +162,8 @@ public sealed class SessionRuntimeSnapshot
     public bool QueuePaused { get; set; }
 
     public bool HasBackgroundWork { get; set; }
+
+    public bool WaitingOnTerminal { get; set; }
 }
 
 /// <summary>

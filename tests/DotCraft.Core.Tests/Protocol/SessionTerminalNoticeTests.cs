@@ -176,6 +176,73 @@ public sealed class SessionTerminalNoticeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BackgroundCommand_KeepsTheThreadWaitingUntilItsNoticeStartsATurn()
+    {
+        var command = GatedEchoCommand("built", out var releasePath);
+        await using var harness = await CreateHarnessAsync(
+            new NoticeAwareChatClient(command, OperatingSystem.IsWindows() ? "powershell" : "sh"));
+        var idleWithoutWait = false;
+        harness.Service.ThreadRuntimeSignalForBroadcast = (_, signal, _) =>
+        {
+            if (signal == SessionThreadRuntimeSignal.TerminalWaitChanged && File.Exists(releasePath))
+                idleWithoutWait |= harness.Service.TryGetLoadedThread(harness.ThreadId)!.TurnCount < 2;
+        };
+
+        await harness.RunTurnAsync();
+        var thread = await harness.Service.GetThreadAsync(harness.ThreadId);
+        var waiting = harness.Service.GetThreadRuntimeSnapshot(thread);
+        Assert.True(waiting.WaitingOnTerminal);
+        Assert.False(waiting.HasBackgroundWork);
+        Assert.NotNull((await harness.Service.GetThreadReadStateAsync(thread))?.FirstUnread);
+        Assert.Equal(0, await harness.Service.UnloadIdleThreadsAsync(DateTimeOffset.UtcNow.AddHours(1), TimeSpan.Zero));
+
+        await File.WriteAllTextAsync(releasePath, "");
+        thread = await WaitForThreadAsync(harness, t => t.TurnCount == 2 && t.Turns[^1].Status == TurnStatus.Completed);
+        await harness.Service.DrainTerminalNoticesAsync();
+
+        Assert.False(harness.Service.GetThreadRuntimeSnapshot(thread).WaitingOnTerminal);
+        Assert.False(idleWithoutWait);
+    }
+
+    [Fact]
+    public async Task TerminalWait_EndsAtTheTimeLimitWhileTheCommandStillRuns()
+    {
+        await using var harness = await CreateHarnessAsync(new NoticeAwareChatClient(LongRunningCommand()));
+        var clock = new PromptCacheTestClock();
+        harness.Service.TerminalWaitClock = clock;
+        await harness.RunTurnAsync();
+        Assert.True(harness.Service.IsWaitingOnTerminal(harness.ThreadId));
+        var published = 0;
+        harness.Service.ThreadRuntimeSignalForBroadcast = (_, signal, _) =>
+        {
+            if (signal == SessionThreadRuntimeSignal.TerminalWaitChanged)
+                published++;
+        };
+
+        clock.Advance(SessionService.TerminalWaitLimit);
+
+        Assert.False(harness.Service.IsWaitingOnTerminal(harness.ThreadId));
+        Assert.Equal(1, published);
+        Assert.Equal(BackgroundTerminalStatus.Running,
+            Assert.Single(await harness.Terminals.ListAsync(harness.ThreadId)).Status);
+    }
+
+    [Theory]
+    [InlineData("npm run dev", true)]
+    [InlineData("cd web && pnpm dev:site", true)]
+    [InlineData("python -m http.server 8000", true)]
+    [InlineData("dotnet watch test", true)]
+    [InlineData("npx vite --port 5173", true)]
+    [InlineData("tail -n 20 -f app.log", true)]
+    [InlineData("Get-Content app.log -Wait", true)]
+    [InlineData("npx vite build", false)]
+    [InlineData("cd dev && dotnet build", false)]
+    [InlineData("dotnet test tests/Server.Tests", false)]
+    [InlineData("Start-Process setup.exe -Wait", false)]
+    public void LongLivedCommands_AreRecognized(string command, bool expected) =>
+        Assert.Equal(expected, LongLivedCommand.IsMatch(command));
+
+    [Fact]
     public async Task TaskStop_RejectsATerminalStartedByAnotherThread()
     {
         var chatClient = new NoticeAwareChatClient(LongRunningCommand());

@@ -40,12 +40,6 @@ public sealed partial class AppServerHost
         _threadRuntimeNotifications.BroadcastListChange(method, parameters, _activeTransports,
             (_, connection) => _hiddenThreads.Accepts(threadId, connection), initiatingTransport, responseWritten);
 
-    private SessionRuntimeSnapshot WithBackgroundWork(SessionRuntimeSnapshot snapshot, string threadId)
-    {
-        snapshot.HasBackgroundWork = runtime.SessionService.HasBackgroundWork(threadId);
-        return snapshot;
-    }
-
     private void BroadcastThreadUpdated(SessionThread thread)
     {
         _hiddenThreads.Observe(thread);
@@ -73,7 +67,7 @@ public sealed partial class AppServerHost
                 var current = snapshot is null ? wire : wire with
                 {
                     Configuration = snapshot.Configuration,
-                    Runtime = WithBackgroundWork(snapshot.Runtime.ToWireRuntimeState(), thread.Id),
+                    Runtime = snapshot.Runtime.ToWireRuntimeState().WithBackgroundState(runtime.SessionService, thread.Id),
                     ContextUsage = snapshot.ContextUsage ?? wire.ContextUsage,
                     QueuedInputs = snapshot.QueuedInputs.ToList()
                 };

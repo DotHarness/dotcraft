@@ -41,6 +41,8 @@ public sealed partial class SessionService
                 ? runtime.Broker.GetRuntimeSnapshot(thread, runtime.Maintenance?.Kind)
                 : ThreadSummaryRuntime.FromThread(thread);
             snapshot.HasBackgroundWork = owner.HasBackgroundWork(thread.Id);
+            snapshot.WaitingOnTerminal = !snapshot.QueuePaused && !snapshot.WaitingOnPlanConfirmation
+                && owner.IsWaitingOnTerminal(thread.Id);
             return snapshot;
         }
 

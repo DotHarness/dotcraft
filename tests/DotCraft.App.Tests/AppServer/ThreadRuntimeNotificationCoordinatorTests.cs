@@ -277,7 +277,7 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
     }
 
     [Fact]
-    public async Task ApplySnapshot_ForwardsPlanConfirmationAndItsRemoval()
+    public async Task ApplySnapshot_ForwardsWaitsAndTheirRemoval()
     {
         var transport = new RecordingTransport();
         var activeTransports = new ConcurrentDictionary<IAppServerTransport, AppServerConnection>();
@@ -287,6 +287,11 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
         Assert.True(coordinator.ApplySnapshot(
             threadId,
             new ThreadSummaryRuntime { WaitingOnPlanConfirmation = true },
+            activeTransports,
+            static _ => true));
+        Assert.True(coordinator.ApplySnapshot(
+            threadId,
+            new ThreadSummaryRuntime { WaitingOnTerminal = true },
             activeTransports,
             static _ => true));
         Assert.True(coordinator.ApplySnapshot(
@@ -303,7 +308,9 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
             {
                 AssertRuntime(second, running: false, activeTurnId: null);
                 Assert.False(RuntimeOf(second).GetProperty("waitingOnPlanConfirmation").GetBoolean());
-            });
+                Assert.True(RuntimeOf(second).GetProperty("waitingOnTerminal").GetBoolean());
+            },
+            third => Assert.False(RuntimeOf(third).GetProperty("waitingOnTerminal").GetBoolean()));
     }
 
     private static JsonElement RuntimeOf(JsonElement notification) =>

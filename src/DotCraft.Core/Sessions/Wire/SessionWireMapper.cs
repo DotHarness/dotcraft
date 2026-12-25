@@ -125,8 +125,20 @@ public static class SessionWireMapper
         Busy = runtime.Busy,
         MaintenanceKind = runtime.MaintenanceKind,
         QueuePaused = runtime.QueuePaused,
-        HasBackgroundWork = runtime.HasBackgroundWork
+        HasBackgroundWork = runtime.HasBackgroundWork,
+        WaitingOnTerminal = runtime.WaitingOnTerminal
     };
+
+    public static SessionRuntimeSnapshot WithBackgroundState(
+        this SessionRuntimeSnapshot runtime,
+        ISessionService sessions,
+        string threadId)
+    {
+        runtime.HasBackgroundWork = sessions.HasBackgroundWork(threadId);
+        runtime.WaitingOnTerminal = !runtime.QueuePaused && !runtime.WaitingOnPlanConfirmation
+            && sessions.IsWaitingOnTerminal(threadId);
+        return runtime;
+    }
 
     /// <summary>
     /// Maps a turn into the wire DTO without item list.

@@ -75,7 +75,8 @@ internal static class ThreadContractMapper
         Busy = value.Busy,
         MaintenanceKind = OmitIfNull(value.MaintenanceKind),
         QueuePaused = value.QueuePaused,
-        HasBackgroundWork = value.HasBackgroundWork
+        HasBackgroundWork = value.HasBackgroundWork,
+        WaitingOnTerminal = value.WaitingOnTerminal
     };
 
     public static Contract.ThreadGoal ToContract(Domain.ThreadGoalSnapshot value) => new()

@@ -10,7 +10,8 @@ import type { ThreadSummary } from '../../types/thread'
 import { isHiddenThread } from '../../../shared/hiddenThreads'
 import { isSubAgentThread } from '../../utils/subAgentThreads'
 import { threadWaitingStatus } from './threadWaitingStatus'
-import { isThreadRuntimeActive } from '../../utils/threadRuntime'
+import { isThreadUnread } from '../../utils/threadReadState'
+import { threadShowsRunning } from '../../utils/threadRuntime'
 
 export function projectIdentity(project: WorkspaceProjectSummary): string {
   return project.projectId?.trim() || normalizeWorkspaceProjectKey(project.path)
@@ -95,7 +96,7 @@ export function filterProjectThreads(project: WorkspaceProjectSummary, searchQue
 }
 
 export function isThreadRunning(thread: ThreadSummary): boolean {
-  return isThreadRuntimeActive(thread.runtime)
+  return threadShowsRunning(thread.runtime, isThreadUnread(thread))
 }
 
 export function isThreadWaiting(thread: ThreadSummary): boolean {

@@ -262,7 +262,7 @@ A client that displays multiple workspaces routes each notification with the wor
 
 ### 4.4 Approval Events
 
-A sidebar thread row shows its running indicator while a turn runs or the thread has background work (`runtime.hasBackgroundWork`, see [Background Tasks §5.4](../architecture/background-tasks.md#54-background-work)), and the running indicator takes the place of the unread dot. Sidebar user-input and approval waiting indicators, in that order, take precedence over running indicators and remain visible on the selected thread. A thread waiting only for plan confirmation shows no waiting indicator. Selecting a thread preserves its unresolved waiting state.
+A sidebar thread row shows its running indicator while a turn runs or the thread has background work (`runtime.hasBackgroundWork`, see [Background Tasks §5.4](../architecture/background-tasks.md#54-background-work)), and the running indicator takes the place of the unread dot. A thread waiting on a terminal (`runtime.waitingOnTerminal`) shows the same indicator, but its unread dot comes first, so the indicator appears once the result has been read. A project's activity mark and running count follow the same rule as its rows. This wait changes nothing else: response folding, the to-do card, and actions that require an idle thread do not count it. Sidebar user-input and approval waiting indicators, in that order, take precedence over running indicators and remain visible on the selected thread. A thread waiting only for plan confirmation shows no waiting indicator. Selecting a thread preserves its unresolved waiting state.
 
 | Protocol event | UX behavior |
 |---------------|-------------|

@@ -113,6 +113,9 @@ Chat states use one vocabulary: **running**, **needs approval**, **needs answer*
 and shows a Stopped line. Thread summaries do not carry the last turn's result, so a list shows
 **failed** only for a failure the phone has seen.
 
+A done chat's row also shows the running mark while its runtime has `hasBackgroundWork`, or
+`waitingOnTerminal` once its result has been read, as on Desktop. Its state stays done everywhere else.
+
 Equivalent states and actions use Desktop's current wording and punctuation in every supported
 locale, including thinking, tool activity, approvals, background tasks, and shared controls.
 A chat paused for permission uses **Awaiting approval** (**等待批准** in Simplified Chinese),

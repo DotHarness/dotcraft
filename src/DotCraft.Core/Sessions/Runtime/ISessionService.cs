@@ -549,6 +549,8 @@ public interface ISessionService : IBackgroundTaskNotifications
 
     bool HasBackgroundWork(string threadId) => false;
 
+    bool IsWaitingOnTerminal(string threadId) => false;
+
     void PublishBackgroundWorkChanged(string ownerThreadId) { }
 
     /// <summary>Returns whether a loaded Thread is hidden; unloaded Threads report false.</summary>

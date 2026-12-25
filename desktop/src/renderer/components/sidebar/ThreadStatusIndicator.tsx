@@ -6,7 +6,7 @@ import { useOwnedChannelUnreadCount } from '../../stores/ownedChannelStore'
 import { useOwnedThreadUnreadCount, useThreadAcrossWorkspaces } from '../../stores/ownedThreadActivityStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { isThreadUnread } from '../../utils/threadReadState'
-import { isThreadRuntimeActive } from '../../utils/threadRuntime'
+import { threadShowsRunning } from '../../utils/threadRuntime'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { Spinner } from '../ui/Spinner'
 import { ThreadWaitingBadge } from './ThreadWaitingBadge'
@@ -43,7 +43,10 @@ export function ThreadStatusIndicator({
   const linkedWaiting = includeLinkedChats ? resolveLinkedWaitingStatus(linkedChats) : null
   const waiting = ownWaiting ?? linkedWaiting
   const linkedFailed = includeLinkedChats && linkedChats.some((chat) => chat.status === 'failed' && chat.unread)
-  const running = turnStarted || isThreadRuntimeActive(runtime)
+  const unread = channelBacked
+    ? (!thread || thread.status === 'active') && channelUnreadCount > 0
+    : thread?.status === 'active' && isThreadUnread(thread)
+  const running = turnStarted || threadShowsRunning(runtime, unread)
 
   if (ownedThread?.paused) {
     return (
@@ -75,12 +78,7 @@ export function ThreadStatusIndicator({
       </span>
     )
   }
-  if (active) return null
-  if (channelBacked) {
-    if ((thread && thread.status !== 'active') || channelUnreadCount <= 0) return null
-  } else if (!thread || thread.status !== 'active' || !isThreadUnread(thread)) {
-    return null
-  }
+  if (active || !unread) return null
   if (unreadVariant === 'count') {
     const count = channelBacked ? channelUnreadCount : Math.max(1, unreadCount)
     const display = count > 99 ? '99+' : String(count)

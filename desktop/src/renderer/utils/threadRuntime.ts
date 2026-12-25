@@ -10,12 +10,20 @@ export function normalizeThreadRuntime(runtime: Partial<ThreadRuntimeSnapshot>):
     waitingOnInput: runtime.waitingOnInput === true,
     waitingOnPlanConfirmation: runtime.waitingOnPlanConfirmation === true,
     maintenanceKind: runtime.maintenanceKind ?? null,
-    hasBackgroundWork: runtime.hasBackgroundWork === true
+    hasBackgroundWork: runtime.hasBackgroundWork === true,
+    waitingOnTerminal: runtime.waitingOnTerminal === true
   }
 }
 
 export function isThreadRuntimeActive(runtime: Partial<ThreadRuntimeSnapshot> | null | undefined): boolean {
   return runtime?.running === true || runtime?.busy === true || runtime?.hasBackgroundWork === true
+}
+
+export function threadShowsRunning(
+  runtime: Partial<ThreadRuntimeSnapshot> | null | undefined,
+  unread: boolean
+): boolean {
+  return isThreadRuntimeActive(runtime) || (runtime?.waitingOnTerminal === true && !unread)
 }
 
 export function normalizeThreadSummaryRuntime<T extends ThreadSummary>(thread: T): T {

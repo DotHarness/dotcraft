@@ -85,6 +85,7 @@ public sealed partial class SessionService
 
     private bool CanUnload(ThreadRuntime runtime, DateTimeOffset now, TimeSpan idleFor) =>
         !runtime.Broker.HasSubscribers
+        && !IsWaitingOnTerminal(runtime.Thread.Id)
         && IsIdleFor(runtime, now, idleFor);
 
     private bool IsIdleFor(ThreadRuntime runtime, DateTimeOffset now, TimeSpan idleFor)

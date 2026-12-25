@@ -30,6 +30,11 @@ public sealed partial class SessionService
 
     private void OnTerminalNoticeEvent(BackgroundTerminalEvent evt)
     {
+        if (evt.EventType == BackgroundTerminalEventTypes.Backgrounded)
+            BeginTerminalWait(evt.Terminal);
+        else if (evt.EventType == BackgroundTerminalEventTypes.Completed)
+            EndTerminalWaitUnlessNoticePending(evt.Terminal.SessionId);
+
         if (evt.EventType is not (BackgroundTerminalEventTypes.CompletionNotice or BackgroundTerminalEventTypes.StallNotice)
             || string.IsNullOrWhiteSpace(evt.Terminal.TurnId))
         {
@@ -41,9 +46,12 @@ public sealed partial class SessionService
             && _terminalStopLatches.TryRemove(evt.Terminal.SessionId, out latch)
             && !latch.TryClaimNotification())
         {
+            EndTerminalWait(evt.Terminal.SessionId);
             return;
         }
 
+        if (evt.EventType == BackgroundTerminalEventTypes.CompletionNotice)
+            HoldTerminalWaitForNotice(evt.Terminal.SessionId);
         var ending = ToTaskEnding(evt.Terminal, latch);
         lock (_terminalNoticeSync)
             _terminalNoticeChain = _terminalNoticeChain.ContinueWith(
@@ -63,6 +71,11 @@ public sealed partial class SessionService
         {
             logger?.LogWarning(ex, "Failed to deliver notification for terminal {SessionId} to thread {ThreadId}",
                 ending.TaskId, ending.OwnerThreadId);
+        }
+        finally
+        {
+            if (ending.Status != BackgroundTaskStatus.WaitingForInput)
+                EndTerminalWait(ending.TaskId);
         }
     }
 

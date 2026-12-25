@@ -205,8 +205,7 @@ internal sealed partial class ThreadRequestHandler
         SessionThread thread, ThreadObservationSnapshot snapshot, CancellationToken ct)
     {
         var wire = await threadProjector.ProjectAsync(thread, false, false, ct);
-        var runtime = snapshot.Runtime.ToWireRuntimeState();
-        runtime.HasBackgroundWork = sessionService.HasBackgroundWork(thread.Id);
+        var runtime = snapshot.Runtime.ToWireRuntimeState().WithBackgroundState(sessionService, thread.Id);
         return wire with
         {
             Runtime = runtime,

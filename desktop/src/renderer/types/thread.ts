@@ -43,6 +43,7 @@ export interface ThreadRuntimeSnapshot {
   waitingOnPlanConfirmation: boolean
   maintenanceKind?: 'compacting' | string | null
   hasBackgroundWork?: boolean
+  waitingOnTerminal?: boolean
 }
 
 export interface SubAgentThreadSourceWire {

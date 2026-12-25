@@ -32,6 +32,7 @@ internal sealed class ThreadRuntimeNotificationCoordinator
                     snapshot?.EnsureCurrent();
                     var wire = (snapshot?.Runtime ?? runtime).ToWireRuntimeState();
                     wire.HasBackgroundWork = runtime.HasBackgroundWork;
+                    wire.WaitingOnTerminal = runtime.WaitingOnTerminal;
                     return connection.SendThreadNotificationAsync(transport, Contract.AppServerRpc.ThreadStatusChanged.Name,
                         new Contract.ThreadStatusChangedNotification
                         {
@@ -127,5 +128,6 @@ internal sealed class ThreadRuntimeNotificationCoordinator
         && left.Busy == right.Busy
         && left.MaintenanceKind == right.MaintenanceKind
         && left.QueuePaused == right.QueuePaused
-        && left.HasBackgroundWork == right.HasBackgroundWork;
+        && left.HasBackgroundWork == right.HasBackgroundWork
+        && left.WaitingOnTerminal == right.WaitingOnTerminal;
 }

@@ -4329,6 +4329,7 @@ export interface ThreadRuntimeState {
   waitingOnApproval?: boolean;
   waitingOnInput?: boolean;
   waitingOnPlanConfirmation?: boolean;
+  waitingOnTerminal?: boolean;
   [key: string]: unknown;
 }
 

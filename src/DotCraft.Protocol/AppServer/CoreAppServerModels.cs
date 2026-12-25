@@ -5362,6 +5362,10 @@ public sealed class ThreadRuntimeState : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<bool> WaitingOnPlanConfirmation { get; init; }
 
+    [JsonPropertyName("waitingOnTerminal")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<bool> WaitingOnTerminal { get; init; }
+
 }
 
 public sealed class ThreadSkillsPolicy : ExtensibleJsonObject

@@ -57,6 +57,8 @@ public sealed class ThreadSummaryRuntime
     /// <summary>True while a SubAgent or Workflow run the thread owns is still working. Background terminals do not count.</summary>
     public bool HasBackgroundWork { get; set; }
 
+    public bool WaitingOnTerminal { get; set; }
+
     /// <summary>
     /// Creates a runtime snapshot from persisted thread state only.
     /// Process-local maintenance state is added by <see cref="ISessionService.GetThreadRuntimeSnapshot"/>.

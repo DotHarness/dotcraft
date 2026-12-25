@@ -110,7 +110,8 @@ public static class AppServerContractMapper
             ? default
             : Optional<string?>.FromValue(value.MaintenanceKind),
         QueuePaused = value.QueuePaused,
-        HasBackgroundWork = value.HasBackgroundWork
+        HasBackgroundWork = value.HasBackgroundWork,
+        WaitingOnTerminal = value.WaitingOnTerminal
     };
 
     /// <summary>Projects the complete public Session Wire item shape into Contracts.</summary>

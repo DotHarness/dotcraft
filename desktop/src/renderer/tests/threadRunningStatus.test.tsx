@@ -31,6 +31,14 @@ describe('sidebar running status', () => {
     expect(showsRunning(summary)).toBe(false)
   })
 
+  it('shows a wait on a terminal only once the result has been read', () => {
+    const waiting = thread('build', { ...idle, waitingOnTerminal: true })
+    expect(showsRunning(waiting)).toBe(true)
+    const unread = { revision: '1', firstUnread: { type: 'threadStart' } } as ThreadSummary['readState']
+    expect(showsRunning({ ...waiting, readState: unread })).toBe(false)
+    expect(showsRunning({ ...waiting, readState: unread, runtime: { ...idle, hasBackgroundWork: true } })).toBe(true)
+  })
+
   it('shows a turn marked started before the server runtime arrives', () => {
     useThreadStore.getState().markTurnStarted('fg')
     expect(showsRunning(thread('fg', idle))).toBe(true)

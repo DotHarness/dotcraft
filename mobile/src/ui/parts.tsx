@@ -78,7 +78,7 @@ function StatusIndicator({ tone }: { tone: 'success' | 'neutral' | 'pending' }) 
   )
 }
 
-export function StateMark({ state, live, unread }: { state: ChatState; live: boolean; unread: boolean }) {
+export function StateMark({ state, running, unread }: { state: ChatState; running: boolean; unread: boolean }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   let glyph: ReactNode
@@ -99,8 +99,9 @@ export function StateMark({ state, live, unread }: { state: ChatState; live: boo
         <Circle cx={9} cy={12.7} r={0.95} fill={colors.errorText} />
       </Svg>
     )
-  } else if (state === 'running' && live) {
+  } else if (running) {
     glyph = <Spinner size={16} />
+    label = t(STATE_LABEL.running)
   } else if (unread) {
     glyph = (
       <Svg width={18} height={18} viewBox="0 0 18 18">
