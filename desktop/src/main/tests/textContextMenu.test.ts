@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { MenuItemConstructorOptions, WebContents } from 'electron'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { showReplyTextContextMenu } from '../replyTextContextMenu'
+import { showTextContextMenu } from '../textContextMenu'
 
 const native = vi.hoisted(() => ({ build: vi.fn(), from: vi.fn(), popup: vi.fn() }))
 vi.mock('electron', () => ({
@@ -14,13 +14,14 @@ beforeEach(() => {
   native.build.mockReturnValue({ popup: native.popup })
 })
 
-function setup(selectionText = 'A & 中文\nB') {
-  const sender = Object.assign(new EventEmitter(), { isDestroyed: () => false, copy: vi.fn(), selectAll: vi.fn() })
+function setup(selectionText = 'A & 中文\nB', editable = false) {
+  const sender = Object.assign(new EventEmitter(), { isDestroyed: () => false, getZoomFactor: () => 1.25,
+    cut: vi.fn(), copy: vi.fn(), paste: vi.fn(), selectAll: vi.fn() })
   const window = { webContents: sender, isDestroyed: () => false }
   native.from.mockReturnValue(window)
   const open = vi.fn(async (_url: string) => {})
-  const completion = showReplyTextContextMenu(sender as unknown as WebContents,
-    { x: 20, y: 30, selectionText }, 'en', open)
+  const completion = showTextContextMenu(sender as unknown as WebContents,
+    { x: 20, y: 40, selectionText, editable }, 'en', open)
   const items = native.build.mock.calls[0][0] as MenuItemConstructorOptions[]
   return { sender, window, open, completion, items, close: () => native.popup.mock.calls[0][0].callback() }
 }
@@ -32,7 +33,7 @@ it('searches the exact selection in the external browser and completes after dis
   items[0].click?.(undefined as never, undefined as never, undefined as never)
   expect(new URL(open.mock.calls[0][0]).searchParams.get('q')).toBe('A & 中文\nB')
   expect(new URL(open.mock.calls[0][0]).origin).toBe('https://www.google.com')
-  expect(native.popup).toHaveBeenCalledWith(expect.objectContaining({ window, x: 20, y: 30 }))
+  expect(native.popup).toHaveBeenCalledWith(expect.objectContaining({ window, x: 25, y: 50 }))
   await Promise.resolve()
   expect(finished).not.toHaveBeenCalled()
   close()
@@ -64,12 +65,27 @@ it.skipIf(process.platform === 'darwin')('offers only native select-all without 
   await completion
 })
 
+it('cuts and pastes in editable text through the requesting WebContents', () => {
+  const { sender, items } = setup('text', true)
+  for (const key of ['X', 'V']) {
+    items.find((item) => item.accelerator === `CmdOrCtrl+${key}`)!.click?.(undefined as never, undefined as never, undefined as never)
+  }
+  expect(sender.cut).toHaveBeenCalledOnce()
+  expect(sender.paste).toHaveBeenCalledOnce()
+})
+
+it('disables cut and copy but not paste in editable text without a selection', () => {
+  const { items } = setup('', true)
+  const enabled = Object.fromEntries(items.map((item) => [item.accelerator, item.enabled]))
+  expect(enabled).toMatchObject({ 'CmdOrCtrl+X': false, 'CmdOrCtrl+C': false, 'CmdOrCtrl+V': true })
+})
+
 it('rejects embedded-page senders and invalid requests', async () => {
   const sender = { isDestroyed: () => false } as WebContents
   native.from.mockReturnValue({ webContents: {}, isDestroyed: () => false })
-  await showReplyTextContextMenu(sender, { x: 0, y: 0, selectionText: 'text' }, 'en', vi.fn())
+  await showTextContextMenu(sender, { x: 0, y: 0, selectionText: 'text' }, 'en', vi.fn())
   expect(native.build).not.toHaveBeenCalled()
-  await expect(showReplyTextContextMenu(sender, { x: NaN, y: 0, selectionText: '' }, 'en', vi.fn())).rejects.toThrow()
+  await expect(showTextContextMenu(sender, { x: NaN, y: 0, selectionText: '' }, 'en', vi.fn())).rejects.toThrow()
 })
 
 it('settles when its source closes and propagates external-open failures', async () => {

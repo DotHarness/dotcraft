@@ -15,7 +15,7 @@ import { mainLocale, type WindowIpcContext } from './ipcBridgeContracts'
 import { assertExistingLocalPath, assertPathWithinWorkspaceOrChatFolder } from './ipcBridgePaths'
 import { getProtocolHandlerName, openExternalHttpUrl, openExternalUrl } from './ipcExternalLinks'
 import { listOpenTargets, openInTarget } from './openTargets'
-import { showReplyTextContextMenu } from './replyTextContextMenu'
+import { showTextContextMenu } from './textContextMenu'
 import {
   bindDotCraftSkillInstall,
   cleanupDotCraftSkillInstall,
@@ -135,9 +135,9 @@ export function registerWindowHandlers(context: WindowIpcContext): void {
     await callbacks.onOpenDesktopLink(url)
   })
 
-  handleSafe('shell:show-reply-text-menu', (event, request: TextContextMenuRequest) => {
+  handleSafe('shell:show-text-menu', (event, request: TextContextMenuRequest) => {
     if (event.senderFrame !== event.sender.mainFrame) throw new Error('Text menus require the main frame')
-    return showReplyTextContextMenu(event.sender, request, mainLocale(callbacks), openExternalHttpUrl)
+    return showTextContextMenu(event.sender, request, mainLocale(callbacks), openExternalHttpUrl)
   })
 
   handleSafe('shell:get-protocol-handler-name', async (_event, protocol: string) => {

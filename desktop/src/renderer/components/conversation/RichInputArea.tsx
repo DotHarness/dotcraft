@@ -18,7 +18,6 @@ import {
   parseComposerTextWithCatalog,
   replaceEditorContentFromSegments,
   serializeEditor,
-  stringifyComposerDraftSegments,
   truncateEditorDomToSerializedLength,
   type ComposerRefCatalog
 } from './richInputSerialization'
@@ -27,6 +26,7 @@ import type { BrowserFamily } from '../../../shared/chromeSetup'
 import { usePetEditorBridge } from '../desktopPet/editorBridge'
 import { useRichInputSelectionReferences } from './useRichInputSelectionReferences'
 import { useSkillRefIcons } from './useSkillRefIcons'
+import { readRichInputSelection, useRichInputTextMenu } from './useRichInputTextMenu'
 import { RichInputDictation, type RichInputDictationHandle } from './richInputDictation'
 
 const MAX_ROWS = 8
@@ -357,6 +357,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
     const dictation = dictationRef.current
     useEffect(() => () => dictation.dispose(), [dictation])
     useSkillRefIcons(editorRef)
+    const onContextMenu = useRichInputTextMenu(editorRef, disabled)
 
     const clearCompositionJustEndedTimer = useCallback((): void => {
       if (compositionResetTimerRef.current == null) return
@@ -994,16 +995,11 @@ export const RichInputArea = forwardRef(function RichInputArea(
     const onCopyOrCut = useCallback(
       (e: React.ClipboardEvent<HTMLDivElement>, cut: boolean): void => {
         const editor = editorRef.current
-        const sel = window.getSelection()
-        if (!editor || !sel || sel.rangeCount === 0 || sel.isCollapsed) return
-        const range = sel.getRangeAt(0)
-        if (!editor.contains(range.commonAncestorContainer)) return
-        const container = document.createElement('div')
-        container.appendChild(range.cloneContents())
-        const segments = collectComposerDraftSegments(container)
-        const plainText = stringifyComposerDraftSegments(segments)
+        const selected = readRichInputSelection(editor)
+        if (!editor || !selected) return
+        const { range, segments, text } = selected
         e.preventDefault()
-        e.clipboardData.setData('text/plain', plainText)
+        e.clipboardData.setData('text/plain', text)
         e.clipboardData.setData(RICH_REFS_CLIPBOARD_MIME, JSON.stringify({ version: 1, segments }))
         if (cut) replaceRangeUndoably(editor, range)
       },
@@ -1133,6 +1129,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
           data-chrome={chrome}
           onInput={onInput}
           onClick={onEditorClick}
+          onContextMenu={onContextMenu}
           onKeyDown={onKeyDown}
           onKeyUp={captureSelectionAndSyncCommandQuery}
           onCompositionStart={onCompositionStart}

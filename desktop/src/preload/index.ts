@@ -844,8 +844,8 @@ const api = {
   },
 
   shell: {
-    showReplyTextMenu(request: TextContextMenuRequest): Promise<void> {
-      return ipcRenderer.invoke('shell:show-reply-text-menu', request)
+    showTextMenu(request: TextContextMenuRequest): Promise<void> {
+      return ipcRenderer.invoke('shell:show-text-menu', request)
     },
 
     openPath(path: string): Promise<string> {

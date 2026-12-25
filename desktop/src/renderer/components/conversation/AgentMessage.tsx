@@ -70,7 +70,7 @@ export function AgentMessage({
     event.preventDefault()
     event.stopPropagation()
     useResponseSelectionStore.getState().dismiss()
-    void window.api.shell.showReplyTextMenu({
+    void window.api.shell.showTextMenu({
       x: event.clientX,
       y: event.clientY,
       selectionText: window.getSelection()?.toString() ?? '',

@@ -194,7 +194,7 @@ function ChatMessage({ part }: {
     event.preventDefault()
     const selectionText = window.getSelection()?.toString() ?? ''
     if (selectionText) {
-      void window.api.shell.showReplyTextMenu({ x: event.clientX, y: event.clientY, selectionText })
+      void window.api.shell.showTextMenu({ x: event.clientX, y: event.clientY, selectionText })
         .catch(() => addToast(t('conversation.selection.menuFailed'), 'error'))
       return
     }

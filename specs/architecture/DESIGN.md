@@ -1316,8 +1316,8 @@ Reply text selection actions form a content-sized horizontal strip with a subtle
 internal separator and no reserved action slots, on the opaque elevated surface
 with neutral hover and compact controls. Its comment editor is a separate width
 mode. One active overlay per window follows the selected range and stays inside
-the viewport. Reply text context menus use native platform chrome and editing
-commands.
+the viewport. Reply and composer text context menus use native platform chrome
+and editing commands.
 
 ## Inputs
 

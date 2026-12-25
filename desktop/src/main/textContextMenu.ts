@@ -1,8 +1,8 @@
 import { BrowserWindow, Menu, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import { translate, type AppLocale } from '../shared/locales'
-import type { TextContextMenuRequest } from '../shared/textContextMenu'
+import { textMenuEntries, type TextContextMenuRequest, type TextMenuCommand } from '../shared/textContextMenu'
 
-export function showReplyTextContextMenu(
+export function showTextContextMenu(
   sender: WebContents,
   request: TextContextMenuRequest,
   locale: AppLocale,
@@ -13,30 +13,24 @@ export function showReplyTextContextMenu(
   if (sender.isDestroyed()) return Promise.resolve()
   const window = BrowserWindow.fromWebContents(sender)
   if (!window || window.isDestroyed() || window.webContents !== sender) return Promise.resolve()
-  const items: MenuItemConstructorOptions[] = []
   let action: Promise<void> = Promise.resolve()
   let actionError: unknown
-  if (request.selectionText.length > 0) {
-    items.push({
-      label: translate(locale, 'conversation.selection.searchGoogle'),
-      click: () => {
-        const url = new URL('https://www.google.com/search')
-        url.searchParams.set('q', request.selectionText)
-        action = openExternal(url.toString()).catch((error: unknown) => { actionError = error })
-      },
-    }, { type: 'separator' }, {
-      label: translate(locale, 'conversation.selection.copy'),
-      accelerator: 'CmdOrCtrl+C',
-      registerAccelerator: false,
-      click: () => { if (!sender.isDestroyed()) sender.copy() },
-    })
+  const run = (command: TextMenuCommand): void => {
+    if (command === 'searchGoogle') {
+      const url = new URL('https://www.google.com/search')
+      url.searchParams.set('q', request.selectionText)
+      action = openExternal(url.toString()).catch((error: unknown) => { actionError = error })
+    } else if (!sender.isDestroyed()) {
+      sender[command]()
+    }
   }
-  if (process.platform !== 'darwin') items.push({
-    label: translate(locale, 'conversation.selection.selectAll'),
-    accelerator: 'CmdOrCtrl+A',
-    registerAccelerator: false,
-    click: () => { if (!sender.isDestroyed()) sender.selectAll() },
-  })
+  const items = textMenuEntries(request, process.platform).map((entry): MenuItemConstructorOptions =>
+    entry === 'separator' ? { type: 'separator' } : {
+      label: translate(locale, entry.labelKey),
+      enabled: entry.enabled,
+      ...(entry.accelerator ? { accelerator: entry.accelerator, registerAccelerator: false } : {}),
+      click: () => run(entry.command),
+    })
   if (items.length === 0) return Promise.resolve()
   const menu = Menu.buildFromTemplate(items)
   return new Promise<void>((resolve, reject) => {
@@ -45,8 +39,9 @@ export function showReplyTextContextMenu(
       void action.then(() => { if (actionError) reject(actionError); else resolve() })
     }
     sender.once('destroyed', finish)
+    const zoom = sender.getZoomFactor()
     try {
-      menu.popup({ window, x: Math.round(request.x), y: Math.round(request.y), callback: finish })
+      menu.popup({ window, x: Math.round(request.x * zoom), y: Math.round(request.y * zoom), callback: finish })
     } catch (error) {
       sender.removeListener('destroyed', finish)
       reject(error)
