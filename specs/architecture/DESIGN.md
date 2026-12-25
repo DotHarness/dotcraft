@@ -2422,7 +2422,9 @@ Content beside the conversation stays quieter than the conversation itself.
   scrolls; it scrolls by wheel or trackpad with no visible scrollbar.
 - **Summary sources.** The card previews up to three source rows and ends the
   nonempty section with **View all**. **View all** carries no hover fill,
-  lifting its icon and label to `--text-primary` instead. The action opens the
+  lifting its icon and label to `--text-primary` instead. A source row's shared
+  tooltip carries its full name, with the path or address as detail when it
+  differs from the name. **View all** opens the
   standard detail tab surface, using its full-width layout when the dock does
   not fit. There each
   source is an entry rather than a single-line row: its Summary icon, a

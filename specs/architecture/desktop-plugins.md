@@ -119,7 +119,7 @@ A plugin main view that browses or manages a collection uses the Host catalog fr
 
 Rows and tables inside a group remain plugin code built from theme tokens.
 
-`SummarySection` (`{ title, actions?, children }`) and `SummaryRow` (`{ leading, label, meta?, detail?, title?, onClick? }`) render a Summary section and its rows with Core's presentation. A row with `onClick` is a button. `detail` is a short note on how the thread used the row's item. The compact Summary leaves it out, and the Sources detail tab shows it under the row as it does Core's usage notes.
+`SummarySection` (`{ title, actions?, children }`) and `SummaryRow` (`{ leading, label, meta?, detail?, title?, onClick? }`) render a Summary section and its rows with Core's presentation. A row with `onClick` is a button. `title` is the row's location or full text, shown under the label in the row's tooltip. `detail` is a short note on how the thread used the row's item. The compact Summary leaves it out, and the Sources detail tab shows it under the row as it does Core's usage notes.
 
 `MascotOutfit` (`{ pack, wear, children }`) dresses the Composer character it wraps in a `composer.mascot` wrapper. The person's own mascot wears the `wear` items in place of its own for those slots and keeps its palette, other slots, expressions, and motion. `pack` is an avatar extension pack holding the plugin's items ([Avatar System §5.1](../features/avatar-system.md#51-extension-packs-registries-and-outfit-presets)).
 

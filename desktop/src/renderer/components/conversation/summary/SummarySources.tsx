@@ -81,7 +81,7 @@ function SourceRows({ services, threadId, sources, webSearch }: Omit<SourcesProp
           key={`${source.kind}:${source.id}`}
           leading={<SourceIcon services={services} source={source} threadId={threadId} />}
           label={source.title}
-          title={source.kind === 'skill' || source.kind === 'mcp' ? source.title : source.id}
+          tooltip={source.kind === 'skill' || source.kind === 'mcp' ? source.title : source.id}
           onClick={openSource(services, source)}
         />
       ))}

@@ -59,7 +59,7 @@ export function ServersSection({ threadId }: { threadId: string }): JSX.Element 
             key={server.serverId}
             leading={<Server {...GLYPH} />}
             label={label}
-            title={server.configuredPort ? t('devServers.movedPort', { port: server.port, configured: server.configuredPort }) : label}
+            tooltip={server.configuredPort ? t('devServers.movedPort', { port: server.port, configured: server.configuredPort }) : label}
             meta={<span data-danger={server.status === 'error' || undefined}>{state === label ? null : state}</span>}
             onClick={() => openDevServer(server, t)}
             trailing={(

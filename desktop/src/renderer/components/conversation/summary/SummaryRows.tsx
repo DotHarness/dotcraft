@@ -1,4 +1,5 @@
 import { createContext, useState, type JSX, type ReactNode, type Ref } from 'react'
+import { ActionTooltip } from '../../ui/ActionTooltip'
 import { DisclosureChevron } from '../../ui/DisclosureChevron'
 import { setSectionExpanded, useSummaryView } from './view'
 
@@ -22,6 +23,7 @@ export function Row({
   inline,
   meta,
   title,
+  tooltip,
   ariaExpanded,
   muted,
   interaction = 'background',
@@ -33,6 +35,7 @@ export function Row({
   inline?: string
   meta?: ReactNode
   title?: string
+  tooltip?: string
   ariaExpanded?: boolean
   muted?: boolean
   interaction?: 'background' | 'foreground'
@@ -47,11 +50,20 @@ export function Row({
       {meta ? <span className="conversation-summary-row__meta">{meta}</span> : null}
     </>
   )
+  const annotate = (row: JSX.Element): JSX.Element => tooltip ? (
+    <ActionTooltip
+      label={label}
+      detail={tooltip === label ? undefined : tooltip}
+      wrapperClassName="conversation-summary-row__tooltip-anchor"
+    >
+      {row}
+    </ActionTooltip>
+  ) : row
   const trailingSlot = trailing ? <span className="conversation-summary-row__trailing">{trailing}</span> : null
   if (!onClick) {
-    return trailing ? (
-      <li className="conversation-summary-row-item">
-        <div className="conversation-summary-row">{content}</div>
+    return trailing || tooltip ? (
+      <li className={trailing ? 'conversation-summary-row-item' : undefined}>
+        {annotate(<div className="conversation-summary-row">{content}</div>)}
         {trailingSlot}
       </li>
     ) : (
@@ -60,17 +72,19 @@ export function Row({
   }
   return (
     <li className={trailing ? 'conversation-summary-row-item' : undefined}>
-      <button
-        type="button"
-        className="conversation-summary-row conversation-summary-row--action"
-        title={title}
-        aria-expanded={ariaExpanded}
-        data-muted={muted || undefined}
-        data-interaction={interaction === 'foreground' ? 'foreground' : undefined}
-        onClick={onClick}
-      >
-        {content}
-      </button>
+      {annotate(
+        <button
+          type="button"
+          className="conversation-summary-row conversation-summary-row--action"
+          title={title}
+          aria-expanded={ariaExpanded}
+          data-muted={muted || undefined}
+          data-interaction={interaction === 'foreground' ? 'foreground' : undefined}
+          onClick={onClick}
+        >
+          {content}
+        </button>
+      )}
       {trailingSlot}
     </li>
   )
