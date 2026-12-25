@@ -72,7 +72,7 @@ export const homeCopy = {
     },
     news: { title: 'What’s new', all: 'All updates' },
     close: { title: 'All set — over to you.' },
-    footer: { copyright: 'Copyright © DotHarness · Apache License 2.0', label: 'Project' }
+    footer: { copyright: 'Copyright © DotHarness', license: 'Apache License 2.0', label: 'Project' }
   },
   zh: {
     hero: {
@@ -125,7 +125,7 @@ export const homeCopy = {
     },
     news: { title: '最近更新', all: '全部更新' },
     close: { title: '一切就绪，就等你了。' },
-    footer: { copyright: 'Copyright © DotHarness · Apache License 2.0', label: '项目' }
+    footer: { copyright: 'Copyright © DotHarness', license: 'Apache License 2.0', label: '项目' }
   }
 } satisfies Record<Locale, unknown>
 

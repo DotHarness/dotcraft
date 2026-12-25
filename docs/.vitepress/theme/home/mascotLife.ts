@@ -12,7 +12,15 @@ const blinkFrames: Keyframe[] = [
 ]
 
 export function bringToLife(mascot: HTMLElement): () => void {
-  for (const robot of mascot.querySelectorAll<HTMLElement>('.dca-robot')) robot.dataset.motion = 'on'
+  const robots = [...mascot.querySelectorAll<HTMLElement>('.dca-robot')]
+  for (const robot of robots) {
+    robot.dataset.motion = 'on'
+    robot.dataset.effects = 'live'
+  }
+  const onscreen = new IntersectionObserver(([entry]) => {
+    for (const robot of robots) robot.dataset.paused = String(!entry.isIntersecting)
+  })
+  onscreen.observe(mascot)
 
   let blinkTimer = 0
   const scheduleBlink = (): void => {
@@ -42,6 +50,7 @@ export function bringToLife(mascot: HTMLElement): () => void {
   window.addEventListener('pointermove', onPointerMove, { passive: true })
 
   return () => {
+    onscreen.disconnect()
     window.clearTimeout(blinkTimer)
     cancelAnimationFrame(frame)
     window.removeEventListener('pointermove', onPointerMove)

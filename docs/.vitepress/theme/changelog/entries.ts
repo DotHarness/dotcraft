@@ -7,6 +7,8 @@ export interface Frame {
   shot: ChangelogShot
   /** Width on the 860px stage. */
   width: number
+  /** For a shot whose own corners are rounder than the default frame. */
+  radius?: string
   label: Record<Locale, string>
 }
 
@@ -20,7 +22,7 @@ export interface Entry {
   zh: { title: string; body: string; also: string[] }
 }
 
-const one = (shot: ChangelogShot, width: number): Entry['scene'] => ({ kind: 'frames', frames: [{ shot, width, label: { en: '', zh: '' } }] })
+const one = (shot: ChangelogShot, width: number, radius?: string): Entry['scene'] => ({ kind: 'frames', frames: [{ shot, width, radius, label: { en: '', zh: '' } }] })
 
 export const entries: Entry[] = [
   {
@@ -198,7 +200,7 @@ export const entries: Entry[] = [
   },
   {
     id: 'satellite', date: '2026-09-11', version: '0.6', doc: '/guide/satellite',
-    scene: one('satellite', 520),
+    scene: one('satellite', 520, '5% / 10.9%'),
     en: { title: 'Work on another PC', body: 'Watch the remote screen from the chat. Its owner sees who is connected and approves each request.', also: ['Move files between both machines', 'Create automations by describing them'] },
     zh: { title: '在另一台电脑上干活', body: '在对话里就能看到远程屏幕。对方清楚谁连着，并逐条批准请求。', also: ['在两台机器之间传文件', '描述一下就能创建自动化'] }
   }

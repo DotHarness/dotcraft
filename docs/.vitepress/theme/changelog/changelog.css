@@ -153,6 +153,7 @@
 
 .cl-frame .dc-shot {
   width: var(--shot-width);
+  border-radius: var(--shot-radius, 10px);
   margin-bottom: 7%;
 }
 

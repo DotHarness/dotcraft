@@ -2,6 +2,8 @@
 @import "../../../../sdk/typescript/packages/avatar/src/avatar.css";
 @import "../../../../sdk/typescript/packages/avatar/src/accessories.css";
 @import "../../../../sdk/typescript/packages/avatar/src/effects.css";
+@import "../../../../sdk/typescript/packages/avatar/src/critters.css";
+@import "../../../../sdk/typescript/packages/avatar/src/series/arcane.css";
 
 @font-face {
   font-family: "Sora";
@@ -299,6 +301,12 @@
   padding: 22px 32px 28px;
   color: color-mix(in srgb, var(--text-primary) 72%, transparent);
   font-size: var(--type-ui-size);
+}
+
+.dc-foot__legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
 }
 
 .dc-foot nav {

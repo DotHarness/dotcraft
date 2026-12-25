@@ -54,7 +54,10 @@ const mascot = ref<InstanceType<typeof PerchedMascot>>()
       </div>
     </div>
     <footer class="dc-foot">
-      <span>{{ t.footer.copyright }}</span>
+      <div class="dc-foot__legal">
+        <span>{{ t.footer.copyright }}</span>
+        <span>{{ t.footer.license }}</span>
+      </div>
       <nav :aria-label="t.footer.label">
         <a v-for="link in projectLinks" :key="link.href" class="dc-button" data-variant="ghost" data-size="sm" :href="link.href">
           <Icon v-if="link.icon" :name="link.icon" :size="14" />

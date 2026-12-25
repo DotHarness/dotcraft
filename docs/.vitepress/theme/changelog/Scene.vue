@@ -52,7 +52,7 @@ onBeforeUnmount(() => {
           class="cl-frame"
           :data-active="at === i || undefined"
           :aria-hidden="at !== i"
-          :style="{ '--shot-width': `${frame.width / 8.6}%` }"
+          :style="{ '--shot-width': `${frame.width / 8.6}%`, '--shot-radius': frame.radius }"
         >
           <Shot :name="`changelog/${frame.shot}`" :alt="frame.label[locale] ? `${title}: ${frame.label[locale]}` : title" />
         </span>
