@@ -1,3 +1,4 @@
+import { WRAP_UP_FUNCTION } from '@dotcraft/sdk/wrap-up'
 import { handleDesktopThreadHistoryTool, threadHistoryToolDefinitions, threadHistoryToolNames } from './desktopThreadHistoryTools'
 import { DesktopThreadBindings, type DesktopBindingClient } from './desktopThreadBindings'
 import {
@@ -73,7 +74,7 @@ import {
 } from './threadTasks/conductorSpaces'
 import type { DesktopThreadTasks } from './threadTasks/threadTaskService'
 import { createThreadTool, dismissProposalTool } from './threadTasks/threadTaskTools'
-import { WRAP_UP_DESCRIPTION, WRAP_UP_PROPERTIES, wrapUpTool } from './threadTasks/wrapUpTool'
+import { wrapUpTool } from './threadTasks/wrapUpTool'
 
 export const DESKTOP_THREAD_TOOL_NAMESPACE = 'desktop'
 export const DESKTOP_CONVERSATION_TOOL_NAMESPACE = 'desktop_conversation'
@@ -278,15 +279,7 @@ export function buildDesktopThreadDynamicTools(local = true, conductor = false, 
     },
     {
       namespace: DESKTOP_CONVERSATION_TOOL_NAMESPACE,
-      name: 'WrapUp',
-      description: WRAP_UP_DESCRIPTION,
-      inputSchema: {
-        type: 'object',
-        properties: WRAP_UP_PROPERTIES,
-        required: ['recap'],
-        additionalProperties: false
-      },
-      deferLoading: false
+      ...WRAP_UP_FUNCTION
     },
     {
       namespace: DESKTOP_CONVERSATION_TOOL_NAMESPACE,
@@ -628,7 +621,7 @@ async function runDesktopThreadToolCall(
       case 'DismissProposal':
         return dismissProposalTool(options.tasks, args, p)
       case 'WrapUp':
-        return await wrapUpTool(connection, options.tasks, args, p)
+        return wrapUpTool(options.tasks, args, p)
       case UPDATE_SPACE_TOOL_NAME:
         return await updateSpaceTool(connection.projects, args, p.threadId)
       case 'ListProjects':

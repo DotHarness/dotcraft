@@ -43,14 +43,15 @@ describe('WrapUp', () => {
     expect(result).toEqual(expect.objectContaining({ success: false, errorCode: 'InvalidArguments' }))
   })
 
-  it('tells the agent a phone turn shows no box', async () => {
+  it('shows the box and waits on a blocked question for a turn sent from the phone', async () => {
     const harness = createHarness()
     harness.composerTurn('turn-1', { originChannel: 'dotcraft-mobile' })
 
     const result = await harness.call({ ...ASK, blocked: true }, 'turn-1', 'WrapUp')
+    harness.tasks.handleNotification('turn/completed', { turn: { threadId: PARENT, id: 'turn-1' } })
 
-    expect(structured(result)).toEqual({ shown: false })
-    expect(harness.store.snapshot(PARENT).question).toBeUndefined()
+    expect(structured(result)).toEqual({ shown: true })
+    expect(harness.store.snapshot(PARENT).question).toEqual({ turnId: 'turn-1', callId: 'call-turn-1' })
   })
 
   describe('blocked question', () => {
@@ -135,17 +136,6 @@ describe('WrapUp', () => {
       const question = { turnId: 'turn-1', callId: 'call-turn-1' }
       expect(harness.store.snapshot(PARENT).question).toEqual(question)
       expect(new ThreadTaskStore(filePath).snapshot(PARENT).question).toEqual(question)
-    })
-
-    it('clears a recovered question when the successful call is suppressed on the phone', async () => {
-      const harness = createHarness()
-      harness.composerTurn('turn-1', { originChannel: 'dotcraft-mobile' })
-      harness.store.setQuestion(PARENT, { turnId: 'turn-0', callId: 'earlier-call' })
-
-      const result = await harness.call({ ...ASK, blocked: true }, 'turn-1', 'WrapUp')
-
-      expect(structured(result)).toEqual({ shown: false })
-      expect(harness.store.snapshot(PARENT).question).toBeUndefined()
     })
 
     it('keeps the chat waiting across a restart until the next turn starts', async () => {

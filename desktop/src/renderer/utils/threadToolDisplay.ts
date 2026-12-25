@@ -1,5 +1,5 @@
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
-import { readWrapUpCall, WRAP_UP_TOOL, type WrapUpQuestion } from '../../shared/wrapUp'
+import { readWrapUpCall, WRAP_UP_TOOL, type WrapUpQuestion } from '@dotcraft/sdk/wrap-up'
 import type { ConversationItem } from '../types/conversation'
 
 export const DESKTOP_THREAD_TOOL_NAMESPACE = 'desktop'

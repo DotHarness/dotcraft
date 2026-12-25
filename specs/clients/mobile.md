@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.15.1 |
+| Version | 0.24.3 |
 | Status | Draft |
-| Date | 2026-11-29 |
+| Date | 2026-12-25 |
 | Parent spec | [Hub Architecture](../architecture/hub-architecture.md) |
 | Related Specs | [Device Gateway](../protocols/device-gateway.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Desktop Client](desktop-client.md), [TypeScript SDK](../sdk/typescript.md) |
 
@@ -261,9 +261,26 @@ resting frame while focused or typing, and the caret is the focus cue. No field 
   recovered from overflow; `micro` shows nothing). Successful Desktop `CreateThread` and
   `SendMessageToThread` calls show as **Chat created** or **Message sent** cards that open the
   chat.
-- A Desktop `WrapUp` call shows neither a tool row nor a next-step box. The phone has no box, so a
-  Turn sent from the phone tells the agent its question was not shown
-  ([Desktop Client §5.14](desktop-client.md#514-desktop-runtime-thread-tools)).
+- A `WrapUp` call has no tool row. It shows Desktop's next-step box by the same rules
+  ([Desktop Client §5.14](desktop-client.md#514-desktop-runtime-thread-tools)): under the final reply
+  and its cards, above Copy, for the chat's latest completed Turn only. A button sends its label as
+  the user's message with the `nextStep` trigger
+  ([Turn Origins](../features/turn-origins.md#1-trigger)) and leaves the composer's draft alone. The
+  box hides on tap and comes back with an error line if the message could not be sent. Buttons are
+  disabled while the chat cannot send. Closing a box hides it on this phone only and is kept with
+  the chat's saved state. A `blocked` box has no close button. Chat states and notifications do not
+  mark a `blocked` question.
+- The phone answers `item/tool/call` for `desktop_conversation.WrapUp` with the result Desktop
+  gives, whichever client started the Turn, and declines every other tool with a JSON-RPC error so
+  Desktop can still answer it
+  ([AppServer §11.3](../protocols/appserver-protocol.md#113-itemtoolcall)). It declares `WrapUp` on
+  `thread/start`, with `codeModeExcludedNamespaces = ["desktop_conversation"]`, so chats started on
+  the phone have the box too. It never declares tools on `thread/resume`, which would replace the
+  tools Desktop declared.
+- In a chat only the phone is connected to, `WrapUp` depends on that connection. A live session
+  (§6.5) keeps it in the background. With no connection the call fails with
+  `DynamicToolUnavailable`, no box is shown, and the agent asks in its reply. If the connection
+  drops after the call was sent, the Turn waits until the phone or a Desktop resumes the chat.
 - Live states follow Desktop: `system/event` `compacting` shows a compacting divider after the last
   turn (manual without a `turnId`, automatic with one) until a terminal compaction event or turn
   change; a repeated `streamError` shows the reconnect attempt until the turn ends; a turn the phone

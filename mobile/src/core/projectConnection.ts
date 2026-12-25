@@ -18,6 +18,7 @@ import { providerUsage } from './accountUsage'
 import type { Timers } from './backoff'
 import { StreamBatch } from './streamBatch'
 import { ProjectHistoryLoader } from './projectHistory'
+import { answerToolCall, withPhoneTools } from './phoneTools'
 import { restoreChat, withEchoes } from './projectRestoration'
 import { ReadQueue } from './readQueue'
 import { AttachmentUploadError, uploadAttachments, uploadPhotos, type UploadedPhoto } from './attachments'
@@ -261,6 +262,7 @@ export class ProjectConnection {
         reason: params.reason ?? '',
       }),
     )
+    client.registerServerRequestHandler('item/tool/call', (_id, params) => answerToolCall(params))
     client.registerServerRequestHandler('item/tool/requestUserInput', (_id, params) =>
       this.hold<UserInputResponseResult>(params.threadId, {
         kind: 'question',
@@ -563,7 +565,7 @@ export class ProjectConnection {
 
   async startThread(title: string, config?: ThreadConfiguration): Promise<string> {
     const client = this.requireClient()
-    const { thread } = await client.request('thread/start', { identity: PHONE_IDENTITY, ...(config ? { config } : {}) })
+    const { thread } = await client.request('thread/start', { identity: PHONE_IDENTITY, ...withPhoneTools(config) })
     const key = this.key(thread.id)
     this.threadSeen(thread)
     this.patch(thread.id, { title: thread.displayName ?? titleFrom(title) })
@@ -581,7 +583,7 @@ export class ProjectConnection {
     return key
   }
 
-  async send(threadId: string, draft: MessageDraft, clientUserMessageId = newId()): Promise<void> {
+  async send(threadId: string, draft: MessageDraft, clientUserMessageId = newId(), turnTrigger?: string): Promise<void> {
     await this.syncChat(threadId)
     const client = this.requireClient()
     if (!this.subscribed.has(threadId)) throw new Error('The chat is read-only.')
@@ -590,12 +592,12 @@ export class ProjectConnection {
     const input = inputParts(draft, files, photos)
     const shown = inputParts(draft, files)
     try {
-      await this.submit(client, threadId, input, shown, this.store.getState().chats[this.key(threadId)]?.runtime ?? null, clientUserMessageId)
+      await this.submit(client, threadId, input, shown, this.store.getState().chats[this.key(threadId)]?.runtime ?? null, clientUserMessageId, turnTrigger)
     } catch (error) {
       if (!(error instanceof JsonRpcError) || error.rpcCode !== ERR_TURN_IN_PROGRESS) throw error
       const { thread } = await client.request('thread/read', { threadId })
       this.patch(threadId, { runtime: thread.runtime })
-      await this.submit(client, threadId, input, shown, thread.runtime, clientUserMessageId)
+      await this.submit(client, threadId, input, shown, thread.runtime, clientUserMessageId, turnTrigger)
     }
   }
 
@@ -637,19 +639,21 @@ export class ProjectConnection {
     shown: InputPart[],
     runtime: ThreadRuntimeState | null,
     clientUserMessageId: string,
+    turnTrigger?: string,
   ): Promise<void> {
     if (this.client !== client || !this.subscribed.has(threadId) || this.store.getState().details[this.key(threadId)]?.loading) throw new NotConnectedError()
     const key = this.key(threadId)
     const method = followUpMethod(runtime)
+    const trigger = turnTrigger ? { turnTrigger } : {}
     const echo = { clientId: clientUserMessageId, text: visibleText(input), parts: shown, added: method !== 'start' }
     this.store.dispatch({ type: 'echo', key, echo })
     try {
       if (method === 'start') {
-        await client.request('turn/start', { threadId, input, clientUserMessageId })
+        await client.request('turn/start', { threadId, input, clientUserMessageId, ...trigger })
       } else if (method === 'steer' && runtime?.activeTurnId) {
         await client.request('turn/steer', { threadId, expectedTurnId: runtime.activeTurnId, input, clientUserMessageId })
       } else {
-        await client.request('turn/enqueue', { threadId, input, clientUserMessageId })
+        await client.request('turn/enqueue', { threadId, input, clientUserMessageId, ...trigger })
       }
     } catch (error) {
       this.store.dispatch({ type: 'echoDropped', key, clientId: clientUserMessageId })

@@ -1,5 +1,6 @@
 import type { ThreadItemsListResult, ThreadTurnsListResult } from '@dotcraft/sdk/contracts'
 import type { DotCraftWireClient } from '@dotcraft/sdk/wire'
+import { WRAP_UP_TOOL } from '@dotcraft/sdk/wrap-up'
 import type { TurnPageEntry } from './history'
 import { ReadQueue } from './readQueue'
 import { chatKey, type ComputerAction, type ComputerState } from './state'
@@ -15,6 +16,7 @@ export const OPENING_TURNS_PAGE = {
     { name: 'Automation' },
     { name: 'CreateThread', namespace: 'desktop_conversation' },
     { name: 'SendMessageToThread', namespace: 'desktop' },
+    WRAP_UP_TOOL,
   ],
 }
 

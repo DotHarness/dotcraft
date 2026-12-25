@@ -28,6 +28,7 @@ import { FileChip, SkillChip } from './Chips'
 import { CopyButton } from './CopyButton'
 import { ImageThumb, SentImage } from './Images'
 import { Markdown } from './Markdown'
+import { NextStepBox } from './NextStepBox'
 import { PlanCard } from './PlanCard'
 import { TodoCard } from './TodoCard'
 import type { DesktopToolVerb } from '../../core/transcriptTypes'
@@ -724,6 +725,7 @@ export const TranscriptLine = memo(function TranscriptLine({
               <TodoCard card={entry.todos} />
             </View>
           ) : null}
+          {entry.nextStep ? <NextStepBox step={entry.nextStep} style={styles.changes} /> : null}
           {entry.copy ? <CopyButton text={copyableAssistantText(entry.text)} label={t('chat.copy')} style={styles.copy} /> : null}
         </View>
       )
@@ -759,6 +761,8 @@ export const TranscriptLine = memo(function TranscriptLine({
       return <TurnChangesCard changes={entry.changes} />
     case 'todos':
       return <TodoCard card={entry.card} />
+    case 'nextStep':
+      return <NextStepBox step={entry.step} />
     case 'divider':
       return <SystemDivider entry={entry} />
     case 'threadAction':

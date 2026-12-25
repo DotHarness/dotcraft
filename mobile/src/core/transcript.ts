@@ -1,5 +1,6 @@
 import { isComplete, type ChatHistory, type HistoryItem, type HistoryTurn } from './history'
 import { todoCard } from './todoCard'
+import { nextStep } from './nextStep'
 import { createItemProjector } from './transcriptItems'
 import { joinResponses, type TurnPiece } from './responseRuns'
 import { layoutTurn, replyIndex, sameReferences, showsWork, stabilizeEntries } from './transcriptLayout'
@@ -78,7 +79,8 @@ export function createTranscriptProjector(sharedChanges?: ChangesProjector): Tra
     project(history, workspacePath = null, options = {}) {
       if (input?.history === history && input.workspacePath === workspacePath && input.stopped === options.stopped
         && input.spawnedFrom === options.spawnedFrom && input.workingAgentPaths === options.workingAgentPaths
-        && input.hasBackgroundWork === options.hasBackgroundWork && input.todoPlan === options.todoPlan && input.planInput === options.planInput) return previous
+        && input.hasBackgroundWork === options.hasBackgroundWork && input.todoPlan === options.todoPlan && input.planInput === options.planInput
+        && input.closedNextStep === options.closedNextStep) return previous
       input = { history, workspacePath, ...options }
       const stopped = new Set(options.stopped ?? [])
       const firstTurn = history.olderCursor ? null : (history.turns[0]?.id ?? null)
@@ -198,6 +200,9 @@ export function createTranscriptProjector(sharedChanges?: ChangesProjector): Tra
         hasBackgroundWork,
         latestTodoCard: (run) => options.todoPlan && echoEntries.length === 0
           ? todoCard(options.todoPlan, latestTurn, run.flatMap(({ turnId }) => relatedItems.get(turnId) ?? []), hasBackgroundWork, options.planInput)
+          : null,
+        latestNextStep: latestTurn && echoEntries.length === 0
+          ? nextStep(latestTurn, relatedItems.get(latestTurn.id) ?? [], options.closedNextStep)
           : null,
       })
       previous = stabilizeEntries([...joined, ...echoEntries], previous)

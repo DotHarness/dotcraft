@@ -1,6 +1,6 @@
+import { WRAP_UP_TOOL } from '@dotcraft/sdk/wrap-up'
 import { readAppServerErrorFields } from '../../shared/appServerError'
 import { parsePullRequestEvent } from '../../shared/pullRequestEvent'
-import { WRAP_UP_TOOL } from '../../shared/wrapUp'
 import { turnWrapUp, type LinkedTurnItem } from '../threadTasks/linkedChatReports'
 import { personTookPart } from '../threadTasks/turnOrigins'
 import type { PullThread } from '../threadPulls/repositories'

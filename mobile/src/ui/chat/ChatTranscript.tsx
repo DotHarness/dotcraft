@@ -22,10 +22,12 @@ import { FileViewerContext } from './Chips'
 import type { DecisionActions } from './DecisionBodies'
 import { DecisionCard } from './DecisionCard'
 import { ImageReaderContext, type ImageReader } from './Images'
+import { NextStepContext } from './NextStepBox'
 import { ScrollToBottom } from './ScrollToBottom'
 import { LiveSignals, RetryContext, ThreadLinksContext, type ThreadLinks } from './TimelineMarkers'
 import { TranscriptLine, useKeptWorkingLine } from './Transcript'
 import { TurnWorkContext } from './TurnWork'
+import { useNextStep } from './useNextStep'
 
 const OLDER_THRESHOLD = 800
 
@@ -78,6 +80,7 @@ export const ChatTranscript = memo(function ChatTranscript({
         history: detail?.history,
         todoPlan: detail?.todoPlan,
         planInput: detail?.planInput,
+        closedNextStep: detail?.closedNextStep,
         loading: detail?.loading,
         loadingOlder: detail?.loadingOlder,
         workspacePath: detail?.effectiveWorkspacePath ?? null,
@@ -111,11 +114,13 @@ export const ChatTranscript = memo(function ChatTranscript({
             hasBackgroundWork: slice.hasBackgroundWork,
             todoPlan: slice.todoPlan,
             planInput: slice.planInput,
+            closedNextStep: slice.closedNextStep,
           })
         : [],
     [slice.history, slice.workspacePath, slice.signals?.stopped, slice.spawnedFrom, workingAgentPaths, projector,
-      slice.hasBackgroundWork, slice.todoPlan, slice.planInput],
+      slice.hasBackgroundWork, slice.todoPlan, slice.planInput, slice.closedNextStep],
   )
+  const nextStep = useNextStep(chatKey, ready)
   const lines = useKeptWorkingLine(transcript, chatKey)
   const shownLines = useMemo(
     () => (decision ? lines.map((entry) => (entry.kind === 'thinking' ? { ...entry, working: false } : entry)) : lines),
@@ -230,11 +235,13 @@ export const ChatTranscript = memo(function ChatTranscript({
             <ChangesOpenerContext.Provider value={openChanges}>
               <ThreadLinksContext.Provider value={threadLinks}>
                 <RetryContext.Provider value={retry}>
-                  <TurnWorkContext.Provider value={turnWork}>
-                    {shownLines.map((entry, index) => (
-                      <TranscriptLine key={entry.id} entry={entry} previous={shownLines[index - 1]} workspacePath={slice.workspacePath} />
-                    ))}
-                  </TurnWorkContext.Provider>
+                  <NextStepContext.Provider value={nextStep}>
+                    <TurnWorkContext.Provider value={turnWork}>
+                      {shownLines.map((entry, index) => (
+                        <TranscriptLine key={entry.id} entry={entry} previous={shownLines[index - 1]} workspacePath={slice.workspacePath} />
+                      ))}
+                    </TurnWorkContext.Provider>
+                  </NextStepContext.Provider>
                 </RetryContext.Provider>
               </ThreadLinksContext.Provider>
             </ChangesOpenerContext.Provider>

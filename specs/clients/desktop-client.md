@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.23.1 |
+| **Version** | 0.24.3 |
 | **Status** | Living |
-| **Date** | 2026-12-23 |
+| **Date** | 2026-12-25 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -877,7 +877,7 @@ A chat `CreateThread` started stays linked to the calling thread. The person can
 - Only a missing `recap` fails the call, with `InvalidArguments`. The other sizes are guidance: a call past them is still shown, with at most its first two buttons, and its result tells the agent what to change in its next call. Refusing would cost the agent another call for a box the user can already read.
 - The call returns at once and never waits for the user. The agent calls it once, when the turn's work is done and before its closing message. A later successful call in the same Turn replaces the earlier one.
 - The box is rebuilt from the persisted `WrapUp` tool item, so it survives a reload and shows in every Desktop window.
-- The phone has no box. When the phone sent the Turn (`originChannel` is `dotcraft-mobile`), the result tells the agent its question was not shown, so it asks in its closing message, and Desktop shows no box for that call either.
+- The phone handles `WrapUp` too and shows the same box ([DotCraft Mobile §6.3](mobile.md#63-working-with-a-chat)). Whichever client answers first, the result is the same, because both take the tool's declaration, argument rules, and result from one shared module (`@dotcraft/sdk/wrap-up`). Desktop shows the box and records a `blocked` question the same way for a Turn sent from the phone.
 - The `WrapUp` tool row is not rendered. When its Turn completes, a call with `ask` shows the next-step box inside that Turn, after the final reply and any completion cards but before the reply's action row. This also applies to a followed chat opened in the Conductor panel. Without a final reply the box appears at the end of the Turn. It shows the recap, the question, and the buttons, the first one primary. A call without `ask` shows no box. An interrupted or failed Turn shows no box.
 - Only the thread's latest Turn shows its box. Once the user sends another message, by a button or the composer, the box is gone and does not return in history. The Turn's final reply keeps the substance.
 - A button sends its label as the user's message through the normal composer path, leaving any draft in the composer untouched. The box hides as soon as the button is clicked and comes back with an error toast only if the message could not be sent.

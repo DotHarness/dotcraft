@@ -408,9 +408,13 @@ export class ComputerLink {
     })
   }
 
-  async send(key: string, draft: MessageDraft): Promise<void> {
+  async send(key: string, draft: MessageDraft, turnTrigger?: string): Promise<void> {
     const { projectId, threadId } = this.split(key)
-    await this.connection(projectId).send(threadId, draft)
+    await this.connection(projectId).send(threadId, draft, undefined, turnTrigger)
+  }
+
+  closeNextStep(key: string, callId: string): void {
+    this.store.dispatch({ type: 'nextStepClosed', key, callId })
   }
 
   async setMode(key: string, mode: 'plan' | 'agent'): Promise<void> {

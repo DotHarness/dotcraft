@@ -176,6 +176,7 @@ export class FakeComputer {
   private readonly accountUsage: FakeComputerSeed['accountUsage']
   private readonly connections = new Map<string, Connection>()
   private readonly events = new Map<string, FakeSocketSink>()
+  private readonly toolCalls = new Map<string | number, (reply: Record<string, unknown>) => void>()
   private readonly streams = new Map<string, ReturnType<typeof setTimeout>>()
   private counter = 0
 
@@ -310,6 +311,7 @@ export class FakeComputer {
       this.write(connection, { jsonrpc: '2.0', id: message.id, ...reply })
       after?.()
     } else if (message.id !== undefined) {
+      this.toolCalls.get(message.id)?.(message)
       const held = connection.held.get(message.id)
       if (!held) return
       if (message.result) this.resolvePending(held.threadId, held.requestId, message.result as Record<string, unknown>)
@@ -620,6 +622,18 @@ export class FakeComputer {
       if (connection.subscribed.has(thread.id)) this.deliver(connection, thread, active.id, pending)
     }
     this.statusChanged(project, thread)
+  }
+
+  callTool(threadId: string, namespace: string, tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const { project, thread } = this.thread(threadId)
+    const id = this.nextId('rpc')
+    return new Promise((resolve) => {
+      this.toolCalls.set(id, resolve)
+      for (const connection of this.projectConnections(project)) {
+        if (!connection.subscribed.has(thread.id)) continue
+        this.write(connection, { jsonrpc: '2.0', id, method: 'item/tool/call', params: { threadId, turnId: this.activeTurn(thread)?.id ?? '', callId: id, namespace, tool, arguments: args } })
+      }
+    })
   }
 
   endTurn(threadId: string, status: 'completed' | 'cancelled' | 'failed'): void {

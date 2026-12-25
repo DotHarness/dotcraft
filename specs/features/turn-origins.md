@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.0 |
+| **Version** | 0.24.3 |
 | **Status** | Draft |
-| **Date** | 2026-12-20 |
+| **Date** | 2026-12-25 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Every Turn records why it started: its trigger, which names the mechanism or client action that started it, and its lineage, which names the Turn in another thread that it does work for, when there is one. Clients use the two to tell a person's own work from work an agent handed out, to attribute usage to the request that caused it, and to show statistics by source. The trigger is an attribution label: it never changes what the model sees or how a client presents the input, which the input's own trigger fields (`triggerKind`) decide.
@@ -27,7 +27,7 @@ The vocabulary is open: a server records any well-formed identifier it receives,
 | `agentCreateThread` | Desktop | A thread tool starts a chat with an agent's brief (`CreateThread`) |
 | `agentSendMessage` | Desktop | A thread tool sends an agent's follow-up to a chat (`SendMessageToThread`) |
 | `conductorCheckIn` | Desktop | The [conductor](conductor.md) runs a proactive check-in |
-| `nextStep` | Desktop | The person answers a next-step box with one of its buttons |
+| `nextStep` | Desktop, Mobile | The person answers a next-step box with one of its buttons |
 | `pullRequestAutoFix` | Desktop | [Pull Request Auto-fix](pull-request-auto-fix.md) wakes a chat with new findings |
 
 ## 2. Lineage

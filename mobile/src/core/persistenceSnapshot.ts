@@ -22,6 +22,7 @@ function sameDetail(left: ChatDetail, right: ChatDetail): boolean {
     left.workspacePath === right.workspacePath &&
     left.effectiveWorkspacePath === right.effectiveWorkspacePath &&
     left.context === right.context &&
+    left.closedNextStep === right.closedNextStep &&
     sameHistory(left.history, right.history)
   )
 }

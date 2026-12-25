@@ -1,3 +1,4 @@
+import { withNextStep, type NextStep } from './nextStep'
 import { withTodoCard, type TodoCard } from './todoCard'
 import type { TaskWake, TranscriptEntry } from './transcriptTypes'
 import { responseChanges, type TurnChanges } from './turnChanges'
@@ -91,6 +92,7 @@ export function joinResponses(pieces: readonly TurnPiece[], options: {
   latestTurnId: string | undefined
   hasBackgroundWork: boolean
   latestTodoCard: (run: readonly TurnPiece[]) => TodoCard | null
+  latestNextStep: NextStep | null
 }): TranscriptEntry[] {
   const output: TranscriptEntry[] = []
   let run: TurnPiece[] = []
@@ -102,15 +104,16 @@ export function joinResponses(pieces: readonly TurnPiece[], options: {
     const settled = last.completed && !awaitingTasks
     const joined = joinRun(run.filter((piece) => piece.entries.length > 0), awaitingTasks)
     const entries = latest ? withTodoCard(joined, options.latestTodoCard(run)) : joined
+    const step = latest ? options.latestNextStep : null
     if (run.length === 1 && (settled || !last.completed)) {
-      output.push(...entries)
+      output.push(...withNextStep(entries, step))
       return
     }
     const interrupted = last.ended && !last.completed
     const changes = settled || interrupted
       ? responseChanges(run.flatMap((piece) => piece.changes ? [piece.changes] : []), options.workspacePath)
       : null
-    output.push(...responseCompletion(entries, changes, settled))
+    output.push(...withNextStep(responseCompletion(entries, changes, settled), step))
   }
   for (const piece of pieces) {
     if (!continues(run.at(-1), piece)) {

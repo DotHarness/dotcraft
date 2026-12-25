@@ -1,4 +1,4 @@
-import { readWrapUpCall, WRAP_UP_TOOL, type WrapUpCall, type WrapUpQuestion } from '../../shared/wrapUp'
+import { readWrapUpCall, WRAP_UP_TOOL, type WrapUpCall, type WrapUpQuestion } from '@dotcraft/sdk/wrap-up'
 
 /** The most `turn/notify` accepts as a result. */
 const REPORT_CHARS = 2_000

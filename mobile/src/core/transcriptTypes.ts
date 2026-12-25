@@ -1,4 +1,5 @@
 import type { ToolGroupLabel } from './toolGroups'
+import type { NextStep } from './nextStep'
 import type { TodoCard, TodoPlan } from './todoCard'
 import type { TurnChanges } from './turnChanges'
 import type { ImageSource, UserSegment } from './userSegments'
@@ -113,6 +114,7 @@ export interface TranscriptOptions {
   hasBackgroundWork?: boolean
   todoPlan?: TodoPlan | null
   planInput?: string | null
+  closedNextStep?: string | null
 }
 
 export type TranscriptEntry =
@@ -136,6 +138,7 @@ export type TranscriptEntry =
       copy: boolean
       changes: TurnChanges[]
       todos?: TodoCard
+      nextStep?: NextStep
     }
   | {
       kind: 'thinking'
@@ -185,6 +188,7 @@ export type TranscriptEntry =
   | { kind: 'plan'; id: string; title: string; overview: string; todos: PlanTodo[]; content: string }
   | { kind: 'changes'; id: string; changes: TurnChanges }
   | { kind: 'todos'; id: string; card: TodoCard }
+  | { kind: 'nextStep'; id: string; step: NextStep }
   | { kind: 'divider'; id: string; divider: DividerKind; host?: string; channel?: string; target?: string }
   | { kind: 'threadAction'; id: string; action: ThreadAction }
 

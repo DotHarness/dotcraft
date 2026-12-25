@@ -317,7 +317,10 @@ describe('turn control', () => {
     expect(harness.state().projects.find((project) => project.id === chats.id)?.running).toBe(true)
     const order = methods(computer).filter((method) => ['thread/start', 'thread/resume', 'turn/start'].includes(method))
     expect(order.slice(-2)).toEqual(['thread/start', 'turn/start'])
-    expect(computer.calls.find((call) => call.method === 'thread/start')!.params.config).toBeUndefined()
+    expect(computer.calls.find((call) => call.method === 'thread/start')!.params).toMatchObject({
+      config: { codeModeExcludedNamespaces: ['desktop_conversation'] },
+      dynamicTools: [{ type: 'namespace', name: 'desktop_conversation', tools: [{ name: 'WrapUp', deferLoading: false }] }],
+    })
     expect(harness.state().chats[key].title).toBe('Summarize the open pull requests')
     await waitFor(() => stateOf(harness.state().chats[key]) === 'done')
   })
@@ -347,7 +350,7 @@ describe('turn control', () => {
     const project = state.projects.find((entry) => entry.name === 'dotcraft')!
     const controls = { providerId: 'studio', model: 'atlas-2', reasoning: 'high', speed: 'ultrafast', approvalPolicy: 'prompt' } as const
     await harness.link().newChat(project.id, 'tidy the release script', startConfig({ touched: { speed: true }, controls }))
-    expect(computer.calls.find((call) => call.method === 'thread/start')!.params.config).toEqual({ providerId: 'studio', model: 'atlas-2', speed: 'ultrafast' })
+    expect(computer.calls.find((call) => call.method === 'thread/start')!.params.config).toEqual({ providerId: 'studio', model: 'atlas-2', speed: 'ultrafast', codeModeExcludedNamespaces: ['desktop_conversation'] })
   })
 
   it('starts a new chat on the model chosen for the switched provider', async () => {
@@ -357,7 +360,7 @@ describe('turn control', () => {
     const project = state.projects.find((entry) => entry.name === 'dotcraft')!
     const controls = { providerId: 'local', model: 'quill-14b', reasoning: 'default', speed: 'standard', approvalPolicy: 'prompt' } as const
     const key = await harness.link().newChat(project.id, 'tidy the release script', startConfig({ touched: {}, controls }))
-    expect(computer.calls.find((call) => call.method === 'thread/start')!.params.config).toEqual({ providerId: 'local', model: 'quill-14b' })
+    expect(computer.calls.find((call) => call.method === 'thread/start')!.params.config).toEqual({ providerId: 'local', model: 'quill-14b', codeModeExcludedNamespaces: ['desktop_conversation'] })
     harness.link().openChat(key)
     await waitFor(() => harness.state().details[key]?.config?.model === 'quill-14b')
   })

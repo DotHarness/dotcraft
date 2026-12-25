@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { WRAP_UP_TOOL } from '@dotcraft/sdk/wrap-up'
 import { readAppServerErrorFields } from '../../shared/appServerError'
-import { WRAP_UP_TOOL } from '../../shared/wrapUp'
 import { personTookPart } from './turnOrigins'
 import { currentProgress, currentStep, endingLine, requestLine, type LinkedChatLines, type PlanWire } from './linkedChatDetail'
 import { finalReply, formatBatch, formatEnding, formatRequest, turnWrapUp, type LinkedTurnItem, type RequestPayload } from './linkedChatReports'

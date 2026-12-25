@@ -1,3 +1,4 @@
+import { WRAP_UP_TOOL } from '@dotcraft/sdk/wrap-up'
 import type { ChatHistory, HistoryItem, HistoryTurn } from './history'
 import type { OriginMark, ThreadAction, TranscriptEntry } from './transcript'
 
@@ -126,6 +127,5 @@ export function threadActionOf(item: HistoryItem, result: HistoryItem | undefine
 }
 
 export function isWrapUp(item: HistoryItem): boolean {
-  const namespace = str(item.payload.namespace)
-  return str(item.payload.toolName) === 'WrapUp' && (!namespace || namespace === 'desktop_conversation')
+  return item.payload.toolName === WRAP_UP_TOOL.name && item.payload.namespace === WRAP_UP_TOOL.namespace
 }

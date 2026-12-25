@@ -65,6 +65,7 @@ export interface ChatDetail {
   todoPlan?: TodoPlan | null
   /** The input this phone sent to implement the plan. */
   planInput?: string | null
+  closedNextStep?: string | null
   history: ChatHistory
   profileName: string | null
   config: ThreadConfiguration | null
@@ -221,6 +222,7 @@ export type ComputerAction =
   | { type: 'chatConfig'; key: string; config: ThreadConfiguration }
   | { type: 'currentPlan'; key: string; content: string | null; todoPlan: TodoPlan | null }
   | { type: 'planInput'; key: string; clientId: string }
+  | { type: 'nextStepClosed'; key: string; callId: string }
   | { type: 'context'; key: string; update: ContextUpdate }
   | {
       type: 'capabilities'
@@ -442,6 +444,7 @@ export function computerReducer(state: ComputerState, action: ComputerAction): C
             currentPlan: action.currentPlan ?? null,
             todoPlan: action.todoPlan ?? null,
             planInput: state.details[action.key]?.planInput ?? null,
+            closedNextStep: state.details[action.key]?.closedNextStep ?? null,
             history: action.history,
             profileName: action.profileName,
             config: action.config,
@@ -468,6 +471,10 @@ export function computerReducer(state: ComputerState, action: ComputerAction): C
     case 'planInput': {
       const detail = state.details[action.key]
       return detail ? { ...state, details: { ...state.details, [action.key]: { ...detail, planInput: action.clientId } } } : state
+    }
+    case 'nextStepClosed': {
+      const detail = state.details[action.key]
+      return detail ? { ...state, details: { ...state.details, [action.key]: { ...detail, closedNextStep: action.callId } } } : state
     }
     case 'chatConfig': {
       const detail = state.details[action.key]

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.1 |
+| **Version** | 0.24.3 |
 | **Status** | Living |
-| **Date** | 2026-12-07 |
+| **Date** | 2026-12-25 |
 | **Related Specs** | [Unified SDK Specification](sdk.md), [AppServer Protocol](../protocols/appserver-protocol.md), [AppServer Protocol Contracts and SDK Generation](protocol-contract-generation.md), [Hub Architecture](../architecture/hub-architecture.md), [Channel Adapter](../protocols/channel-adapter.md), [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: Define the TypeScript binding, package contract, Node.js runtime requirements, channel runtime, and compatibility strategy for `@dotcraft/sdk`.
@@ -33,6 +33,7 @@ This binding owns TypeScript packages, exports, Node.js requirements, high-level
 | `@dotcraft/sdk/hub` | Hub discovery, startup, management, and SSE helpers. |
 | `@dotcraft/sdk/gateway` | I/O-free [Device Gateway](../protocols/device-gateway.md) client and pairing URL parsing, over a transport the host supplies. |
 | `@dotcraft/sdk/dynamic-tools` | Runtime Dynamic Tool authoring helpers. |
+| `@dotcraft/sdk/wrap-up` | I/O-free declaration, argument reader, and result of the `WrapUp` tool that DotCraft Desktop and Mobile both handle. |
 | `@dotcraft/sdk/testing` | SDK transport and protocol test helpers. |
 | `@dotcraft/sdk/meta` | SDK and generated protocol metadata. |
 
@@ -59,6 +60,8 @@ Under the `react-native` and `browser` export conditions, `@dotcraft/sdk/wire` r
 ### 2.7 Specialized Exports
 
 `@dotcraft/sdk/dynamic-tools` exports Runtime Dynamic Tool authoring helpers and consumes Contracts DTOs without defining synonymous wire models.
+
+`@dotcraft/sdk/wrap-up` exports `WRAP_UP_TOOL`, `WRAP_UP_FUNCTION`, `answerWrapUp`, and `readWrapUpCall`. [Desktop](../clients/desktop-client.md#514-desktop-runtime-thread-tools) owns the tool's behavior. The module makes every client that answers a call return the same result.
 
 `@dotcraft/sdk/meta` exports `SDK_VERSION`, `CONTRACT_VERSION`, `APPSERVER_PROTOCOL_VERSION`, and `CONTRACT_SHA256` from package and generated metadata rather than duplicated literals.
 

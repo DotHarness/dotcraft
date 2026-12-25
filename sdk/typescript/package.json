@@ -41,6 +41,10 @@
       "types": "./dist/dynamic-tools.d.ts",
       "import": "./dist/dynamic-tools.js"
     },
+    "./wrap-up": {
+      "types": "./dist/wrap-up.d.ts",
+      "import": "./dist/wrap-up.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
