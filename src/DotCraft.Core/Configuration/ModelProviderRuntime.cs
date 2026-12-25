@@ -109,7 +109,7 @@ public static partial class ModelProviderResolver
     }
 
     public static bool ResolveTranscriptionSupport(AppConfig.ModelProviderConfig provider) =>
-        string.IsNullOrWhiteSpace(provider.BackendId) && ModelProviderAuthMethods.IsChatGptOAuth(provider.AuthMethod);
+        string.IsNullOrWhiteSpace(provider.BackendId) && ResolveOpenAIHostedCapabilityDefault(provider);
 
     public static bool ResolveFreeformToolSupport(AppConfig.ModelProviderConfig provider)
     {

@@ -1751,6 +1751,7 @@ const api = {
       voice?: {
         deviceId?: string
         chatGptTranscription?: boolean
+        transcriptionProvider?: string
         alwaysShowLiveTranscription?: boolean
       }
       pinnedThreadIdsByWorkspace?: Record<string, string[]>
@@ -1856,6 +1857,7 @@ const api = {
       voice?: {
         deviceId?: string
         chatGptTranscription?: boolean
+        transcriptionProvider?: string
         alwaysShowLiveTranscription?: boolean
       }
       pinnedThreadIdsByWorkspace?: Record<string, string[]>

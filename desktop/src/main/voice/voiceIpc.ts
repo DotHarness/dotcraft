@@ -1,9 +1,9 @@
 import type { WebContents } from 'electron'
 import { join } from 'path'
 
-import type { VoiceChatGptState, VoiceStreamEnd, VoiceTranscriptionInput } from '../../shared/voice'
+import type { VoiceRuntimeSnapshot, VoiceStreamEnd, VoiceTranscriptionInput } from '../../shared/voice'
 import type { WindowIpcMain } from '../windowIpc'
-import { AppServerVoiceTranscriber, type ReadVoiceChatGptAccount, type VoiceChatGptAccount } from './AppServerTranscription'
+import { AppServerVoiceTranscriber, isSameVoiceAccount, type ReadVoiceCloudAccess, type VoiceAccount, type VoiceCloudAccess } from './AppServerTranscription'
 import { VoiceStreamSession } from './VoiceStreamSession'
 import { VoiceModelManager } from './VoiceModelManager'
 import { VoiceRuntimeError, VoiceRuntimeService } from './VoiceRuntimeService'
@@ -13,25 +13,25 @@ import { voiceMicrophonePermissions } from './VoiceMicrophonePermissions'
 
 export interface VoiceHost {
   webContents: WebContents
-  captureChatGptAccount(): ReadVoiceChatGptAccount
-  isChatGptTranscriptionEnabled(): boolean
+  captureCloudAccess(): ReadVoiceCloudAccess
 }
 
 interface VoiceOwner {
   host: VoiceHost
   controller: AbortController
-  account: VoiceChatGptAccount | null
-  lastAccount: VoiceChatGptAccount | null
+  cloud: VoiceCloudAccess
+  lastAccount: VoiceAccount | null
   refreshGeneration: number
   refreshed: Promise<void>
 }
 
+const NO_CLOUD: VoiceCloudAccess = { providers: [], account: null }
 let servicePromise: Promise<VoiceRuntimeService> | null = null
 const owners = new Map<number, VoiceOwner>()
 
 export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Promise<void> {
   const id = host.webContents.id
-  const owner: VoiceOwner = { host, controller: new AbortController(), account: null, lastAccount: null, refreshGeneration: 0, refreshed: Promise.resolve() }
+  const owner: VoiceOwner = { host, controller: new AbortController(), cloud: NO_CLOUD, lastAccount: null, refreshGeneration: 0, refreshed: Promise.resolve() }
   owners.set(id, owner)
   let released = false
   const release = async (): Promise<void> => {
@@ -57,9 +57,9 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
   ipc.handle('voice:repair-model', () => withService(owner, (service) => service.repairModel()))
   ipc.handle('voice:begin-stream', (_event, threadId: string, sampleRate: number) => {
     return withService(owner, async (service) => {
-      if (!owner.account) await owner.refreshed
-      const { account } = owner
-      if (!account || !host.isChatGptTranscriptionEnabled()) throw new VoiceRuntimeError('auth-required')
+      await owner.refreshed
+      const { account } = owner.cloud
+      if (!account) throw new VoiceRuntimeError('auth-required')
       return service.beginStream(threadId, sampleRate, { ownerId: id, signal: owner.controller.signal },
         (onStop, onTranscript) => new VoiceStreamSession(account, sampleRate, onStop, onTranscript))
     })
@@ -71,16 +71,11 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
     service.finishStream(input, id)
   }))
   ipc.handle('voice:submit-transcription', (_event, input: VoiceTranscriptionInput) => {
-    const transcriber = new AppServerVoiceTranscriber(host.captureChatGptAccount())
-    const localOnly = input.localOnly
+    const cloud = input.localOnly ? undefined : new AppServerVoiceTranscriber(host.captureCloudAccess())
     return withService(owner, (service) => service.submitTranscription(input, {
       ownerId: id,
       signal: owner.controller.signal,
-      chatGpt: {
-        transcriber,
-        isSignedIn: () => transcriber.isSignedIn(),
-        isEnabled: () => !localOnly && host.isChatGptTranscriptionEnabled()
-      }
+      cloud
     }))
   })
   ipc.handle('voice:retry-transcription', (_event, sessionId: string) => withService(owner, (service) => (
@@ -92,7 +87,7 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
   return release
 }
 
-export function refreshVoiceChatGptAvailability(ownerId?: number): void {
+export function refreshVoiceAvailability(ownerId?: number): void {
   if (!servicePromise) return
   for (const [id, owner] of owners) {
     if (ownerId === undefined || id === ownerId) void refreshOwner(owner)
@@ -140,24 +135,23 @@ async function readOwnerAccount(owner: VoiceOwner): Promise<void> {
   const id = owner.host.webContents.id
   const service = await servicePromise?.catch(() => null)
   if (!service || owner.controller.signal.aborted) return
-  if (!owner.host.isChatGptTranscriptionEnabled()) await service.discardOwnerSessions(id, 'streams')
-  const account = await owner.host.captureChatGptAccount()().catch(() => undefined)
+  const cloud = await owner.host.captureCloudAccess()().catch(() => null)
   if (generation !== owner.refreshGeneration || owner.controller.signal.aborted) return
-  owner.account = account ?? null
-  if (account !== undefined) {
-    const changed = owner.lastAccount && (!account || owner.lastAccount.accountId !== account.accountId)
-    owner.lastAccount = account
+  owner.cloud = cloud ?? NO_CLOUD
+  if (cloud) {
+    const changed = owner.lastAccount && !isSameVoiceAccount(owner.lastAccount, cloud.account)
+    owner.lastAccount = cloud.account
     if (changed) await service.discardOwnerSessions(id, 'streams')
   }
   send(owner, 'voice:snapshot', snapshotFor(service, owner))
 }
 
-function snapshotFor(service: VoiceRuntimeService, owner: VoiceOwner) {
-  const chatGpt: VoiceChatGptState = {
-    signedIn: owner.account !== null,
-    enabled: owner.host.isChatGptTranscriptionEnabled()
+function snapshotFor(service: VoiceRuntimeService, owner: VoiceOwner): VoiceRuntimeSnapshot {
+  const { providers, account } = owner.cloud
+  return {
+    ...service.getSnapshot(owner.host.webContents.id),
+    cloud: { providers, selectedId: account?.providerId ?? null }
   }
-  return { ...service.getSnapshot(owner.host.webContents.id), chatGpt }
 }
 
 async function withService<T>(owner: VoiceOwner, operation: (service: VoiceRuntimeService) => T | Promise<T>): Promise<T> {

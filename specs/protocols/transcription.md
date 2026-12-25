@@ -29,19 +29,25 @@ The methods are available when `capabilities.transcription` is advertised. All o
 | `transcription/stream/stopRequested` | server notification | Asks the client to stop recording and finish the stream |
 
 Provider discovery uses `provider/list`. A provider that can transcribe reports
-`supportsTranscription: true`, and `isAuthenticated` tells whether it can do so now. Providers managed by
-a remote [model service](../architecture/model-service.md) never support transcription.
+`supportsTranscription: true`: one signed in through ChatGPT, or one that uses an API key with the
+official OpenAI endpoint. `isAuthenticated` tells whether a provider with a sign-in can transcribe now, and
+`hasApiKey` tells it for one with an API key. Compatible third-party endpoints, model backends, and
+providers managed by a remote [model service](../architecture/model-service.md) never support
+transcription. AppServer chooses the speech model
+([OpenAI speech requests](../architecture/model-runtime.md#openai-speech-requests)).
 
 ## Choosing the provider and account
 
 `transcription/create` and `transcription/stream/start` require `providerId`. The client names the
 provider because speech is a preference of the person at that device, and AppServer never picks a paid
-provider on its own. AppServer never retries with a different provider.
+provider on its own. A client uses a provider that bills an API key only after the user chose it for
+speech. AppServer never retries with a different provider.
 
 Both methods accept an optional `accountId`, as reported by `provider/auth/status`. When it is present and
 the provider is signed in to another account, the request fails with `authRequired` before any audio is
 sent. A client repeating a failed recording passes the account that recorded it, so speech captured under
-one account never reaches another.
+one account never reaches another. A provider with an API key has no account, so `accountId` does not
+apply to it.
 
 A stream keeps the account it started with. Signing out of or changing that account ends the stream with
 `authRequired`.
@@ -87,8 +93,8 @@ Provider failures use error code `-32109`. `error.data.code` names the case:
 
 | Code | Meaning |
 |---|---|
-| `authRequired` | The provider is signed out, rejected the credentials after one refresh, or is signed in to another account |
-| `usageLimit` | The provider's usage limit is reached |
+| `authRequired` | The provider is signed out or has no API key, rejected the API key or the sign-in after one refresh, or is signed in to another account |
+| `usageLimit` | The provider's usage limit, rate limit, or credit is used up |
 | `networkError` | The provider could not be reached, closed the connection, or did not answer in time |
 | `transcriptionFailed` | The provider answered with any other failure |
 | `notSupported` | The provider cannot transcribe |

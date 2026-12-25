@@ -129,6 +129,7 @@ export interface ProfileSettings {
 export interface VoiceSettings {
   deviceId?: string
   chatGptTranscription?: boolean
+  transcriptionProvider?: string
   alwaysShowLiveTranscription?: boolean
 }
 
@@ -314,6 +315,7 @@ export function normalizeVoiceSettings(settings: AppSettings): VoiceSettings | u
   const deviceId = typeof raw.deviceId === 'string' ? raw.deviceId.trim() : ''
   if (deviceId && !/[\u0000-\u001f]/.test(deviceId)) voice.deviceId = deviceId
   if (raw.chatGptTranscription === false) voice.chatGptTranscription = false
+  if (typeof raw.transcriptionProvider === 'string' && raw.transcriptionProvider) voice.transcriptionProvider = raw.transcriptionProvider
   if (raw.alwaysShowLiveTranscription === true) voice.alwaysShowLiveTranscription = true
   return Object.keys(voice).length > 0 ? voice : undefined
 }

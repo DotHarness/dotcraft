@@ -8,7 +8,6 @@ import {
   VOICE_MIN_DURATION_MS,
   VOICE_SESSION_CAPACITY,
   isVoiceIntent,
-  type VoiceChatGptState,
   type VoiceErrorCode,
   type VoiceRuntimeSnapshot,
   type VoiceSessionEvent,
@@ -26,7 +25,7 @@ import { writeMonoPcm16Wav } from './wav'
 export interface VoiceSessionContext {
   ownerId: number
   signal: AbortSignal
-  chatGpt?: VoiceChatGptRoute
+  cloud?: VoiceCloudTranscriber
 }
 
 interface SessionRecord extends VoiceSessionState {
@@ -35,21 +34,19 @@ interface SessionRecord extends VoiceSessionState {
   context?: VoiceSessionContext
 }
 
-type SnapshotListener = (snapshot: VoiceRuntimeSnapshot) => void
+type VoiceServiceSnapshot = Omit<VoiceRuntimeSnapshot, 'cloud'>
+type SnapshotListener = (snapshot: VoiceServiceSnapshot) => void
 type SessionListener = (event: VoiceSessionEvent, ownerId?: number) => void
 
 export interface VoiceRuntimeServiceOptions {
   voiceRoot: string
   modelManager: VoiceModelController
   localTranscriber: VoiceTranscriber
-  chatGpt?: VoiceChatGptRoute
   writeWav?: (path: string, pcm16: Uint8Array) => Promise<void>
 }
 
-export interface VoiceChatGptRoute {
-  transcriber: VoiceTranscriber
-  isSignedIn(): Promise<boolean>
-  isEnabled(): boolean
+export interface VoiceCloudTranscriber extends VoiceTranscriber {
+  isAvailable(): Promise<boolean>
 }
 
 export interface VoiceModelController {
@@ -81,9 +78,6 @@ export class VoiceRuntimeService {
   private localRouteBlocked = false
   private modelLifecycleGeneration = 0
   private shuttingDown = false
-  private chatGptSignedIn = false
-  private chatGptRefreshGeneration = 0
-  private publishedChatGpt: VoiceChatGptState | null = null
 
   constructor(private readonly options: VoiceRuntimeServiceOptions) {
     this.tempRoot = join(options.voiceRoot, 'temp')
@@ -91,31 +85,18 @@ export class VoiceRuntimeService {
   }
 
   async initialize(): Promise<void> {
-    void this.refreshChatGptAvailability()
     await rm(this.tempRoot, { recursive: true, force: true })
     await mkdir(this.tempRoot, { recursive: true })
     await this.options.modelManager.initialize()
   }
 
-  getSnapshot(ownerId?: number): VoiceRuntimeSnapshot {
+  getSnapshot(ownerId?: number): VoiceServiceSnapshot {
     return {
       model: this.options.modelManager.getState(),
-      chatGpt: this.chatGptState(),
       sessions: [...this.sessions.values()]
         .filter((session) => ownerId === undefined || session.context?.ownerId === ownerId)
         .map(toPublicSession),
       capacity: VOICE_SESSION_CAPACITY
-    }
-  }
-
-  async refreshChatGptAvailability(): Promise<void> {
-    const generation = ++this.chatGptRefreshGeneration
-    const signedIn = await this.options.chatGpt?.isSignedIn().catch(() => false) ?? false
-    if (generation !== this.chatGptRefreshGeneration) return
-    this.chatGptSignedIn = signedIn
-    const state = this.chatGptState()
-    if (state.signedIn !== this.publishedChatGpt?.signedIn || state.enabled !== this.publishedChatGpt?.enabled) {
-      this.emitSnapshot()
     }
   }
 
@@ -234,7 +215,7 @@ export class VoiceRuntimeService {
   async submitTranscription(input: VoiceTranscriptionInput, context?: VoiceSessionContext): Promise<{ sessionId: string }> {
     this.validateInput(input)
     context?.signal.throwIfAborted()
-    if (!context?.chatGpt && !this.isChatGptAvailable()) {
+    if (!context?.cloud) {
       const modelState = this.options.modelManager.getState()
       if (modelState.phase !== 'installed') {
         throw new VoiceRuntimeError(modelState.phase === 'damaged' ? 'model-damaged' : 'model-missing')
@@ -324,7 +305,6 @@ export class VoiceRuntimeService {
       await this.invalidatePendingAdmissions()
       await this.discardAllSessions()
       await this.options.localTranscriber.shutdown()
-      await this.options.chatGpt?.transcriber.shutdown()
       await rm(this.tempRoot, { recursive: true, force: true })
     } finally {
       this.shuttingDown = false
@@ -372,18 +352,10 @@ export class VoiceRuntimeService {
   }
 
   private async chooseTranscriber(session: SessionRecord): Promise<VoiceTranscriber | null> {
-    const chatGpt = session.context?.chatGpt ?? this.options.chatGpt
-    if (chatGpt?.isEnabled() && await chatGpt.isSignedIn().catch(() => false)) return chatGpt.transcriber
+    const cloud = session.context?.cloud
+    if (await cloud?.isAvailable().catch(() => false)) return cloud!
     const localReady = this.options.modelManager.getState().phase === 'installed' && !this.localRouteBlocked
     return localReady ? this.options.localTranscriber : null
-  }
-
-  private isChatGptAvailable(): boolean {
-    return this.chatGptSignedIn && this.options.chatGpt?.isEnabled() === true
-  }
-
-  private chatGptState(): VoiceChatGptState {
-    return { signedIn: this.chatGptSignedIn, enabled: this.options.chatGpt?.isEnabled() === true }
   }
 
   private validateInput(input: VoiceTranscriptionInput): void {
@@ -426,7 +398,6 @@ export class VoiceRuntimeService {
 
   private emitSnapshot(): void {
     const snapshot = this.getSnapshot()
-    this.publishedChatGpt = snapshot.chatGpt
     for (const listener of this.snapshotListeners) listener(snapshot)
   }
 

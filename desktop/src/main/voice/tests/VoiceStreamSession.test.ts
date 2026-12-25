@@ -24,7 +24,7 @@ function setup(handlers: ConstructorParameters<typeof FakeSpeechAppServer>[0] = 
   const stop = vi.fn()
   const live = vi.fn()
   const stream = new VoiceStreamSession(
-    { client: server, providerId: 'chatgpt', accountId: 'account-a' }, 48_000, stop, live)
+    { client: server, providerId: 'chatgpt', chatGpt: true, accountId: 'account-a' }, 48_000, stop, live)
   return { server, stream, stop, live }
 }
 

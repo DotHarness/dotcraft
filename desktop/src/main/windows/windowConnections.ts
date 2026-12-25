@@ -20,7 +20,8 @@ import { showJobResultNotification } from './windowNotifications'
 import { handleDevServerThreadNotification } from '../devServers/devServerThreadEvents'
 import { recoverThreadQuestions } from './windowThreadQuestionRecovery'
 import { connectLinkedChats, observeLinkedChatNotification } from './windowThreadProjects'
-import { refreshVoiceChatGptAvailability } from '../voice/voiceIpc'
+import { changesVoiceAvailability } from '../voice/AppServerTranscription'
+import { refreshVoiceAvailability } from '../voice/voiceIpc'
 import {
   canBridgeRendererInteractiveServerRequest,
   getWorkspaceNotificationForeground,
@@ -130,7 +131,7 @@ export async function connectViaWebSocket(
       client,
       role: entry.role
     }, params)
-    if (foreground && method === 'provider/auth/usage/updated') refreshVoiceChatGptAvailability()
+    if (foreground && changesVoiceAvailability(method, params)) refreshVoiceAvailability()
 
     if (foreground != null && ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
       ctx.applyWorkspaceThreadNotification(entry, method, params)

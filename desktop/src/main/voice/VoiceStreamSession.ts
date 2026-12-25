@@ -4,7 +4,7 @@ import {
   toBase64,
   toVoiceError,
   transcribeRecording,
-  type VoiceChatGptAccount
+  type VoiceAccount
 } from './AppServerTranscription'
 import { VoiceRuntimeError } from './VoiceRuntimeService'
 import type { VoiceTranscriptionResult } from './VoiceWorkerClient'
@@ -26,7 +26,7 @@ export class VoiceStreamSession implements VoiceStream {
   private hasSignal = false
 
   constructor(
-    private readonly account: VoiceChatGptAccount,
+    private readonly account: VoiceAccount,
     sampleRate: number,
     onStop: () => void,
     onTranscript: (text: string) => void
@@ -69,7 +69,7 @@ export class VoiceStreamSession implements VoiceStream {
       try {
         return await Promise.race([this.finish(), this.cancellation.promise])
       } catch (error) {
-        const failure = toVoiceError(error)
+        const failure = toVoiceError(error, this.account)
         if (failure.code !== 'network-error' && failure.code !== 'transcription-failed') throw failure
         if (!this.hasSignal) return { transcript: '' }
       } finally {
@@ -103,7 +103,7 @@ export class VoiceStreamSession implements VoiceStream {
   private async finish(): Promise<VoiceTranscriptionResult> {
     const streamId = await this.started
     if (!this.streaming) throw new VoiceRuntimeError('network-error')
-    return requestTranscript(this.account.client, 'transcription/stream/finish', { streamId })
+    return requestTranscript(this.account, 'transcription/stream/finish', { streamId })
   }
 
   private send(streamId: string, pcm: ArrayBuffer): void {

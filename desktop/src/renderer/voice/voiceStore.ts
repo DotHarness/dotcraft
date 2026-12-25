@@ -3,10 +3,11 @@ import { create } from 'zustand'
 import {
   VOICE_MAX_DURATION_MS,
   VOICE_MIN_DURATION_MS,
-  canTranscribeWithChatGpt,
+  canTranscribeInCloud,
   type VoiceErrorCode,
   type VoiceIntent,
   type VoiceMicrophonePermissionStatus,
+  type VoiceProviderPreference,
   type VoiceRuntimeSnapshot,
   type VoiceSessionState
 } from '../../shared/voice'
@@ -71,7 +72,7 @@ interface VoiceStoreState {
   initialize(): void
   setPreferredDeviceId(deviceId: string): void
   setMicrophones(microphones: VoiceMicrophoneOption[]): void
-  setChatGptEnabled(enabled: boolean): void
+  setTranscriptionProvider(preference: VoiceProviderPreference): Promise<void>
   refreshMicrophonePermission(): Promise<VoiceMicrophonePermissionStatus>
   setMicrophonePermission(status: VoiceMicrophonePermissionStatus): void
   openMicrophoneSettings(): Promise<void>
@@ -92,7 +93,7 @@ interface VoiceStoreState {
 
 const EMPTY_SNAPSHOT: VoiceRuntimeSnapshot = {
   model: { phase: 'missing', bytesDownloaded: 0, bytesTotal: null },
-  chatGpt: { signedIn: false, enabled: true },
+  cloud: { providers: [], selectedId: null },
   sessions: [],
   capacity: 2
 }
@@ -191,8 +192,9 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     set({ microphones })
   },
 
-  setChatGptEnabled(enabled) {
-    set((state) => ({ snapshot: { ...state.snapshot, chatGpt: { ...state.snapshot.chatGpt, enabled } } }))
+  async setTranscriptionProvider(preference) {
+    await window.api.settings.set({ voice: preference })
+    applySnapshot(set, await window.api.voice.getSnapshot())
   },
 
   async refreshMicrophonePermission() {
@@ -252,7 +254,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
         set({ deviceFallback: true, preferredDeviceId: '' })
         void window.api.settings.set({ voice: { deviceId: '' } })
       })
-      const localOnly = !canTranscribeWithChatGpt(get().snapshot) || settings?.voice?.chatGptTranscription === false
+      const localOnly = !canTranscribeInCloud(get().snapshot)
       if (!localOnly && isCurrentStartup(startup)) {
         try {
           await startedCapture.beginStream(threadId, window.api.voice)

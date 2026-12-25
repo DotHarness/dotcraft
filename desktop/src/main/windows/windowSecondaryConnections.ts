@@ -26,7 +26,8 @@ import { prewarmOwnedChannelMcp } from '../threadTasks/ownedThreadsWindow'
 import { recoverThreadQuestions } from './windowThreadQuestionRecovery'
 import { connectLinkedChats, linkedChatsNeedProject, observeLinkedChatNotification, threadToolsHoldConnection } from './windowThreadProjects'
 import { resolveDotCraftRuntimeTools } from '../ripgrepRuntime'
-import { refreshVoiceChatGptAvailability } from '../voice/voiceIpc'
+import { changesVoiceAvailability } from '../voice/AppServerTranscription'
+import { refreshVoiceAvailability } from '../voice/voiceIpc'
 import { hasRemoteEndpointArg } from '../workspaceArgs'
 import {
   canBridgeRendererInteractiveServerRequest,
@@ -283,7 +284,7 @@ export function createSecondaryWorkspaceConnection(
       client,
       role: entry.role
     }, params)
-    if (foreground && method === 'provider/auth/usage/updated') refreshVoiceChatGptAvailability()
+    if (foreground && changesVoiceAvailability(method, params)) refreshVoiceAvailability()
 
     if (foreground != null) {
       ctx.applyWorkspaceThreadNotification(entry, method, params)

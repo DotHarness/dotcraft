@@ -321,6 +321,24 @@ recording through a DotCraft-defined update kind, because MEAI has none. MEAI ma
 experimental, so plugin model backends cannot supply it: an upstream change must not break published
 plugins.
 
+#### OpenAI speech requests
+
+A provider that uses an API key with the official OpenAI endpoint transcribes with that key. A ChatGPT
+sign-in uses its own endpoints ([ChatGPT speech](openai-subscription-auth.md#speech-transcription)).
+
+- A whole recording is one `POST /v1/audio/transcriptions` with `gpt-transcribe`, the lower-priced model.
+- A live stream is a WebSocket at `wss://api.openai.com/v1/realtime?intent=transcription`. The session uses
+  `gpt-live-transcribe` without turn detection, which that model does not support.
+- The endpoint accepts PCM only at 24 kHz, so the provider resamples the caller's audio.
+- The model silently cuts the transcript of one turn at about 512 tokens. The provider therefore commits a
+  turn at the first pause after 30 seconds, and at 60 seconds without one. The end of the audio commits the
+  last turn. The API rejects a turn under 100 ms, so a shorter one is padded with silence.
+- Each turn is one utterance, placed in the order the turns were committed, because completions can arrive
+  out of order. Its deltas accumulate into the provisional text, and its completion replaces them as the
+  final text. An `error` event or a failed transcription fails the stream.
+- The session must be ready within 10 seconds, and the final text must arrive within 30 seconds of the
+  last commit.
+
 Provider-native conversation state crosses the boundary through an opaque history contract. The
 provider owns MEAI-to-native mapping, entry identity, attempt bookkeeping, and native compaction.
 Core owns append, replacement, abort persistence, replay filtering, and Thread lifecycle.

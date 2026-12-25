@@ -20,7 +20,7 @@ vi.mock('../browserUseManagers', () => ({ browserUseManagers: { handleTurnNotifi
 vi.mock('../DesktopAppServerClient', () => ({ DesktopAppServerClient: { fromWebSocket: () => host.client } }))
 vi.mock('../ipcBridge', () => ({ broadcastNotification: vi.fn() }))
 vi.mock('../localProjectRecovery', () => ({ bindLocalProjectRecovery: vi.fn() }))
-vi.mock('../voice/voiceIpc', () => ({ refreshVoiceChatGptAvailability: vi.fn() }))
+vi.mock('../voice/voiceIpc', () => ({ refreshVoiceAvailability: vi.fn() }))
 vi.mock('../threadPanelStateIpc', () => ({ forgetThreadPanelState: vi.fn() }))
 import { connectViaWebSocket } from '../windows/windowConnections'
 

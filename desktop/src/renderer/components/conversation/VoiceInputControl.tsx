@@ -10,7 +10,7 @@ import {
 import { Mic, RotateCcw, Square, X } from 'lucide-react'
 
 import type { MessageKey } from '../../../shared/locales'
-import { canTranscribeWithChatGpt, hasVoiceTranscriptionRoute, type VoiceErrorCode } from '../../../shared/voice'
+import { canTranscribeInCloud, hasVoiceTranscriptionRoute, type VoiceErrorCode } from '../../../shared/voice'
 import { useT } from '../../contexts/LocaleContext'
 import { useComposerEffectsMode } from '../../utils/appearance'
 import { useFeatureGuideStore } from '../../stores/featureGuideStore'
@@ -199,7 +199,7 @@ export function VoiceInputControl({ threadId, enableShortcut = true, compact = f
     + (globalRecording ? 1 : 0) + (globalFinalizing ? 1 : 0)
   const queueFull = !recording && !finalizing && !session && occupied >= snapshot.capacity
   const routeAvailable = hasVoiceTranscriptionRoute(snapshot)
-  const downloadingWithoutRoute = snapshot.model.phase === 'downloading' && !canTranscribeWithChatGpt(snapshot)
+  const downloadingWithoutRoute = snapshot.model.phase === 'downloading' && !canTranscribeInCloud(snapshot)
   const inserting = voiceProcessingIntent(snapshot, finalizing, threadId) === 'insert'
 
   const view = useMemo(() => {
@@ -382,6 +382,7 @@ const POINTER_HOLD_THRESHOLD_MS = 150
 function retryLabelKey(code: VoiceErrorCode | undefined): MessageKey {
   if (code === 'network-error') return 'voice.control.retryNetwork'
   if (code === 'auth-required') return 'voice.control.retrySignIn'
+  if (code === 'api-key-rejected') return 'voice.control.retryApiKey'
   if (code === 'usage-limit') return 'voice.control.retryUsageLimit'
   return 'voice.control.retry'
 }

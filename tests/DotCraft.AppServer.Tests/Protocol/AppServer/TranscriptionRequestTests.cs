@@ -20,7 +20,11 @@ public sealed class TranscriptionRequestTests : IDisposable
         Providers = new(StringComparer.OrdinalIgnoreCase)
         {
             ["openai"] = new() { Protocol = ModelProviderProtocols.OpenAIResponses, AuthMethod = ModelProviderAuthMethods.ChatGptOAuth },
-            ["keyed"] = new() { Protocol = ModelProviderProtocols.OpenAIResponses, ApiKey = "sk-test" }
+            ["keyed"] = new() { Protocol = ModelProviderProtocols.OpenAIChatCompletions, ApiKey = "sk-test" },
+            ["compatible"] = new()
+            {
+                Protocol = ModelProviderProtocols.OpenAIResponses, ApiKey = "sk-test", EndPoint = "https://models.example/v1"
+            }
         }
     };
     private readonly AppServerTestHarness _harness;
@@ -39,8 +43,8 @@ public sealed class TranscriptionRequestTests : IDisposable
 
         var supported = ProviderContractMapper.BuildProviderInfos(_config)
             .Where(provider => provider.SupportsTranscription is { IsSet: true, Value: true }).Select(provider => provider.Id);
-        Assert.Equal(["openai"], supported);
-        Assert.Equal("notSupported", ErrorCode(await Send("transcription/create", Recording("keyed"))));
+        Assert.Equal(["keyed", "openai"], supported);
+        Assert.Equal("notSupported", ErrorCode(await Send("transcription/create", Recording("compatible"))));
 
         _config.ModelService = new AppConfig.ModelServiceConfig { Endpoint = "https://models.example", Token = "test" };
         Assert.DoesNotContain(ProviderContractMapper.BuildProviderInfos(_config),

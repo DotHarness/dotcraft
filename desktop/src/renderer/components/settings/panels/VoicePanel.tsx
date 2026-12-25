@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { Laptop } from 'lucide-react'
 
 import type { VoiceErrorCode, VoiceRuntimeSnapshot } from '../../../../shared/voice'
 import { useT } from '../../../contexts/LocaleContext'
@@ -7,11 +8,14 @@ import { useConfirmDialog } from '../../ui/ConfirmDialog'
 import { PillSwitch } from '../../ui/PillSwitch'
 import { SettingsGroup, SettingsRow } from '../SettingsGroup'
 import { SettingsPanelShell } from '../SettingsPanelShell'
-import { SettingsSelect } from '../ui/SettingsSelect'
+import { ProviderPresetMark } from '../providers/ProviderPresetMark'
+import { SettingsSelect, type SettingsSelectOption } from '../ui/SettingsSelect'
 import { VoiceCaptureError } from '../../../voice/audioCapture'
 import { isBlockedMicrophonePermission, probeMicrophoneAccess } from '../../../voice/microphoneAccess'
 import { formatMicrophoneLabel } from '../../../voice/microphoneLabels'
 import { useVoiceStore } from '../../../voice/voiceStore'
+
+const LOCAL = ''
 
 export function VoicePanel(): JSX.Element {
   const t = useT()
@@ -26,7 +30,7 @@ export function VoicePanel(): JSX.Element {
   const clearDeviceErrors = useVoiceStore((state) => state.clearDeviceErrors)
   const snapshot = useVoiceStore((state) => state.snapshot)
   const snapshotLoaded = useVoiceStore((state) => state.snapshotLoaded)
-  const setChatGptEnabled = useVoiceStore((state) => state.setChatGptEnabled)
+  const setTranscriptionProvider = useVoiceStore((state) => state.setTranscriptionProvider)
   const alwaysShowLiveTranscription = useVoiceStore((state) => state.alwaysShowLiveTranscription)
   const setAlwaysShowLiveTranscription = useVoiceStore((state) => state.setAlwaysShowLiveTranscription)
   const devices = useVoiceStore((state) => state.microphones)
@@ -36,7 +40,7 @@ export function VoicePanel(): JSX.Element {
   const [deviceMissing, setDeviceMissing] = useState(false)
   const [deviceIssue, setDeviceIssue] = useState<VoiceErrorCode | null>(null)
   const [busy, setBusy] = useState(false)
-  const [chatGptPending, setChatGptPending] = useState<boolean | null>(null)
+  const [pendingProvider, setPendingProvider] = useState<string | null>(null)
 
   const refreshDevices = useCallback(async (preferredDeviceId = deviceId): Promise<void> => {
     if (!navigator.mediaDevices?.enumerateDevices) {
@@ -90,6 +94,31 @@ export function VoicePanel(): JSX.Element {
       : devices.map((device) => ({ value: device.deviceId, label: device.label })))
   ], [deviceId, devices, t])
 
+  const { providers, selectedId } = snapshot.cloud
+  const chatGpt = providers.find((provider) => provider.chatGpt)
+  const chatGptValue = chatGpt?.id ?? 'chatgpt'
+  const providerOptions: SettingsSelectOption[] = [
+    {
+      value: chatGptValue,
+      label: 'ChatGPT',
+      description: t(chatGpt ? 'settings.voice.provider.subscription' : 'settings.voice.provider.signedOut'),
+      icon: <ProviderPresetMark mark="openai" size={15} />,
+      disabled: !chatGpt
+    },
+    ...providers.filter((provider) => !provider.chatGpt).map((provider) => ({
+      value: provider.id,
+      label: provider.name,
+      description: t('settings.voice.provider.apiKey'),
+      icon: <ProviderPresetMark mark="openai" size={15} />
+    })),
+    {
+      value: LOCAL,
+      label: t('settings.voice.provider.local'),
+      description: t('settings.voice.model.name'),
+      icon: <Laptop size={15} aria-hidden="true" />
+    }
+  ]
+
   async function setPreferredDevice(next: string): Promise<void> {
     setDeviceId(next)
     setDeviceMissing(false)
@@ -99,13 +128,14 @@ export function VoicePanel(): JSX.Element {
     await window.api.settings.set({ voice: { deviceId: next } })
   }
 
-  async function setChatGptTranscription(enabled: boolean): Promise<void> {
-    setChatGptPending(enabled)
+  async function setProvider(value: string): Promise<void> {
+    setPendingProvider(value)
     try {
-      await window.api.settings.set({ voice: { chatGptTranscription: enabled } })
-      setChatGptEnabled(enabled)
+      await setTranscriptionProvider(value === LOCAL || value === chatGptValue
+        ? { transcriptionProvider: '', chatGptTranscription: value === chatGptValue }
+        : { transcriptionProvider: value })
     } finally {
-      setChatGptPending(null)
+      setPendingProvider(null)
     }
   }
 
@@ -155,7 +185,6 @@ export function VoicePanel(): JSX.Element {
   }
 
   const model = snapshot.model
-  const chatGptOn = snapshot.chatGpt.signedIn && (chatGptPending ?? snapshot.chatGpt.enabled)
   const permissionBlocked = isBlockedMicrophonePermission(microphonePermission)
   const progress = model.bytesTotal && model.bytesTotal > 0
     ? Math.min(100, Math.round((model.bytesDownloaded / model.bytesTotal) * 100))
@@ -206,16 +235,14 @@ export function VoicePanel(): JSX.Element {
         title={t('settings.voice.models.title')}
       >
         <SettingsRow
-          label={t('settings.voice.chatGpt.name')}
-          description={snapshot.chatGpt.signedIn
-            ? t('settings.voice.chatGpt.description')
-            : t('settings.voice.chatGpt.signedOut')}
+          label={t('settings.voice.provider.label')}
+          description={t('settings.voice.provider.help')}
           control={snapshotLoaded && (
-            <PillSwitch
-              checked={chatGptOn}
-              disabled={!snapshot.chatGpt.signedIn}
-              aria-label={t('settings.voice.chatGpt.name')}
-              onChange={(checked) => { void setChatGptTranscription(checked) }}
+            <SettingsSelect
+              value={pendingProvider ?? selectedId ?? LOCAL}
+              onValueChange={(value) => { void setProvider(value) }}
+              options={providerOptions}
+              ariaLabel={t('settings.voice.provider.label')}
             />
           )}
         />
@@ -225,7 +252,7 @@ export function VoicePanel(): JSX.Element {
           control={snapshotLoaded && (
             <PillSwitch
               checked={alwaysShowLiveTranscription}
-              disabled={!chatGptOn}
+              disabled={selectedId === null}
               aria-label={t('settings.voice.liveTranscription.label')}
               onChange={(checked) => { void setAlwaysShowLiveTranscription(checked) }}
             />

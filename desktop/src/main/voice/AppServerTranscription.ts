@@ -2,8 +2,9 @@ import type { ProviderAuthStatusResult, ProviderListResult } from '@dotcraft/sdk
 import { readFile } from 'fs/promises'
 
 import type { ConnectionStatusPayload } from '../../shared/connectionStatus'
-import { VoiceRuntimeError } from './VoiceRuntimeService'
-import type { VoiceTranscriber, VoiceTranscriptionResult } from './VoiceWorkerClient'
+import type { VoiceCloudProvider, VoiceProviderPreference } from '../../shared/voice'
+import { VoiceRuntimeError, type VoiceCloudTranscriber } from './VoiceRuntimeService'
+import type { VoiceTranscriptionResult } from './VoiceWorkerClient'
 
 const REQUEST_TIMEOUT_MS = 120_000
 
@@ -15,36 +16,63 @@ export interface VoiceAppServerClient {
   off(event: 'close' | 'disposed', listener: () => void): unknown
 }
 
-export interface VoiceChatGptAccount {
+export interface VoiceAccount {
   client: VoiceAppServerClient
   providerId: string
+  chatGpt: boolean
   accountId?: string
 }
 
-export type ReadVoiceChatGptAccount = () => Promise<VoiceChatGptAccount | null>
+export interface VoiceCloudAccess {
+  providers: VoiceCloudProvider[]
+  account: VoiceAccount | null
+}
 
-/** Answers null when the AppServer offers no signed-in ChatGPT transcription, and throws without a connection. */
-export async function readVoiceChatGptAccount(
+export type ReadVoiceCloudAccess = () => Promise<VoiceCloudAccess>
+
+export async function readVoiceCloudAccess(
   client: VoiceAppServerClient | null,
-  connection: Pick<ConnectionStatusPayload, 'status' | 'capabilities'>
-): Promise<VoiceChatGptAccount | null> {
-  if (!client || connection.status !== 'connected') throw new VoiceRuntimeError('network-error')
-  if (connection.capabilities?.transcription !== true) return null
-  const { providers } = await client.sendRequest<ProviderListResult>('provider/list', {})
-  const provider = providers?.find((entry) =>
-    entry.authMethod === 'chatgptOAuth' && entry.supportsTranscription && entry.isAuthenticated)
-  if (!provider?.id) return null
-  const { accountId } = await client.sendRequest<ProviderAuthStatusResult>(
-    'provider/auth/status', { providerId: provider.id })
-  return { client, providerId: provider.id, accountId: accountId ?? undefined }
+  connection: Pick<ConnectionStatusPayload, 'status' | 'capabilities'>,
+  preference: VoiceProviderPreference = {}
+): Promise<VoiceCloudAccess> {
+  const { transcriptionProvider, chatGptTranscription } = preference
+  const localOnly = !transcriptionProvider && chatGptTranscription === false
+  if (!client || connection.status !== 'connected') {
+    if (localOnly) return { providers: [], account: null }
+    throw new VoiceRuntimeError('network-error')
+  }
+  if (connection.capabilities?.transcription !== true) return { providers: [], account: null }
+  const listed = await client.sendRequest<ProviderListResult>('provider/list', {})
+  const providers = (listed.providers ?? []).flatMap((entry): VoiceCloudProvider[] => {
+    const chatGpt = entry.authMethod === 'chatgptOAuth'
+    const ready = chatGpt ? entry.isAuthenticated : entry.hasApiKey
+    if (!entry.id || !entry.supportsTranscription || !ready) return []
+    return [{ id: entry.id, name: entry.displayName ?? entry.id, chatGpt }]
+  })
+  const selected = localOnly ? undefined : providers.find((provider) =>
+    transcriptionProvider ? provider.id === transcriptionProvider : provider.chatGpt)
+  if (!selected) return { providers, account: null }
+  const { id: providerId, chatGpt } = selected
+  if (!chatGpt) return { providers, account: { client, providerId, chatGpt } }
+  const { accountId } = await client.sendRequest<ProviderAuthStatusResult>('provider/auth/status', { providerId })
+  return { providers, account: { client, providerId, chatGpt, accountId: accountId ?? undefined } }
+}
+
+export function isSameVoiceAccount(left: VoiceAccount, right: VoiceAccount | null): boolean {
+  return left.providerId === right?.providerId && left.accountId === right.accountId
+}
+
+export function changesVoiceAvailability(method: string, params: unknown): boolean {
+  if (method === 'provider/auth/usage/updated') return true
+  return method === 'config/changed' && (params as { regions?: string[] }).regions?.includes('providers') === true
 }
 
 export async function transcribeRecording(
-  account: VoiceChatGptAccount,
+  account: VoiceAccount,
   audio: Uint8Array,
   mimeType: 'audio/wav' | 'audio/webm'
 ): Promise<VoiceTranscriptionResult> {
-  return requestTranscript(account.client, 'transcription/create', {
+  return requestTranscript(account, 'transcription/create', {
     providerId: account.providerId,
     accountId: account.accountId,
     data: toBase64(audio),
@@ -53,15 +81,15 @@ export async function transcribeRecording(
 }
 
 export async function requestTranscript(
-  client: VoiceAppServerClient,
+  account: VoiceAccount,
   method: string,
   params: unknown
 ): Promise<VoiceTranscriptionResult> {
   try {
-    const { text } = await client.sendRequest<{ text: string }>(method, params, REQUEST_TIMEOUT_MS)
+    const { text } = await account.client.sendRequest<{ text: string }>(method, params, REQUEST_TIMEOUT_MS)
     return { transcript: text.trim() }
   } catch (error) {
-    throw toVoiceError(error)
+    throw toVoiceError(error, account)
   }
 }
 
@@ -69,30 +97,29 @@ export function toBase64(audio: Uint8Array): string {
   return Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength).toString('base64')
 }
 
-export function toVoiceError(error: unknown): VoiceRuntimeError {
+export function toVoiceError(error: unknown, account: VoiceAccount): VoiceRuntimeError {
   if (error instanceof VoiceRuntimeError) return error
   const { rpcCode, data } = error as { rpcCode?: number; data?: { code?: unknown } }
   // Without a JSON-RPC answer the connection itself failed.
   if (rpcCode === undefined) return new VoiceRuntimeError('network-error')
   switch (data?.code) {
-    case 'authRequired': return new VoiceRuntimeError('auth-required')
+    case 'authRequired': return new VoiceRuntimeError(account.chatGpt ? 'auth-required' : 'api-key-rejected')
     case 'usageLimit': return new VoiceRuntimeError('usage-limit')
     case 'networkError': return new VoiceRuntimeError('network-error')
     default: return new VoiceRuntimeError('transcription-failed')
   }
 }
 
-export class AppServerVoiceTranscriber implements VoiceTranscriber {
-  private account: VoiceChatGptAccount | null = null
+export class AppServerVoiceTranscriber implements VoiceCloudTranscriber {
+  private account: VoiceAccount | null = null
   private interrupt: ((error: Error) => void) | null = null
 
-  constructor(private readonly readAccount: ReadVoiceChatGptAccount) {}
+  constructor(private readonly readAccess: ReadVoiceCloudAccess) {}
 
-  async isSignedIn(): Promise<boolean> {
-    const current = await this.readAccount()
-    if (!current) return false
-    this.account ??= current
-    return current.accountId === this.account.accountId
+  async isAvailable(): Promise<boolean> {
+    const { account } = await this.readAccess()
+    this.account ??= account
+    return this.account !== null && isSameVoiceAccount(this.account, account)
   }
 
   async transcribe(_sessionId: string, wavPath: string): Promise<VoiceTranscriptionResult> {

@@ -14,7 +14,7 @@ import { registerThreadTasksIpc } from '../threadTasks/threadTasksIpc'
 import { bindViewerWindow, resolveScopedViewerFileForAccess, viewerUrlToPath } from '../viewerFileProtocol'
 import { viewerBrowserManager } from '../viewerBrowser'
 import { fileURLToPath } from 'node:url'
-import { readVoiceChatGptAccount } from '../voice/AppServerTranscription'
+import { readVoiceCloudAccess } from '../voice/AppServerTranscription'
 import { registerVoiceIpc } from '../voice/voiceIpc'
 import { createWindowIpcMain } from '../windowIpc'
 import { registerThemeIpc } from '../themes/themeIpc'
@@ -99,12 +99,11 @@ export function startDesktopWindow(
   const releaseVoice = registerVoiceIpc(
     {
       webContents: win.webContents,
-      captureChatGptAccount: () => {
+      captureCloudAccess: () => {
         const client = ctx.wireClient
         const connection = ctx.lastConnectionStatus
-        return () => readVoiceChatGptAccount(client, connection)
-      },
-      isChatGptTranscriptionEnabled: () => ctx.settings.voice?.chatGptTranscription !== false
+        return () => readVoiceCloudAccess(client, connection, ctx.settings.voice)
+      }
     },
     features
   )

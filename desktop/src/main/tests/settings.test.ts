@@ -131,12 +131,14 @@ describe('settings normalization', () => {
     expect(normalizeProfileSettings({ profile: { githubUsername: 'has space' } })).toBeUndefined()
   })
 
-  it('keeps the ChatGPT transcription opt-out without a microphone preference', () => {
+  it('keeps the transcription choice without a microphone preference', () => {
+    expect(normalizeVoiceSettings({ voice: { transcriptionProvider: 'openai', chatGptTranscription: false } }))
+      .toEqual({ transcriptionProvider: 'openai', chatGptTranscription: false })
     expect(normalizeVoiceSettings({ voice: { chatGptTranscription: false } }))
       .toEqual({ chatGptTranscription: false })
     expect(normalizeVoiceSettings({ voice: { deviceId: ' mic-1 ', chatGptTranscription: true } }))
       .toEqual({ deviceId: 'mic-1' })
-    expect(normalizeVoiceSettings({ voice: { deviceId: '', chatGptTranscription: true } })).toBeUndefined()
+    expect(normalizeVoiceSettings({ voice: { deviceId: '', transcriptionProvider: '', chatGptTranscription: true } })).toBeUndefined()
   })
 })
 

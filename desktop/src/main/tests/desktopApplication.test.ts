@@ -52,7 +52,7 @@ vi.mock('../trayManager', () => ({
   createDesktopTray: () => ({ refresh: async () => {}, dispose: vi.fn() })
 }))
 vi.mock('../voice/voiceIpc', () => ({
-  refreshVoiceChatGptAvailability: vi.fn(), shutdownVoiceService: vi.fn()
+  refreshVoiceAvailability: vi.fn(), shutdownVoiceService: vi.fn()
 }))
 vi.mock('../windowAttentionNotifier', () => ({ createWindowAttentionNotifier: vi.fn() }))
 vi.mock('../windowTheme', () => ({}))
