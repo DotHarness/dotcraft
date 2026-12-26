@@ -47,6 +47,33 @@ public sealed class ThreadObservationRetentionTests
     }
 
     [Fact]
+    public async Task CompletedHead_IsolatesToolDataFromTheDeliveredEvent()
+    {
+        var turn = new SessionTurn { Id = "turn", ThreadId = "thread", Status = TurnStatus.Running };
+        var thread = new SessionThread { Id = turn.ThreadId, Turns = [turn] };
+        var broker = new ThreadEventBroker(thread.Id);
+        broker.Initialize(thread, 1);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var events = broker.SubscribeAsync(timeout.Token).GetAsyncEnumerator();
+
+        turn.AddItem(Item("result", ItemType.ToolResult, new ToolResultPayload
+        {
+            StructuredContent = new JsonObject { ["value"] = "original" }
+        }));
+        turn.Status = TurnStatus.Completed;
+        broker.CreateTurnChannel(turn.Id).EmitTurnCompleted(turn);
+
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(SessionEventType.TurnCompleted, events.Current.EventType);
+        var delivered = Assert.Single(events.Current.TurnPayload!.Items).AsToolResult!;
+        delivered.StructuredContent!["value"] = "redacted";
+
+        using var next = broker.Observe(thread, null, ThreadObservationView.Full, []);
+        var observed = Assert.Single(next.Snapshot.Turn!.Items).AsToolResult!;
+        Assert.Equal("original", observed.StructuredContent!["value"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void CompletedHead_PreservesMergedTextDiffPlanAndLateReplacements()
     {
         var turn = new SessionTurn { Id = "turn", ThreadId = "thread", Status = TurnStatus.Running };

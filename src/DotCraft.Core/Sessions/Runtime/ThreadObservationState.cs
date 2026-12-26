@@ -64,7 +64,7 @@ internal sealed class ThreadObservationState
         PlanPrepared = false;
     }
 
-    public void Apply(SessionEvent evt, bool committed = false)
+    public void Apply(SessionEvent evt)
     {
         if (evt.ThreadQueueUpdatedPayload is { } queue)
             _queuedInputs = CopyQueue(queue.QueuedInputs);
@@ -111,7 +111,7 @@ internal sealed class ThreadObservationState
                     var accumulatedUsage = _turn.TokenUsage;
                     _turn = ThreadObservationItems.CopyTurnMetadata(terminal);
                     _turn.TokenUsage ??= accumulatedUsage;
-                    MergeItems(terminal, committed: committed);
+                    MergeItems(terminal);
                 }
                 break;
             case SessionEventType.ItemStarted:
@@ -212,7 +212,7 @@ internal sealed class ThreadObservationState
             Turns = _turn is null ? [] : [_turn]
         }, maintenanceKind);
 
-    private void MergeItems(SessionTurn source, bool initialize = false, bool committed = false)
+    private void MergeItems(SessionTurn source, bool initialize = false)
     {
         foreach (var item in source.Items)
         {
@@ -234,7 +234,7 @@ internal sealed class ThreadObservationState
             if (initialize)
                 _items.Seed(item);
             else
-                _items.Upsert(item, committed);
+                _items.Upsert(item);
         }
     }
 

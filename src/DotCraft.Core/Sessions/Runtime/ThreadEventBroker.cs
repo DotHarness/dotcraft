@@ -461,12 +461,7 @@ internal sealed class ThreadEventBroker(string threadId, ITelemetryEventSink? te
                 || (runtimeGeneration is { } owner && owner != _runtimeGeneration)) return;
             MarkActivity();
             if (_runtimeGeneration != 0 || _publicationGeneration == 0)
-            {
-                // Execution and import publish completion after the terminal write.
-                var committed = _thread is { Ephemeral: false } && evt.EventType == SessionEventType.TurnCompleted
-                    && evt.TurnPayload?.Status == TurnStatus.Completed;
-                _current.Apply(evt, committed);
-            }
+                _current.Apply(evt);
             if (_thread is not null && evt.EventType is SessionEventType.TurnStarted
                 or SessionEventType.TurnCompleted or SessionEventType.TurnFailed or SessionEventType.TurnCancelled)
                 evt.RuntimeSnapshot = _current.GetRuntimeSnapshot(_thread);

@@ -44,10 +44,9 @@ internal sealed class ThreadObservationItems
         return indices;
     }
 
-    public void Upsert(SessionItem source, bool committed = false)
+    public void Upsert(SessionItem source)
     {
-        // Committed payloads are immutable. Keep the shell independent of later replacements and fan-out.
-        var item = committed && source.Status == ItemStatus.Completed ? source.Snapshot() : CopyItem(source);
+        var item = CopyItem(source);
         SessionItem? previous = null;
         _indices ??= IndexItems();
         if (_indices.TryGetValue(item.Id, out var index))
