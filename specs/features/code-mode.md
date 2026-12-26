@@ -358,6 +358,8 @@ The script host is shared by code mode and workflow scripts:
 JSON object keys in payloads are case-sensitive in both directions. Both script hosts enforce the
 frame limit in UTF-8 bytes, excluding the line ending. Reject oversized input without first reading an
 unbounded line. Buffer large frames in segments and validate the entire frame before sending it.
+A caller can cancel a pending write. Once transmission starts, finish and flush the frame before
+letting another writer use the connection.
 
 Each feature supplies its own globals and host-call handlers; workflow scripts keep a worker per
 execution attempt. Code mode uses one long-lived worker per AppServer process.

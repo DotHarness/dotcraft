@@ -39,7 +39,7 @@ internal sealed class TurnResultStore
     private FileStream? _file;
     private long _length;
 
-    // Outstanding events keep the delete-on-close file alive after Turn execution ends.
+    // Outstanding events keep the file handle alive after Turn execution ends.
     internal sealed class Entry(FileStream file, long offset, int length)
     {
         public JsonNode Read()
@@ -79,7 +79,7 @@ internal sealed class TurnResultStore
         {
             lock (_writeLock)
             {
-                _file ??= Open();
+                _file ??= OpenTemporaryFile();
                 var offset = _length;
                 foreach (var part in buffer.Written)
                 {
@@ -98,18 +98,34 @@ internal sealed class TurnResultStore
         }
     }
 
-    private static FileStream Open()
+    internal static FileStream OpenTemporaryFile()
     {
         var options = new FileStreamOptions
         {
             Mode = FileMode.CreateNew,
             Access = FileAccess.ReadWrite,
             Share = FileShare.None,
-            Options = FileOptions.DeleteOnClose | FileOptions.RandomAccess,
+            Options = FileOptions.RandomAccess,
             BufferSize = 1
         };
-        if (!OperatingSystem.IsWindows())
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), options);
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        if (OperatingSystem.IsWindows())
+        {
+            options.Options |= FileOptions.DeleteOnClose;
+            return new FileStream(path, options);
+        }
+
+        options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var file = new FileStream(path, options);
+        try
+        {
+            File.Delete(path);
+            return file;
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
     }
 }

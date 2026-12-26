@@ -133,6 +133,31 @@ public sealed class ScriptProtocolTests
         Assert.Null(await connection.ReadAsync(default));
     }
 
+    [Fact]
+    public async Task WriteAsync_CancellationAfterFirstSegmentKeepsBothCellsReadable()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var stream = new CancellingStream(cancellation);
+        await using var connection = new ScriptProtocolConnection(stream, stream, 256 * 1024);
+        var source = new string('x', 128 * 1024);
+
+        await connection.WriteAsync("first", "start", new JsonObject { ["source"] = source }, cancellation.Token);
+        await connection.WriteAsync("second", "start", null, default);
+
+        stream.Position = 0;
+        Assert.Equal(source, (await connection.ReadAsync(default))!.Payload!["source"]!.GetValue<string>());
+        Assert.Equal("second", (await connection.ReadAsync(default))!.Scope);
+    }
+
+    private sealed class CancellingStream(CancellationTokenSource cancellation) : MemoryStream
+    {
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await base.WriteAsync(buffer, cancellationToken);
+            cancellation.Cancel();
+        }
+    }
+
     private sealed class ChunkedStream(byte[] data, int chunkSize) : MemoryStream(data)
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>

@@ -67,6 +67,23 @@ public sealed class ToolResultPersistenceTests
     }
 
     [Fact]
+    public void TemporaryResultFile_LeavesNoPathAfterCloseAndIsAnonymousOnUnix()
+    {
+        string path;
+        using (var file = TurnResultStore.OpenTemporaryFile())
+        {
+            path = file.Name;
+            if (!OperatingSystem.IsWindows())
+                Assert.False(File.Exists(path));
+
+            file.WriteByte(42);
+            file.Position = 0;
+            Assert.Equal(42, file.ReadByte());
+        }
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
     public async Task LargeResults_KeepFullLiveSnapshotsAndPersistOnlyTheirOriginalPreviews()
     {
         var turn = new SessionTurn { Id = "turn_001", ThreadId = "thread_results", Status = TurnStatus.Running };

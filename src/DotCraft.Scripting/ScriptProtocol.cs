@@ -140,9 +140,10 @@ public sealed class ScriptProtocolConnection(
                     Payload = payload
                 }, JsonOptions);
             }
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (var segment in buffer.WithLineEnding())
-                await output.WriteAsync(segment, cancellationToken).ConfigureAwait(false);
-            await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+                await output.WriteAsync(segment, CancellationToken.None).ConfigureAwait(false);
+            await output.FlushAsync(CancellationToken.None).ConfigureAwait(false);
             _outgoingSequence++;
         }
         finally
