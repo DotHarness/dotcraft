@@ -5543,7 +5543,6 @@ export const MESSAGES_JA = {
   "settings.llm.openrouter.unlimited": "利用上限なし",
   "settings.llm.openrouter.usageUnavailable": "使用状況を取得できません。",
   "devServers.servers": "サーバー",
-  "devServers.running": "{{count}} 件実行中",
   "devServers.starting": "起動中…",
   "devServers.stopping": "停止中…",
   "devServers.stopped": "停止済み",

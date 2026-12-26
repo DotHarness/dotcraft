@@ -5543,7 +5543,6 @@ export const MESSAGES_DE = {
   "settings.llm.openrouter.unlimited": "Kein Schlüssellimit",
   "settings.llm.openrouter.usageUnavailable": "Nutzungsdaten sind nicht verfügbar.",
   "devServers.servers": "Server",
-  "devServers.running": "{{count}} aktiv",
   "devServers.starting": "Wird gestartet…",
   "devServers.stopping": "Wird beendet…",
   "devServers.stopped": "Beendet",

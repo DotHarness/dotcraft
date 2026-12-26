@@ -30,7 +30,6 @@ export function ServersSection({ threadId }: { threadId: string }): JSX.Element 
   const servers = (list?.servers ?? []).filter((server) => server.status !== 'stopped')
   if (servers.length === 0) return null
 
-  const running = servers.filter((server) => server.status === 'running' || server.status === 'starting').length
   const shown = expanded ? servers : servers.slice(0, ROW_LIMIT)
   const stop = (server: DevServerSnapshot): void => {
     setStopping((current) => new Set(current).add(server.serverId))
@@ -44,12 +43,7 @@ export function ServersSection({ threadId }: { threadId: string }): JSX.Element 
   }
 
   return (
-    <Section
-      sectionKey="servers"
-      title={t('devServers.servers')}
-      count={servers.length}
-      actions={<span className="conversation-summary-section__summary">{t('devServers.running', { count: running })}</span>}
-    >
+    <Section sectionKey="servers" title={t('devServers.servers')} count={servers.length}>
       {shown.map((server) => {
         const isStopping = stopping.has(server.serverId)
         const label = server.name || addressOf(server)

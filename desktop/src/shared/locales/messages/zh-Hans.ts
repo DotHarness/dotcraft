@@ -5569,7 +5569,6 @@ export const MESSAGES_ZH_HANS = {
   "settings.llm.openrouter.unlimited": "未设置额度上限",
   "settings.llm.openrouter.usageUnavailable": "暂时无法获取用量。",
   "devServers.servers": "服务器",
-  "devServers.running": "{{count}} 个运行中",
   "devServers.starting": "正在启动…",
   "devServers.stopping": "正在停止…",
   "devServers.stopped": "已停止",

@@ -105,7 +105,7 @@ Stopping ends the server's whole process tree, including processes the start com
 
 ## 4. Summary Servers section
 
-The conversation Summary shows a **Servers** section above **Background tasks** while the thread owns a server in `starting`, `running`, or `error`. Its header reads "n running". It lists at most four rows and folds the rest behind a control that shows them.
+The conversation Summary shows a **Servers** section above **Background tasks** while the thread owns a server in `starting`, `running`, or `error`. It lists at most four rows and folds the rest behind a control that shows them.
 
 Each row shows the server's name, or its `localhost:port` address when the name is empty, then its state: "Starting…", its address while running, or "Failed to start". A starting or running row has a stop control, and while stopping reads "Stopping…". When the server moved off its configured port, the row's tooltip says so.
 

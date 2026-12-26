@@ -5544,7 +5544,6 @@ export const MESSAGES_ES = {
   "settings.llm.openrouter.unlimited": "Sin límite de clave",
   "settings.llm.openrouter.usageUnavailable": "El uso no está disponible.",
   "devServers.servers": "Servidores",
-  "devServers.running": "{{count}} en ejecución",
   "devServers.starting": "Iniciando…",
   "devServers.stopping": "Deteniendo…",
   "devServers.stopped": "Detenido",

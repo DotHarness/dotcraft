@@ -5588,7 +5588,6 @@ export const MESSAGES_EN = {
   "settings.llm.openrouter.unlimited": "No key limit",
   "settings.llm.openrouter.usageUnavailable": "Usage is unavailable.",
   "devServers.servers": "Servers",
-  "devServers.running": "{{count}} running",
   "devServers.starting": "Starting…",
   "devServers.stopping": "Stopping…",
   "devServers.stopped": "Stopped",

@@ -5543,7 +5543,6 @@ export const MESSAGES_KO = {
   "settings.llm.openrouter.unlimited": "사용 한도 없음",
   "settings.llm.openrouter.usageUnavailable": "사용량을 가져올 수 없습니다.",
   "devServers.servers": "서버",
-  "devServers.running": "{{count}}개 실행 중",
   "devServers.starting": "시작하는 중…",
   "devServers.stopping": "중지하는 중…",
   "devServers.stopped": "중지됨",

@@ -5544,7 +5544,6 @@ export const MESSAGES_FR = {
   "settings.llm.openrouter.unlimited": "Aucun plafond de clé",
   "settings.llm.openrouter.usageUnavailable": "Les données d’utilisation sont indisponibles.",
   "devServers.servers": "Serveurs",
-  "devServers.running": "{{count}} en cours",
   "devServers.starting": "Démarrage…",
   "devServers.stopping": "Arrêt…",
   "devServers.stopped": "Arrêté",
