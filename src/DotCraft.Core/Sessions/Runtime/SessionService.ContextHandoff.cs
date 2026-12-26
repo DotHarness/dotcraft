@@ -45,10 +45,7 @@ public sealed partial class SessionService
         {
             turn.SampledModel = null;
             if (notice is not null)
-            {
-                lock (turn.ItemsLock)
-                    turn.Items.Remove(notice);
-            }
+                turn.RemoveItem(notice);
             throw;
         }
 

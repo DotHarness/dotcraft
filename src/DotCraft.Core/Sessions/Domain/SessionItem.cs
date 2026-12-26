@@ -12,32 +12,43 @@ public sealed class SessionItem
     /// <summary>
     /// Unique within the Turn. Format: item_{3-digit-sequence} (e.g., item_001).
     /// </summary>
-    public string Id { get; set; } = string.Empty;
+    public string Id { get; set { field = value; MarkChanged(); } } = string.Empty;
 
     /// <summary>
     /// Reference to the parent Turn.
     /// </summary>
-    public string TurnId { get; set; } = string.Empty;
+    public string TurnId { get; set { field = value; MarkChanged(); } } = string.Empty;
 
-    public ItemType Type { get; set; }
+    public ItemType Type { get; set { field = value; MarkChanged(); } }
 
-    public ItemStatus Status { get; set; }
+    public ItemStatus Status { get; set { field = value; MarkChanged(); } }
 
     /// <summary>
     /// Type-specific payload. The concrete type corresponds to the ItemType value.
     /// Use the typed accessor methods to retrieve the payload with the correct type.
     /// </summary>
-    public object? Payload { get; set; }
+    public object? Payload { get; set { field = value; MarkChanged(); } }
 
-    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set { field = value; MarkChanged(); } }
 
-    public DateTimeOffset? CompletedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set { field = value; MarkChanged(); } }
 
-    public string? InvocationOrigin { get; set; }
+    public string? InvocationOrigin { get; set { field = value; MarkChanged(); } }
 
-    public string? InvocationSourceId { get; set; }
+    public string? InvocationSourceId { get; set { field = value; MarkChanged(); } }
 
-    public bool FreeformCall { get; set; }
+    public bool FreeformCall { get; set { field = value; MarkChanged(); } }
+
+    private PersistedTurnItems.Changes? _changes;
+    private int _position;
+
+    internal void Track(PersistedTurnItems.Changes changes, int position)
+    {
+        _position = position;
+        _changes = changes;
+    }
+
+    private void MarkChanged() => _changes?.Mark(_position);
 
     internal SessionItem Snapshot() => new()
     {

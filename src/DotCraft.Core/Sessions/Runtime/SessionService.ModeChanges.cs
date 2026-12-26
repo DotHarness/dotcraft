@@ -19,13 +19,8 @@ public sealed partial class SessionService
         if (thread.Ephemeral)
             thread.Configuration = candidate;
         else
-        {
-            var captured = CaptureRunningTurnItems(thread);
-            await persistence.CommitThreadConfigurationAsync(thread, candidate, ct);
-            SetMaterializedIfCurrent(thread, materialized: true);
-            MarkTurnItemsPersisted(captured);
-            ThreadWorkingSet.Trim(thread);
-        }
+            await SaveWithRunningTurnAsync(thread,
+                () => persistence.CommitThreadConfigurationAsync(thread, candidate, ct), ct);
 
         if (_runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))
         {

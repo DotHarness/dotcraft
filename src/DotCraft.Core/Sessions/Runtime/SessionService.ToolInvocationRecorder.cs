@@ -459,7 +459,7 @@ public sealed partial class SessionService
             return null;
         var options = new JsonObject();
         foreach (var (name, value) in presentation.Options)
-            options[name] = JsonNode.Parse(value.GetRawText());
+            options[name] = ToJsonNode(value);
         if (memory is { } mark)
         {
             options[MemoryPresentationOption] = mark.Kind;
@@ -495,7 +495,7 @@ public sealed partial class SessionService
         var content = raw is { ValueKind: JsonValueKind.Object }
                       && raw.Value.TryGetProperty("content", out var rawContent)
                       && rawContent.ValueKind == JsonValueKind.Array
-            ? JsonNode.Parse(rawContent.GetRawText()) as JsonArray
+            ? JsonArray.Create(rawContent)
             : null;
         var isError = raw is { ValueKind: JsonValueKind.Object }
                       && raw.Value.TryGetProperty("isError", out var rawIsError)
@@ -522,17 +522,26 @@ public sealed partial class SessionService
         ToolExecutionResult result,
         long durationMs)
     {
-        var sourceErrorCode = result.Success
-            ? null
-            : ExtractDynamicResultString(result.RawSourceResult, "errorCode");
-        var sourceErrorMessage = result.Success
-            ? null
-            : ExtractDynamicResultString(result.RawSourceResult, "errorMessage");
+        var items = result.DynamicContentItems;
+        string? sourceErrorCode = null;
+        string? sourceErrorMessage = null;
+        if (items is null && result.RawSourceResult is { ValueKind: JsonValueKind.Object } raw)
+        {
+            var source = raw.Deserialize<DynamicResultFields>(JsonSerializerOptions.Web);
+            items = source.ContentItems;
+            sourceErrorCode = SourceErrorText(source.ErrorCode);
+            sourceErrorMessage = SourceErrorText(source.ErrorMessage);
+        }
+        else if (result.Error?.Parameters.TryGetValue("sourceErrorCode", out var code) == true)
+        {
+            sourceErrorCode = code.GetString();
+        }
+
         return started with
         {
             Status = result.Success ? "completed" : "failed",
             DurationMs = durationMs,
-            ContentItems = ExtractDynamicContentItems(result.RawSourceResult) ?? ToModelContentItems(result.Content),
+            ContentItems = items is { Count: > 0 } ? items : ToModelContentItems(result.Content),
             StructuredContent = ToJsonNode(result.StructuredContent),
             Success = result.Success,
             ErrorCode = result.Success ? null : sourceErrorCode ?? result.Error?.Code,
@@ -570,7 +579,7 @@ public sealed partial class SessionService
                     {
                         Type = data.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? "audio" : "image",
                         MediaType = data.MediaType,
-                        DataBase64 = Convert.ToBase64String(data.Data.ToArray())
+                        DataBase64 = Convert.ToBase64String(data.Data.Span)
                     });
                     break;
                 case UriContent uri when uri.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true
@@ -588,50 +597,18 @@ public sealed partial class SessionService
         return mapped.Count == 0 ? ToModelContentItems(fallbackContent) : mapped;
     }
 
-    private static JsonNode? ToJsonNode(JsonElement? element) =>
-        element is null ? null : JsonNode.Parse(element.Value.GetRawText());
-
-    private static IReadOnlyList<PluginFunctionContentItem>? ExtractDynamicContentItems(JsonElement? raw)
+    private static JsonNode? ToJsonNode(JsonElement? element) => element switch
     {
-        if (raw is not { ValueKind: JsonValueKind.Object }
-            || !raw.Value.TryGetProperty("contentItems", out var items)
-            || items.ValueKind != JsonValueKind.Array)
-            return null;
+        { ValueKind: JsonValueKind.Object } obj => JsonObject.Create(obj),
+        { ValueKind: JsonValueKind.Array } array => JsonArray.Create(array),
+        _ => JsonValue.Create(element)
+    };
 
-        var mapped = new List<PluginFunctionContentItem>();
-        foreach (var item in items.EnumerateArray())
-        {
-            mapped.Add(new PluginFunctionContentItem
-            {
-                Type = item.TryGetProperty("type", out var type) ? type.GetString() ?? "text" : "text",
-                Text = item.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String
-                    ? text.GetString()
-                    : null,
-                DataBase64 = item.TryGetProperty("dataBase64", out var data) && data.ValueKind == JsonValueKind.String
-                    ? data.GetString()
-                    : null,
-                Url = item.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String
-                    ? url.GetString()
-                    : null,
-                MediaType = item.TryGetProperty("mediaType", out var mediaType) && mediaType.ValueKind == JsonValueKind.String
-                    ? mediaType.GetString()
-                    : null
-            });
-        }
+    private readonly record struct DynamicResultFields(
+        IReadOnlyList<PluginFunctionContentItem>? ContentItems, JsonElement ErrorCode, JsonElement ErrorMessage);
 
-        return mapped.Count == 0 ? null : mapped;
-    }
-
-    private static string? ExtractDynamicResultString(JsonElement? raw, string propertyName)
-    {
-        if (raw is not { ValueKind: JsonValueKind.Object }
-            || !raw.Value.TryGetProperty(propertyName, out var value)
-            || value.ValueKind != JsonValueKind.String)
-        {
-            return null;
-        }
-
-        var text = value.GetString();
-        return string.IsNullOrWhiteSpace(text) ? null : text;
-    }
+    private static string? SourceErrorText(JsonElement field) =>
+        field.ValueKind == JsonValueKind.String && field.GetString() is { } text && !string.IsNullOrWhiteSpace(text)
+            ? text
+            : null;
 }

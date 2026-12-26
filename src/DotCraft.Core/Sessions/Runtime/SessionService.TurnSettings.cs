@@ -100,13 +100,8 @@ public sealed partial class SessionService
         if (thread.Ephemeral)
             thread.Configuration = prepared.Configuration;
         else
-        {
-            var captured = CaptureRunningTurnItems(thread);
-            await persistence.CommitThreadConfigurationAsync(thread, prepared.Configuration, ct);
-            SetMaterializedIfCurrent(thread, materialized: true);
-            MarkTurnItemsPersisted(captured);
-            ThreadWorkingSet.Trim(thread);
-        }
+            await SaveWithRunningTurnAsync(thread,
+                () => persistence.CommitThreadConfigurationAsync(thread, prepared.Configuration, ct), ct);
         if (prepared.ResourcesChanged || prepared.ModeChanged)
             GetPrecomputer(runtime).Invalidate("settings_changed");
         if (prepared.ResourcesChanged)

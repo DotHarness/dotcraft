@@ -27,7 +27,8 @@ public sealed partial class SessionService
             };
             var observation = runtime.Broker.Observe(
                 controls, runtime.Maintenance?.Kind, view, summaryTools ?? [], ct, runtime.Generation);
-            observation.Refresh = async (nextView, tools, respond, refreshCt, selection) =>
+            var subscription = observation.Subscription;
+            subscription.Refresh = async (nextView, tools, respond, refreshCt, selection) =>
             {
                 refreshCt.ThrowIfCancellationRequested();
                 EnsureCurrent();
@@ -40,7 +41,7 @@ public sealed partial class SessionService
                     {
                         refreshCommandCt.ThrowIfCancellationRequested();
                         EnsureCurrent();
-                        return Task.FromResult(observation.QueueRefresh(
+                        return Task.FromResult(subscription.QueueRefresh(
                             new SessionThread
                             {
                                 Id = id,

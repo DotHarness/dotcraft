@@ -80,64 +80,90 @@ public static class SessionJsonOptions
 /// </summary>
 internal sealed class SessionItemConverter : JsonConverter<SessionItem>
 {
-    public override SessionItem Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    private sealed class PersistedItem<TPayload>
     {
-        using var doc = JsonDocument.ParseValue(ref reader);
-        var root = doc.RootElement;
-
-        var item = new SessionItem
-        {
-            Id = root.GetStringOrEmpty("id"),
-            TurnId = root.GetStringOrEmpty("turnId"),
-            Status = root.GetEnum<ItemStatus>("status"),
-            CreatedAt = root.GetDateTimeOffset("createdAt"),
-            CompletedAt = root.GetNullableDateTimeOffset("completedAt"),
-            InvocationOrigin = root.TryGetProperty("invocationOrigin", out var origin) ? origin.GetString() : null,
-            InvocationSourceId = root.TryGetProperty("invocationSourceId", out var source) ? source.GetString() : null,
-            FreeformCall = root.TryGetProperty("freeformCall", out var freeform) && freeform.ValueKind == JsonValueKind.True
-        };
-
-        var itemType = root.GetEnum<ItemType>("type");
-        item.Type = itemType;
-
-        if (root.TryGetProperty("payload", out var payloadEl) && payloadEl.ValueKind != JsonValueKind.Null)
-        {
-            item.Payload = DeserializePayload(itemType, payloadEl, options);
-        }
-
-        return item;
+        public string? Id { get; init; }
+        public string? TurnId { get; init; }
+        [JsonConverter(typeof(StatusConverter))]
+        public ItemStatus Status { get; init; }
+        [JsonConverter(typeof(TimestampConverter))]
+        public DateTimeOffset? CreatedAt { get; init; }
+        [JsonConverter(typeof(TimestampConverter))]
+        public DateTimeOffset? CompletedAt { get; init; }
+        public string? InvocationOrigin { get; init; }
+        public string? InvocationSourceId { get; init; }
+        public bool? FreeformCall { get; init; }
+        [JsonConverter(typeof(SessionPayloadConverterFactory))]
+        public TPayload? Payload { get; init; }
+        public bool ContentFromResult { get; init; }
     }
 
-    private static object? DeserializePayload(ItemType itemType, JsonElement payload, JsonSerializerOptions options) =>
-        itemType switch
+    public override SessionItem Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var type = SessionDiscriminator.Read<ItemType>(reader, nameof(SessionItem.Type));
+        return type switch
         {
-            ItemType.UserMessage => payload.Deserialize<UserMessagePayload>(options),
-            ItemType.AgentMessage => payload.Deserialize<AgentMessagePayload>(options),
-            ItemType.ReasoningContent => payload.Deserialize<ReasoningContentPayload>(options),
-            ItemType.CommandExecution => payload.Deserialize<CommandExecutionPayload>(options),
-            ItemType.ToolExecution => payload.Deserialize<ToolExecutionPayload>(options),
-            ItemType.ImageGeneration => payload.Deserialize<ImageGenerationPayload>(options),
-            ItemType.WebSearch => payload.Deserialize<WebSearchPayload>(options),
-            ItemType.ToolCall => payload.Deserialize<ToolCallPayload>(options),
-            ItemType.McpToolCall => payload.Deserialize<McpToolCallPayload>(options),
-            ItemType.DynamicToolCall => payload.Deserialize<DynamicToolCallPayload>(options),
-            ItemType.ToolResult => payload.Deserialize<ToolResultPayload>(options),
-            ItemType.ApprovalRequest => payload.Deserialize<ApprovalRequestPayload>(options),
-            ItemType.ApprovalResponse => payload.Deserialize<ApprovalResponsePayload>(options),
-            ItemType.UserInputRequest => payload.Deserialize<UserInputRequestPayload>(options),
-            ItemType.UserInputResponse => payload.Deserialize<UserInputResponsePayload>(options),
-            ItemType.Error => payload.Deserialize<ErrorPayload>(options),
-            ItemType.SystemNotice => payload.Deserialize<SystemNoticePayload>(options),
-            _ => null
+            ItemType.UserMessage => Read<UserMessagePayload>(ref reader, type, options),
+            ItemType.AgentMessage => Read<AgentMessagePayload>(ref reader, type, options),
+            ItemType.ReasoningContent => Read<ReasoningContentPayload>(ref reader, type, options),
+            ItemType.CommandExecution => Read<CommandExecutionPayload>(ref reader, type, options),
+            ItemType.ToolExecution => Read<ToolExecutionPayload>(ref reader, type, options),
+            ItemType.ImageGeneration => Read<ImageGenerationPayload>(ref reader, type, options),
+            ItemType.WebSearch => Read<WebSearchPayload>(ref reader, type, options),
+            ItemType.ToolCall => Read<ToolCallPayload>(ref reader, type, options),
+            ItemType.McpToolCall => Read<McpToolCallPayload>(ref reader, type, options),
+            ItemType.DynamicToolCall => Read<DynamicToolCallPayload>(ref reader, type, options),
+            ItemType.ToolResult => Read<ToolResultPayload>(ref reader, type, options),
+            ItemType.ApprovalRequest => Read<ApprovalRequestPayload>(ref reader, type, options),
+            ItemType.ApprovalResponse => Read<ApprovalResponsePayload>(ref reader, type, options),
+            ItemType.UserInputRequest => Read<UserInputRequestPayload>(ref reader, type, options),
+            ItemType.UserInputResponse => Read<UserInputResponsePayload>(ref reader, type, options),
+            ItemType.Error => Read<ErrorPayload>(ref reader, type, options),
+            ItemType.SystemNotice => Read<SystemNoticePayload>(ref reader, type, options),
+            _ => throw new JsonException($"Unknown item type {type}.")
         };
+    }
+
+    private static SessionItem Read<TPayload>(ref Utf8JsonReader reader, ItemType type, JsonSerializerOptions options)
+    {
+        var stored = JsonSerializer.Deserialize<PersistedItem<TPayload>>(ref reader, options)!;
+        object? payload = stored.Payload;
+        if (stored.ContentFromResult && payload is ToolResultPayload { ContentItems: null } result)
+            payload = result with { ContentItems = [new PluginFunctionContentItem { Text = result.Result }] };
+
+        return new SessionItem
+        {
+            Id = stored.Id ?? string.Empty,
+            TurnId = stored.TurnId ?? string.Empty,
+            Type = type,
+            Status = stored.Status,
+            CreatedAt = stored.CreatedAt.GetValueOrDefault(),
+            CompletedAt = stored.CompletedAt,
+            InvocationOrigin = stored.InvocationOrigin,
+            InvocationSourceId = stored.InvocationSourceId,
+            FreeformCall = stored.FreeformCall == true,
+            Payload = payload
+        };
+    }
 
     public override void Write(Utf8JsonWriter writer, SessionItem value, JsonSerializerOptions options)
     {
+        var payload = value.Payload;
+        var contentFromResult = false;
+        if (value.Type == ItemType.ToolResult && payload is ToolResultPayload result
+            && result.ContentItems is [{ Type: "text", Text: string text } content]
+            && content is { DataBase64: null, Url: null, MediaType: null, ImageRef: null }
+            && text == result.Result)
+        {
+            payload = result with { ContentItems = null };
+            contentFromResult = true;
+        }
+
         writer.WriteStartObject();
         writer.WriteString("id", value.Id);
         writer.WriteString("turnId", value.TurnId);
-        writer.WriteString("type", value.Type.ToString());
-        writer.WriteString("status", value.Status.ToString());
+        writer.WriteString("type", Enum.GetName(value.Type));
+        writer.WriteString("status", Enum.GetName(value.Status));
         writer.WriteString("createdAt", value.CreatedAt);
         if (value.CompletedAt.HasValue)
             writer.WriteString("completedAt", value.CompletedAt.Value);
@@ -151,137 +177,162 @@ internal sealed class SessionItemConverter : JsonConverter<SessionItem>
             writer.WriteBoolean("freeformCall", true);
 
         writer.WritePropertyName("payload");
-        if (value.Payload is null)
+        if (payload is null)
             writer.WriteNullValue();
         else
-            JsonSerializer.Serialize(writer, value.Payload, value.Payload.GetType(), options);
-
+            JsonSerializer.Serialize(writer, payload, payload.GetType(), options);
+        if (contentFromResult)
+            writer.WriteBoolean("contentFromResult", true);
         writer.WriteEndObject();
+    }
+
+    private sealed class StatusConverter : JsonConverter<ItemStatus>
+    {
+        public override ItemStatus Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            reader.ValueTextEquals(""u8) ? default : JsonSerializer.Deserialize<ItemStatus>(ref reader, options);
+
+        public override void Write(Utf8JsonWriter writer, ItemStatus value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, options);
+    }
+
+    private sealed class TimestampConverter : JsonConverter<DateTimeOffset?>
+    {
+        public override DateTimeOffset? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            reader.TryGetDateTimeOffset(out var timestamp) ? timestamp : null;
+
+        public override void Write(Utf8JsonWriter writer, DateTimeOffset? value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.GetValueOrDefault());
     }
 }
 
-/// <summary>
-/// Custom converter for SessionEvent that handles Payload polymorphism.
-/// </summary>
 internal sealed class SessionEventConverter : JsonConverter<SessionEvent>
 {
-    public override SessionEvent Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    private sealed class PersistedEvent<TPayload>
     {
-        using var doc = JsonDocument.ParseValue(ref reader);
-        var root = doc.RootElement;
-
-        var evt = new SessionEvent
-        {
-            EventId = root.GetStringOrEmpty("eventId"),
-            EventType = root.GetEnum<SessionEventType>("eventType"),
-            ThreadId = root.GetStringOrEmpty("threadId"),
-            TurnId = root.TryGetProperty("turnId", out var turnId) ? turnId.GetString() : null,
-            ItemId = root.TryGetProperty("itemId", out var itemId) ? itemId.GetString() : null,
-            Timestamp = root.GetDateTimeOffset("timestamp")
-        };
-
-        if (root.TryGetProperty("payload", out var payloadEl) && payloadEl.ValueKind != JsonValueKind.Null)
-        {
-            evt.Payload = DeserializeEventPayload(evt.EventType, payloadEl, options);
-        }
-
-        return evt;
+        public string? EventId { get; init; }
+        public string? ThreadId { get; init; }
+        public string? TurnId { get; init; }
+        public string? ItemId { get; init; }
+        public DateTimeOffset Timestamp { get; init; }
+        [JsonConverter(typeof(SessionPayloadConverterFactory))]
+        public TPayload? Payload { get; init; }
     }
 
-    private static object? DeserializeEventPayload(SessionEventType eventType, JsonElement payload, JsonSerializerOptions options) =>
-        eventType switch
+    public override SessionEvent Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var type = SessionDiscriminator.Read<SessionEventType>(reader, nameof(SessionEvent.EventType));
+        return type switch
         {
-            SessionEventType.ThreadCreated =>
-                payload.Deserialize<SessionThread>(options),
-            SessionEventType.ThreadResumed =>
-                payload.Deserialize<ThreadResumedPayload>(options),
-            SessionEventType.ThreadStatusChanged =>
-                payload.Deserialize<ThreadStatusChangedPayload>(options),
-            SessionEventType.TurnStarted or SessionEventType.TurnCompleted =>
-                payload.Deserialize<SessionTurn>(options),
-            SessionEventType.TurnFailed =>
-                payload.Deserialize<TurnFailedPayload>(options),
-            SessionEventType.TurnCancelled =>
-                payload.Deserialize<TurnCancelledPayload>(options),
+            SessionEventType.ThreadCreated => Read<SessionThread>(ref reader, type, options),
+            SessionEventType.ThreadResumed => Read<ThreadResumedPayload>(ref reader, type, options),
+            SessionEventType.ThreadStatusChanged => Read<ThreadStatusChangedPayload>(ref reader, type, options),
+            SessionEventType.ThreadQueueUpdated => Read<ThreadQueueUpdatedPayload>(ref reader, type, options),
+            SessionEventType.TurnStarted or SessionEventType.TurnCompleted => Read<SessionTurn>(ref reader, type, options),
+            SessionEventType.TurnFailed => Read<TurnFailedPayload>(ref reader, type, options),
+            SessionEventType.TurnCancelled => Read<TurnCancelledPayload>(ref reader, type, options),
             SessionEventType.ItemStarted or SessionEventType.ItemCompleted
                 or SessionEventType.ApprovalRequested or SessionEventType.ApprovalResolved
                 or SessionEventType.UserInputRequested or SessionEventType.UserInputResolved =>
-                payload.Deserialize<SessionItem>(options),
-            SessionEventType.ItemDelta => DeserializeDeltaPayload(payload, options),
-            _ => null
+                Read<SessionItem>(ref reader, type, options),
+            SessionEventType.ItemDelta => Read<Delta>(ref reader, type, options),
+            SessionEventType.SubAgentProgress => Read<SubAgentProgressPayload>(ref reader, type, options),
+            SessionEventType.UsageDelta => Read<UsageDeltaPayload>(ref reader, type, options),
+            SessionEventType.TurnDiffUpdated => Read<TurnDiffUpdatedPayload>(ref reader, type, options),
+            SessionEventType.SystemEvent => Read<SystemEventPayload>(ref reader, type, options),
+            _ => throw new JsonException($"Unknown event type {type}.")
         };
+    }
 
-    private static object? DeserializeDeltaPayload(JsonElement payload, JsonSerializerOptions options)
+    private static SessionEvent Read<TPayload>(ref Utf8JsonReader reader, SessionEventType type, JsonSerializerOptions options)
     {
-        if (payload.TryGetProperty("deltaKind", out var deltaKind))
+        var stored = JsonSerializer.Deserialize<PersistedEvent<TPayload>>(ref reader, options)!;
+        return new SessionEvent
         {
-            return (deltaKind.GetString() ?? string.Empty) switch
-            {
-                "reasoningContent" => payload.Deserialize<ReasoningContentDelta>(options),
-                "commandExecution" => payload.Deserialize<CommandExecutionOutputDelta>(options),
-                "commandExecutionTerminalInteraction" => payload.Deserialize<CommandExecutionTerminalInteraction>(options),
-                "agentMessage" => payload.Deserialize<AgentMessageDelta>(options),
-                _ => payload.Deserialize<AgentMessageDelta>(options)
-            };
-        }
-
-        if (payload.TryGetProperty("textDelta", out _))
-        {
-            // Backward compatibility for payloads persisted before deltaKind existed.
-            return payload.Deserialize<AgentMessageDelta>(options);
-        }
-        return null;
+            EventId = stored.EventId ?? string.Empty,
+            EventType = type,
+            ThreadId = stored.ThreadId ?? string.Empty,
+            TurnId = stored.TurnId,
+            ItemId = stored.ItemId,
+            Timestamp = stored.Timestamp,
+            Payload = stored.Payload is Delta delta ? delta.Value : stored.Payload
+        };
     }
 
     public override void Write(Utf8JsonWriter writer, SessionEvent value, JsonSerializerOptions options)
     {
         writer.WriteStartObject();
         writer.WriteString("eventId", value.EventId);
-        writer.WriteString("eventType", value.EventType.ToString());
+        writer.WriteString("eventType", Enum.GetName(value.EventType));
         writer.WriteString("threadId", value.ThreadId);
-        if (value.TurnId is not null) writer.WriteString("turnId", value.TurnId);
-        else writer.WriteNull("turnId");
-        if (value.ItemId is not null) writer.WriteString("itemId", value.ItemId);
-        else writer.WriteNull("itemId");
+        writer.WriteString("turnId", value.TurnId);
+        writer.WriteString("itemId", value.ItemId);
         writer.WriteString("timestamp", value.Timestamp);
 
         writer.WritePropertyName("payload");
-        if (value.Payload is null)
-            writer.WriteNullValue();
-        else
-            JsonSerializer.Serialize(writer, value.Payload, value.Payload.GetType(), options);
-
+        JsonSerializer.Serialize(writer, value.Payload, options);
         writer.WriteEndObject();
+    }
+
+    [JsonConverter(typeof(DeltaConverter))]
+    private sealed record Delta(object? Value);
+
+    private sealed class DeltaConverter : JsonConverter<Delta>
+    {
+        public override Delta Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new(SessionDiscriminator.Find(reader, nameof(AgentMessageDelta.DeltaKind)) switch
+            {
+                "reasoningContent" => JsonSerializer.Deserialize<ReasoningContentDelta>(ref reader, options),
+                "commandExecution" => JsonSerializer.Deserialize<CommandExecutionOutputDelta>(ref reader, options),
+                "commandExecutionTerminalInteraction" => JsonSerializer.Deserialize<CommandExecutionTerminalInteraction>(ref reader, options),
+                "toolCallArguments" => JsonSerializer.Deserialize<ToolCallArgumentsDelta>(ref reader, options),
+                "agentMessage" => JsonSerializer.Deserialize<AgentMessageDelta>(ref reader, options),
+                null => JsonSerializer.Deserialize<ToolExecutionProgressPayload>(ref reader, options),
+                var kind => throw new JsonException($"Unknown delta kind '{kind}'.")
+            });
+
+        public override void Write(Utf8JsonWriter writer, Delta value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value.Value, options);
     }
 }
 
-/// <summary>
-/// Helpers for reading JSON element values safely.
-/// </summary>
-internal static class JsonElementExtensions
+// Isolate the nested payload's serializer stack so a small envelope needs no extra stack array.
+internal sealed class SessionPayloadConverterFactory : JsonConverterFactory
 {
-    public static string GetStringOrEmpty(this JsonElement el, string property) =>
-        el.TryGetProperty(property, out var val) ? val.GetString() ?? string.Empty : string.Empty;
+    public override bool CanConvert(Type typeToConvert) => true;
 
-    public static T GetEnum<T>(this JsonElement el, string property) where T : struct, Enum
+    public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+        (JsonConverter)Activator.CreateInstance(typeof(PayloadConverter<>).MakeGenericType(typeToConvert))!;
+
+    private sealed class PayloadConverter<T> : JsonConverter<T>
     {
-        if (!el.TryGetProperty(property, out var val))
-            return default;
-        var str = val.GetString();
-        return str is not null && Enum.TryParse<T>(str, ignoreCase: true, out var result) ? result : default;
+        public override T? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            JsonSerializer.Deserialize<T>(ref reader, options);
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, value!.GetType(), options);
     }
+}
 
-    public static DateTimeOffset GetDateTimeOffset(this JsonElement el, string property)
-    {
-        if (el.TryGetProperty(property, out var val) && val.TryGetDateTimeOffset(out var dt))
-            return dt;
-        return default;
-    }
+internal static class SessionDiscriminator
+{
+    public static T Read<T>(Utf8JsonReader reader, string name) where T : struct, Enum =>
+        MoveToValue(ref reader, name) ? JsonSerializer.Deserialize<T>(ref reader) : default;
 
-    public static DateTimeOffset? GetNullableDateTimeOffset(this JsonElement el, string property)
+    public static string? Find(Utf8JsonReader reader, string name) =>
+        MoveToValue(ref reader, name) ? reader.GetString() : null;
+
+    // Probe a copy so the typed reader can consume the entire object even if the payload comes first.
+    private static bool MoveToValue(ref Utf8JsonReader reader, string name)
     {
-        if (!el.TryGetProperty(property, out var val)) return null;
-        if (val.ValueKind == JsonValueKind.Null) return null;
-        return val.TryGetDateTimeOffset(out var dt) ? dt : null;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var matches = reader.HasValueSequence || reader.ValueIsEscaped
+                ? string.Equals(reader.GetString(), name, StringComparison.OrdinalIgnoreCase)
+                : System.Text.Ascii.EqualsIgnoreCase(reader.ValueSpan, name);
+            if (matches)
+                return reader.Read();
+            reader.Skip();
+        }
+        return false;
     }
 }

@@ -331,8 +331,8 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
             string threadId, ThreadObservationView view, IReadOnlyList<DotCraft.Tools.ToolName>? summaryTools, CancellationToken ct)
         {
             var observation = await ObserveThreadAsync(threadId, view, summaryTools, ct);
-            var refresh = observation.Refresh;
-            observation.Refresh = async (nextView, tools, respond, refreshCt, selection) =>
+            var refresh = observation.Subscription.Refresh;
+            observation.Subscription.Refresh = async (nextView, tools, respond, refreshCt, selection) =>
             {
                 RefreshStarted.TrySetResult();
                 await ReleaseRefresh.Task.WaitAsync(refreshCt);

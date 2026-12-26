@@ -39,6 +39,17 @@ public sealed class SessionTurn
             Items.Add(item);
     }
 
+    internal int RemovalVersion { get; private set; }
+
+    internal void RemoveItem(SessionItem item)
+    {
+        lock (ItemsLock)
+        {
+            if (Items.Remove(item))
+                RemovalVersion++;
+        }
+    }
+
     internal List<SessionItem> SnapshotItems()
     {
         lock (ItemsLock)

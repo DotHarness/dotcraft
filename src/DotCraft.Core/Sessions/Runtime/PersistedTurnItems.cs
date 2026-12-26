@@ -7,106 +7,118 @@ namespace DotCraft.Sessions;
 /// <summary>What a running Turn has persisted of each Item, so later writes append only what changed.</summary>
 internal sealed class PersistedTurnItems
 {
-    private readonly object _lock = new();
-    private readonly Dictionary<string, PersistedItem> _persisted = new(StringComparer.Ordinal);
-    private bool _known;
+    private readonly List<byte[]> _digests = [];
+    private Changes _changes = new();
+    private int _removalVersion = -1;
 
     public SemaphoreSlim WriteGate { get; } = new(1, 1);
 
-    public IReadOnlyList<PersistedItem> Capture(SessionTurn turn)
+    // Live Items reference only the pending positions, not the Turn or its persisted contents.
+    internal sealed class Changes
     {
-        PersistedItem[] captured;
-        var firstPending = -1;
-        lock (turn.ItemsLock)
-        lock (_lock)
+        internal readonly SortedList<int, long> Pending = [];
+        private long _revision;
+
+        public void Mark(int position)
         {
-            captured = new PersistedItem[turn.Items.Count];
-            for (var i = 0; i < captured.Length; i++)
+            lock (this)
+                Pending[position] = ++_revision;
+        }
+
+        public void Confirm(int position, long revision)
+        {
+            if (Pending.TryGetValue(position, out var current) && current == revision)
+                Pending.Remove(position);
+        }
+    }
+
+    internal readonly record struct Candidate(int Position, long Revision, SessionItem Item, byte[] Digest);
+    internal readonly record struct Batch(int RemovalVersion, bool Replace, List<Candidate> Items);
+
+    // The caller holds WriteGate through acknowledgement, including saves of the whole Thread.
+    public Batch Capture(SessionTurn turn)
+    {
+        List<Candidate> items = [];
+        int removalVersion;
+        bool replace;
+        lock (turn.ItemsLock)
+        {
+            removalVersion = turn.RemovalVersion;
+            replace = removalVersion != _removalVersion;
+            if (replace)
+                _changes = new Changes();
+
+            lock (_changes)
             {
-                var item = turn.Items[i];
-                if (_persisted.TryGetValue(item.Id, out var previous) && previous.MatchesCompleted(item))
+                var start = replace ? 0 : _digests.Count;
+                var pending = _changes.Pending;
+                for (var i = 0; i < pending.Count; i++)
                 {
-                    captured[i] = previous;
-                    continue;
+                    var position = pending.GetKeyAtIndex(i);
+                    if (position >= start)
+                        break;
+                    items.Add(new(position, pending.GetValueAtIndex(i), turn.Items[position].Snapshot(), []));
                 }
 
-                if (firstPending < 0)
-                    firstPending = i;
-                captured[i] = new PersistedItem(item.Snapshot(), []);
+                for (var i = start; i < turn.Items.Count; i++)
+                {
+                    var item = turn.Items[i];
+                    item.Track(_changes, i);
+                    items.Add(new(i, _changes.Pending.GetValueOrDefault(i), item.Snapshot(), []));
+                }
             }
         }
 
-        if (firstPending < 0)
-            return captured;
+        if (items.Count == 0)
+            return new(removalVersion, replace, items);
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var sink = new HashingBufferWriter(hash);
         using var writer = new Utf8JsonWriter(sink);
-        for (var i = firstPending; i < captured.Length; i++)
+        var written = 0;
+        for (var i = 0; i < items.Count; i++)
         {
-            if (captured[i].Digest.Length != 0)
-                continue;
-
-            JsonSerializer.Serialize(writer, captured[i].Item, SessionJsonOptions.Default);
+            var candidate = items[i];
+            JsonSerializer.Serialize(writer, candidate.Item, SessionJsonOptions.Default);
             writer.Flush();
             writer.Reset();
-            captured[i] = captured[i] with { Digest = hash.GetHashAndReset() };
-        }
-
-        return captured;
-    }
-
-    /// <summary>Records items as persisted by a write that covered the whole Turn.</summary>
-    public void Reset(IReadOnlyList<PersistedItem> items)
-    {
-        lock (_lock)
-        {
-            _persisted.Clear();
-            foreach (var item in items)
-                _persisted[item.Item.Id] = item;
-            _known = true;
-        }
-    }
-
-    /// <summary>Returns the items that differ from what was persisted, or null when nothing is known yet.</summary>
-    public IReadOnlyList<PersistedItem>? FindChanged(IReadOnlyList<PersistedItem> items)
-    {
-        lock (_lock)
-        {
-            if (!_known)
-                return null;
-            List<PersistedItem> changed = [];
-            foreach (var item in items)
+            var digest = hash.GetHashAndReset();
+            if (!replace && candidate.Position < _digests.Count && digest.AsSpan().SequenceEqual(_digests[candidate.Position]))
             {
-                if (!_persisted.TryGetValue(item.Item.Id, out var previous)
-                    || !item.Digest.AsSpan().SequenceEqual(previous.Digest))
-                    changed.Add(item);
+                if (candidate.Item.Status == ItemStatus.Completed)
+                {
+                    lock (_changes)
+                        _changes.Confirm(candidate.Position, candidate.Revision);
+                }
+                continue;
             }
-            return changed;
+            items[written++] = candidate with { Digest = digest };
         }
+        items.RemoveRange(written, items.Count - written);
+        return new(removalVersion, replace, items);
     }
 
-    public void MarkPersisted(IReadOnlyList<PersistedItem> items)
+    public void Acknowledge(Batch batch)
     {
-        lock (_lock)
+        if (batch.Replace)
+            _digests.Clear();
+        _removalVersion = batch.RemovalVersion;
+        lock (_changes)
         {
-            foreach (var item in items)
-                _persisted[item.Item.Id] = item;
-        }
-    }
+            foreach (var (position, revision, item, digest) in batch.Items)
+            {
+                if (position == _digests.Count)
+                    _digests.Add(digest);
+                else
+                    _digests[position] = digest;
 
-    internal readonly record struct PersistedItem(SessionItem Item, byte[] Digest)
-    {
-        // Completed payloads are immutable, but the same ID can be republished with a new payload or metadata.
-        public bool MatchesCompleted(SessionItem current) =>
-            Item.Status == ItemStatus.Completed && current.Status == ItemStatus.Completed
-            && ReferenceEquals(Item.Payload, current.Payload)
-            && Item.Type == current.Type && Item.TurnId == current.TurnId
-            && Item.CreatedAt.EqualsExact(current.CreatedAt)
-            && Item.CompletedAt == current.CompletedAt && Item.CompletedAt?.Offset == current.CompletedAt?.Offset
-            && Item.InvocationOrigin == current.InvocationOrigin
-            && Item.InvocationSourceId == current.InvocationSourceId
-            && Item.FreeformCall == current.FreeformCall;
+                // In-progress payloads may change in place without a property assignment.
+                if (item.Status != ItemStatus.Completed)
+                    _changes.Pending.TryAdd(position, revision);
+                else
+                    _changes.Confirm(position, revision);
+            }
+        }
     }
 
     private sealed class HashingBufferWriter(IncrementalHash hash) : IBufferWriter<byte>, IDisposable

@@ -16,11 +16,11 @@ public sealed class PersistedTurnItemsTests
         };
         var turn = new SessionTurn { Items = [call] };
         var tracker = new PersistedTurnItems();
-        tracker.Reset(tracker.Capture(turn));
+        tracker.Acknowledge(tracker.Capture(turn));
 
         call.AsDynamicToolCall!.Arguments!["value"] = 2;
-        var pending = tracker.FindChanged(tracker.Capture(turn))!;
-        Assert.Equal(2, Assert.Single(pending).Item.AsDynamicToolCall!.Arguments!["value"]!.GetValue<int>());
+        var pending = tracker.Capture(turn);
+        Assert.Equal(2, Assert.Single(pending.Items).Item.AsDynamicToolCall!.Arguments!["value"]!.GetValue<int>());
 
         call.Status = ItemStatus.Completed;
         call.Payload = call.AsDynamicToolCall with { Status = "completed", Success = true };
@@ -30,15 +30,15 @@ public sealed class PersistedTurnItemsTests
             Payload = new ToolResultPayload { Result = new string('x', 90_000) }
         };
         turn.Items.Add(result);
-        tracker.MarkPersisted(pending);
+        tracker.Acknowledge(pending);
 
-        var changed = tracker.FindChanged(tracker.Capture(turn))!;
-        Assert.Equal(["call", "result"], changed.Select(entry => entry.Item.Id));
-        Assert.Equal(ItemStatus.Completed, changed[0].Item.Status);
-        var retry = tracker.FindChanged(tracker.Capture(turn))!;
-        Assert.Equal(["call", "result"], retry.Select(entry => entry.Item.Id));
-        tracker.MarkPersisted(retry);
-        Assert.Empty(tracker.FindChanged(tracker.Capture(turn))!);
+        var changed = tracker.Capture(turn);
+        Assert.Equal(["call", "result"], changed.Items.Select(entry => entry.Item.Id));
+        Assert.Equal(ItemStatus.Completed, changed.Items[0].Item.Status);
+        var retry = tracker.Capture(turn);
+        Assert.Equal(["call", "result"], retry.Items.Select(entry => entry.Item.Id));
+        tracker.Acknowledge(retry);
+        Assert.Empty(tracker.Capture(turn).Items);
     }
 
     [Fact]
@@ -51,17 +51,45 @@ public sealed class PersistedTurnItemsTests
         };
         var turn = new SessionTurn { Items = [item] };
         var tracker = new PersistedTurnItems();
-        tracker.Reset(tracker.Capture(turn));
+        tracker.Acknowledge(tracker.Capture(turn));
 
         item.Payload = item.AsAgentMessage! with { Phase = "final_answer" };
-        var replacement = tracker.FindChanged(tracker.Capture(turn))!;
-        Assert.Equal("final_answer", Assert.Single(replacement).Item.AsAgentMessage!.Phase);
-        tracker.MarkPersisted(replacement);
+        var replacement = tracker.Capture(turn);
+        Assert.Equal("final_answer", Assert.Single(replacement.Items).Item.AsAgentMessage!.Phase);
+        tracker.Acknowledge(replacement);
 
         item.CompletedAt = DateTimeOffset.UnixEpoch.ToOffset(TimeSpan.FromHours(2));
-        var metadata = tracker.FindChanged(tracker.Capture(turn))!;
-        Assert.Equal(TimeSpan.FromHours(2), Assert.Single(metadata).Item.CompletedAt!.Value.Offset);
-        tracker.Reset(tracker.Capture(turn));
-        Assert.Empty(tracker.FindChanged(tracker.Capture(turn))!);
+        var metadata = tracker.Capture(turn);
+        Assert.Equal(TimeSpan.FromHours(2), Assert.Single(metadata.Items).Item.CompletedAt!.Value.Offset);
+        tracker.Acknowledge(tracker.Capture(turn));
+        Assert.Empty(tracker.Capture(turn).Items);
+    }
+
+    [Fact]
+    public void InFlightCompletionAndRemovedPreviewCannotAdvanceTheWrongBaseline()
+    {
+        var preview = new SessionItem { Id = "preview", Status = ItemStatus.Streaming, Type = ItemType.ToolCall };
+        var answer = new SessionItem { Id = "answer", Status = ItemStatus.Completed, Type = ItemType.AgentMessage };
+        var turn = new SessionTurn { Items = [preview, answer] };
+        var tracker = new PersistedTurnItems();
+        var first = tracker.Capture(turn);
+        answer.Payload = new AgentMessagePayload { Text = "new" };
+        tracker.Acknowledge(first);
+
+        var pending = tracker.Capture(turn);
+        Assert.Equal("new", Assert.Single(pending.Items).Item.AsAgentMessage!.Text);
+        answer.Payload = new AgentMessagePayload { Text = "newer" };
+        tracker.Acknowledge(pending);
+        var next = tracker.Capture(turn);
+        Assert.Equal("newer", Assert.Single(next.Items).Item.AsAgentMessage!.Text);
+        turn.RemoveItem(preview);
+        turn.AddItem(new SessionItem { Id = "other", Status = ItemStatus.Completed });
+        tracker.Acknowledge(next);
+
+        var replacement = tracker.Capture(turn);
+        Assert.True(replacement.Replace);
+        Assert.Equal(["answer", "other"], replacement.Items.Select(c => c.Item.Id));
+        tracker.Acknowledge(replacement);
+        Assert.Empty(tracker.Capture(turn).Items);
     }
 }

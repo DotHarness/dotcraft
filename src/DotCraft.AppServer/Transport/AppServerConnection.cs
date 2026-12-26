@@ -30,8 +30,8 @@ public sealed partial class AppServerConnection
 
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _subscriptions = new();
     private readonly ConcurrentDictionary<string, byte> _dynamicToolThreads = new();
-    private readonly ConcurrentDictionary<string, ThreadObservation> _observations = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<ThreadObservation?>> _openingObservations = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ThreadObservationSubscription> _observations = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource> _openingObservations = new(StringComparer.Ordinal);
     private Lazy<OrderedAppServerNotificationQueue>? _threadNotifications;
 
     internal Task SendThreadNotificationAsync(
@@ -65,17 +65,17 @@ public sealed partial class AppServerConnection
     internal void BeginObservation(string threadId) =>
         _openingObservations[threadId] = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    internal void CompleteObservation(string threadId, ThreadObservation? observation)
+    internal void CompleteObservation(string threadId)
     {
         if (_openingObservations.TryRemove(threadId, out var ready))
-            ready.TrySetResult(observation);
+            ready.TrySetResult();
     }
 
-    internal void SetObservation(string threadId, ThreadObservation observation) =>
+    internal void SetObservation(string threadId, ThreadObservationSubscription observation) =>
         _observations[threadId] = observation;
 
-    internal void RemoveObservation(string threadId, ThreadObservation observation) =>
-        _observations.TryRemove(new KeyValuePair<string, ThreadObservation>(threadId, observation));
+    internal void RemoveObservation(string threadId, ThreadObservationSubscription observation) =>
+        _observations.TryRemove(new KeyValuePair<string, ThreadObservationSubscription>(threadId, observation));
 
     public async Task RunThreadNotificationAsync(
         string threadId,
@@ -282,7 +282,7 @@ public sealed partial class AppServerConnection
         _closedTcs.TrySetResult();
         _ = CompleteThreadNotificationsAsync();
         foreach (var threadId in _openingObservations.Keys)
-            CompleteObservation(threadId, null);
+            CompleteObservation(threadId);
         CancelAllSubscriptions();
     }
 

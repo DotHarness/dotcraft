@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DotCraft.Sessions;
 using SessionItem = DotCraft.Sessions.SessionItem;
 using SessionTurn = DotCraft.Sessions.SessionTurn;
@@ -12,6 +13,22 @@ public sealed class SessionEventChannelTests
 {
     private const string TestThreadId = "thread_test_01";
     private const string TestTurnId = "turn_test_001";
+
+    [Fact]
+    public void Events_ReadNestedDiscriminatorsWithoutConfusingPayloadFieldsWithTheEventHeader()
+    {
+        const string json = """
+            [
+              { "payload": { "delta": "part", "deltaKind": "toolCallArguments" }, "eventType": "ItemDelta" },
+              { "eventType": "ItemDelta", "payload": { "progress": { "deltaKind": "agentMessage" } } },
+              { "eventType": "TurnDiffUpdated", "payload": { "diff": "changes" } }
+            ]
+            """;
+        var events = JsonSerializer.Deserialize<SessionEvent[]>(json, SessionJsonOptions.Default)!;
+        Assert.Equal("part", events[0].ToolCallArgumentsDeltaPayload!.Delta);
+        Assert.NotNull(events[1].ToolExecutionProgressPayload);
+        Assert.Equal("changes", events[2].TurnDiffUpdatedPayload!.Diff);
+    }
 
     private static SessionEventChannel MakeChannel() =>
         new(TestThreadId, TestTurnId);

@@ -219,7 +219,16 @@ public sealed partial class WireDynamicToolProxy(AppServerThreadSubscribers subs
                 : null);
     }
 
-    private static RuntimeDynamicToolCallResult ToRuntimeResult(Contract.DynamicToolCallResult result) => new()
+    private sealed record DynamicResult
+    {
+        public bool Success { get; init; }
+        public List<RuntimeDynamicToolContentItem>? ContentItems { get; set; }
+        public JsonElement? StructuredContent { get; init; }
+        public string? ErrorCode { get; init; }
+        public string? ErrorMessage { get; init; }
+    }
+
+    private static DynamicResult ToRuntimeResult(Contract.DynamicToolCallResult result) => new()
     {
         Success = result.Success,
         ContentItems = result.ContentItems is { } items
@@ -232,9 +241,7 @@ public sealed partial class WireDynamicToolProxy(AppServerThreadSubscribers subs
                 DataBase64 = item.DataBase64
             }).ToList()
             : null,
-        StructuredContent = result.StructuredContent is { } structured
-            ? JsonNode.Parse(structured.GetRawText())
-            : null,
+        StructuredContent = result.StructuredContent?.Clone(),
         ErrorCode = result.ErrorCode,
         ErrorMessage = result.ErrorMessage
     };
@@ -263,7 +270,7 @@ public sealed partial class WireDynamicToolProxy(AppServerThreadSubscribers subs
             function.Approval is { } approval ? JsonSerializer.SerializeToElement(approval, JsonOptions) : null,
             function.OutputSchema is { } output ? JsonSerializer.SerializeToElement(output, JsonOptions) : null);
 
-    private static RuntimeDynamicToolCallResult Failed(string code, string message) =>
+    private static DynamicResult Failed(string code, string message) =>
         new()
         {
             Success = false,
@@ -272,17 +279,17 @@ public sealed partial class WireDynamicToolProxy(AppServerThreadSubscribers subs
             ContentItems = [new RuntimeDynamicToolContentItem { Type = "text", Text = $"{code}: {message}" }]
         };
 
-    private static void AddStructuredText(RuntimeDynamicToolCallResult result)
+    private static void AddStructuredText(DynamicResult result)
     {
         if (result is { Success: true, StructuredContent: { } structured }
             && result.ContentItems?.Any(static item => item.Type == "text") != true)
         {
             (result.ContentItems ??= []).Insert(
-                0, new RuntimeDynamicToolContentItem { Type = "text", Text = structured.ToJsonString(JsonOptions) });
+                0, new RuntimeDynamicToolContentItem { Type = "text", Text = JsonSerializer.Serialize(structured, JsonOptions) });
         }
     }
 
-    private static bool TryValidateResult(RuntimeDynamicToolCallResult result, out string message)
+    private static bool TryValidateResult(DynamicResult result, out string message)
     {
         foreach (var item in result.ContentItems ?? [])
         {
@@ -369,31 +376,31 @@ public sealed partial class WireDynamicToolProxy(AppServerThreadSubscribers subs
                 context,
                 arguments,
                 cancellationToken).ConfigureAwait(false);
+            var items = result.ContentItems?.Select(static item => new PluginFunctionContentItem
+            {
+                Type = item.Type,
+                Text = item.Text,
+                MediaType = item.MediaType,
+                Url = item.Url,
+                DataBase64 = item.DataBase64
+            }).ToArray() ?? [];
             var content = string.Join(
                 Environment.NewLine,
-                (result.ContentItems ?? [])
-                    .Where(item => string.Equals(item.Type, "text", StringComparison.Ordinal))
-                    .Select(item => item.Text)
-                    .Where(text => !string.IsNullOrWhiteSpace(text)));
-            if (string.IsNullOrWhiteSpace(content) && !result.Success)
-                content = result.ErrorMessage ?? "Dynamic tool call failed.";
-            var contentItems = ToModelContentItems(result.ContentItems);
+                items.Where(item => item.Type == "text").Select(item => item.Text));
+            if (content.Length == 0 && !result.Success)
+                content = result.ErrorMessage!;
 
-            JsonElement? structuredContent = result.StructuredContent is null
-                ? null
-                : JsonSerializer.Deserialize<JsonElement>(
-                    result.StructuredContent.ToJsonString(JsonOptions),
-                    JsonOptions);
-            var rawResult = JsonSerializer.SerializeToElement(result, JsonOptions);
-            if (result.Success)
-            {
-                return ToolExecutionResult.Succeeded(
-                    content,
-                    structuredContent,
-                    rawSourceResult: rawResult,
-                    contentItems: contentItems);
-            }
+            return ToolExecutionResult.FromDynamic(
+                content,
+                result.StructuredContent,
+                result.Success ? null : ToToolError(result),
+                ToModelContentItems(items),
+                items,
+                () => JsonSerializer.SerializeToElement(result, JsonOptions));
+        }
 
+        private static ToolError ToToolError(DynamicResult result)
+        {
             var stableCode = result.ErrorCode switch
             {
                 "DynamicToolUnavailable" => ToolErrorCodes.DynamicDisconnected,
@@ -403,49 +410,27 @@ public sealed partial class WireDynamicToolProxy(AppServerThreadSubscribers subs
                 "InvalidArguments" => ToolErrorCodes.InputInvalid,
                 _ => ToolErrorCodes.ExecutionFailed
             };
-            return new ToolExecutionResult(
-                false,
-                content,
-                structuredContent,
-                rawSourceResult: rawResult,
-                error: new ToolError(
-                    stableCode,
-                    result.ErrorMessage ?? "Dynamic tool call failed.",
-                    string.IsNullOrWhiteSpace(result.ErrorCode)
-                        ? null
-                        : new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-                        {
-                            ["sourceErrorCode"] = JsonSerializer.SerializeToElement(result.ErrorCode)
-                        }),
-                contentItems: contentItems);
+            return new ToolError(stableCode, result.ErrorMessage!, new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["sourceErrorCode"] = JsonSerializer.SerializeToElement(result.ErrorCode)
+            });
         }
 
         private static IReadOnlyList<AIContent>? ToModelContentItems(
-            IReadOnlyList<RuntimeDynamicToolContentItem>? items)
+            IReadOnlyList<PluginFunctionContentItem> items)
         {
-            if (items is not { Count: > 0 })
+            if (items.Count == 0)
                 return null;
 
             var content = new List<AIContent>(items.Count);
             foreach (var item in items)
             {
-                if (string.Equals(item.Type, "text", StringComparison.Ordinal)
-                    && !string.IsNullOrWhiteSpace(item.Text))
-                {
-                    content.Add(new TextContent(item.Text));
-                }
-                else if (item.Type is "image" or "audio"
-                         && !string.IsNullOrWhiteSpace(item.MediaType))
-                {
-                    if (!string.IsNullOrWhiteSpace(item.Url))
-                    {
-                        content.Add(new UriContent(item.Url, item.MediaType));
-                    }
-                    else if (!string.IsNullOrWhiteSpace(item.DataBase64))
-                    {
-                        content.Add(new DataContent(Convert.FromBase64String(item.DataBase64), item.MediaType));
-                    }
-                }
+                if (item.Type == "text")
+                    content.Add(new TextContent(item.Text!));
+                else if (item.Url is { } url)
+                    content.Add(new UriContent(url, item.MediaType!));
+                else if (!string.IsNullOrWhiteSpace(item.DataBase64))
+                    content.Add(new DataContent(Convert.FromBase64String(item.DataBase64), item.MediaType!));
             }
 
             return content.Count == 0 ? null : content;

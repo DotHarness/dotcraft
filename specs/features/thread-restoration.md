@@ -44,7 +44,7 @@ Core retains the latest published Turn with its Item lifecycle, cumulative strea
 
 Metadata copies no completed historical Item payloads but retains thread-level plan and context usage. Current Started/Streaming baselines are captured separately for continuation. Summary copies selected Items. Full copies the requested complete content. These views apply to every Turn status.
 
-The latest terminal head remains available until durable history can supply it. Older Turns belong to persistent history. Releasing the runtime releases its current view.
+The latest terminal head remains available until durable history can supply it. A completed view may release redundant copies only when the same published content can still be recovered, including for temporary Threads and failed writes. A long-lived connection need not retain its initial response after delivery. Older Turns belong to persistent history. Releasing the runtime releases its current view.
 
 ### 4.2 Snapshot boundary
 

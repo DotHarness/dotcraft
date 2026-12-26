@@ -8,7 +8,7 @@ namespace DotCraft.Sessions;
 
 internal sealed class ThreadObservationItems
 {
-    private readonly Dictionary<string, int> _indices = new(StringComparer.Ordinal);
+    private Dictionary<string, int>? _indices;
     private readonly Dictionary<string, StringBuilder> _text = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TerminalOutputBuffer> _commandOutput = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StringBuilder> _arguments = new(StringComparer.Ordinal);
@@ -19,35 +19,37 @@ internal sealed class ThreadObservationItems
     public void Clear()
     {
         Items.Clear();
-        _indices.Clear();
+        _indices = null;
         _text.Clear();
         _commandOutput.Clear();
         _arguments.Clear();
         _progress.Clear();
     }
 
-    public void Seed(SessionItem source)
+    public void Seed(SessionItem source) => Items.Add(source.Snapshot());
+
+    public void FinishMerge(bool terminal)
     {
-        _indices[source.Id] = Items.Count;
-        Items.Add(new SessionItem
-        {
-            Id = source.Id,
-            TurnId = source.TurnId,
-            Type = source.Type,
-            Status = source.Status,
-            Payload = source.Payload,
-            CreatedAt = source.CreatedAt,
-            CompletedAt = source.CompletedAt,
-            InvocationOrigin = source.InvocationOrigin,
-            InvocationSourceId = source.InvocationSourceId,
-            FreeformCall = source.FreeformCall
-        });
+        if (terminal && Items.TrueForAll(static item => item.Status == ItemStatus.Completed))
+            _indices = null;
+        else
+            _indices ??= IndexItems();
     }
 
-    public void Upsert(SessionItem source)
+    private Dictionary<string, int> IndexItems()
     {
-        var item = CopyItem(source);
+        var indices = new Dictionary<string, int>(Items.Count, StringComparer.Ordinal);
+        for (var i = 0; i < Items.Count; i++)
+            indices[Items[i].Id] = i;
+        return indices;
+    }
+
+    public void Upsert(SessionItem source, bool committed = false)
+    {
+        // Committed payloads are immutable. Keep the shell independent of later replacements and fan-out.
+        var item = committed && source.Status == ItemStatus.Completed ? source.Snapshot() : CopyItem(source);
         SessionItem? previous = null;
+        _indices ??= IndexItems();
         if (_indices.TryGetValue(item.Id, out var index))
         {
             previous = Items[index];
@@ -93,7 +95,7 @@ internal sealed class ThreadObservationItems
 
     public void ApplyDelta(string itemId, object? payload)
     {
-        if (!_indices.TryGetValue(itemId, out var index))
+        if (_indices is null || !_indices.TryGetValue(itemId, out var index))
             return;
         var item = Items[index];
         if (item.Status == ItemStatus.Completed)

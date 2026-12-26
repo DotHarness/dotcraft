@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DotCraft.Plugins;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Tools;
@@ -126,6 +127,10 @@ public static class ToolErrorCodes
 /// <summary>A source-neutral result with explicit model, client, and host audiences.</summary>
 public sealed class ToolExecutionResult
 {
+    private readonly JsonElement? _rawSourceResult;
+    private Lazy<JsonElement>? DeferredRawSourceResult { get; init; }
+    internal IReadOnlyList<PluginFunctionContentItem>? DynamicContentItems { get; private init; }
+
     public ToolExecutionResult(
         bool success,
         string? content,
@@ -141,7 +146,7 @@ public sealed class ToolExecutionResult
         Content = content;
         StructuredContent = structuredContent?.Clone();
         Meta = meta?.Clone();
-        RawSourceResult = rawSourceResult?.Clone();
+        _rawSourceResult = rawSourceResult?.Clone();
         Error = error;
         ProviderResult = providerResult;
         ContentItems = contentItems is { Count: > 0 } ? contentItems.ToArray() : null;
@@ -158,7 +163,7 @@ public sealed class ToolExecutionResult
     /// <summary>Gets host-private metadata.</summary>
     public JsonElement? Meta { get; }
     /// <summary>Gets an optional raw source result retained for specialized projection.</summary>
-    public JsonElement? RawSourceResult { get; }
+    public JsonElement? RawSourceResult => _rawSourceResult ?? DeferredRawSourceResult?.Value;
     public ToolError? Error { get; }
     /// <summary>Gets an optional transient provider-native result. It is never persisted or exposed to clients.</summary>
     public object? ProviderResult { get; }
@@ -172,10 +177,26 @@ public sealed class ToolExecutionResult
     public ToolExecutionDirective Directive { get; }
 
     public ToolExecutionResult WithModelContent(string content, IReadOnlyList<AIContent>? contentItems) =>
-        new(Success, content, StructuredContent, Meta, RawSourceResult, Error, ProviderResult, contentItems, Directive)
+        new(Success, content, StructuredContent, Meta, _rawSourceResult, Error, ProviderResult, contentItems, Directive)
         {
             SourceContent = SourceContent,
-            SourceContentItems = SourceContentItems
+            SourceContentItems = SourceContentItems,
+            DynamicContentItems = DynamicContentItems,
+            DeferredRawSourceResult = DeferredRawSourceResult
+        };
+
+    /// <summary>Only consumers of RawSourceResult need the complete dynamic response encoded as JSON.</summary>
+    public static ToolExecutionResult FromDynamic(
+        string content,
+        JsonElement? structuredContent,
+        ToolError? error,
+        IReadOnlyList<AIContent>? contentItems,
+        IReadOnlyList<PluginFunctionContentItem> dynamicContentItems,
+        Func<JsonElement> serializeRawResult) =>
+        new(error is null, content, structuredContent, error: error, contentItems: contentItems)
+        {
+            DynamicContentItems = dynamicContentItems,
+            DeferredRawSourceResult = new(serializeRawResult)
         };
 
     public static ToolExecutionResult Succeeded(
