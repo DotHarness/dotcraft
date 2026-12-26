@@ -31,6 +31,25 @@ export function findTrailingOpenFenceLine(text: string): number | null {
   return fence?.startLine ?? null
 }
 
+const MAX_STREAMING_BLOCKS = 100
+const DOCUMENT_SYNTAX = /[\r\uFEFF<|~]|\[|\$\$|\\\(/
+const BLOCK_START = /^(?:[ \t>]|`{3}|(?:[-+*]|\d+[.)])(?:[ \t]|$))/m
+
+export function streamingMarkdownBlocks(text: string): string[] {
+  const blocks: string[] = []
+  let start = 0
+  for (const gap of text.matchAll(/\n{2,}/g)) {
+    const block = text.slice(start, gap.index)
+    if (DOCUMENT_SYNTAX.test(block) || BLOCK_START.test(block)) break
+    if (block) blocks.push(block)
+    start = gap.index + gap[0].length
+    if (blocks.length === MAX_STREAMING_BLOCKS - 1) break
+  }
+  const tail = repairStreamingMarkdown(text.slice(start))
+  if (blocks.length === 0 || !BLANK_LINE.test(tail)) blocks.push(tail)
+  return blocks
+}
+
 export function repairStreamingMarkdown(text: string): string {
   const tailStart = findOpenTail(text)
   if (tailStart == null) return text

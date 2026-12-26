@@ -40,6 +40,10 @@ export function mergeTurnItemsPage(
   return {
     ...turn,
     items: merged,
+    detailOrigin: turn.detailOrigin ?? (turn.status === 'completed' && turn.summary && !turn.summary.nextCursor
+      && byId.size > 0 && byId.size < turn.summary.itemCount
+      ? { itemCount: turn.summary.itemCount, itemIds: new Set(byId.keys()) }
+      : undefined),
     summary: nextCursor == null ? undefined : {
       itemCount: Math.max(turn.summary?.itemCount ?? 0, merged.length + 1),
       nextCursor

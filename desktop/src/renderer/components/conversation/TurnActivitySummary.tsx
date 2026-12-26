@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { ActivityFoldOpen } from './virtualization/ActivityWindows'
 import { anchorTurnActivity } from './turnActivityAnchor'
 import { getActivityElapsedMs, type TaskWake, type TurnActivityStatus } from './turnActivityModel'
 import { useLocale } from '../../contexts/LocaleContext'
@@ -68,10 +69,10 @@ export function TurnActivityFold({
   return (
     <div ref={body} className={styles.body} data-open={open ? 'true' : undefined} inert={!open}>
       {mounted ? (
-        <>
+        <ActivityFoldOpen.Provider value={open}>
           <div className={styles.bodyGap} aria-hidden="true" />
           {children}
-        </>
+        </ActivityFoldOpen.Provider>
       ) : null}
     </div>
   )

@@ -33,7 +33,6 @@ A completed Turn renders as its user message, a folded "Worked for" process, the
 
 - Changing how Items are stored, the rollout format, or cursor semantics.
 - Agent-facing retrieval, governed by [Thread Context Retrieval](thread-context-retrieval.md), and explicit thread/context export. Transcript viewers, side chats, and previews use bounded view selection rather than requiring full hydration.
-- Evicting full Items after they load.
 - Bounding the size of a summary or of a Turn-scoped Item page beyond the existing page limits.
 
 ## 5. Core design
@@ -81,9 +80,11 @@ Both clients follow these rules for conversation transcripts:
 4. Opening detail reads at most one 100-Item page per selected Turn within the five-Turn head, using at most four concurrent workers. Preview hydration uses at most two concurrent jobs. Retain a cursor per Turn and publish usable content without waiting for a large Turn to drain.
 5. Viewport demand and explicit process/Item expansion drive further pages. Restoring a runtime flag or opening the transcript does not drain remaining Turn or Item cursors. Stale target/viewport work does not keep launching reads.
 6. Reuse summary Items and loaded payloads. A missing original input or known interaction Item uses a small targeted read. Unknown targets use bounded page/navigation reads rather than fully expanding unrelated Turns.
-7. Loading or failed detail pages retain the existing summary, usable payloads, retry behavior and scroll anchor. Desktop shows a local loading status for active detail reads. A Turn is fully loaded only when its Item cursor is exhausted, and remains loaded while its history is held.
+7. Loading or failed detail pages retain the existing summary, usable payloads, retry behavior and scroll anchor. Desktop shows a local loading status for active detail reads. A Turn is fully loaded only when its Item cursor is exhausted.
 8. Hydrating changing content in the observed current Turn uses the ordered current-view response boundary without acquiring another observation. Apply the selected Item base before its later deltas; do not infer overlap from text prefixes. Older committed history retains independent paged reads.
 9. File changes, citations and other summary-derived content use available summary Items. Mobile offline history preserves partial/summary state and unread cursors, not an invented fully-loaded state.
+
+Above 1,000 loaded Items (at least one per Turn), Desktop may return completed Turns above the mounted window to their original summaries, aiming for 500 Items. Only paged details recoverable on the same connection are eligible. Protect ongoing work, interactions and pending reveals. Mark released Turns partial and reload details on demand through Item paging.
 
 Pending approvals/questions and plan implementation choices use current interaction state and the matching entities; they do not wait for full history or process expansion. Waiting flags continue gating submission until the corresponding request arrives. Archived transcripts use header/pages only, without resume or Agent activation.
 

@@ -21,8 +21,9 @@ button.wake {
   cursor: var(--cursor-interaction);
 }
 
-button.wake:hover {
-  color: var(--text-secondary);
+button.wake:hover,
+button.wake:focus-visible {
+  color: var(--text-primary);
 }
 
 button.wake:focus-visible {

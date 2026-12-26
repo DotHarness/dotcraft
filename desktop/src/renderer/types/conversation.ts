@@ -286,6 +286,7 @@ export interface ConversationTurn {
   parentThreadId?: string
   /** Retained until every Item page has been loaded on demand. */
   summary?: { itemCount: number; nextCursor?: string }
+  detailOrigin?: { itemCount: number; itemIds: ReadonlySet<string> }
 }
 
 /** Supported input part types for turn/start */

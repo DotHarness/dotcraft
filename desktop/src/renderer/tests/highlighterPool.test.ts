@@ -4,19 +4,22 @@ import { createBackend, type BackendState, type HighlightBackend } from '../high
 import type {
   HighlightRequestMessage,
   HighlightResultMessage,
+  HighlightTask,
   WorkerRequestMessage,
   WorkerResponseMessage
 } from '../highlight/pool/protocol'
-import type { FileHighlightResult } from '../highlight/types'
+import type { DiffHighlightResult, FileHighlightResult } from '../highlight/types'
 
 const RESULT: FileHighlightResult = { lines: [[{ text: 'x' }]], highlighted: true }
 
+const DIFF_RESULT: DiffHighlightResult = { deletion: [], addition: RESULT.lines, highlighted: true }
+
 function controllableBackend(slots = 1): HighlightBackend & {
-  requests: HighlightRequestMessage[]
-  settle: () => Promise<void>
+  requests: HighlightTask[]
+  settle: (result?: FileHighlightResult) => Promise<void>
 } {
-  const pending: (() => void)[] = []
-  const requests: HighlightRequestMessage[] = []
+  const pending: ((result: FileHighlightResult) => void)[] = []
+  const requests: HighlightTask[] = []
   let busy = 0
 
   return {
@@ -31,17 +34,20 @@ function controllableBackend(slots = 1): HighlightBackend & {
       requests.push(request)
       busy++
       return new Promise<HighlightResultMessage>((resolve) => {
-        pending.push(() => {
+        pending.push((result) => {
           busy--
-          resolve({ type: 'result', id: request.id, requestType: 'file', result: RESULT })
+          resolve(request.type === 'file'
+            ? { type: 'result', id: request.id, requestType: 'file', result }
+            : { type: 'result', id: request.id, requestType: 'diff', result: DIFF_RESULT })
         })
       })
     },
-    settle: async () => {
-      while (pending.length > 0) pending.shift()?.()
+    settle: async (result = RESULT) => {
+      while (pending.length > 0) pending.shift()?.(result)
       await Promise.resolve()
       await Promise.resolve()
     },
+    terminateWorkers: vi.fn(),
     terminate: () => {}
   }
 }
@@ -101,18 +107,70 @@ describe('HighlighterPool', () => {
     expect(backend.requests).toHaveLength(2)
   })
 
-  it('evicts the oldest entry once the cache is full', async () => {
+  it('shares the 100-entry limit across files and diffs without sharing their keys', async () => {
     const backend = controllableBackend()
-    const pool = new HighlighterPool({ backend, cacheSize: 2 })
-
-    for (const key of ['a', 'b', 'c']) {
-      pool.requestFile({}, fileRequest(key), vi.fn())
+    const pool = new HighlighterPool({ backend })
+    for (let i = 0; i < 99; i++) {
+      pool.primeFile(fileRequest(String(i)))
       await backend.settle()
     }
+    const diff = { cacheKey: '0', name: 'a.ts', deletion: [], addition: [] }
+    pool.primeDiff(diff)
+    await backend.settle()
+    expect(pool.requestDiff({}, diff, vi.fn())).toBe(DIFF_RESULT)
+    expect(pool.peekFile('0')).toBe(RESULT)
 
+    pool.primeFile(fileRequest('new'))
+    await backend.settle()
+    expect(pool.getStats()).toMatchObject({ fileCacheSize: 99, diffCacheSize: 1 })
+    expect(pool.peekFile('1')).toBeUndefined()
+    expect(pool.peekDiff('0')).toBe(DIFF_RESULT)
+  })
+
+  it('evicts by bytes and delivers oversized results without displacing cached ones', async () => {
+    const backend = controllableBackend()
+    const pool = new HighlighterPool({ backend })
+    const large = { lines: [[{ text: 'a'.repeat(450 * 1024) }]], highlighted: true }
+    for (const key of ['a', 'b', 'c', 'd', 'e']) {
+      pool.primeFile(fileRequest(key))
+      await backend.settle(large)
+    }
     expect(pool.peekFile('a')).toBeUndefined()
-    expect(pool.peekFile('b')).toBe(RESULT)
-    expect(pool.peekFile('c')).toBe(RESULT)
+    expect(pool.peekFile('b')).toBe(large)
+
+    const oversized = { lines: [[{ text: 'a'.repeat(512 * 1024) }]], highlighted: true }
+    const receive = vi.fn()
+    pool.requestFile({}, fileRequest('oversized'), receive)
+    await backend.settle(oversized)
+    expect(receive).toHaveBeenCalledWith(oversized)
+    expect(pool.peekFile('oversized')).toBeUndefined()
+    expect(pool.getStats().fileCacheSize).toBe(4)
+  })
+
+  it('trims to the latest small results after 30s idle and clears them after 5min', async () => {
+    vi.useFakeTimers()
+    try {
+      const backend = controllableBackend()
+      const pool = new HighlighterPool({ backend })
+      for (const [key, size] of [['older', 80], ['recent', 80], ['large', 160]] as const) {
+        pool.primeFile(fileRequest(key))
+        await backend.settle({ lines: [[{ text: 'a'.repeat(size * 1024) }]], highlighted: true })
+      }
+
+      vi.advanceTimersByTime(30_000)
+      expect(pool.peekFile('large')).toBeUndefined()
+      expect(pool.peekFile('older')).toBeUndefined()
+      expect(pool.peekFile('recent')).toBeDefined()
+
+      vi.advanceTimersByTime(4 * 60_000)
+      expect(pool.requestFile({}, fileRequest('recent'), vi.fn())).toBeDefined()
+      vi.advanceTimersByTime(30_000)
+      expect(pool.peekFile('recent')).toBeDefined()
+      vi.advanceTimersByTime(270_000)
+      expect(pool.peekFile('recent')).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('dispatches work queued before the backend finished starting', async () => {
@@ -121,7 +179,7 @@ describe('HighlighterPool', () => {
     const readyPromise = new Promise<void>((resolve) => {
       resolveReady = () => { ready = true; resolve() }
     })
-    const requests: HighlightRequestMessage[] = []
+    const requests: HighlightTask[] = []
     const backend: HighlightBackend = {
       state: 'initialized',
       totalSlots: 1,
@@ -129,6 +187,7 @@ describe('HighlighterPool', () => {
       get freeSlots() { return ready ? 1 : 0 },
       workersFailed: false,
       ready: () => readyPromise,
+      terminateWorkers: vi.fn(),
       run: (request) => {
         requests.push(request)
         return Promise.resolve({ type: 'result', id: request.id, requestType: 'file', result: RESULT })
@@ -157,7 +216,12 @@ describe('HighlighterPool', () => {
     await backend.settle()
     expect(pool.peekFile('k')).toBe(RESULT)
 
+    const stale = vi.fn()
+    pool.requestFile({}, fileRequest('pending'), stale)
     pool.terminate()
+    await backend.settle()
+    expect(stale).not.toHaveBeenCalled()
+    expect(pool.peekFile('pending')).toBeUndefined()
     expect(pool.peekFile('k')).toBeUndefined()
 
     const onResult = vi.fn()
@@ -191,6 +255,7 @@ describe('HighlighterPool', () => {
       workersFailed: true,
       ready: () => Promise.resolve(),
       run: () => Promise.reject(new Error('boom')),
+      terminateWorkers: vi.fn(),
       terminate: () => {}
     }
     const pool = new HighlighterPool({ backend: failing })
@@ -241,7 +306,7 @@ class FakeWorker {
   }
 }
 
-describe('PoolBackend lazy spawning and idle termination', () => {
+describe('HighlighterPool lazy spawning and idle termination', () => {
   it('defaults to 2 slots, spawns workers lazily, and reclaims them after idle timeout', async () => {
     vi.useFakeTimers()
     const originalWorker = globalThis.Worker
@@ -260,35 +325,43 @@ describe('PoolBackend lazy spawning and idle termination', () => {
       await backend.ready()
       expect(workers).toHaveLength(0)
 
-      const first = backend.run({ type: 'file', id: 1, request: fileRequest('a') })
+      const pool = new HighlighterPool({ backend })
+      const request = (key: string) => new Promise<FileHighlightResult>((resolve) => {
+        pool.requestFile({}, fileRequest(key), resolve)
+      })
+      const first = request('a')
       await vi.waitFor(() => expect(workers[0]?.pending).toHaveLength(1))
       expect(workers).toHaveLength(1)
 
-      const second = backend.run({ type: 'file', id: 2, request: fileRequest('b') })
+      const second = request('b')
       await vi.waitFor(() => expect(workers[1]?.pending).toHaveLength(1))
       expect(workers).toHaveLength(2)
 
-      const third = backend.run({ type: 'file', id: 3, request: fileRequest('c') })
+      const third = request('c')
       workers[0].completeNext()
-      await expect(first).resolves.toMatchObject({ type: 'result', requestType: 'file' })
+      await expect(first).resolves.toBe(RESULT)
       await vi.waitFor(() => expect(workers[0].pending).toHaveLength(1))
       expect(workers).toHaveLength(2)
 
       workers[1].completeNext()
+      await expect(second).resolves.toBe(RESULT)
+      vi.advanceTimersByTime(30_000)
+      expect(workers[0].terminated).toBe(false)
       workers[0].completeNext()
-      await expect(second).resolves.toMatchObject({ type: 'result', requestType: 'file' })
-      await expect(third).resolves.toMatchObject({ type: 'result', requestType: 'file' })
+      await expect(third).resolves.toBe(RESULT)
 
-      vi.advanceTimersByTime(3 * 60 * 1000)
+      vi.advanceTimersByTime(29_999)
+      expect(workers[1].terminated).toBe(false)
+      vi.advanceTimersByTime(1)
       expect(workers[0].terminated).toBe(true)
       expect(workers[1].terminated).toBe(true)
 
-      const fourth = backend.run({ type: 'file', id: 4, request: fileRequest('d') })
+      const fourth = request('d')
       await vi.waitFor(() => expect(workers[2]?.pending).toHaveLength(1))
       expect(workers).toHaveLength(3)
       workers[2].completeNext()
-      await expect(fourth).resolves.toMatchObject({ type: 'result', requestType: 'file' })
-      backend.terminate()
+      await expect(fourth).resolves.toBe(RESULT)
+      pool.terminate()
     } finally {
       globalThis.Worker = originalWorker
       vi.useRealTimers()

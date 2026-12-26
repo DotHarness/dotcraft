@@ -308,36 +308,19 @@ export function ComposerShell({
       )}
       <div data-composer-card-layer style={{ position: 'relative' }}>
         {topAccessoryVisible && (
-          <div
-            ref={topAccessoryRef}
-            data-testid="composer-top-accessory-overlay"
-            style={{
-              position: 'absolute',
-              insetInline: 0,
-              bottom: 'calc(100% - 1px)',
-              zIndex: 0,
-              pointerEvents: 'none'
-            }}
-          >
+          <div ref={topAccessoryRef} data-composer-top-accessory className={css.topAccessory}>
             {topAccessory}
           </div>
         )}
         <div
           data-composer-card
           data-floating-inline={floatingChat.active && !showToolbar ? 'true' : undefined}
-          className={adaptiveToolbar ? css.adaptiveCard : undefined}
+          className={adaptiveToolbar ? `${css.card} ${css.adaptiveCard}` : css.card}
           style={{
-            position: 'relative',
-            zIndex: 1,
             ['--composer-overlay-inset' as string]:
               `${COMPOSER_CARD_INLINE_PADDING + COMPOSER_CARD_BORDER}px`,
             border: `${COMPOSER_CARD_BORDER}px solid var(--composer-input-rest-border)`,
-            borderRadius: '20px',
-            background: 'var(--composer-input-background)',
-            padding: `10px ${COMPOSER_CARD_INLINE_PADDING}px 8px`,
-            boxShadow: topAccessoryVisible
-              ? 'var(--composer-input-shadow), inset 0 1px 0 var(--composer-top-accessory-separator)'
-              : 'var(--composer-input-shadow)'
+            padding: `10px ${COMPOSER_CARD_INLINE_PADDING}px 8px`
           }}
           onDragOver={onDragOver}
           onDragLeave={onDragLeave}

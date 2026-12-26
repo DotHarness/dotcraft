@@ -1,0 +1,10 @@
+.flow,
+.batch {
+  display: flex;
+  flex-direction: column;
+}
+
+.batch {
+  flex: none;
+  gap: inherit;
+}

@@ -15,6 +15,11 @@
   transition: translate 90ms linear, rotate 160ms ease-out;
 }
 
+/* Only the stage and listening indicator use the per-frame level, not the SVG artwork. */
+.composer-mascot-character-stage > * {
+  --mascot-voice-level: initial;
+}
+
 .composer-mascot-listen {
   --mascot-listen-color: color-mix(in oklab, var(--mascot-energy-accent) 55%, var(--dca-theme-ink));
   position: absolute;

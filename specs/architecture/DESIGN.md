@@ -1548,10 +1548,10 @@ and state already say.
   hairline-divided rows. A comment row shows its file reference, side, and line on
   one secondary line above the text; annotation rows lead with a tertiary ordinal.
   Row actions appear on hover or focus.
-- Composer-adjacent activity docks use `--background-activity-dock-background`,
-  close to the composer background with soft translucency; attached to the
-  composer, they omit the bottom border on the shared edge, and the composer draws
-  a `--composer-top-accessory-separator` hairline there.
+- Activity docks use the opaque `--background-activity-dock-background` surface.
+  The transcript fades toward the composer behind the dock. The attached
+  composer uses `--composer-attached-background` and draws the shared edge
+  with a single `--composer-top-accessory-separator` hairline.
 
 ## Conversation
 
@@ -1625,9 +1625,10 @@ A turn with no bubble, started because a background task ended or a subagent sen
 activity header hidden while running just like an ordinary turn and opens its process with the wake line
 described below: a 16px icon of the task's kind (terminal for a command, the workflow glyph) or a subagent's
 own avatar, 6px before one ellipsized line naming the task and how it ended (or only the subagent when it sent
-a message), set as a tool row with tool-row spacing and opening the task as a quiet action. A woken turn with
-nothing to fold keeps that wake line above its reply. Once the process folds, or the turn is stopped, the
-timing header appears on the activity boundary with the 16px origin icon 6px before the timing label, folding
+a message), with tool-row spacing. On a clickable line, the icon and label lift to `--text-primary` on
+hover or keyboard focus. A static line stays dimmed. A woken turn with nothing to fold keeps that line
+above its reply. Once the process folds, or the turn is stopped, the timing header appears on the activity
+boundary with the 16px origin icon 6px before the timing label, folding
 the wake line with the rest of the process so it stays readable when expanded. On hover the icon and timing
 name the origin. The icon still opens the task, while the timing toggles the disclosure. The boundary keeps
 its single row, so a woken turn reads as a peer of the turn above it.
