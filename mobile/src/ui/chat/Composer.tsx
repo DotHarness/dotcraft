@@ -1,13 +1,16 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
-import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Keyboard, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { sendDraft, type SendFailure } from '../../core/attachments'
 import { fuzzyFilter } from '../../core/fuzzyMatch'
+import type { DictationError } from '../../core/dictation'
 import type { CompactionResult } from '../../core/projectConnection'
+import type { Transcriber } from '../../core/transcribers'
 import {
   chooseEntry,
   draftPieces,
   editText,
   EMPTY_DRAFT,
+  insertSpeech,
   isEmptyDraft,
   matchingEntries,
   referencePicker,
@@ -17,17 +20,36 @@ import {
   type ReferenceEntry,
 } from '../../core/draft'
 import { useI18n } from '../../i18n'
+import type { MessageId } from '../../i18n/messages/en'
 import { pickFile, pickPhotos } from '../../platform/attachmentPicker'
 import { Icon, StopGlyph } from '../icons'
 import { Spinner, Txt } from '../parts'
 import { type, useTheme } from '../theme'
 import { AddMenu } from './AddMenu'
 import { ComposerAttachments } from './ComposerAttachments'
+import { DictationControls } from './DictationControls'
 import { ReferencePicker, type ComposerAction } from './ReferencePicker'
+import { TranscriberSheet } from './TranscriberSheet'
+import { finishRecording, type VoiceInput } from './useVoiceInput'
 
 export interface PendingSend {
   draft: MessageDraft
   sent: Promise<void>
+}
+
+const DICTATION_ERROR: Record<DictationError, MessageId> = {
+  signIn: 'dictation.signIn',
+  apiKey: 'dictation.apiKey',
+  usageLimit: 'dictation.usageLimit',
+  network: 'dictation.network',
+  failed: 'dictation.failed',
+  blocked: 'dictation.blocked',
+  microphone: 'dictation.microphone',
+}
+
+interface ComposerNotice {
+  text: string
+  action?: { label: string; disabled?: boolean; run: () => void }
 }
 
 function SendButton({ label, disabled, busy, onPress }: { label: string; disabled: boolean; busy: boolean; onPress: () => void }) {
@@ -56,6 +78,7 @@ export function Composer({
   pendingSend,
   onPendingSettled,
   onDraftChange,
+  voice,
   canSend,
   canAttachFiles,
   canPlan,
@@ -74,6 +97,7 @@ export function Composer({
   pendingSend?: PendingSend
   onPendingSettled?: () => void
   onDraftChange?: (draft: MessageDraft) => void
+  voice: VoiceInput
   canSend: boolean
   canAttachFiles: boolean
   canPlan: boolean
@@ -92,9 +116,16 @@ export function Composer({
   const [sending, setSending] = useState(pendingSend !== undefined)
   const [notice, setNotice] = useState<{ text: string; retry: boolean } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [choosingService, setChoosingService] = useState(false)
+  const { dictation } = voice
+  const current = useSyncExternalStore(dictation.subscribe, dictation.getState)
+  const awaitingConnection = current.phase === 'failed' && current.error === 'network' && !voice.connected
+  const speech = awaitingConnection ? { ...current, phase: 'transcribing' as const, error: null } : current
+  const dictating = speech.phase === 'recording' || speech.phase === 'transcribing'
+  const shown = dictating ? insertSpeech(draft, speech.at, speech.text).draft : draft
   const input = useRef<TextInput>(null)
   const empty = isEmptyDraft(draft)
-  const match = referencePicker(draft, cursor ?? draft.text.length)
+  const match = dictating ? null : referencePicker(draft, cursor ?? draft.text.length)
   const matches = match ? matchingEntries(references, match) : []
 
   useEffect(() => {
@@ -106,9 +137,12 @@ export function Composer({
     return () => hidden.remove()
   }, [])
 
+  useEffect(() => () => finishRecording(dictation), [dictation])
+
   const update = (next: (current: MessageDraft) => MessageDraft) => {
     setDraft(next)
     setNotice(null)
+    if (speech.phase === 'idle' && speech.error) dictation.cancel()
   }
 
   const place = ({ draft: next, cursor: at }: DraftEdit) => {
@@ -143,15 +177,34 @@ export function Composer({
     }
   }, [pendingSend])
 
-  async function submit() {
-    const submitted = draft
+  async function submit(submitted = draft) {
+    dictation.cancel()
     setSending(true)
     setNotice(null)
-    if (clearOnSend) {
-      setDraft(EMPTY_DRAFT)
-      setCursor(null)
-    }
+    setDraft(clearOnSend ? EMPTY_DRAFT : submitted)
+    if (clearOnSend) setCursor(null)
     settle(submitted, await sendDraft(submitted, onSend))
+  }
+
+  const insertDictation = useEffectEvent(() => {
+    const { phase, at, text, send } = dictation.getState()
+    if (phase !== 'done') return
+    const spoken = insertSpeech(draft, at, text)
+    if (send && canSend && !isEmptyDraft(spoken.draft)) return void submit(spoken.draft)
+    dictation.cancel()
+    if (text) place(spoken)
+  })
+
+  useEffect(() => {
+    queueMicrotask(() => insertDictation())
+    return dictation.subscribe(() => insertDictation())
+  }, [dictation])
+
+  const dictate = (transcriber: Transcriber | null) => {
+    if (!transcriber) return setChoosingService(true)
+    Keyboard.dismiss()
+    setNotice(null)
+    void dictation.start(transcriber, cursor ?? draft.text.length)
   }
 
   async function attach(pick: () => Promise<void>) {
@@ -233,6 +286,14 @@ export function Composer({
     input.current?.focus()
   }
 
+  const shownNotice = ((): ComposerNotice | null => {
+    if (notice) return { text: notice.text, action: notice.retry ? { label: t('composer.retry'), disabled: sending || !canSend, run: () => void submit() } : undefined }
+    if (!speech.error) return null
+    const text = t(DICTATION_ERROR[speech.error])
+    if (speech.phase === 'failed') return { text, action: { label: t('composer.retry'), disabled: !voice.connected, run: () => void dictation.retry() } }
+    return { text, action: speech.error === 'blocked' ? { label: t('dictation.openSettings'), run: () => void Linking.openSettings() } : undefined }
+  })()
+
   return (
     <View style={styles.wrap}>
       {matches.length + matchedActions.length > 0 ? (
@@ -242,23 +303,23 @@ export function Composer({
           onChoose={choose}
         />
       ) : null}
-      {notice ? (
+      {shownNotice ? (
         <View accessibilityRole="alert" style={[styles.notice, { borderColor: colors.failureBorder, backgroundColor: colors.failureFill }]}>
           <Icon name="circleAlert" size={16} color={colors.error} />
           <Txt variant="meta" accessibilityLiveRegion="polite" style={styles.noticeText}>
-            {notice.text}
+            {shownNotice.text}
           </Txt>
-          {notice.retry ? (
+          {shownNotice.action ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('composer.retry')}
-              disabled={sending || !canSend}
+              accessibilityLabel={shownNotice.action.label}
+              disabled={shownNotice.action.disabled}
               hitSlop={10}
-              onPress={() => void submit()}
-              style={({ pressed }) => [styles.noticeAction, (pressed || sending || !canSend) && styles.noticeDimmed]}
+              onPress={shownNotice.action.run}
+              style={({ pressed }) => [styles.noticeAction, (pressed || shownNotice.action?.disabled) && styles.noticeDimmed]}
             >
               <Txt variant="meta" style={styles.noticeRetry}>
-                {t('composer.retry')}
+                {shownNotice.action.label}
               </Txt>
             </Pressable>
           ) : null}
@@ -284,7 +345,9 @@ export function Composer({
           ref={input}
           multiline
           numberOfLines={Platform.OS === 'web' ? 2 : undefined}
+          value={Platform.OS === 'web' ? shown.text : undefined}
           autoFocus={autoFocus}
+          editable={!dictating}
           selection={selection}
           onChangeText={(value) => {
             const edited = editText(draft, value)
@@ -301,7 +364,7 @@ export function Composer({
           accessibilityLabel={t('composer.message')}
           style={[type.text, styles.input, { color: colors.textPrimary }]}
         >
-          {draftPieces(draft).map((piece, index) =>
+          {draftPieces(shown).map((piece, index) =>
             piece.type === 'text' ? (
               piece.value
             ) : (
@@ -311,48 +374,57 @@ export function Composer({
             ),
           )}
         </TextInput>
-        <View style={styles.bar}>
-          <View style={styles.controls}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('composer.add')}
-              onPress={() => {
-                Keyboard.dismiss()
-                setMenuOpen(true)
-              }}
-              hitSlop={4}
-              style={({ pressed }) => [styles.round, pressed && { backgroundColor: colors.roundFill }]}
-            >
-              <Icon name="plus" size={22} color={colors.textPrimary} />
-            </Pressable>
-            {planMode && canPlan ? (
+        {dictating ? (
+          <DictationControls
+            speech={speech}
+            send={<SendButton label={t('composer.send')} disabled={!canSend || speech.phase === 'transcribing'} busy={speech.send} onPress={() => void dictation.finish(true)} />}
+            onCancel={() => dictation.cancel()}
+            onFinish={() => void dictation.finish()}
+          />
+        ) : (
+          <View style={styles.bar}>
+            <View style={styles.controls}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t('composer.planOff')}
-                onPress={() => void switchPlan(false)}
-                style={({ pressed }) => [styles.plan, { backgroundColor: pressed ? colors.roundFillPressed : colors.roundFill }]}
+                accessibilityLabel={t('composer.add')}
+                onPress={() => {
+                  Keyboard.dismiss()
+                  setMenuOpen(true)
+                }}
+                hitSlop={4}
+                style={({ pressed }) => [styles.round, pressed && { backgroundColor: colors.roundFill }]}
               >
-                <Icon name="listChecks" size={16} color={colors.textPrimary} />
-                <Text style={[type.body, styles.planLabel, { color: colors.textPrimary }]}>{t('composer.plan')}</Text>
-                <Icon name="x" size={14} color={colors.textSecondary} strokeWidth={2} />
+                <Icon name="plus" size={22} color={colors.textPrimary} />
+              </Pressable>
+              {controls}
+            </View>
+            {voice.transcribers.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('dictation.start')}
+                disabled={!canSend || sending || speech.phase === 'starting'}
+                onPress={() => dictate(voice.transcriber)}
+                hitSlop={4}
+                style={({ pressed }) => [styles.round, pressed && { backgroundColor: colors.roundFill }]}
+              >
+                <Icon name="mic" size={20} color={canSend ? colors.textPrimary : colors.textDimmed} />
               </Pressable>
             ) : null}
-            {controls}
+            {running && empty ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('composer.stop')}
+                disabled={!canSend}
+                onPress={onStop}
+                style={[styles.stop, { backgroundColor: canSend ? colors.textPrimary : colors.sendDisabled }]}
+              >
+                <StopGlyph size={13} color={canSend ? colors.bgPrimary : colors.textDimmed} />
+              </Pressable>
+            ) : (
+              <SendButton label={t('composer.send')} disabled={empty || !canSend} busy={sending} onPress={() => void submit()} />
+            )}
           </View>
-          {running && empty ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('composer.stop')}
-              disabled={!canSend}
-              onPress={onStop}
-              style={[styles.stop, { backgroundColor: canSend ? colors.textPrimary : colors.sendDisabled }]}
-            >
-              <StopGlyph size={13} color={canSend ? colors.bgPrimary : colors.textDimmed} />
-            </Pressable>
-          ) : (
-            <SendButton label={t('composer.send')} disabled={empty || !canSend} busy={sending} onPress={() => void submit()} />
-          )}
-        </View>
+        )}
       </View>
       <AddMenu
         visible={menuOpen}
@@ -363,6 +435,17 @@ export function Composer({
         onPhoto={() => void addPhotos()}
         onFile={() => void addFile()}
         onPlanMode={(on) => void switchPlan(on)}
+      />
+      <TranscriberSheet
+        visible={choosingService}
+        transcribers={voice.transcribers}
+        selected={voice.transcriber}
+        onClose={() => setChoosingService(false)}
+        onChoose={(transcriber) => {
+          setChoosingService(false)
+          voice.choose(transcriber)
+          dictate(transcriber)
+        }}
       />
     </View>
   )
@@ -394,8 +477,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   controls: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
   round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  plan: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingLeft: 9, paddingRight: 8, borderRadius: 16 },
-  planLabel: { fontWeight: '500' },
   stop: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 })

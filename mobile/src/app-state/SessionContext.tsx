@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router'
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import type { ComputerLink } from '../core/computerLink'
+import type { Microphone } from '../core/dictation'
 import type { MobileSession } from '../core/session'
 import type { ComputerState, MobileState } from '../core/state'
 import { selectStore } from '../core/selection'
@@ -36,6 +37,10 @@ function useRuntime(): AppRuntime {
 
 export function useSession(): MobileSession {
   return useRuntime().session
+}
+
+export function useMicrophone(): Microphone {
+  return useRuntime().microphone
 }
 
 export function useDemo(): DemoHooks | null {

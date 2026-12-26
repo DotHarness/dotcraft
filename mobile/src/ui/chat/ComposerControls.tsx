@@ -43,7 +43,7 @@ export function defaultModel(models: ProjectModels | undefined, providerId: stri
   return models.catalogs[providerId]?.find((item) => item.isDefault)?.id ?? null
 }
 
-function OptionRow({
+export function OptionRow({
   icon,
   label,
   description,

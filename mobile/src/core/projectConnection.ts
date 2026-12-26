@@ -41,6 +41,7 @@ import { applyChange, changesWorkspaceApproval, workspaceApprovalOf, type Config
 import { chatKey, NO_SIGNALS, type ChatSignals, type ChatSummary, type ComputerAction, type ComputerState, type PendingRequest, type ProjectModels } from './state'
 import type { Store } from './store'
 import { todoPlanOf } from './todoCard'
+import { readyTranscribers } from './transcribers'
 
 const PHONE_IDENTITY = { channelName: 'dotcraft-desktop', userId: 'local' }
 
@@ -214,6 +215,7 @@ export class ProjectConnection {
     const tasks = new BackgroundTaskSync(client, this.projectId, this.store)
     this.tasks = tasks
     await Promise.all([this.loadThreads(client), this.loadApprovalDefault(client).catch(() => undefined)])
+    void this.loadTranscribers(client).catch(() => undefined)
     if (this.client !== client || this.closing) throw new NotConnectedError()
     this.readyValue = true
     const open = this.options.openThreads()
@@ -234,7 +236,7 @@ export class ProjectConnection {
     await client?.stop()
   }
 
-  private requireClient(): DotCraftWireClient {
+  requireClient(): DotCraftWireClient {
     if (!this.client || !this.readyValue) throw new NotConnectedError()
     return this.client
   }
@@ -335,10 +337,12 @@ export class ProjectConnection {
       this.contextChanged(params.threadId, systemEventUpdate(params))
       if (params.threadId) this.signal(params.threadId, (signals) => systemEventSignals(signals, params))
     })
-    on('provider/auth/usage/updated', (params) =>
-      this.store.dispatch({ type: 'usage', projectId: this.projectId, providerId: params.providerId, usage: providerUsage(params) }),
-    )
+    on('provider/auth/usage/updated', (params) => {
+      this.store.dispatch({ type: 'usage', projectId: this.projectId, providerId: params.providerId, usage: providerUsage(params) })
+      void this.loadTranscribers(client).catch(() => undefined)
+    })
     on('config/changed', ({ regions }) => {
+      if (regions?.includes('providers')) void this.loadTranscribers(client).catch(() => undefined)
       if (changesWorkspaceApproval(regions)) void this.loadApprovalDefault(client).catch(() => undefined)
     })
   }
@@ -454,6 +458,12 @@ export class ProjectConnection {
     if (!client.initializeResult?.capabilities?.workspaceConfigManagement) return
     const { config } = await client.request('config/read', {})
     this.store.dispatch({ type: 'approvalDefault', projectId: this.projectId, policy: workspaceApprovalOf(config) })
+  }
+
+  private async loadTranscribers(client: DotCraftWireClient): Promise<void> {
+    if (!client.initializeResult?.capabilities?.transcription) return
+    const transcribers = readyTranscribers(await client.request('provider/list', {}))
+    if (this.client === client) this.store.dispatch({ type: 'transcribers', projectId: this.projectId, transcribers })
   }
 
   async refresh(): Promise<void> {

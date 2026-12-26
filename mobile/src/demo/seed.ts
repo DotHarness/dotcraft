@@ -482,7 +482,8 @@ const PROVIDERS: FakeProvider[] = [
   {
     id: 'studio',
     displayName: 'Studio Gateway',
-    authMethod: 'subscriptionOAuth',
+    authMethod: 'chatgptOAuth',
+    transcribes: true,
     models: [
       {
         id: 'atlas-2',

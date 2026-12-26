@@ -3,9 +3,11 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useMobileState, useSession } from '../../app-state/SessionContext'
 import { computerStatus, THEME_PREFERENCES, type ComputerState, type ThemePreference } from '../../core/state'
+import { chosenTranscriber, computerTranscribers } from '../../core/transcribers'
 import { appVersion } from '../../platform/device'
 import { LOCALE_NAMES, SUPPORTED_LOCALES, useI18n } from '../../i18n'
 import type { MessageId } from '../../i18n/messages/en'
+import { TranscriberSheet } from '../chat/TranscriberSheet'
 import { Icon } from '../icons'
 import { Hero, Screen, ScrollArea, TopBar } from '../layout'
 import { BackButton, PhoneButton, RowChevron, Section, Txt, useStatusLabel } from '../parts'
@@ -80,6 +82,12 @@ export function SettingsScreen() {
   const addComputer = useAddComputer()
   const [removing, setRemoving] = useState<string | null>(null)
   const [picking, setPicking] = useState<'theme' | 'language' | null>(null)
+  const [voiceComputer, setVoiceComputer] = useState<string | null>(null)
+  const voices = state.order.flatMap((id) => {
+    const { computer, models } = state.computers[id]
+    const transcribers = computerTranscribers(models)
+    return transcribers.length > 1 ? [{ id, name: computer.name, transcribers, chosen: chosenTranscriber(transcribers, computer.transcriberId) }] : []
+  })
   const target = removing ? state.computers[removing]?.computer : undefined
 
   return (
@@ -121,6 +129,20 @@ export function SettingsScreen() {
             trail={<RowChevron />}
           />
         </Section>
+        {voices.length > 0 ? (
+          <Section title={t('voice.title')}>
+            {voices.map(({ id, name, chosen }) => (
+              <Row
+                key={id}
+                onPress={() => setVoiceComputer(id)}
+                lead={<Icon name="mic" size={20} color={colors.textSecondary} strokeWidth={1.7} />}
+                title={t('voice.service')}
+                meta={[state.order.length > 1 ? name : null, chosen?.name ?? t('voice.unset')].filter(Boolean).join(' · ')}
+                trail={<RowChevron />}
+              />
+            ))}
+          </Section>
+        ) : null}
         <Section title={t('settings.about')}>
           <View style={styles.versionRow}>
             <Txt style={styles.grow}>{t('settings.version')}</Txt>
@@ -168,6 +190,19 @@ export function SettingsScreen() {
           ))}
         </View>
       </SheetLayer>
+      {voices.map(({ id, transcribers, chosen }) => (
+        <TranscriberSheet
+          key={id}
+          visible={voiceComputer === id}
+          transcribers={transcribers}
+          selected={chosen}
+          onClose={() => setVoiceComputer(null)}
+          onChoose={(transcriber) => {
+            session.computer(id)?.chooseTranscriber(transcriber.id)
+            setVoiceComputer(null)
+          }}
+        />
+      ))}
       <ConfirmSheet
         visible={Boolean(target)}
         title={t('remove.title', { computer: target?.name ?? '' })}

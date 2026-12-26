@@ -1,6 +1,7 @@
 import type { AppRuntime } from '../app-state/runtime'
 import { MobileSession } from '../core/session'
 import { FakeComputer } from './fakeComputer'
+import { fakeMicrophone } from './fakeMicrophone'
 import { FakeNetwork } from './fakeNetwork'
 import { MemoryCredentials, MemoryStorage, pairedRecord } from './memory'
 import { buildBoxSeed, createStudio, DEMO_CREDENTIAL, pairingUrl, STUDIO_FINGERPRINT } from './seed'
@@ -77,6 +78,7 @@ export function createDemoRuntime(): AppRuntime {
 
   return {
     session,
+    microphone: fakeMicrophone,
     locale: query.get('lang') ?? undefined,
     demo: {
       scanPayload() {
