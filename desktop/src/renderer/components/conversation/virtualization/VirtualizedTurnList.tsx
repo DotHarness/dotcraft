@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
+  useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
   type JSX, type ReactNode, type Ref
 } from 'react'
 import type { TranscriptScrollController } from '../../../hooks/useAutoScroll'
@@ -29,6 +29,7 @@ interface VirtualizedTurnListProps<TEntry extends TurnVirtualEntry> {
   entries: readonly TEntry[]
   scrollController: TranscriptScrollController
   renderEntry: (entry: TEntry, index: number) => ReactNode
+  onWindowStart?: (entry: TEntry) => void
   handleRef?: Ref<VirtualizedTurnListHandle>
   editingKey?: string
   responseHosts?: ReadonlyMap<string, string>
@@ -46,7 +47,7 @@ function rangeAt(layout: TurnVirtualLayout, distanceFromBottomPx: number, viewpo
 }
 
 export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
-  cacheKey, entries, scrollController, renderEntry, handleRef, editingKey, responseHosts
+  cacheKey, entries, scrollController, renderEntry, handleRef, editingKey, responseHosts, onWindowStart
 }: VirtualizedTurnListProps<TEntry>): JSX.Element {
   const root = useRef<HTMLDivElement>(null)
   const [saved] = useState(() => savedTurnWindow(cacheKey))
@@ -90,6 +91,10 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
   }
   const { startIndex, endIndex } = range
   const indices = useRetainedTurns(root, layout, range, editingKey)
+  const firstMounted = entries[indices[0]]
+  useEffect(() => {
+    if (firstMounted && !pending.current) onWindowStart?.(firstMounted)
+  }, [firstMounted, onWindowStart])
 
   function captureAnchor(scroll: HTMLElement, snapshot: TurnVirtualLayout, range: TurnVirtualRange, start: number): void {
     const end = start + scroll.clientHeight

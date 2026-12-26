@@ -3,7 +3,7 @@ import type { AppServerConnectionSource } from '../../../../shared/appServerBoun
 import { useConnectionStore } from '../../../stores/connectionStore'
 import { useThreadStore } from '../../../stores/threadStore'
 import { getThreadConnection } from '../../../stores/threadConnectionStore'
-import type { ConversationItem, ConversationTurn, ThreadImageRef } from '../../../types/conversation'
+import type { ConversationItem, ConversationTurn, ThreadImageRef, UserMessageImageRef } from '../../../types/conversation'
 import { projectInputParts } from '../../../utils/inputPresentation'
 import { isVisibleUserMessage } from '../../../utils/visibleUserMessage'
 import { isWorkspaceImagePath, replyMessageImages } from './replyImages'
@@ -51,91 +51,75 @@ export interface GalleryImage {
 
 export const ConversationImagesContext = createContext<(() => GalleryImage[]) | null>(null)
 
-const MAX_IMAGE_DATA_URL_CACHE = 64
-const localImageDataUrls = new Map<string, string>()
-const threadImageDataUrls = new Map<string, string>()
+const imageReads = new Map<string, Promise<string>>()
 
-function getCachedLru(cache: Map<string, string>, key: string): string | undefined {
-  const value = cache.get(key)
-  if (value === undefined) return undefined
-  cache.delete(key)
-  cache.set(key, value)
-  return value
+function readImage(key: string, read: () => Promise<string>): Promise<string> {
+  const existing = imageReads.get(key)
+  if (existing) return existing
+  const request = read()
+  imageReads.set(key, request)
+  const release = (): void => { imageReads.delete(key) }
+  void request.then((src) => {
+    if (src.length <= 64 * 1024 && imageReads.size <= 16) setTimeout(release, 5000)
+    else release()
+  }, release)
+  return request
 }
 
-function setCachedLru(cache: Map<string, string>, key: string, value: string): void {
-  cache.delete(key)
-  cache.set(key, value)
-  while (cache.size > MAX_IMAGE_DATA_URL_CACHE) {
-    const oldest = cache.keys().next().value
-    if (oldest === undefined) break
-    cache.delete(oldest)
-  }
+function imageReadKey(scope: ImageReadScope, ...coordinates: (string | number)[]): string {
+  return JSON.stringify([scope.source?.connectionKey, scope.source?.connectionId, scope.workspacePath, ...coordinates])
 }
 
-function imageCacheKey(path: string, scope: ImageReadScope): string {
-  return JSON.stringify([scope.source?.connectionKey, scope.source?.connectionId, scope.workspacePath, path])
+function threadImageKey(ref: ThreadImageRef & { threadId: string }, scope: ImageReadScope): string {
+  return imageReadKey(scope, ref.threadId, ref.turnId, ref.itemId, ref.index)
 }
 
-function threadImageCacheKey(ref: ThreadImageRef & { threadId: string }, scope?: ImageReadScope): string {
-  return JSON.stringify([
-    scope?.source?.connectionKey,
-    scope?.source?.connectionId,
-    ref.threadId,
-    ref.turnId,
-    ref.itemId,
-    ref.index
-  ])
-}
-
-function cachedLocalImageDataUrl(path: string, scope: ImageReadScope): string | undefined {
-  return getCachedLru(localImageDataUrls, imageCacheKey(path, scope))
+export function galleryImageSourceKey(image: GalleryImage): string {
+  if (image.src) return image.src
+  const ref = image.threadImageRef
+  const scope = image.scope ?? attachmentImageScope(ref?.threadId)
+  if (ref) return threadImageKey(ref, scope)
+  return image.localPath ? imageReadKey(scope, image.localPath) : image.key
 }
 
 export async function loadScopedImageDataUrl(path: string, scope: ImageReadScope): Promise<string> {
   if (!scope.source && scope.workspacePath && !isWorkspaceImagePath(path, scope.workspacePath)) {
     throw new Error('Image belongs to a different workspace.')
   }
-  const key = imageCacheKey(path, scope)
-  const cached = getCachedLru(localImageDataUrls, key)
-  if (cached) return cached
-  const { dataUrl } = await window.api.workspace.readImageAsDataUrl({ path, source: scope.source, workspacePath: scope.workspacePath })
-  if (!dataUrl) throw new Error('Image is unavailable.')
-  setCachedLru(localImageDataUrls, key, dataUrl)
-  return dataUrl
+  return readImage(imageReadKey(scope, path), async () => {
+    const { dataUrl } = await window.api.workspace.readImageAsDataUrl({ path, source: scope.source, workspacePath: scope.workspacePath })
+    if (!dataUrl) throw new Error('Image is unavailable.')
+    return dataUrl
+  })
 }
 
-export async function loadThreadImageDataUrl(
+export function loadThreadImageDataUrl(
   ref: ThreadImageRef & { threadId: string },
-  scope?: ImageReadScope
+  scope = attachmentImageScope(ref.threadId)
 ): Promise<string> {
-  const effectiveScope = scope ?? attachmentImageScope(ref.threadId)
-  const key = threadImageCacheKey(ref, effectiveScope)
-  const cached = getCachedLru(threadImageDataUrls, key)
-  if (cached) return cached
-  const params = {
-    threadId: ref.threadId,
-    turnId: ref.turnId,
-    itemId: ref.itemId,
-    index: ref.index
-  }
-  const response = (effectiveScope.source
-    ? await window.api.appServer.sendConnectionRequest(
-      effectiveScope.source.connectionKey,
-      'thread/image/read',
-      params,
-      undefined,
-      { connectionId: effectiveScope.source.connectionId }
-    )
-    : await window.api.appServer.sendRequest('thread/image/read', params)) as {
-    dataBase64?: string
-    mediaType?: string
-  }
-  const dataBase64 = response?.dataBase64?.trim()
-  if (!dataBase64) throw new Error('Image is unavailable.')
-  const dataUrl = `data:${response.mediaType?.trim() || ref.mediaType || 'image/png'};base64,${dataBase64}`
-  setCachedLru(threadImageDataUrls, key, dataUrl)
-  return dataUrl
+  return readImage(threadImageKey(ref, scope), async () => {
+    const params = {
+      threadId: ref.threadId,
+      turnId: ref.turnId,
+      itemId: ref.itemId,
+      index: ref.index
+    }
+    const response = (scope.source
+      ? await window.api.appServer.sendConnectionRequest(
+        scope.source.connectionKey,
+        'thread/image/read',
+        params,
+        undefined,
+        { connectionId: scope.source.connectionId }
+      )
+      : await window.api.appServer.sendRequest('thread/image/read', params)) as {
+      dataBase64?: string
+      mediaType?: string
+    }
+    const dataBase64 = response?.dataBase64?.trim()
+    if (!dataBase64) throw new Error('Image is unavailable.')
+    return `data:${response.mediaType?.trim() || ref.mediaType || 'image/png'};base64,${dataBase64}`
+  })
 }
 
 export function loadLocalImageDataUrl(path: string, threadId?: string, workspacePath?: string): Promise<string> {
@@ -211,7 +195,6 @@ export function toolOutputImages(
       const effectiveScope = scope ?? attachmentImageScope(effectiveThreadId)
       return [{
         key: toolOutputImageKey(item.id, index),
-        src: getCachedLru(threadImageDataUrls, threadImageCacheKey(ref, effectiveScope)),
         threadImageRef: ref,
         scope: effectiveScope
       }]
@@ -242,7 +225,6 @@ export function generatedImage(
     const effectiveScope = scope ?? attachmentImageScope(effectiveThreadId)
     return {
       key: toolOutputImageKey(item.id, 0),
-      src: getCachedLru(threadImageDataUrls, threadImageCacheKey(ref, effectiveScope)),
       threadImageRef: ref,
       scope: effectiveScope,
       revealPath: generatedImageLocalPath(item, localFiles)
@@ -258,15 +240,22 @@ function generatedImageLocalPath(item: ConversationItem, localFiles: boolean): s
 
 function userMessageImages(item: ConversationItem, localFiles: boolean, scope?: ImageReadScope): GalleryImage[] {
   const projected = item.nativeInputParts ? projectInputParts(item.nativeInputParts) : null
-  const dataUrls = projected?.imageDataUrls ?? item.imageDataUrls ?? []
-  const refs = projected?.images ?? item.images ?? []
+  return attachmentImages(item.id, projected?.imageDataUrls ?? item.imageDataUrls, projected?.images ?? item.images, localFiles, scope)
+}
+
+export function attachmentImages(
+  messageId: string,
+  dataUrls: string[] = [],
+  refs: UserMessageImageRef[] = [],
+  localFiles: boolean,
+  scope?: ImageReadScope
+): GalleryImage[] {
   const localRefs = localFiles || scope?.source ? refs : []
-  const keys = userImageKeys(item.id, [...dataUrls, ...localRefs.map((ref) => ref.path)])
+  const keys = userImageKeys(messageId, [...dataUrls, ...localRefs.map((ref) => ref.path)])
   return [
     ...dataUrls.map((url, index) => ({ key: keys[index], src: url })),
     ...localRefs.map((ref, index) => ({
       key: keys[dataUrls.length + index],
-      src: cachedLocalImageDataUrl(ref.path, scope ?? attachmentImageScope()),
       localPath: ref.path,
       title: ref.fileName,
       revealPath: localFiles ? ref.path : undefined,

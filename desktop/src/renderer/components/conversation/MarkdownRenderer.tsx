@@ -1,10 +1,9 @@
-import { memo, useEffect, useMemo, useState } from 'react'
-import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
+import { Fragment, memo, useEffect, useMemo, useState } from 'react'
+import ReactMarkdown, { defaultUrlTransform, type Components, type Options as MarkdownOptions } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Extension as FromMarkdownExtension } from 'mdast-util-from-markdown'
 import { mathFromMarkdown } from 'mdast-util-math'
 import type { Extension as MicromarkExtension } from 'micromark-util-types'
-import type { Components, Options as MarkdownOptions } from 'react-markdown'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useThreadStore } from '../../stores/threadStore'
@@ -16,7 +15,9 @@ import { ReplyMarkdownImage } from './ReplyMarkdownImage'
 import { mathSyntax } from './mathSyntax'
 import { copySelectionWithMathSource } from './mathCopy'
 import { rehypeStreamingFade } from './streamingFade'
-import { findTrailingOpenFenceLine, repairStreamingMarkdown } from './streamingMarkdown'
+import { findTrailingOpenFenceLine, streamingMarkdownBlocks } from './streamingMarkdown'
+
+const MarkdownBlock = memo(ReactMarkdown)
 
 interface MarkdownRendererProps {
   content: string
@@ -42,13 +43,20 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   const remoteWorkspaceActive = useConversationStore((s) => s.remoteWorkspaceActive)
   const activeThreadId = useThreadStore((s) => s.activeThreadId)
   const basePlugins = useKatexPlugins()
-  const rehypePlugins = useMemo(() => streaming ? [...basePlugins, rehypeStreamingFade] : basePlugins, [basePlugins, streaming])
-  const markdown = useMemo(() => streaming ? repairStreamingMarkdown(content) : content, [content, streaming])
-  const openFenceLine = useMemo(() => streaming ? findTrailingOpenFenceLine(markdown) : null, [markdown, streaming])
+  const blocks = useMemo(() => streaming ? streamingMarkdownBlocks(content) : [content], [content, streaming])
+  const openFenceLine = useMemo(
+    () => streaming && blocks.length === 1 ? findTrailingOpenFenceLine(blocks[0]) : null,
+    [blocks, streaming]
+  )
 
   const customComponents = useMemo<Components>(() => ({
     ...baseComponents,
     ...(workspaceImages ? { img: ReplyMarkdownImage } : {}),
+    code({ className, ...props }) {
+      return className
+        ? <HighlightedCode className={className} streaming={streaming} {...props} />
+        : <code style={inlineCodeStyle} {...props} />
+    },
     pre({ node, children, ...props }) {
       const isFenceOpen = openFenceLine !== null && node?.position?.start?.line === openFenceLine
       return <CodeBlock enableMermaid={enableMermaid} isFenceOpen={isFenceOpen} {...props}>{children}</CodeBlock>
@@ -68,7 +76,14 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
         </InlineReferenceLink>
       )
     }
-  }), [activeThreadId, enableMermaid, linkMode, openFenceLine, remoteWorkspaceActive, t, workspaceImages, workspacePath])
+  }), [activeThreadId, enableMermaid, linkMode, openFenceLine, remoteWorkspaceActive, streaming, t, workspaceImages, workspacePath])
+
+  const options = useMemo<MarkdownOptions>(() => ({
+    remarkPlugins,
+    rehypePlugins: streaming ? [...basePlugins, rehypeStreamingFade] : basePlugins,
+    components: customComponents,
+    urlTransform: (url, key) => markdownUrlTransform(url, key, workspaceImages)
+  }), [basePlugins, customComponents, streaming, workspaceImages])
 
   return (
     <div
@@ -77,14 +92,12 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       style={containOverflow ? containedMarkdownContainerStyle : markdownContainerStyle}
       onCopy={copySelectionWithMathSource}
     >
-      <ReactMarkdown
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        components={customComponents}
-        urlTransform={(url, key) => markdownUrlTransform(url, key, workspaceImages)}
-      >
-        {markdown}
-      </ReactMarkdown>
+      {blocks.map((block, index) => (
+        <Fragment key={index}>
+          {index > 0 && '\n'}
+          <MarkdownBlock {...options}>{block}</MarkdownBlock>
+        </Fragment>
+      ))}
     </div>
   )
 })
@@ -138,6 +151,15 @@ function useKatexPlugins(): PluggableList {
 const minorHeadingStyle: React.CSSProperties = {
   margin: '10px 0 6px',
   fontWeight: 600,
+  color: 'var(--text-primary)'
+}
+
+const inlineCodeStyle: React.CSSProperties = {
+  fontFamily: 'var(--font-mono)',
+  fontSize: 'var(--text-code-size)',
+  backgroundColor: 'var(--bg-tertiary)',
+  padding: '2px 6px',
+  borderRadius: '6px',
   color: 'var(--text-primary)'
 }
 
@@ -260,32 +282,6 @@ const baseComponents: Components = {
       >
         {children}
       </li>
-    )
-  },
-
-  code({ children, className, ...props }) {
-    const isBlock = Boolean(className)
-    if (!isBlock) {
-      return (
-        <code
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 'var(--text-code-size)',
-            backgroundColor: 'var(--bg-tertiary)',
-            padding: '2px 6px',
-            borderRadius: '6px',
-            color: 'var(--text-primary)'
-          }}
-          {...props}
-        >
-          {children}
-        </code>
-      )
-    }
-    return (
-      <HighlightedCode className={className} {...props}>
-        {children}
-      </HighlightedCode>
     )
   },
 

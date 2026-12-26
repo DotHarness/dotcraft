@@ -1,5 +1,5 @@
 import { createBackend, type BackendOptions, type BackendState, type HighlightBackend } from './backend'
-import { LruMap } from './lru'
+import { HighlightCache } from './lru'
 import type { HighlightTask } from './protocol'
 import type {
   DiffHighlightRequest,
@@ -22,11 +22,11 @@ export interface HighlighterPoolStats {
 }
 
 export interface HighlighterPoolOptions extends BackendOptions {
-  cacheSize?: number
   backend?: HighlightBackend
 }
 
-const DEFAULT_CACHE_SIZE = 100
+const IDLE_WORKER_MS = 30_000
+const CACHE_CLEAR_MS = 5 * 60_000
 
 type TaskResult = FileHighlightResult | DiffHighlightResult
 
@@ -40,10 +40,10 @@ interface Task {
 }
 
 export class HighlighterPool {
-  private readonly options: HighlighterPoolOptions
   private backendInstance: HighlightBackend | undefined
-  private readonly fileCache: LruMap<string, FileHighlightResult>
-  private readonly diffCache: LruMap<string, DiffHighlightResult>
+  private readonly cache = new HighlightCache()
+  private idleTimer: ReturnType<typeof setTimeout> | undefined
+  private cacheTimer: ReturnType<typeof setTimeout> | undefined
   private readonly queued: Task[] = []
   private readonly active = new Map<number, Task>()
   private readonly taskByKey = new Map<string, Task>()
@@ -52,25 +52,12 @@ export class HighlighterPool {
   private nextTaskId = 0
   private broadcastHandle: number | undefined
 
-  constructor(options: HighlighterPoolOptions = {}) {
-    this.options = options
-    const cacheSize = options.cacheSize ?? DEFAULT_CACHE_SIZE
-    this.fileCache = new LruMap(cacheSize)
-    this.diffCache = new LruMap(cacheSize)
-  }
+  constructor(private readonly options: HighlighterPoolOptions = {}) {}
 
-  /**
-   * Built lazily so {@link terminate} leaves the pool usable: React runs an
-   * effect, its cleanup, and the effect again on every mount in development.
-   */
+  // React can remount the same pool after effect cleanup.
   private get backend(): HighlightBackend {
     this.backendInstance ??= this.options.backend ?? createBackend(this.options)
     return this.backendInstance
-  }
-
-  warmUp(): void {
-    // Anything queued while the backend was starting has no other dispatch trigger.
-    void this.backend.ready().then(() => { this.drain() }).catch(() => undefined)
   }
 
   requestFile(
@@ -78,18 +65,7 @@ export class HighlighterPool {
     request: FileHighlightRequest,
     onResult: (result: FileHighlightResult) => void
   ): FileHighlightResult | undefined {
-    const cached = request.cacheKey === undefined ? undefined : this.fileCache.get(request.cacheKey)
-    if (cached !== undefined) {
-      this.release(subscriber)
-      return cached
-    }
-    this.submit(
-      subscriber,
-      { type: 'file', id: 0, request },
-      keyFor('file', request.cacheKey),
-      onResult as (result: TaskResult) => void
-    )
-    return undefined
+    return this.request(subscriber, { type: 'file', id: 0, request }, onResult)
   }
 
   requestDiff(
@@ -97,34 +73,23 @@ export class HighlighterPool {
     request: DiffHighlightRequest,
     onResult: (result: DiffHighlightResult) => void
   ): DiffHighlightResult | undefined {
-    const cached = request.cacheKey === undefined ? undefined : this.diffCache.get(request.cacheKey)
-    if (cached !== undefined) {
-      this.release(subscriber)
-      return cached
-    }
-    this.submit(
-      subscriber,
-      { type: 'diff', id: 0, request },
-      keyFor('diff', request.cacheKey),
-      onResult as (result: TaskResult) => void
-    )
-    return undefined
+    return this.request(subscriber, { type: 'diff', id: 0, request }, onResult)
   }
 
   peekFile(cacheKey: string | undefined): FileHighlightResult | undefined {
-    return cacheKey === undefined ? undefined : this.fileCache.get(cacheKey)
+    return this.cache.get(keyFor('file', cacheKey)) as FileHighlightResult | undefined
   }
 
   peekDiff(cacheKey: string | undefined): DiffHighlightResult | undefined {
-    return cacheKey === undefined ? undefined : this.diffCache.get(cacheKey)
+    return this.cache.get(keyFor('diff', cacheKey)) as DiffHighlightResult | undefined
   }
 
   primeFile(request: FileHighlightRequest): void {
-    this.prime({ type: 'file', id: 0, request }, keyFor('file', request.cacheKey), this.fileCache)
+    this.prime({ type: 'file', id: 0, request })
   }
 
   primeDiff(request: DiffHighlightRequest): void {
-    this.prime({ type: 'diff', id: 0, request }, keyFor('diff', request.cacheKey), this.diffCache)
+    this.prime({ type: 'diff', id: 0, request })
   }
 
   release(subscriber: HighlightSubscriber): void {
@@ -133,8 +98,6 @@ export class HighlighterPool {
     this.taskBySubscriber.delete(subscriber)
     task.subscribers.delete(subscriber)
     if (task.primeCache || task.subscribers.size > 0) return
-    // Only a queued task can still be called off; one already running lands in
-    // the cache, which is worth more than the cancellation would have saved.
     const index = this.queued.indexOf(task)
     if (index !== -1) {
       this.queued.splice(index, 1)
@@ -151,8 +114,7 @@ export class HighlighterPool {
       workersFailed: this.backend.workersFailed,
       queuedTasks: this.queued.length,
       activeTasks: this.active.size,
-      fileCacheSize: this.fileCache.size,
-      diffCacheSize: this.diffCache.size
+      ...this.cache.counts
     }
   }
 
@@ -168,19 +130,27 @@ export class HighlighterPool {
     this.active.clear()
     this.taskByKey.clear()
     this.taskBySubscriber.clear()
-    this.fileCache.clear()
-    this.diffCache.clear()
+    clearTimeout(this.idleTimer)
+    clearTimeout(this.cacheTimer)
+    this.cache.clear()
     this.backendInstance?.terminate()
     this.backendInstance = undefined
   }
 
-  private submit(
+  private request<Result extends TaskResult>(
     subscriber: HighlightSubscriber,
     message: HighlightTask,
-    highlightKey: string | undefined,
-    onResult: (result: TaskResult) => void
-  ): void {
+    callback: (result: Result) => void
+  ): Result | undefined {
     this.release(subscriber)
+    const highlightKey = keyFor(message.type, message.request.cacheKey)
+    const cached = this.cache.get(highlightKey)
+    if (cached !== undefined) {
+      this.scheduleCacheClear()
+      this.scheduleIdle()
+      return cached as Result
+    }
+    const onResult = callback as (result: TaskResult) => void
     const shared = highlightKey === undefined ? undefined : this.taskByKey.get(highlightKey)
     if (shared !== undefined) {
       shared.subscribers.set(subscriber, onResult)
@@ -199,14 +169,9 @@ export class HighlighterPool {
     this.enqueue(task)
   }
 
-  private prime(
-    message: HighlightTask,
-    highlightKey: string | undefined,
-    cache: LruMap<string, TaskResult>
-  ): void {
-    const cacheKey = message.request.cacheKey
-    if (highlightKey === undefined || cacheKey === undefined) return
-    if (cache.has(cacheKey)) return
+  private prime(message: HighlightTask): void {
+    const highlightKey = keyFor(message.type, message.request.cacheKey)
+    if (highlightKey === undefined || this.cache.has(highlightKey)) return
     const existing = this.taskByKey.get(highlightKey)
     if (existing !== undefined) {
       existing.primeCache = true
@@ -222,11 +187,12 @@ export class HighlighterPool {
   }
 
   private enqueue(task: Task): void {
+    clearTimeout(this.idleTimer)
     this.queued.push(task)
     if (task.highlightKey !== undefined) this.taskByKey.set(task.highlightKey, task)
     this.scheduleBroadcast()
     this.drain()
-    if (this.queued.length > 0) this.warmUp()
+    if (this.queued.length > 0) void this.backend.ready().then(() => this.drain()).catch(() => undefined)
   }
 
   private drain(): void {
@@ -241,24 +207,41 @@ export class HighlighterPool {
   private async run(task: Task): Promise<void> {
     try {
       const response = await this.backend.run({ ...task.message, id: task.id })
-      this.store(task, response.result)
+      if (!this.active.has(task.id)) return
+      if (task.highlightKey !== undefined) {
+        this.cache.set(task.highlightKey, response.result)
+        this.scheduleCacheClear()
+      }
       for (const [, callback] of task.subscribers) callback(response.result)
     } catch {
       // A failed tokenization leaves the caller on its plain-text fallback.
     } finally {
-      this.active.delete(task.id)
-      this.forgetKey(task)
-      for (const [subscriber] of task.subscribers) this.taskBySubscriber.delete(subscriber)
-      task.subscribers.clear()
-      this.drain()
+      if (this.active.delete(task.id)) {
+        this.forgetKey(task)
+        for (const [subscriber] of task.subscribers) this.taskBySubscriber.delete(subscriber)
+        task.subscribers.clear()
+        this.drain()
+        this.scheduleIdle()
+      }
     }
   }
 
-  private store(task: Task, result: TaskResult): void {
-    const cacheKey = task.message.request.cacheKey
-    if (cacheKey === undefined) return
-    if (task.message.type === 'file') this.fileCache.set(cacheKey, result as FileHighlightResult)
-    else this.diffCache.set(cacheKey, result as DiffHighlightResult)
+  private scheduleIdle(): void {
+    if (this.active.size || this.queued.length) return
+    clearTimeout(this.idleTimer)
+    this.idleTimer = setTimeout(() => {
+      this.backend.terminateWorkers()
+      this.cache.trimIdle()
+      this.scheduleBroadcast()
+    }, IDLE_WORKER_MS)
+  }
+
+  private scheduleCacheClear(): void {
+    clearTimeout(this.cacheTimer)
+    this.cacheTimer = setTimeout(() => {
+      this.cache.clear()
+      this.scheduleBroadcast()
+    }, CACHE_CLEAR_MS)
   }
 
   private forgetKey(task: Task): void {

@@ -2,6 +2,7 @@ import { useAutomationRunReveal } from '../../hooks/useAutomationRunReveal'
 import { useToolCallReveal } from '../../hooks/useToolCallReveal'
 import { attachmentImageScope, collectConversationImages, ConversationImagesContext, ImageReadScopeContext, type GalleryImage } from './imagePreview/galleryImages'
 import { collectConversationVisualizations, ConversationVisualizationsContext, type VisualizationEntry } from './visualizationGallery'
+import { releaseOlderTurnDetails } from '../../stores/turnDetailRetention'
 import { useHistoryGapLoading } from '../../hooks/useHistoryGapLoading'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { cancelTurnReveal } from './turnNavigation/turnReveal'
@@ -211,6 +212,11 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
   const turnEntries = useMemo(() => chat ? [] : buildTurnEntries(turns, visibleTurnIds, responses, gapIdBeforeTurn),
     [chat, gapIdBeforeTurn, responses, turns, visibleTurnIds])
 
+  const onWindowStart = useCallback((entry: RenderedTurnEntry) => {
+    if (!historyHeadLoaded || !activeThreadId || entry.gapId !== undefined || entry.idx === 0) return
+    releaseOlderTurnDetails(activeThreadId, turns, entry.idx, responses)
+  }, [activeThreadId, turns, historyHeadLoaded, responses])
+
   const lastVisibleTurn = visibleTurns.at(-1)
   const firstVisibleTurn = visibleTurns[0]
 
@@ -317,6 +323,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
               entries={turnEntries}
               scrollController={scrollController}
               renderEntry={renderTurnEntry}
+              onWindowStart={onWindowStart}
               handleRef={virtualListRef}
               responseHosts={responseHosts}
               editingKey={editing ? turnEntries.find(entry => entry.gapId === undefined && entry.turnId === editing.turnId)?.key : undefined}

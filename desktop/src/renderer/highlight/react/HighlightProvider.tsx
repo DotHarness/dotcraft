@@ -12,10 +12,7 @@ export function HighlightProvider({ children, ...options }: HighlightProviderPro
   // workers and drop every cached tokenization.
   const pool = useMemo(() => new HighlighterPool(options), [])
 
-  useEffect(() => {
-    pool.warmUp()
-    return () => { pool.terminate() }
-  }, [pool])
+  useEffect(() => () => pool.terminate(), [pool])
 
   return (
     <HighlighterPoolContext.Provider value={pool}>

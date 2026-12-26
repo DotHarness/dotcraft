@@ -4,6 +4,7 @@ export { isPlainLanguage, languageFromPath, resolveLanguage, PLAIN_LANGUAGE } fr
 export { HighlighterPool, type HighlighterPoolStats } from './pool/highlighterPool'
 export { HighlightProvider, useHighlighterPool } from './react/HighlightProvider'
 export { useDiffHighlight, useFileHighlight } from './react/useHighlight'
+export { useFenceHighlight } from './react/useFenceHighlight'
 export { applyChangeRanges } from './spans'
 export { normalizeNewlines, plainLine, plainLines, splitLines } from './tokenize'
 export { computeWordDiff, pairChangedLines, type WordDiffRanges } from './wordDiff'

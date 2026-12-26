@@ -20,6 +20,7 @@ export interface HighlightBackend {
   readonly workersFailed: boolean
   ready: () => Promise<void>
   run: (task: HighlightTask) => Promise<HighlightResultMessage>
+  terminateWorkers: () => void
   terminate: () => void
 }
 
@@ -31,7 +32,6 @@ export interface BackendOptions {
 }
 
 const DEFAULT_POOL_SIZE = 2
-const IDLE_TERMINATE_MS = 3 * 60 * 1000
 
 function defaultWorkerFactory(): Worker {
   return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -58,7 +58,6 @@ class PoolBackend implements HighlightBackend {
   private readonly waiters: ((slot: Slot | undefined) => void)[] = []
   private mainThread: Promise<Highlighter> | undefined
   private initialization: Promise<void> | undefined
-  private idleTimer: ReturnType<typeof setTimeout> | undefined
   private boot: Grammar[] = []
   private nextMessageId = 0
   private syncBusy = 0
@@ -111,7 +110,6 @@ class PoolBackend implements HighlightBackend {
   private failWorkers(): void {
     if (this.workersFailed) return
     this.workersFailed = true
-    this.clearIdleTimer()
     for (const [, entry] of this.pending) entry.reject(new Error('highlight worker failed'))
     this.pending.clear()
     this.terminateWorkers()
@@ -129,10 +127,7 @@ class PoolBackend implements HighlightBackend {
     if (message.type !== 'initialized') slot.busy = false
     if (message.type === 'error') entry.reject(new Error(message.error))
     else entry.resolve(message)
-    if (message.type !== 'initialized') {
-      this.drainWaiters()
-      this.maybeScheduleIdleTerminate()
-    }
+    if (message.type !== 'initialized') this.drainWaiters()
   }
 
   private send(slot: Slot, message: WorkerRequestMessage): Promise<WorkerResponseMessage> {
@@ -154,8 +149,6 @@ class PoolBackend implements HighlightBackend {
   }
 
   async run(task: HighlightTask): Promise<HighlightResultMessage> {
-    if (this.disposed) throw new Error('highlighter backend terminated')
-    this.clearIdleTimer()
     await this.ready()
 
     const { prepareDiff, prepareFile } = await import('../prepare')
@@ -163,6 +156,7 @@ class PoolBackend implements HighlightBackend {
       ? await prepareFile(task.request)
       : await prepareDiff(task.request)
 
+    if (this.disposed) throw new Error('highlighter backend terminated')
     if (this.usingWorkers) {
       const slot = await this.acquireSlot()
       if (slot !== undefined) {
@@ -210,7 +204,6 @@ class PoolBackend implements HighlightBackend {
 
   /** Waits rather than falling back, or a burst would land on the thread the workers protect. */
   private async acquireSlot(): Promise<Slot | undefined> {
-    this.clearIdleTimer()
     const free = this.slots.find((candidate) => !candidate.busy)
     if (free !== undefined) {
       free.busy = true
@@ -248,22 +241,6 @@ class PoolBackend implements HighlightBackend {
       this.failWorkers()
       return undefined
     }
-  }
-
-  private clearIdleTimer(): void {
-    if (this.idleTimer !== undefined) {
-      clearTimeout(this.idleTimer)
-      this.idleTimer = undefined
-    }
-  }
-
-  private maybeScheduleIdleTerminate(): void {
-    if (this.slots.some((slot) => slot.busy)) return
-    this.clearIdleTimer()
-    this.idleTimer = setTimeout(() => {
-      this.idleTimer = undefined
-      if (!this.slots.some((slot) => slot.busy)) this.terminateWorkers()
-    }, IDLE_TERMINATE_MS)
   }
 
   /** The slot is claimed here, not in the waiter, so the next {@link acquireSlot} cannot take it first. */
@@ -316,14 +293,13 @@ class PoolBackend implements HighlightBackend {
     }
   }
 
-  private terminateWorkers(): void {
+  terminateWorkers(): void {
     for (const slot of this.slots) slot.worker.terminate()
     this.slots.length = 0
   }
 
   terminate(): void {
     this.disposed = true
-    this.clearIdleTimer()
     for (const [, entry] of this.pending) entry.reject(new Error('highlighter backend terminated'))
     this.pending.clear()
     this.terminateWorkers()

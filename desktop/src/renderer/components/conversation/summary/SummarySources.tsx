@@ -4,6 +4,8 @@ import { useT } from '../../../contexts/LocaleContext'
 import { useSkillIconUrl } from '../../../utils/skillIcon'
 import { useMcpSourceIconUrl } from '../../../utils/mcpPluginIcon'
 import { MemoryIcon } from '../../memory/MemoryIcon'
+import { downscaleImage } from '../imagePreview/imageThumbnails'
+import { useNearMessageViewport } from '../useNearMessageViewport'
 import type { Source, SourceKind } from './sources'
 import type { SummaryServices } from './summaryServices'
 import { GLYPH, Row, Section } from './SummaryRows'
@@ -28,20 +30,24 @@ interface SourcesProps {
 }
 
 function SourceThumbnail({ services, path }: { services: SummaryServices; path: string }): JSX.Element {
+  const ref = useRef<HTMLSpanElement>(null)
+  const near = useNearMessageViewport(ref, true)
   const [src, setSrc] = useState<string | null>(null)
   useEffect(() => {
+    if (!near) return
     let cancelled = false
-    setSrc(null)
-    services.workspaces.readImageAttachment(path).then(
+    services.workspaces.readImageAttachment(path).then(url => downscaleImage(url, 32)).then(
       (url) => { if (!cancelled) setSrc(url) },
       () => undefined
     )
     return () => { cancelled = true }
-  }, [services, path])
-  return src ? <img className="conversation-summary-thumbnail" src={src} alt="" draggable={false} /> : <FileText {...GLYPH} />
+  }, [services, path, near])
+  return src
+    ? <img className="conversation-summary-thumbnail" src={src} alt="" draggable={false} onError={() => setSrc(null)} />
+    : <span ref={ref}><FileText {...GLYPH} /></span>
 }
 
-export function SourceIcon({ services, source }: { services: SummaryServices; source: Source; threadId?: string }): JSX.Element {
+export function SourceIcon({ services, source, threadId }: { services: SummaryServices; source: Source; threadId?: string }): JSX.Element {
   const skillIconUrl = useSkillIconUrl(source.kind === 'skill' ? source.id : null)
   const mcpIconUrl = useMcpSourceIconUrl(source.kind === 'mcp' ? source.pluginId : null)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
@@ -57,7 +63,10 @@ export function SourceIcon({ services, source }: { services: SummaryServices; so
       />
     )
   }
-  if (source.image && source.target) return <SourceThumbnail services={services} path={source.target} />
+  if (source.image && source.target) {
+    const key = JSON.stringify([services.appServer.connectionKey(threadId), threadId, source.target])
+    return <SourceThumbnail key={key} services={services} path={source.target} />
+  }
   const Glyph = SOURCE_GLYPHS[source.kind]
   return <Glyph {...GLYPH} />
 }

@@ -1,5 +1,33 @@
 import { describe, it, expect } from 'vitest'
-import { findTrailingOpenFenceLine, repairStreamingMarkdown } from '../components/conversation/streamingMarkdown'
+import { findTrailingOpenFenceLine, repairStreamingMarkdown, streamingMarkdownBlocks } from '../components/conversation/streamingMarkdown'
+
+describe('streamingMarkdownBlocks', () => {
+  it('keeps context-dependent Markdown in one document', () => {
+    for (const content of [
+      '- first\n\n- second',
+      '1. first\n\n2. second',
+      '> quoted\n\n> again',
+      '    indented\n\n    code',
+      '```ts\na\n\nb\n```',
+      '~~~\na\n\nb\n~~~',
+      'a[^1]\n\n[^1]: note',
+      '| a | b |\n|---|---|',
+      '$$\na\n\nb\n$$',
+      '\\[\na\n\nb\n\\]',
+      '<pre>one\n\ntwo</pre>'
+    ]) {
+      const source = 'Before\n\n' + content + '\n\nAfter'
+      expect(streamingMarkdownBlocks(source)).toEqual([source])
+    }
+  })
+
+  it('bounds retained paragraphs without losing the rest or repairing earlier text', () => {
+    const prefix = 'Unmatched `tick\n\n' + 'Paragraph\n\n'.repeat(150)
+    const blocks = streamingMarkdownBlocks(prefix + 'Last **word')
+    expect(blocks.length).toBeLessThanOrEqual(100)
+    expect(blocks.join('\n\n')).toBe(prefix + 'Last **word**')
+  })
+})
 
 describe('repairStreamingMarkdown', () => {
   it('closes an open code span and drops a lone opening backtick', () => {

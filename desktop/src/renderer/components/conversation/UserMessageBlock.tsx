@@ -9,7 +9,9 @@ import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useUIStore } from '../../stores/uiStore'
-import { attachmentImageScope, ImageReadScopeContext, loadScopedImageDataUrl, userImageKeys, type GalleryImage } from './imagePreview/galleryImages'
+import { attachmentImages, attachmentImageScope, ImageReadScopeContext } from './imagePreview/galleryImages'
+import { useImageThumbnails } from './imagePreview/imageThumbnails'
+import { useNearMessageViewport } from './useNearMessageViewport'
 import { useImagePreview } from './imagePreview/useImagePreview'
 import { MessageCopyButton } from './MessageCopyButton'
 import {
@@ -104,28 +106,20 @@ export function UserMessageBlock({
   const imagePreview = useImagePreview()
   const [hovered, setHovered] = useState(false)
   const [focusedWithin, setFocusedWithin] = useState(false)
-  const [hydratedImages, setHydratedImages] = useState<Array<{ url: string; absolutePath?: string; fileName?: string }>>(
-    (imageDataUrls ?? []).map((url) => ({ url }))
-  )
-  const [failedImages, setFailedImages] = useState<UserMessageImageRef[]>([])
   const workspacePath = useConversationStore((s) => s.workspacePath)
   const remoteWorkspaceActive = useConversationStore((s) => s.remoteWorkspaceActive)
   const activeThreadId = useThreadStore((s) => s.activeThreadId)
   const suppliedImageScope = useContext(ImageReadScopeContext)
   const imageScope = useMemo(() => suppliedImageScope ?? attachmentImageScope(activeThreadId ?? undefined, workspacePath),
-    [suppliedImageScope, activeThreadId, workspacePath, remoteWorkspaceActive])
-  const hasImages = hydratedImages.length > 0
-  const galleryImages = useMemo<GalleryImage[]>(() => {
-    const keys = userImageKeys(messageId ?? '', hydratedImages.map((image) => image.absolutePath ?? image.url))
-    return hydratedImages.map((image, index) => ({
-      key: keys[index],
-      src: image.url,
-      localPath: image.absolutePath,
-      title: image.fileName,
-      revealPath: remoteWorkspaceActive ? undefined : image.absolutePath,
-      scope: imageScope
-    }))
-  }, [hydratedImages, messageId, remoteWorkspaceActive, imageScope])
+    [suppliedImageScope, activeThreadId, workspacePath])
+  const localFiles = !(imageScope.remoteWorkspace ?? remoteWorkspaceActive)
+  const attachments = useMemo(() => attachmentImages(messageId ?? '', imageDataUrls, images, localFiles, imageScope),
+    [messageId, imageDataUrls, images, localFiles, imageScope])
+  const near = useNearMessageViewport(containerRef, attachments.length > 0)
+  const thumbnails = useImageThumbnails(attachments, near)
+  const loaded = thumbnails.filter(({ src }) => src)
+  const galleryImages = loaded.map(({ image }) => image)
+  const failedImages = thumbnails.filter(({ src, image }) => src === null && image.localPath)
   const questionReplies = useMemo(() => parseAsyncQuestionReply(text), [text])
   const sentText = useMemo(() => splitMessageComments(stripSystemReminderBlocks(text)), [text])
   const displayText = questionReplies ? displayAsyncQuestionReply(text) : sentText.text
@@ -157,36 +151,6 @@ export function UserMessageBlock({
     el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`
     el.focus()
   }, [editing, editText])
-
-  useEffect(() => {
-    let cancelled = false
-
-    const hydrateImages = async (): Promise<void> => {
-      const loaded: Array<{ url: string; absolutePath?: string; fileName?: string }> = (imageDataUrls ?? []).map(url => ({ url }))
-      if (!Array.isArray(images) || images.length === 0) {
-        if (cancelled) return
-        setHydratedImages(loaded)
-        setFailedImages([])
-        return
-      }
-      const failed: UserMessageImageRef[] = []
-      for (const image of images) {
-        try {
-          loaded.push({ url: await loadScopedImageDataUrl(image.path, imageScope), absolutePath: image.path, fileName: image.fileName })
-        } catch {
-          failed.push(image)
-        }
-      }
-      if (cancelled) return
-      setHydratedImages(loaded)
-      setFailedImages(failed)
-    }
-
-    void hydrateImages()
-    return () => {
-      cancelled = true
-    }
-  }, [imageDataUrls, images, imageScope])
 
   return (
     <>
@@ -242,7 +206,7 @@ export function UserMessageBlock({
           }}
         >
           <SentContextAttachments contexts={contexts} />
-          {(hasImages || failedImages.length > 0) && (
+          {(loaded.length > 0 || failedImages.length > 0) && (
           <div
             style={{
               display: 'flex',
@@ -251,12 +215,12 @@ export function UserMessageBlock({
               gap: '8px'
             }}
           >
-            {hydratedImages.map((imageItem, idx) => (
+            {loaded.map(({ image, src, onError }, idx) => (
               <button
-                key={`${idx}-${imageItem.url.slice(0, 32)}`}
+                key={image.key}
                 type="button"
-                onClick={() => imagePreview.open(galleryImages[idx], galleryImages)}
-                onContextMenu={(event) => imagePreview.openMenu(event, galleryImages[idx], galleryImages)}
+                onClick={() => imagePreview.open(image, galleryImages)}
+                onContextMenu={(event) => imagePreview.openMenu(event, image, galleryImages)}
                 style={{
                   padding: 0,
                   border: 'none',
@@ -268,7 +232,8 @@ export function UserMessageBlock({
                 aria-label={t('conversation.viewAttachedImageAria', { index: idx + 1 })}
               >
                 <img
-                  src={imageItem.url}
+                  src={src!}
+                  onError={onError}
                   alt=""
                   style={{
                     maxHeight: '80px',
@@ -279,22 +244,23 @@ export function UserMessageBlock({
                 />
               </button>
             ))}
-            {failedImages.map((imageItem, idx) => {
-              const label = imageItem.fileName || basename(imageItem.path)
+            {failedImages.map(({ image }) => {
+              const path = image.localPath!
+              const label = image.title || basename(path)
               return (
-                <ActionTooltip key={`failed-image-${imageItem.path}-${idx}`} label={imageItem.path}>
+                <ActionTooltip key={image.key} label={path}>
                 <button
                   type="button"
                   onClick={() => {
-                    if (remoteWorkspaceActive || !workspacePath || !activeThreadId) return
+                    if (!localFiles || !workspacePath || !activeThreadId) return
                     void openImagePathInViewer({
-                      absolutePath: imageItem.path,
+                      absolutePath: path,
                       workspacePath,
                       threadId: activeThreadId,
                       t
                     })
                   }}
-                  disabled={remoteWorkspaceActive || !workspacePath || !activeThreadId}
+                  disabled={!localFiles || !workspacePath || !activeThreadId}
                   aria-label={t('conversation.openImageAttachmentAria', { file: label })}
                   style={{
                     display: 'inline-flex',
@@ -306,7 +272,7 @@ export function UserMessageBlock({
                     borderRadius: '6px',
                     background: 'var(--bg-secondary)',
                     color: 'var(--text-secondary)',
-                    cursor: !remoteWorkspaceActive && workspacePath && activeThreadId ? 'var(--cursor-interaction)' : 'default',
+                    cursor: localFiles && workspacePath && activeThreadId ? 'var(--cursor-interaction)' : 'default',
                     font: 'inherit',
                     fontSize: 'var(--conversation-secondary-size)',
                     lineHeight: 1.2

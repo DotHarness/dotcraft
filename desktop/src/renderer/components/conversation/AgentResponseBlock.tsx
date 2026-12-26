@@ -8,13 +8,11 @@ import { TurnStatusSeat } from './TurnStatusSeat'
 import { turnThinkingLabel } from './turnThinkingStatus'
 import { ToolCallCard, type ShellRuntimeScope } from './ToolCallCard'
 import { AgentMessage } from './AgentMessage'
-import { TurnActivityFold, TurnActivitySummary, type TurnActivityDisclosureState } from './TurnActivitySummary'
+import { TurnActivitySummary, type TurnActivityDisclosureState } from './TurnActivitySummary'
 import { getProvisionalReplyIndex, getTaskWake, getTurnActivityState } from './turnActivityModel'
-import {
-  buildActivityTimeline,
-  resolveCoreFallbackPlan,
-  type ActivityTimelineEntry
-} from './turnActivityTimeline'
+import { buildActivityTimeline, resolveCoreFallbackPlan } from './turnActivityTimeline'
+import { ActivityWindowing, ActivityWindows } from './virtualization/ActivityWindows'
+import { ConversationNodeFlow, renderFoldableTimeline, type ConversationRenderNode } from './virtualization/ConversationNodeFlow'
 import {
   buildResponseWorkEntries,
   collectPinnedIntermediateEntryIndices,
@@ -96,19 +94,8 @@ interface AgentResponseBlockProps {
 const NO_TURNS: readonly ConversationTurn[] = []
 const OPEN_DISCLOSURE_STATE: TurnActivityDisclosureState = { open: true, expanded: true, mounted: true }
 
-type ConversationNodeKind = 'assistant' | 'tool' | 'user' | 'other'
-
 function normalizedErrorMessage(message: string | undefined): string {
   return (message ?? '').trim()
-}
-
-interface ConversationRenderNode {
-  key: string
-  kind: ConversationNodeKind
-  lastKind?: ConversationNodeKind
-  turnId?: string
-  openingWake?: true
-  node: ReactNode
 }
 
 const LABEL_HOLD_MS = 1000
@@ -215,6 +202,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
 
   const lastFinalAgentMessageIndex = activity.finalIndex
   const turnCompleted = !isRunning && turn.status === 'completed'
+  const windowActivity = !readOnly && !isRunning && !awaitingTasks && (turn.status === 'completed' || turn.status === 'cancelled')
   const completesResponse = turnCompleted && lastFinalAgentMessageIndex >= 0
   const footerAgentMessageId =
     completesResponse ? renderableItems[lastFinalAgentMessageIndex]?.id : null
@@ -387,6 +375,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
                   key: aggEntry.item.id,
                   kind: 'assistant',
                   turnId: reasoningTurnId !== turn.id ? reasoningTurnId : undefined,
+                  activity: [aggEntry.item],
                   node: runNodes[index]
                 })
               }
@@ -396,6 +385,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
               key: `tool-run-${item.id}`,
               kind: 'tool',
               turnId: singleLeadingTurnId,
+              activity: toolRun,
               node: <ToolRunStack>{runNodes}</ToolRunStack>
             })
             if (images.length > 0) {
@@ -449,6 +439,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
             key: item.id,
             kind: 'assistant',
             turnId: nodeTurnId,
+            activity: item.phase === 'commentary' ? [item] : undefined,
             node: (
               <AgentMessage
                 text={displayText}
@@ -532,10 +523,9 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
             startedAt={responseStartedAt(leadingTurns, turn.startedAt)} completedAt={activity.completedAt}
             taskWake={taskWake}
             responseTurnIds={leadingTurns.length > 0 ? responseTurnIds : undefined}
-            renderBody={hasSummaryBody ? (state) => renderFoldableTimeline({
-              state,
-              timeline: buildTimeline(state)
-            }) : undefined}
+            renderBody={hasSummaryBody ? state => renderFoldableTimeline(
+              state, anyOmitsWork ? buildTimeline(state) : previewTimeline
+            ) : undefined}
           />
         )
       })
@@ -567,7 +557,9 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--conversation-tool-assistant-gap)' }}>
-      <ConversationNodeFlow nodes={renderNodes} defaultGap="var(--conversation-tool-assistant-gap)" />
+      <ActivityWindowing.Provider value={windowActivity}>
+        <ConversationNodeFlow nodes={renderNodes} />
+      </ActivityWindowing.Provider>
 
       {turn.status === 'failed' && turn.error && !hasMatchingErrorItem && (
         <TurnFailureNotice
@@ -602,45 +594,6 @@ function shouldHideCoordinationTool(item: ConversationItem, turnRunning: boolean
     && isToolItemLive(item, { turnRunning })
 }
 
-function ConversationNodeFlow({
-  nodes,
-  defaultGap
-}: {
-  nodes: ConversationRenderNode[]
-  defaultGap: string
-}): JSX.Element | null {
-  if (nodes.length === 0) return null
-
-  return (
-    <div style={conversationFlowStyle}>
-      {nodes.map((entry, index) => {
-        const previous = nodes[index - 1]
-        const marginTop =
-          index > 0
-            ? previous?.kind === 'tool' && entry.kind === 'tool'
-              ? 'var(--conversation-tool-run-gap)'
-              : defaultGap
-            : undefined
-
-        return (
-          <div
-            key={entry.key}
-            data-testid="conversation-flow-item"
-            data-kind={entry.kind}
-            data-turn-id={entry.turnId}
-            style={{
-              ...(entry.kind === 'user' ? userFlowItemStyle : {}),
-              ...(marginTop ? { marginTop } : {})
-            }}
-          >
-            {entry.node}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
 function ToolRunStack({ children }: { children: ReactNode }): JSX.Element {
   return (
     <div
@@ -650,17 +603,6 @@ function ToolRunStack({ children }: { children: ReactNode }): JSX.Element {
       {children}
     </div>
   )
-}
-
-const conversationFlowStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 0
-}
-
-const userFlowItemStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column'
 }
 
 function renderAggregatedEntry(
@@ -725,15 +667,8 @@ interface ToolActivityRowProps {
   renderReasoning: (item: ConversationItem, itemRunning: boolean) => ReactNode
 }
 
-function ToolActivityRow({
-  items,
-  active,
-  threadId,
-  getItemTurnId,
-  isItemTurnRunning,
-  shellRuntimeScope,
-  renderReasoning
-}: ToolActivityRowProps): JSX.Element {
+function ToolActivityRow(props: ToolActivityRowProps): JSX.Element {
+  const { items, active, threadId, isItemTurnRunning } = props
   const locale = useLocale()
   const itemDiffs = useTranscriptItemDiffs()
   const [expanded, setExpanded] = useState(false)
@@ -782,21 +717,32 @@ function ToolActivityRow({
         </ToolLabelHandoff>
       )}
     >
-      <div className="dc-tool-children">
-        {items.map((item) => item.type === 'reasoningContent'
-          ? renderReasoning(item, isItemTurnRunning(item))
-          : (
-            <ToolItemRow
-              key={item.id}
-              item={item}
-              threadId={threadId}
-              turnId={getItemTurnId(item)}
-              turnRunning={isItemTurnRunning(item)}
-              shellRuntimeScope={shellRuntimeScope}
-            />
-          ))}
-      </div>
+      <ToolActivityChildren {...props} open={expanded} />
     </ToolDisclosure>
+  )
+}
+
+function ToolActivityChildren({
+  items, open, threadId, getItemTurnId, isItemTurnRunning, shellRuntimeScope, renderReasoning
+}: ToolActivityRowProps & { open: boolean }): JSX.Element {
+  const rows = items.map(item => ({
+    key: item.id,
+    activity: [item],
+    node: item.type === 'reasoningContent' ? renderReasoning(item, isItemTurnRunning(item)) : (
+      <ToolItemRow
+        key={item.id}
+        item={item}
+        threadId={threadId}
+        turnId={getItemTurnId(item)}
+        turnRunning={isItemTurnRunning(item)}
+        shellRuntimeScope={shellRuntimeScope}
+      />
+    )
+  })).filter(row => row.node != null)
+  return (
+    <div className="dc-tool-children">
+      <ActivityWindows rows={rows} open={open} />
+    </div>
   )
 }
 
@@ -840,40 +786,6 @@ function useHeldRowHeader(header: RowHeader, hold: boolean): RowHeader {
   }, [header.label, header.icon?.icon, header.icon?.tone, header.icon?.motion, header.item?.id, header.working, held, hold])
 
   return hold ? held : header
-}
-
-function PinnedFlowItem({ node }: { node: ConversationRenderNode }): JSX.Element {
-  return (
-    <div
-      data-testid="conversation-flow-item"
-      data-kind={node.kind}
-      data-turn-id={node.turnId}
-      style={{
-        ...(node.kind === 'user' ? userFlowItemStyle : {}),
-        marginTop: node.kind === 'tool'
-          ? 'var(--conversation-tool-run-gap)'
-          : 'var(--conversation-tool-assistant-gap)'
-      }}
-    >
-      {node.node}
-    </div>
-  )
-}
-
-function renderFoldableTimeline({
-  state,
-  timeline
-}: {
-  state: TurnActivityDisclosureState
-  timeline: ActivityTimelineEntry<ConversationRenderNode>[]
-}): ReactNode {
-  return timeline.map((entry) => entry.kind === 'pinned' ? (
-    <PinnedFlowItem key={entry.node.key} node={entry.node} />
-  ) : (
-    <TurnActivityFold key={entry.key} open={state.open} mounted={state.mounted}>
-      <ConversationNodeFlow nodes={entry.nodes} defaultGap="var(--conversation-tool-assistant-gap)" />
-    </TurnActivityFold>
-  ))
 }
 
 /** A side chat shows its message to the main thread, which other threads hide like any successful SendMessage. */

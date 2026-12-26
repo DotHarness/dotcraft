@@ -1,17 +1,12 @@
-import { Fragment, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react'
+import { Fragment, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { WrapText } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { CopyButton } from '../ui/CopyButton'
 import { IconButton } from '../ui/IconButton'
 import { LineSpans } from '../code/CodeSpans'
-import {
-  fileCacheKey,
-  normalizeNewlines,
-  resolveLanguage,
-  splitLines,
-  useFileHighlight
-} from '../../highlight'
+import { isPlainLanguage, resolveLanguage, useFenceHighlight } from '../../highlight'
 import { MermaidDiagram } from './MermaidDiagram'
+import { useNearMessageViewport } from './useNearMessageViewport'
 import { extractText, getCodeBlockLanguage, isMermaidLanguage } from './markdownText'
 
 export function CodeBlock({
@@ -124,47 +119,33 @@ export function PlainCodeBlock({
   )
 }
 
-export interface HighlightedCodeProps extends HTMLAttributes<HTMLElement> {
-  className?: string
-}
-
-/** Renders the fence's own text until a grammar is available, so a streaming message stays readable. */
-export function HighlightedCode({ children, className, ...props }: HighlightedCodeProps): JSX.Element {
-  const text = extractText(children)
-  const label = /(?:^|\s)language-([^\s]+)/.exec(className ?? '')?.[1]?.toLowerCase()
-
-  const request = useMemo(() => {
-    const lang = resolveLanguage(label)
-    if (lang === undefined || text.length === 0) return undefined
-    return {
-      cacheKey: fileCacheKey('fence', lang, text),
-      name: 'fence',
-      lang,
-      contents: text
-    }
-  }, [label, text])
-
-  const highlighted = useFileHighlight(request)
-  const lines = useMemo(() => splitLines(normalizeNewlines(text)), [text])
-
-  if (highlighted === undefined) {
-    return (
-      <code className={className} style={inheritWrapping} {...props}>
-        {children}
-      </code>
-    )
-  }
+export function HighlightedCode({
+  children, className, streaming = false, ...props
+}: HTMLAttributes<HTMLElement> & { streaming?: boolean }): JSX.Element {
+  const lang = resolveLanguage(/(?:^|\s)language-(\S+)/.exec(className ?? '')?.[1])
+  const ref = useRef<HTMLElement>(null)
+  const plain = isPlainLanguage(lang)
+  const near = useNearMessageViewport(ref, !plain, 600)
+  const text = near && !plain ? extractText(children) : ''
+  // Markdown appends a newline even on a partial line. Keep it outside the reusable prefix.
+  const contents = streaming && text.endsWith('\n') ? text.slice(0, -1) : text
+  const highlighted = useFenceHighlight(lang, contents, streaming)
+  const tokens = useMemo(() => {
+    if (!highlighted) return
+    const breaks = highlighted.contents.includes('\r') ? highlighted.contents.match(/\r\n?|\n/g) : null
+    return highlighted.lines.map((line, index) => (
+      <Fragment key={index}>
+        {index > 0 && (breaks?.[index - 1] ?? '\n')}
+        <span data-line={index + 1}>
+          <LineSpans line={line} text="" />
+        </span>
+      </Fragment>
+    ))
+  }, [highlighted])
 
   return (
-    <code className={className} style={inheritWrapping} {...props}>
-      {lines.map((line, index) => (
-        <Fragment key={index}>
-          {index > 0 && '\n'}
-          <span data-line={index + 1}>
-            <LineSpans line={highlighted.lines[index]} text={line} />
-          </span>
-        </Fragment>
-      ))}
+    <code ref={ref} className={className} style={inheritWrapping} {...props}>
+      {highlighted ? <>{tokens}{text.slice(highlighted.contents.length)}</> : children}
     </code>
   )
 }

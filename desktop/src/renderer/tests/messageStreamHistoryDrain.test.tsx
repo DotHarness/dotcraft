@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { MessageStream } from '../components/conversation/MessageStream'
 import { clearTranscriptViewportPositions } from '../hooks/useTranscriptViewport'
@@ -12,7 +12,11 @@ import {
   restartThreadHistory
 } from '../stores/threadHistoryStore'
 import { listThreadTurns } from '../utils/threadHistory'
-import type { ThreadSummary } from '../types/thread'
+import type { Thread, ThreadSummary } from '../types/thread'
+import { openThreadState, releaseThreadState } from '../stores/threadState'
+import { registerThreadConnection } from '../stores/threadConnectionStore'
+import { useConnectionStore } from '../stores/connectionStore'
+import type { ConversationTurn } from '../types/conversation'
 import { installDesktopApiMock } from './desktopApiMock'
 import {
   createFakeHistoryServer,
@@ -111,6 +115,66 @@ describe('MessageStream history', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('reads released work again only on expansion and keeps the final answer throughout', async () => {
+    const id = 'large-history'
+    const connection = { connectionId: 'first', connectionKey: 'project' }
+    const turns = Array.from({ length: 16 }, (_, index): ConversationTurn => ({
+      id: 'turn-' + index, threadId: id, status: 'completed', startedAt: '2026-01-01T00:00:00Z',
+      summary: { itemCount: 70 },
+      items: [{
+        id: 'answer-' + index, type: 'agentMessage', status: 'completed', phase: 'final',
+        text: 'Answer ' + index, createdAt: '2026-01-01T00:02:00Z'
+      }]
+    }))
+    const details = Array.from({ length: 69 }, (_, index) => ({
+      id: 'step-' + index, type: 'reasoningContent' as const, status: 'completed' as const,
+      reasoning: 'Work ' + index, createdAt: '2026-01-01T00:01:00Z'
+    }))
+    const cursors: (string | null)[] = []
+    const read = vi.fn(async (_key, method, params, _timeout, options) => {
+      if (method !== 'thread/items/list') return {}
+      cursors.push(params.cursor)
+      const items = params.cursor ? details.slice(50) : details.slice(0, 50)
+      const result = { data: items.map(item => ({ turnId: params.turnId, item })), nextCursor: params.cursor ? null : 'more' }
+      options.onResponse(result)
+      return result
+    })
+    installDesktopApiMock({ appServer: { sendConnectionRequest: read } })
+    useConnectionStore.setState({ ...connection, status: 'connected' })
+    useThreadStore.setState({ activeThreadId: id, activeThread: { id } as Thread })
+    registerThreadConnection(id, { ...connection, workspaceKey: 'project', threadId: id, capabilities: null })
+    openThreadState(id)
+    try {
+      const state = useConversationStore.getState()
+      state.setTurns(turns)
+      for (const turn of turns) state.applyTurnItemsPage(turn.id, details, null)
+      applyThreadHistoryHead(id, turns, null)
+      render(<LocaleProvider loadSettings={false}><MessageStream /></LocaleProvider>)
+      const stream = screen.getByTestId('message-stream')
+      installStackLayout(stream, 300)
+      const first = () => useConversationStore.getState().turns[0]
+      await waitFor(() => expect(first().items.map(item => item.id)).toEqual(['answer-0']))
+      expect(useConversationStore.getState().turns.at(-1)?.items).toHaveLength(70)
+      await act(async () => {
+        stream.dispatchEvent(new WheelEvent('wheel', { deltaY: -5000 }))
+        stream.scrollTop = 0
+        stream.dispatchEvent(new Event('scroll'))
+      })
+      const answer = await screen.findByText('Answer 0')
+      const row = answer.closest<HTMLElement>('[data-turn-id]')!
+      expect(cursors).toEqual([])
+      fireEvent.click(within(row).getByRole('button', { expanded: false }))
+      await waitFor(() => expect(first().items).toHaveLength(70))
+      expect(screen.getByText('Answer 0')).toBeInTheDocument()
+      expect(cursors).toEqual([null, 'more'])
+    } finally {
+      act(() => {
+        releaseThreadState(id)
+        useConnectionStore.getState().reset()
+      })
+    }
   })
 
   it('loads the gap before the oldest segment only once scrolling up brings it within reach', async () => {
