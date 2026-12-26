@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
 import { useEffect, useState } from 'react'
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native'
+import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { createRuntime } from '../app-state/createRuntime'
 import { RuntimeProvider, useMobileSelector } from '../app-state/SessionContext'
@@ -47,7 +48,7 @@ function Splash({ ready }: { ready: boolean }) {
     <Animated.View
       pointerEvents={ready ? 'none' : 'auto'}
       importantForAccessibility="no-hide-descendants"
-      style={[StyleSheet.absoluteFill, styles.splash, { backgroundColor: colors.surfaceBottom, opacity }]}
+      style={[StyleSheet.absoluteFill, styles.splash, { backgroundColor: colors.surface, opacity }]}
     >
       <Image source={SPLASH_ICON} style={styles.splashIcon} onLoad={() => SplashScreen.hide()} onError={() => SplashScreen.hide()} />
     </Animated.View>
@@ -69,12 +70,12 @@ function Gate() {
   }, [router, hydrated, computerCount, top])
 
   return (
-    <View style={[styles.fill, { backgroundColor: colors.surfaceBottom }]}>
+    <View style={[styles.fill, { backgroundColor: colors.surface }]}>
       <Stack
         screenOptions={({ route }) => ({
           headerShown: false,
           animation: justSent(route.params) ? 'none' : 'slide_from_right',
-          contentStyle: { backgroundColor: colors.surfaceBottom },
+          contentStyle: { backgroundColor: colors.surface },
         })}
         screenListeners={({ navigation, route }) => ({
           transitionEnd: () => {
@@ -101,7 +102,7 @@ function AppShell() {
   }, [localePreference])
 
   useEffect(() => {
-    void SystemUI.setBackgroundColorAsync(theme.colors.surfaceBottom)
+    void SystemUI.setBackgroundColorAsync(theme.colors.surface)
   }, [theme])
 
   return (
@@ -117,9 +118,11 @@ function AppShell() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <RuntimeProvider runtime={runtime}>
-        <AppShell />
-      </RuntimeProvider>
+      <KeyboardProvider>
+        <RuntimeProvider runtime={runtime}>
+          <AppShell />
+        </RuntimeProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   )
 }

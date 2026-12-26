@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useComputerLink, useComputerSelector } from '../../app-state/SessionContext'
 import { isLive } from '../../core/chatState'
@@ -180,7 +181,7 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
 
   return (
     <Screen>
-      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+      <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={-insets.bottom}>
         <View style={styles.fill}>
           {catchingUp ? (
             <MascotTransition line={t('chat.catchingUp')} />

@@ -192,7 +192,7 @@ function ComputerHome() {
     <Screen>
       <View
         onLayout={({ nativeEvent }) => setRowHeight(nativeEvent.layout.height)}
-        style={[styles.top, { backgroundColor: colors.surfaceTop }]}
+        style={[styles.top, { backgroundColor: colors.surface }]}
       >
         {searching ? (
           <View style={styles.searchRow}>

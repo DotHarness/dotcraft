@@ -2,7 +2,6 @@ import { useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
   Easing,
-  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -10,6 +9,7 @@ import {
   View,
   type GestureResponderEvent,
 } from 'react-native'
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useI18n } from '../i18n'
 import { PhoneButton, Txt } from './parts'
@@ -156,9 +156,10 @@ export function SheetLayer({
   const { colors } = useTheme()
   const progress = useOpenProgress(visible, EXPAND_MS)
   const { height } = useSafeAreaFrame()
+  const insets = useSafeAreaInsets()
   return (
     <Modal transparent visible={visible} animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" style={[styles.layer, { height }]}>
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={-insets.bottom} style={[styles.layer, { height }]}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim, opacity: progress }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} />
         </Animated.View>

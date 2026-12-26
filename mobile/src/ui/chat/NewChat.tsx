@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BackHandler, Keyboard, KeyboardAvoidingView, LayoutAnimation, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { BackHandler, Keyboard, LayoutAnimation, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useComputerLink, useComputerSelector } from '../../app-state/SessionContext'
@@ -42,7 +43,7 @@ export function Dock({
   const bottom = insets.bottom + 6
   if (!floating) {
     return (
-      <View style={[styles.dock, { paddingBottom: bottom, backgroundColor: colors.surfaceBottom }]}>
+      <View style={[styles.dock, { paddingBottom: bottom, backgroundColor: colors.surface }]}>
         {above}
         {children}
       </View>
@@ -56,16 +57,16 @@ export function Dock({
           <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 1 1">
             <Defs>
               <LinearGradient id="dockFade" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={colors.surfaceBottom} stopOpacity={0} />
-                <Stop offset={FADE / 2 / (FADE + SEAM)} stopColor={colors.surfaceBottom} stopOpacity={0.15} />
-                <Stop offset={FADE / (FADE + SEAM)} stopColor={colors.surfaceBottom} stopOpacity={0.75} />
-                <Stop offset="1" stopColor={colors.surfaceBottom} stopOpacity={0.75} />
+                <Stop offset="0" stopColor={colors.surface} stopOpacity={0} />
+                <Stop offset={FADE / 2 / (FADE + SEAM)} stopColor={colors.surface} stopOpacity={0.15} />
+                <Stop offset={FADE / (FADE + SEAM)} stopColor={colors.surface} stopOpacity={0.75} />
+                <Stop offset="1" stopColor={colors.surface} stopOpacity={0.75} />
               </LinearGradient>
             </Defs>
             <Rect x="0" y="0" width="1" height="1" fill="url(#dockFade)" />
           </Svg>
         </View>
-        <View pointerEvents="none" style={[styles.solid, { bottom: -bottom, backgroundColor: colors.surfaceBottom }]} />
+        <View pointerEvents="none" style={[styles.solid, { bottom: -bottom, backgroundColor: colors.surface }]} />
         {children}
       </View>
     </View>
@@ -137,7 +138,7 @@ export function CompactComposer({
   const insets = useSafeAreaInsets()
   const text = isEmptyDraft(draft) ? null : draftTitle(draft)
   return (
-    <View style={[styles.compactBar, docked && styles.docked, { paddingBottom: insets.bottom + 6, backgroundColor: colors.surfaceBottom }]}>
+    <View style={[styles.compactBar, docked && styles.docked, { paddingBottom: insets.bottom + 6, backgroundColor: colors.surface }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('home.newChat')}
@@ -209,6 +210,7 @@ export function NewChatPane({
   const session = useComputerLink()
   const { t } = useI18n()
   const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
   const [failed, setFailed] = useState(false)
   const [sending, setSending] = useState(false)
   const [picking, setPicking] = useState(false)
@@ -264,7 +266,7 @@ export function NewChatPane({
 
   return (
     <>
-      <KeyboardAvoidingView style={styles.fill} behavior="padding">
+      <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={-insets.bottom}>
         <View style={styles.fill}>
           {starting ? (
             <MascotTransition line={t('project.starting', { project: projectName })} />
