@@ -774,6 +774,8 @@ Session Core reconstructs a Thread by replaying the rollout in order; Turns are 
 
 A change is persisted as the records it produces. Queue changes append their `queued_input_*` record, and new or changed Items of a running Turn append `item_appended` against what that Turn has already persisted. No write reads the rollout: the thread store remembers, per Thread, the baseline it last persisted for the resident Turns (seeded from the history projection on the first write, never on load) and appends a new `thread_opened`, `thread_name_updated`, or `thread_status_changed` only for the fields that changed.
 
+While a Turn is running, an unchanged completed Item need not be serialized again to detect changes once its snapshot has been persisted. This must not skip replacements, updates to in-progress Items, or changes made during a write. Only a successful save establishes the baseline. Large text values must retain the same JSON representation and observation snapshots must remain isolated from subsequent mutations.
+
 `thread_opened.source` is a DotCraft-owned versioned union (`schemaVersion = 1`), not a serialized runtime type. The user variant stores `kind` and optional `spawnedFromThreadId`; the subagent variant also stores parent thread, root thread, parent turn, parent call, depth, path, task, nickname, role, profile, runtime, and all send, resume, message, follow-up, and close capabilities. A source or `GitInfo` change appends a new `thread_opened`; replay uses the latest. Every rollout begins with a canonical `thread_opened`. An unknown source schema version or structurally invalid source is an identity safety error that stops replay; it is never downgraded to an ordinary user thread.
 
 ### 9.3 Model-History Storage and Runtime Execution

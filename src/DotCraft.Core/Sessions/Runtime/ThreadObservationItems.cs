@@ -46,7 +46,7 @@ internal sealed class ThreadObservationItems
 
     public void Upsert(SessionItem source)
     {
-        var item = Clone(source);
+        var item = CopyItem(source);
         SessionItem? previous = null;
         if (_indices.TryGetValue(item.Id, out var index))
         {
@@ -188,7 +188,7 @@ internal sealed class ThreadObservationItems
 
     private SessionItem CaptureItem(SessionItem source)
     {
-        var item = Clone(source);
+        var item = CopyItem(source);
         if (_text.TryGetValue(item.Id, out var text))
             item.Payload = WithText(item.Payload, text.ToString());
         if (item.Payload is CommandExecutionPayload command && _commandOutput.TryGetValue(item.Id, out var output))
@@ -270,6 +270,44 @@ internal sealed class ThreadObservationItems
             buffers[id] = buffer = new StringBuilder();
         buffer.Append(delta);
     }
+
+    private static SessionItem CopyItem(SessionItem source)
+    {
+        // Content entries (including image references) and provenance are immutable; the lists and JSON trees are not.
+        object? payload = (source.Type, source.Payload) switch
+        {
+            (ItemType.CommandExecution, CommandExecutionPayload)
+                or (ItemType.ImageGeneration, ImageGenerationPayload)
+                or (ItemType.ReasoningContent, ReasoningContentPayload)
+                or (ItemType.AgentMessage, AgentMessagePayload { Questions: null }) => source.Payload,
+            (ItemType.DynamicToolCall, DynamicToolCallPayload call) => call with
+            {
+                Presentation = CopyPresentation(call.Presentation),
+                Arguments = call.Arguments?.DeepClone().AsObject(),
+                ContentItems = call.ContentItems?.ToList(),
+                StructuredContent = call.StructuredContent?.DeepClone()
+            },
+            (ItemType.ToolResult, ToolResultPayload result) => result with
+            {
+                Presentation = CopyPresentation(result.Presentation),
+                ContentItems = result.ContentItems?.ToList(),
+                StructuredContent = result.StructuredContent?.DeepClone(),
+                Meta = result.Meta?.DeepClone()
+            },
+            _ => null
+        };
+        if (payload is null)
+            return Clone(source);
+
+        var item = source.Snapshot();
+        item.Payload = payload;
+        return item;
+    }
+
+    private static ToolPresentationPayload? CopyPresentation(ToolPresentationPayload? presentation) =>
+        presentation?.Options is { } options
+            ? presentation with { Options = options.DeepClone().AsObject() }
+            : presentation;
 
     internal static T Clone<T>(T value) =>
         JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value, SessionJsonOptions.Default),

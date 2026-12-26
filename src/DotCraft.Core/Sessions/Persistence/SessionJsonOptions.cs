@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using DotCraft.Plugins;
 
 namespace DotCraft.Sessions;
 
@@ -17,12 +19,59 @@ public static class SessionJsonOptions
 
     private static JsonSerializerOptions BuildOptions()
     {
-        var opts = new JsonSerializerOptions(JsonSerializerOptions.Web);
+        var opts = new JsonSerializerOptions(JsonSerializerOptions.Web)
+        {
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver
+            {
+                Modifiers = { ConfigureLongText }
+            }
+        };
         opts.Converters.Add(new ModelReasoningEffortJsonConverter());
         opts.Converters.Add(new ReasoningOutputJsonConverter());
         opts.Converters.Add(new SessionItemConverter());
         opts.Converters.Add(new SessionEventConverter());
         return opts;
+    }
+
+    private static void ConfigureLongText(JsonTypeInfo info)
+    {
+        if (info.Type != typeof(PluginFunctionContentItem) && info.Type != typeof(ToolResultPayload)
+            && info.Type != typeof(CommandExecutionPayload) && info.Type != typeof(ImageGenerationPayload)
+            && info.Type != typeof(AgentMessagePayload) && info.Type != typeof(ReasoningContentPayload))
+            return;
+
+        foreach (var property in info.Properties)
+        {
+            if (property.Name is "text" or "dataBase64" or "aggregatedOutput" or "result")
+                property.CustomConverter = SessionTextConverter.Instance;
+        }
+    }
+
+    private sealed class SessionTextConverter : JsonConverter<string>
+    {
+        public static readonly SessionTextConverter Instance = new();
+
+        public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.GetString();
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+        {
+            // Bound temporary escape and UTF-8 buffers below the large object threshold even for fully escaped text.
+            const int segmentLength = 2048;
+            if (value.Length <= segmentLength)
+            {
+                writer.WriteStringValue(value);
+                return;
+            }
+
+            var remaining = value.AsSpan();
+            while (remaining.Length > segmentLength)
+            {
+                writer.WriteStringValueSegment(remaining[..segmentLength], isFinalSegment: false);
+                remaining = remaining[segmentLength..];
+            }
+            writer.WriteStringValueSegment(remaining, isFinalSegment: true);
+        }
     }
 }
 

@@ -2,6 +2,7 @@ using System.Text.Json;
 using DotCraft.Agents;
 using DotCraft.Context.Compaction;
 using DotCraft.Configuration;
+using DotCraft.Plugins;
 using Microsoft.Extensions.AI;
 using DotCraft.Sessions;
 using ThreadConfiguration = DotCraft.Sessions.ThreadConfiguration;
@@ -118,6 +119,43 @@ public sealed class ThreadStoreSerializationTests
         using var document = JsonDocument.Parse(json);
         Assert.Equal(expected, document.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
         Assert.Equal("summary", document.RootElement.GetProperty("reasoning").GetProperty("output").GetString());
+    }
+
+    [Fact]
+    public void LongToolText_PreservesJsonBytesAndUnicodeAcrossSegments()
+    {
+        var text = new string('x', 2047) + "\U0001F680\r\n\"\\\t<>&" + new string('文', 32_768);
+        var payload = new ToolResultPayload
+        {
+            Result = text,
+            ContentItems = [new PluginFunctionContentItem { Text = text }, new() { Type = "image", DataBase64 = new string('+', 8192) }]
+        };
+
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, SessionJsonOptions.Default);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(payload, JsonSerializerOptions.Web), bytes);
+        var restored = JsonSerializer.Deserialize<ToolResultPayload>(bytes, SessionJsonOptions.Default)!;
+        Assert.Equal(text, restored.Result);
+        Assert.Equal(payload.ContentItems, restored.ContentItems);
+    }
+
+    [Fact]
+    public void CappedToolOutput_PreservesBothFieldsAndUnicodeBoundaries()
+    {
+        var text = string.Concat(Enumerable.Repeat("文\U0001F680", 20_000));
+        var item = new SessionItem
+        {
+            Type = ItemType.ToolResult,
+            Payload = new ToolResultPayload
+            {
+                Result = text, ContentItems = [new PluginFunctionContentItem { Text = text }]
+            }
+        };
+
+        var capped = RolloutPersistencePolicy.CapItemPayloadForPersistence(item).AsToolResult!;
+        Assert.Equal(text, item.AsToolResult!.Result);
+        Assert.Same(capped.Result, Assert.Single(capped.ContentItems!).Text);
+        Assert.Contains("[truncated from 60000 chars]", capped.Result);
+        Assert.True(new System.Text.UTF8Encoding(false, true).GetByteCount(capped.Result) <= RolloutPersistencePolicy.ToolResultMaxBytes);
     }
 
     private sealed class UnknownTestAiContent : AIContent

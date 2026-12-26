@@ -46,7 +46,7 @@ public sealed partial class SessionService
         await tracker.WriteGate.WaitAsync(ct);
         try
         {
-            var current = PersistedTurnItems.Capture(turn.SnapshotItems());
+            var current = tracker.Capture(turn);
             var changed = tracker.FindChanged(current);
             if (changed is null)
             {
@@ -80,7 +80,7 @@ public sealed partial class SessionService
         return thread.Turns
             .Where(static turn => turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput)
             .Select(turn => runtime.TryGetTurn(turn.Id, out var turnRuntime)
-                ? (turnRuntime.PersistedItems, PersistedTurnItems.Capture(turn.SnapshotItems()))
+                ? (turnRuntime.PersistedItems, turnRuntime.PersistedItems.Capture(turn))
                 : default)
             .Where(static entry => entry.Item1 is not null)
             .ToList();
