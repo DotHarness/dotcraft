@@ -1,7 +1,7 @@
 {
   "name": "dotcraft-mobile",
   "main": "expo-router/entry",
-  "version": "0.24.2",
+  "version": "0.25.0",
   "private": true,
   "scripts": {
     "start": "expo start --dev-client",
