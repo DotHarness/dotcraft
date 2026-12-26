@@ -97,7 +97,7 @@ export function VoicePanel(): JSX.Element {
 
   const { providers, selectedId } = snapshot.cloud
   const chatGpt = providers.find((provider) => provider.chatGpt)
-  const chatGptValue = chatGpt?.id ?? 'chatgpt'
+  const chatGptValue = chatGpt?.id ?? 'subscription:chatgpt'
   const providerOptions: SettingsSelectOption[] = [
     {
       value: chatGptValue,

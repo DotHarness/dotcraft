@@ -368,7 +368,7 @@ export class DesktopApplication implements DesktopApplicationServices {
       if (!quietOnly) window.emitWorkspaceProjects()
     }
     if (quietOnly) return
-    if (partial.voice !== undefined) refreshVoiceAvailability()
+    if (partial.voice !== undefined || partial.locale !== undefined) refreshVoiceAvailability()
     if (partial.autoInstallUpdates !== undefined) this.updater?.refreshAutoInstall()
     if (!this.lifecycle.isStopping) void this.tray?.refresh()
     this.refreshAppMenu()

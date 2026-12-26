@@ -118,7 +118,9 @@ internal sealed class GoogleSpeechToTextClient(
         try
         {
             using var document = JsonDocument.Parse(body);
-            if (!document.RootElement.TryGetProperty("steps", out var steps) && document.RootElement.GetProperty("status").GetString() == "completed")
+            if (document.RootElement.GetProperty("status").GetString() != "completed")
+                throw new SpeechToTextException(SpeechToTextFailure.Failed);
+            if (!document.RootElement.TryGetProperty("steps", out var steps))
                 return string.Empty;
             return string.Concat(
                 from step in steps.EnumerateArray()

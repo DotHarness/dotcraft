@@ -38,14 +38,14 @@ describe('cloud transcription through AppServer', () => {
   it('selects the preferred provider only when it can transcribe', async () => {
     const client = server(() => ({ text: '' }))
     const select = async (preference?: VoiceProviderPreference) =>
-      (await readVoiceCloudAccess(client, connected, preference)).account
-    const chatGptAccount = { client, providerId: 'chatgpt', chatGpt: true, accountId: 'account-a' }
+      (await readVoiceCloudAccess(() => client, connected, preference)).account
+    const chatGptAccount = { client: expect.any(Function), providerId: 'chatgpt', chatGpt: true, accountId: 'account-a' }
 
     await expect(select()).resolves.toEqual(chatGptAccount)
     await expect(select({ transcriptionProvider: '' })).resolves.toEqual(chatGptAccount)
     await expect(select({ chatGptTranscription: false })).resolves.toBeNull()
     await expect(select({ transcriptionProvider: 'key', chatGptTranscription: false }))
-      .resolves.toEqual({ client, providerId: 'key', chatGpt: false })
+      .resolves.toEqual({ client: expect.any(Function), providerId: 'key', chatGpt: false })
     await expect(select({ transcriptionProvider: 'removed' })).resolves.toBeNull()
 
     client.handlers['provider/list'] = () => ({ providers: [{ ...chatGpt, isAuthenticated: false }, key] })
@@ -57,16 +57,16 @@ describe('cloud transcription through AppServer', () => {
   })
 
   it('offers each provider with its protocol and passes the language with the account', async () => {
-    const access = await readVoiceCloudAccess(server(() => ({ text: '' })), connected, { transcriptionProvider: 'key' }, 'ja')
+    const access = await readVoiceCloudAccess(() => server(() => ({ text: '' })), connected, { transcriptionProvider: 'key' }, 'ja')
     expect(access.providers).toContainEqual({ id: 'key', name: 'Gemini', chatGpt: false, protocol: 'google-interactions' })
     expect(access.account).toMatchObject({ providerId: 'key', language: 'ja' })
   })
 
   it('needs a connected AppServer that offers transcription', async () => {
     const client = server(() => ({ text: '' }))
-    await expect(readVoiceCloudAccess(client, { status: 'connected', capabilities: {} })).resolves.toEqual({ providers: [], account: null })
-    await expect(readVoiceCloudAccess(client, { status: 'disconnected' })).rejects.toMatchObject({ code: 'network-error' })
-    await expect(readVoiceCloudAccess(client, { status: 'disconnected' }, { chatGptTranscription: false }))
+    await expect(readVoiceCloudAccess(() => client, { status: 'connected', capabilities: {} })).resolves.toEqual({ providers: [], account: null })
+    await expect(readVoiceCloudAccess(() => client, { status: 'disconnected' })).rejects.toMatchObject({ code: 'network-error' })
+    await expect(readVoiceCloudAccess(() => client, { status: 'disconnected' }, { chatGptTranscription: false }))
       .resolves.toEqual({ providers: [], account: null })
   })
 
@@ -74,7 +74,7 @@ describe('cloud transcription through AppServer', () => {
     const client = server(() => ({ text: ' hello ' }))
     let accountId = 'account-a'
     const transcriber = new AppServerVoiceTranscriber(async () => ({
-      providers: [], account: { client, providerId: 'chatgpt', chatGpt: true, accountId, language: 'ja' }
+      providers: [], account: { client: () => client, providerId: 'chatgpt', chatGpt: true, accountId, language: 'ja' }
     }))
     await expect(transcriber.isAvailable()).resolves.toBe(true)
     await expect(transcriber.transcribe('session', await wavFile())).resolves.toEqual({ transcript: 'hello' })
@@ -95,14 +95,14 @@ describe('cloud transcription through AppServer', () => {
     [new Error('Wire client closed'), 'network-error']
   ])('reports %o as %s', async (failure, code) => {
     const client = server(() => { throw failure })
-    const transcriber = new AppServerVoiceTranscriber(() => readVoiceCloudAccess(client, connected))
+    const transcriber = new AppServerVoiceTranscriber(() => readVoiceCloudAccess(() => client, connected))
     await transcriber.isAvailable()
     await expect(transcriber.transcribe('session', await wavFile())).rejects.toMatchObject({ code })
   })
 
   it('reports a rejected API key apart from an ended sign-in', async () => {
     const client = server(() => { throw rpcFailure('authRequired') })
-    const transcriber = new AppServerVoiceTranscriber(() => readVoiceCloudAccess(client, connected, { transcriptionProvider: 'key' }))
+    const transcriber = new AppServerVoiceTranscriber(() => readVoiceCloudAccess(() => client, connected, { transcriptionProvider: 'key' }))
     await transcriber.isAvailable()
     await expect(transcriber.transcribe('session', await wavFile())).rejects.toMatchObject({ code: 'api-key-rejected' })
   })
@@ -112,7 +112,7 @@ describe('cloud transcription through AppServer', () => {
     const toServer = new PassThrough()
     const requests = createInterface({ input: toServer })[Symbol.asyncIterator]()
     const client = new DesktopAppServerClient(fromServer, toServer)
-    const account = { client, providerId: 'chatgpt', chatGpt: true }
+    const account = { client: () => client, providerId: 'chatgpt', chatGpt: true }
     const refused = requestTranscript(account, 'transcription/stream/finish', { streamId: 'stream-a' })
     const { id } = JSON.parse((await requests.next()).value!) as { id: number }
     fromServer.write(`${JSON.stringify({
@@ -127,7 +127,7 @@ describe('cloud transcription through AppServer', () => {
 
   it('drops the result of a cancelled recording', async () => {
     const client = server(() => new Promise(() => {}))
-    const transcriber = new AppServerVoiceTranscriber(() => readVoiceCloudAccess(client, connected))
+    const transcriber = new AppServerVoiceTranscriber(() => readVoiceCloudAccess(() => client, connected))
     await transcriber.isAvailable()
     const transcription = transcriber.transcribe('session', await wavFile())
     await transcriber.cancel()

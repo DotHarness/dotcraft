@@ -102,8 +102,9 @@ export function startDesktopWindow(
     {
       webContents: win.webContents,
       captureCloudAccess: () => {
-        const client = ctx.wireClient
+        const captured = ctx.wireClient
         const connection = ctx.lastConnectionStatus
+        const client = captured && (() => ctx.workspaceConnections.get(connection.connectionKey!)?.client ?? captured)
         return () => readVoiceCloudAccess(client, connection, ctx.settings.voice,
           spokenLanguage(ctx.settings.locale ?? 'en', app.getPreferredSystemLanguages()))
       }

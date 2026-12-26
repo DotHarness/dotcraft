@@ -191,7 +191,7 @@ export function Composer({
     const { phase, at, text, send } = dictation.getState()
     if (phase !== 'done') return
     const spoken = insertSpeech(draft, at, text)
-    if (send && canSend && !isEmptyDraft(spoken.draft)) return void submit(spoken.draft)
+    if (text && send && canSend) return void submit(spoken.draft)
     dictation.cancel()
     if (text) place(spoken)
   })

@@ -4,7 +4,8 @@ import {
   toBase64,
   toVoiceError,
   transcribeRecording,
-  type VoiceAccount
+  type VoiceAccount,
+  type VoiceAppServerClient
 } from './AppServerTranscription'
 import { VoiceRuntimeError } from './VoiceRuntimeService'
 import type { VoiceTranscriptionResult } from './VoiceWorkerClient'
@@ -16,6 +17,7 @@ export interface VoiceStream {
 }
 
 export class VoiceStreamSession implements VoiceStream {
+  private readonly client: VoiceAppServerClient
   private readonly started: Promise<string>
   private readonly cancellation = rejection()
   private readonly stopListening: () => void
@@ -31,7 +33,7 @@ export class VoiceStreamSession implements VoiceStream {
     onStop: () => void,
     onTranscript: (text: string) => void
   ) {
-    const { client } = account
+    const client = this.client = account.client()
     const unsubscribe = client.onNotification((method, params) => {
       if (!method.startsWith('transcription/stream/')) return
       const { streamId, text } = params as { streamId: string; text: string }
@@ -87,13 +89,13 @@ export class VoiceStreamSession implements VoiceStream {
     if (!this.streaming) return
     this.release()
     void this.started
-      .then((streamId) => this.account.client.sendRequest('transcription/stream/cancel', { streamId }))
+      .then((streamId) => this.client.sendRequest('transcription/stream/cancel', { streamId }))
       .catch(() => {})
   }
 
   private async start(sampleRate: number): Promise<string> {
-    const { client, providerId, accountId, language } = this.account
-    const { streamId } = await client.sendRequest<{ streamId: string }>(
+    const { providerId, accountId, language } = this.account
+    const { streamId } = await this.client.sendRequest<{ streamId: string }>(
       'transcription/stream/start', { providerId, accountId, language, sampleRate })
     this.streamId = streamId
     for (const pcm of this.early.splice(0)) this.send(streamId, pcm)
@@ -107,7 +109,7 @@ export class VoiceStreamSession implements VoiceStream {
   }
 
   private send(streamId: string, pcm: ArrayBuffer): void {
-    void this.account.client
+    void this.client
       .sendNotification('transcription/stream/append', { streamId, data: toBase64(new Uint8Array(pcm)) })
       .catch(() => {})
   }

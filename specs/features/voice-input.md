@@ -157,7 +157,7 @@ Desktop permits at most two unresolved sessions. A live recording holds the exec
 
 - Starting a new recording discards any existing retryable session and its audio before capture begins.
 - Stopping a recording while another session is transcribing makes it `queued`.
-- Retry reuses the original session id, audio, origin, intent, and capacity slot, waits in the same FIFO queue, and checks the route when it starts. A retained cloud stream recording is only retried through the original provider and account.
+- Retry reuses the original session id, audio, origin, intent, and capacity slot, waits in the same FIFO queue, and checks the route when it starts. A retained cloud stream recording is only retried through the original provider and account, over its project's current AppServer connection.
 - When both slots are occupied, every other Composer disables its microphone and explains the busy state in a tooltip.
 - Removing an originating thread discards its unresolved session and audio. Quitting Desktop cancels all work, terminates the worker, and deletes every temporary WAV.
 - A late response for a discarded or cancelled session is ignored.

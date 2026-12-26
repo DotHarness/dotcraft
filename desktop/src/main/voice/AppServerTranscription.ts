@@ -17,7 +17,8 @@ export interface VoiceAppServerClient {
 }
 
 export interface VoiceAccount {
-  client: VoiceAppServerClient
+  /** The project's client now, since reconnecting replaces it. */
+  client: () => VoiceAppServerClient
   providerId: string
   chatGpt: boolean
   accountId?: string
@@ -32,7 +33,7 @@ export interface VoiceCloudAccess {
 export type ReadVoiceCloudAccess = () => Promise<VoiceCloudAccess>
 
 export async function readVoiceCloudAccess(
-  client: VoiceAppServerClient | null,
+  client: (() => VoiceAppServerClient) | null,
   connection: Pick<ConnectionStatusPayload, 'status' | 'capabilities'>,
   preference: VoiceProviderPreference = {},
   language?: string
@@ -44,7 +45,7 @@ export async function readVoiceCloudAccess(
     throw new VoiceRuntimeError('network-error')
   }
   if (connection.capabilities?.transcription !== true) return { providers: [], account: null }
-  const listed = await client.sendRequest<ProviderListResult>('provider/list', {})
+  const listed = await client().sendRequest<ProviderListResult>('provider/list', {})
   const providers = (listed.providers ?? []).flatMap((entry): VoiceCloudProvider[] => {
     const chatGpt = entry.authMethod === 'chatgptOAuth'
     const ready = chatGpt ? entry.isAuthenticated : entry.hasApiKey
@@ -56,7 +57,7 @@ export async function readVoiceCloudAccess(
   if (!selected) return { providers, account: null }
   const { id: providerId, chatGpt } = selected
   if (!chatGpt) return { providers, account: { client, providerId, chatGpt, language } }
-  const { accountId } = await client.sendRequest<ProviderAuthStatusResult>('provider/auth/status', { providerId })
+  const { accountId } = await client().sendRequest<ProviderAuthStatusResult>('provider/auth/status', { providerId })
   return { providers, account: { client, providerId, chatGpt, accountId: accountId ?? undefined, language } }
 }
 
@@ -89,7 +90,7 @@ export async function requestTranscript(
   params: unknown
 ): Promise<VoiceTranscriptionResult> {
   try {
-    const { text } = await account.client.sendRequest<{ text: string }>(method, params, REQUEST_TIMEOUT_MS)
+    const { text } = await account.client().sendRequest<{ text: string }>(method, params, REQUEST_TIMEOUT_MS)
     return { transcript: text.trim() }
   } catch (error) {
     throw toVoiceError(error, account)

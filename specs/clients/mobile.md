@@ -415,8 +415,9 @@ advertise `capabilities.transcription` or no provider is ready.
   reaches 9.6 MB, which is five minutes at 16 kHz and fits a whole-recording request.
 - The phone records only while the composer is visible. Moving the app to the background, losing the
   computer, or a decision card replacing the composer ends the recording as with **Done**, never
-  sending the message. The text is inserted when the composer returns. Leaving the chat, or folding
-  New chat back, discards the recording.
+  sending the message. The text is inserted when the composer returns. Opening another chat
+  on top also ends the recording as with **Done** and keeps the text in this chat's draft. Going
+  back from the chat, or folding New chat back, discards the recording.
 
 **Failure.** The phone keeps the recording in memory until its text arrives or the user cancels,
 starts another recording, sends the message, or leaves the chat.

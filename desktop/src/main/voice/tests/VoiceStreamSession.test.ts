@@ -14,18 +14,20 @@ const recording = {
 }
 
 function setup(handlers: ConstructorParameters<typeof FakeSpeechAppServer>[0] = {}) {
-  const server = new FakeSpeechAppServer({
+  const connect = () => new FakeSpeechAppServer({
     'transcription/stream/start': () => ({ streamId: 'stream-a' }),
     'transcription/stream/finish': () => ({ text: 'final text' }),
     'transcription/stream/cancel': () => ({}),
     'transcription/create': () => ({ text: 'recovered' }),
     ...handlers
   })
+  const server = connect()
+  let current = server
   const stop = vi.fn()
   const live = vi.fn()
   const stream = new VoiceStreamSession(
-    { client: server, providerId: 'chatgpt', chatGpt: true, accountId: 'account-a', language: 'ja' }, 48_000, stop, live)
-  return { server, stream, stop, live }
+    { client: () => current, providerId: 'chatgpt', chatGpt: true, accountId: 'account-a', language: 'ja' }, 48_000, stop, live)
+  return { server, stream, stop, live, reconnect: () => (current = connect()) }
 }
 
 describe('live recording through AppServer', () => {
@@ -77,14 +79,16 @@ describe('live recording through AppServer', () => {
     expect(server.methods().filter((method) => method === 'transcription/stream/finish')).toHaveLength(1)
   })
 
-  it('recovers a recording whose connection was lost, without sending more audio to the old stream', async () => {
-    const { server, stream } = setup()
+  it('recovers a recording through the new connection after the old one is lost', async () => {
+    const { server, stream, reconnect } = setup()
     stream.append(speech)
     await vi.waitFor(() => expect(server.sent).toHaveLength(2), { interval: 1 })
     server.emit('close')
     stream.append(speech)
+    const replacement = reconnect()
     await expect(stream.transcribe(input)).resolves.toEqual({ transcript: 'recovered' })
-    expect(server.methods()).toEqual(['transcription/stream/start', 'transcription/stream/append', 'transcription/create'])
+    expect(server.methods()).toEqual(['transcription/stream/start', 'transcription/stream/append'])
+    expect(replacement.sent).toEqual([recording])
   })
 
   it.each([['authRequired', 'auth-required'], ['usageLimit', 'usage-limit']])('never sends the recording again after %s', async (failure, code) => {

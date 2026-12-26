@@ -160,6 +160,15 @@ describe('dictation', () => {
     expect(sent('transcription/create')).toEqual([])
   })
 
+  it('uploads nothing when the recording is cancelled while the stream starts', async () => {
+    const { dictation, microphone, sent } = await bench()
+    await dictation.start(API_KEY, 'en', 0)
+    microphone.hear(audio(RATE))
+    dictation.cancel()
+    await waitFor(() => sent('transcription/stream/cancel').length > 0)
+    expect(sent('transcription/stream/append')).toEqual([])
+  })
+
   it('stops the microphone once and the stream on cancel, and ignores a late result', async () => {
     const { dictation, microphone, phase, sent } = await bench()
     await dictation.start(CHATGPT, 'en', 0)

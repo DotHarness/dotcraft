@@ -200,8 +200,8 @@ export class Dictation {
     take.append = (pcm: Uint8Array) => {
       void client.notify('transcription/stream/append', { streamId, data: toBase64(pcm) }).catch(() => undefined)
     }
-    take.chunks.forEach(take.append)
-    if (this.take !== take) this.closeLive(take)
+    if (this.take === take) take.chunks.forEach(take.append)
+    else this.closeLive(take)
     return { client, streamId }
   }
 

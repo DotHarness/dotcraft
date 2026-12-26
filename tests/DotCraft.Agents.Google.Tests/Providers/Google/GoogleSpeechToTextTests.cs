@@ -61,6 +61,7 @@ public sealed class GoogleSpeechToTextTests
     [InlineData(HttpStatusCode.TooManyRequests, """{"error":{"code":429,"message":"Quota exceeded.","status":"RESOURCE_EXHAUSTED"}}""", SpeechToTextFailure.UsageLimit)]
     [InlineData(HttpStatusCode.BadRequest, """{"error":{"message":"The file is malformed.","code":"invalid_request"}}""", SpeechToTextFailure.Failed)]
     [InlineData(HttpStatusCode.OK, """{"status":"failed"}""", SpeechToTextFailure.Failed)]
+    [InlineData(HttpStatusCode.OK, """{"status":"incomplete","steps":[{"type":"model_output","content":[{"type":"text","text":"Hello"}]}]}""", SpeechToTextFailure.Failed)]
     public async Task UploadFailuresAreClassified(HttpStatusCode status, string body, SpeechToTextFailure expected)
     {
         _uploadReply = (status, body);
