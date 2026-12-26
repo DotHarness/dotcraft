@@ -4,9 +4,9 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { useMobileState, useSession } from '../../app-state/SessionContext'
 import { computerStatus, THEME_PREFERENCES, type ComputerState, type ThemePreference } from '../../core/state'
 import { chosenTranscriber, computerTranscribers } from '../../core/transcribers'
-import { appVersion } from '../../platform/device'
 import { LOCALE_NAMES, SUPPORTED_LOCALES, useI18n } from '../../i18n'
 import type { MessageId } from '../../i18n/messages/en'
+import { VersionRow } from '../AppUpdate'
 import { TranscriberSheet } from '../chat/TranscriberSheet'
 import { Icon } from '../icons'
 import { Hero, Screen, ScrollArea, TopBar } from '../layout'
@@ -144,10 +144,7 @@ export function SettingsScreen() {
           </Section>
         ) : null}
         <Section title={t('settings.about')}>
-          <View style={styles.versionRow}>
-            <Txt style={styles.grow}>{t('settings.version')}</Txt>
-            <Txt tone="secondary">{t('settings.appVersion', { version: appVersion })}</Txt>
-          </View>
+          <VersionRow />
         </Section>
       </ScrollArea>
       <SheetLayer visible={picking === 'theme'} onClose={() => setPicking(null)}>
@@ -220,7 +217,6 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  versionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8 },
   grow: { flex: 1 },
   choices: { gap: 2 },
   choice: {

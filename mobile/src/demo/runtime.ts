@@ -79,6 +79,7 @@ export function createDemoRuntime(): AppRuntime {
   return {
     session,
     microphone: fakeMicrophone,
+    updater: null,
     locale: query.get('lang') ?? undefined,
     demo: {
       scanPayload() {

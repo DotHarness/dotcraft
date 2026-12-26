@@ -59,11 +59,13 @@ export function useRefreshControl(chatKey?: string, offset?: number): ReactEleme
 export function ScrollArea({
   children,
   last = false,
+  covered = 0,
   onScroll,
   refreshControl,
 }: {
   children: ReactNode
   last?: boolean
+  covered?: number
   onScroll?: ScrollViewProps['onScroll']
   refreshControl?: ScrollViewProps['refreshControl']
 }) {
@@ -72,7 +74,7 @@ export function ScrollArea({
     <ScrollView
       style={styles.scroll}
       refreshControl={refreshControl}
-      contentContainerStyle={[styles.scrollContent, { paddingBottom: last ? insets.bottom + 24 : 24 }]}
+      contentContainerStyle={[styles.scrollContent, { paddingBottom: (last ? insets.bottom : 0) + covered + 24 }]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       onScroll={onScroll}

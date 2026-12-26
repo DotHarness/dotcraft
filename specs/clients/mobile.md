@@ -27,6 +27,7 @@ how a device reaches a computer. This spec owns the phone's behavior.
 - Start a new chat in any project on the computer, including one whose runtime is not running.
 - Compose like on Desktop: attach photos and files, switch to plan mode, insert skills, and
   dictate.
+- Stay current without visiting the download page.
 - See what a chat changed, open a file it refers to, and check remaining context and account usage.
 - Keep a dropped connection invisible apart from a status line: reconnect, catch up, and replay
   anything still waiting for an answer.
@@ -106,7 +107,7 @@ of `terminal/outputDelta`, reading terminal output from snapshots instead.
 | Background tasks | **Running** (expanded) and **Finished** (collapsed, counted). Each task shows its title above a metadata row containing its kind, elapsed or total duration in tabular figures, and an agent's model and tokens, marked Stopped or Failed when it did not finish normally. Duration changes do not take space from the title. Running tasks offer Stop; finished tasks expand to their detail: a shell task's last output lines, an agent's role, or a workflow's agent count. |
 | Status | Context left, account usage when the provider reports it, the project folder, and the chat ID to copy. |
 | Decision card | One card for every decision a chat waits on: an approval, a question, or a plan confirmation. It is the last transcript entry and scrolls with it; the composer stays hidden until the decision is made. |
-| Settings | Every paired computer with its status and Remove, **Add computer**, **Appearance** (**Theme** for System, Light, or Dark, and **Language** for System or any supported locale, persisted locally and applied immediately), **Voice input** when there is a transcription service to choose (§6.3.2), and app information. The app version reads **DotCraft &lt;version&gt;** without an appended build number. |
+| Settings | Every paired computer with its status and Remove, **Add computer**, **Appearance** (**Theme** for System, Light, or Dark, and **Language** for System or any supported locale, persisted locally and applied immediately), **Voice input** when there is a transcription service to choose (§6.3.2), and the app version with its update state (§6.7). The app version reads **DotCraft &lt;version&gt;** without an appended build number. |
 
 Chat states use one vocabulary: **running**, **needs approval**, **needs answer**, **done**,
 **failed**, from `thread/list` runtime snapshots and `thread/status/changed`. A stopped turn is done
@@ -480,6 +481,35 @@ tasks shows their count and does not count as a running chat in the header.
 
 The app ships the same locales as Desktop and follows the phone's language.
 
+### 6.7 App updates
+
+The app is distributed as an APK on GitHub Releases and updates itself from there. It reads the
+`version` of the latest release's `latest.yml`, the file Desktop updates from, and takes
+`DotCraft-v<version>-android.apk` from release `v<version>`. Only a version higher than the
+installed one is an update. Development builds do not check.
+
+- **Check.** Starting the app checks, and returning to it checks again once the last successful
+  check is more than a day old. **Check** in Settings checks at once. A check that fails on its own
+  stays silent, and one the user started says so.
+- **Download.** On Wi-Fi an update downloads without asking. On any other network the app offers
+  **Download** and waits, and downloads by itself once the phone is back on Wi-Fi. A download runs
+  only while the app does, an interrupted one starts over, and a newer version replaces an older
+  download.
+- **Offer.** Home docks a strip on its compact composer when there is something to do: **Download**
+  when the update waits for the user, and **Update** when it is ready. The strip names the version,
+  and the progress of a download. The chat list scrolls behind it and can scroll clear of it. The
+  strip follows a download the user started and offers **Try again** when it fails, while an
+  automatic one stays out of sight. It is hidden while New chat is expanded or search is open. The
+  version row in Settings shows every state with the same actions.
+- **Install.** **Update** asks first, naming the version and saying that the app closes to install.
+  Android asks once to allow DotCraft to install apps, and may ask to confirm the update itself. The
+  app closes while it is replaced and Android does not let it reopen itself. Work on the computers
+  continues. Declining a system prompt keeps the update ready, and a failed download or install
+  offers another try.
+
+Every release is signed with the same release key, because Android rejects an update whose key differs
+from the installed app's. A release build without that key fails instead of publishing.
+
 ## 7. Attention notifications
 
 Turns that start waiting on an approval or a question raise the `approvalRequested` and
@@ -505,4 +535,5 @@ owns these guarantees; see [AppServer Protocol](../protocols/appserver-protocol.
 | Computer asleep or unreachable | The computer shows offline. |
 | Gateway turned off | Connections close with `gatewayOff`; the phone keeps the last synced chats read-only and shows that phone access is off, remembering that reason until a connection succeeds again so a restarted app does not report it as merely offline. |
 | Transcription fails | The composer keeps the draft, says why, and offers Retry with the same recording (§6.3.2). |
+| App update fails | The app keeps working on its version and offers another try (§6.7). |
 | Project cannot start | Opening a stopped project while the computer is offline or access is off, or when its start fails, reports that the computer can't start that project right now. |

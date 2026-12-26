@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+expoModule {
+  canBePublished = false
+}
+
+android {
+  namespace "com.dotharness.dotcraft.appupdate"
+}
+
+dependencies {
+  implementation 'androidx.core:core:1.17.0'
+}

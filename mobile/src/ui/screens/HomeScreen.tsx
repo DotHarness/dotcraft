@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ComputerProvider, useComputerSelector, useMobileSelector, useSession } from '../../app-state/SessionContext'
+import { ComputerProvider, useAppUpdate, useComputerSelector, useMobileSelector, useSession } from '../../app-state/SessionContext'
 import { needsYou } from '../../core/chatState'
 import { EMPTY_DRAFT } from '../../core/draft'
 import { chatListState } from '../../core/listSelection'
@@ -22,6 +22,7 @@ import {
   type ComputerStatus,
 } from '../../core/state'
 import { useI18n } from '../../i18n'
+import { hasUpdateDock, UPDATE_DOCK_HEIGHT, UpdateDock } from '../AppUpdate'
 import { Icon } from '../icons'
 import { animateLayout, CompactComposer, NewChatPane, useProjectStart } from '../chat/NewChat'
 import { Screen, ScrollArea, useRefreshControl } from '../layout'
@@ -157,6 +158,7 @@ function ComputerHome() {
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const insets = useSafeAreaInsets()
   const addComputer = useAddComputer()
+  const docked = hasUpdateDock(useAppUpdate().state) && !searching
   const computer = state.computer
   const status = computerStatus(state)
   const visible = useMemo(() => runningChats(state), [state])
@@ -268,10 +270,12 @@ function ComputerHome() {
         />
       ) : (
         <>
-          <HomeLists key={computer.id} query={query} />
+          <HomeLists key={computer.id} query={query} covered={docked ? UPDATE_DOCK_HEIGHT : 0} />
+          {docked ? <UpdateDock /> : null}
           <CompactComposer
             draft={draft}
             disabled={!canStart}
+            docked={docked}
             onPress={() => {
               if (!lastProject) return
               animateLayout()
@@ -302,7 +306,7 @@ function ComputerHome() {
   )
 }
 
-function HomeLists({ query }: { query: string }) {
+function HomeLists({ query, covered }: { query: string; covered: number }) {
   const state = useComputerSelector(chatListState, shallowEqual)
   const router = useRouter()
   const { t } = useI18n()
@@ -328,7 +332,7 @@ function HomeLists({ query }: { query: string }) {
   const openChat = (key: string) => router.push(chatHref(computer.id, key))
 
   return (
-    <ScrollArea refreshControl={refreshControl}>
+    <ScrollArea covered={covered} refreshControl={refreshControl}>
       <RevokedNotice />
       {status === 'access-off' ? <ReadOnlyNotice status={status} computer={computer.name} style={styles.notice} /> : null}
       <View style={styles.lists}>

@@ -2,6 +2,7 @@ import * as Network from 'expo-network'
 import { useRouter } from 'expo-router'
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { AppState } from 'react-native'
+import type { AppUpdater, AppUpdateState } from '../core/appUpdate'
 import type { ComputerLink } from '../core/computerLink'
 import type { Microphone } from '../core/dictation'
 import type { MobileSession } from '../core/session'
@@ -14,18 +15,23 @@ const RuntimeContext = createContext<AppRuntime | null>(null)
 const ComputerContext = createContext<string | null>(null)
 
 export function RuntimeProvider({ runtime, children }: { runtime: AppRuntime; children: ReactNode }) {
-  const { session } = runtime
+  const { session, updater } = runtime
   useEffect(() => {
     void session.boot()
-    const appState = AppState.addEventListener('change', (state) => session.setForeground(state === 'active'))
-    const network = Network.addNetworkStateListener(({ type, isConnected, isInternetReachable }) =>
-      session.networkChanged(`${type}/${isConnected}/${isInternetReachable}`),
-    )
+    void updater?.wake()
+    const appState = AppState.addEventListener('change', (state) => {
+      session.setForeground(state === 'active')
+      if (state === 'active') void updater?.wake()
+    })
+    const network = Network.addNetworkStateListener(({ type, isConnected, isInternetReachable }) => {
+      session.networkChanged(`${type}/${isConnected}/${isInternetReachable}`)
+      void updater?.wake()
+    })
     return () => {
       appState.remove()
       network.remove()
     }
-  }, [session])
+  }, [session, updater])
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>
 }
 
@@ -45,6 +51,16 @@ export function useMicrophone(): Microphone {
 
 export function useDemo(): DemoHooks | null {
   return useRuntime().demo
+}
+
+const NO_UPDATE: AppUpdateState = { phase: 'idle' }
+const neverChanges = () => () => undefined
+const noUpdate = () => NO_UPDATE
+
+export function useAppUpdate(): { updater: AppUpdater | null; state: AppUpdateState } {
+  const { updater } = useRuntime()
+  const state = useSyncExternalStore(updater?.store.subscribe ?? neverChanges, updater?.store.getState ?? noUpdate, updater?.store.getState ?? noUpdate)
+  return { updater, state }
 }
 
 export function useMobileSelector<T>(select: (state: MobileState) => T, equal: (left: T, right: T) => boolean = Object.is): T {

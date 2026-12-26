@@ -15,6 +15,12 @@ On your phone, download `DotCraft-v<version>-android.apk` from [GitHub Releases]
 
 The app is available for Android only for now.
 
+### Update the app
+
+The app checks for new versions and downloads them over Wi-Fi. When one is ready, tap **Update** above the message box on the home screen. The app closes to install, so open it again when it's done. The first time, Android asks you to allow DotCraft to install apps.
+
+To check yourself, go to **Settings → About** and tap **Check**.
+
 ## Pair your phone
 
 1. On your computer, open DotCraft Desktop and go to **Settings → Connections → Control this PC** (**Control this Mac** on macOS).

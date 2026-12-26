@@ -381,6 +381,9 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
           apksigner="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
           "$apksigner" sign --ks "$RUNNER_TEMP/release.keystore" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass env:ANDROID_KEY_PASSWORD --out apk/DotCraft-android.apk mobile/android/app/build/outputs/apk/release/app-release.apk
+        elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          echo "::error::A release needs the release keystore. Installed apps can't update to an APK signed with another key."
+          exit 1
         else
           echo "No release keystore is configured; the APK keeps the debug signature."
           cp mobile/android/app/build/outputs/apk/release/app-release.apk apk/DotCraft-android.apk

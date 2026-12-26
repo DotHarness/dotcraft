@@ -121,13 +121,23 @@ export function animateLayout() {
   LayoutAnimation.configureNext(LayoutAnimation.create(220, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity))
 }
 
-export function CompactComposer({ draft, disabled, onPress }: { draft: MessageDraft; disabled: boolean; onPress: () => void }) {
+export function CompactComposer({
+  draft,
+  disabled,
+  docked = false,
+  onPress,
+}: {
+  draft: MessageDraft
+  disabled: boolean
+  docked?: boolean
+  onPress: () => void
+}) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const text = isEmptyDraft(draft) ? null : draftTitle(draft)
   return (
-    <View style={[styles.compactBar, { paddingBottom: insets.bottom + 6, backgroundColor: colors.surfaceBottom }]}>
+    <View style={[styles.compactBar, docked && styles.docked, { paddingBottom: insets.bottom + 6, backgroundColor: colors.surfaceBottom }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('home.newChat')}
@@ -324,6 +334,7 @@ const styles = StyleSheet.create({
   fade: { position: 'absolute', left: -metrics.gutter, right: -metrics.gutter, top: -FADE, height: FADE + SEAM },
   solid: { position: 'absolute', left: -metrics.gutter, right: -metrics.gutter, top: SEAM },
   compactBar: { paddingTop: 10, paddingHorizontal: metrics.gutter },
+  docked: { paddingTop: 0 },
   compact: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56, paddingHorizontal: 8, borderWidth: 1, borderRadius: 26 },
   plus: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   compactText: { flex: 1, minWidth: 0 },
