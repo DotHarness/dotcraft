@@ -1,9 +1,9 @@
 import type { WebContents } from 'electron'
 import { join } from 'path'
 
-import type { VoiceChatGptState, VoiceStreamEnd, VoiceTranscriptionInput } from '../../shared/voice'
+import type { VoiceRuntimeSnapshot, VoiceStreamEnd, VoiceTranscriptionInput } from '../../shared/voice'
 import type { WindowIpcMain } from '../windowIpc'
-import { ChatGptVoiceTranscriber, type ReadVoiceChatGptAuth } from './VoiceChatGptTranscriber'
+import { AppServerVoiceTranscriber, isSameVoiceAccount, type ReadVoiceCloudAccess, type VoiceAccount, type VoiceCloudAccess } from './AppServerTranscription'
 import { VoiceStreamSession } from './VoiceStreamSession'
 import { VoiceModelManager } from './VoiceModelManager'
 import { VoiceRuntimeError, VoiceRuntimeService } from './VoiceRuntimeService'
@@ -13,24 +13,25 @@ import { voiceMicrophonePermissions } from './VoiceMicrophonePermissions'
 
 export interface VoiceHost {
   webContents: WebContents
-  captureChatGptAuth(): ReadVoiceChatGptAuth
-  isChatGptTranscriptionEnabled(): boolean
+  captureCloudAccess(): ReadVoiceCloudAccess
 }
 
 interface VoiceOwner {
   host: VoiceHost
   controller: AbortController
-  signedIn: boolean
-  accountId?: string
+  cloud: VoiceCloudAccess
+  lastAccount: VoiceAccount | null
   refreshGeneration: number
+  refreshed: Promise<void>
 }
 
+const NO_CLOUD: VoiceCloudAccess = { providers: [], account: null }
 let servicePromise: Promise<VoiceRuntimeService> | null = null
 const owners = new Map<number, VoiceOwner>()
 
 export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Promise<void> {
   const id = host.webContents.id
-  const owner: VoiceOwner = { host, controller: new AbortController(), signedIn: false, refreshGeneration: 0 }
+  const owner: VoiceOwner = { host, controller: new AbortController(), cloud: NO_CLOUD, lastAccount: null, refreshGeneration: 0, refreshed: Promise.resolve() }
   owners.set(id, owner)
   let released = false
   const release = async (): Promise<void> => {
@@ -55,16 +56,12 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
   ipc.handle('voice:remove-model', () => withService(owner, (service) => service.removeModel()))
   ipc.handle('voice:repair-model', () => withService(owner, (service) => service.repairModel()))
   ipc.handle('voice:begin-stream', (_event, threadId: string, sampleRate: number) => {
-    const accountId = owner.accountId
-    const read = host.captureChatGptAuth()
-    return withService(owner, (service) => {
-      if (!owner.signedIn || !host.isChatGptTranscriptionEnabled()) throw new VoiceRuntimeError('auth-required')
-      const readAuth: ReadVoiceChatGptAuth = async (refresh) => {
-        const auth = await read(refresh)
-        return host.isChatGptTranscriptionEnabled() && auth?.accountId === accountId ? auth : null
-      }
+    return withService(owner, async (service) => {
+      await owner.refreshed
+      const { account } = owner.cloud
+      if (!account) throw new VoiceRuntimeError('auth-required')
       return service.beginStream(threadId, sampleRate, { ownerId: id, signal: owner.controller.signal },
-        (sessionId, onStop, onTranscript) => new VoiceStreamSession(sessionId, sampleRate, readAuth, onStop, onTranscript))
+        (onStop, onTranscript) => new VoiceStreamSession(account, sampleRate, onStop, onTranscript))
     })
   })
   ipc.on('voice:append-stream', (_event, sessionId: string, frame: ArrayBuffer) => {
@@ -74,16 +71,11 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
     service.finishStream(input, id)
   }))
   ipc.handle('voice:submit-transcription', (_event, input: VoiceTranscriptionInput) => {
-    const readAuth = host.captureChatGptAuth()
-    const localOnly = input.localOnly
+    const cloud = input.localOnly ? undefined : new AppServerVoiceTranscriber(host.captureCloudAccess())
     return withService(owner, (service) => service.submitTranscription(input, {
       ownerId: id,
       signal: owner.controller.signal,
-      chatGpt: {
-        transcriber: new ChatGptVoiceTranscriber(readAuth),
-        isSignedIn: async () => (await readAuth(false)) !== null,
-        isEnabled: () => !localOnly && host.isChatGptTranscriptionEnabled()
-      }
+      cloud
     }))
   })
   ipc.handle('voice:retry-transcription', (_event, sessionId: string) => withService(owner, (service) => (
@@ -95,7 +87,7 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
   return release
 }
 
-export function refreshVoiceChatGptAvailability(ownerId?: number): void {
+export function refreshVoiceAvailability(ownerId?: number): void {
   if (!servicePromise) return
   for (const [id, owner] of owners) {
     if (ownerId === undefined || id === ownerId) void refreshOwner(owner)
@@ -133,27 +125,33 @@ async function getService(): Promise<VoiceRuntimeService> {
   return servicePromise
 }
 
-async function refreshOwner(owner: VoiceOwner): Promise<void> {
+function refreshOwner(owner: VoiceOwner): Promise<void> {
+  owner.refreshed = readOwnerAccount(owner)
+  return owner.refreshed
+}
+
+async function readOwnerAccount(owner: VoiceOwner): Promise<void> {
   const generation = ++owner.refreshGeneration
   const id = owner.host.webContents.id
   const service = await servicePromise?.catch(() => null)
   if (!service || owner.controller.signal.aborted) return
-  if (!owner.host.isChatGptTranscriptionEnabled()) await service.discardOwnerSessions(id, 'streams')
-  const auth = await owner.host.captureChatGptAuth()(false).catch(() => null)
+  const cloud = await owner.host.captureCloudAccess()().catch(() => null)
   if (generation !== owner.refreshGeneration || owner.controller.signal.aborted) return
-  const changed = owner.signedIn && (!auth || owner.accountId !== auth.accountId)
-  owner.signedIn = auth !== null
-  owner.accountId = auth?.accountId
-  if (changed) await service.discardOwnerSessions(id, 'streams')
+  owner.cloud = cloud ?? NO_CLOUD
+  if (cloud) {
+    const changed = owner.lastAccount && !isSameVoiceAccount(owner.lastAccount, cloud.account)
+    owner.lastAccount = cloud.account
+    if (changed) await service.discardOwnerSessions(id, 'streams')
+  }
   send(owner, 'voice:snapshot', snapshotFor(service, owner))
 }
 
-function snapshotFor(service: VoiceRuntimeService, owner: VoiceOwner) {
-  const chatGpt: VoiceChatGptState = {
-    signedIn: owner.signedIn,
-    enabled: owner.host.isChatGptTranscriptionEnabled()
+function snapshotFor(service: VoiceRuntimeService, owner: VoiceOwner): VoiceRuntimeSnapshot {
+  const { providers, account } = owner.cloud
+  return {
+    ...service.getSnapshot(owner.host.webContents.id),
+    cloud: { providers, selectedId: account?.providerId ?? null }
   }
-  return { ...service.getSnapshot(owner.host.webContents.id), chatGpt }
 }
 
 async function withService<T>(owner: VoiceOwner, operation: (service: VoiceRuntimeService) => T | Promise<T>): Promise<T> {

@@ -71,6 +71,7 @@ internal static class InitializeContractMapper
         SourceControlManagement = value.SourceControlManagement,
         FileSystem = value.FileSystem,
         CommandExec = value.CommandExec,
+        Transcription = value.Transcription,
         MemoryManagement = value.MemoryManagement,
         Dreams = value.Dreams,
         McpManagement = value.McpManagement,

@@ -108,6 +108,12 @@ public static partial class ModelProviderResolver
         return provider.SupportsImageGeneration ?? ResolveOpenAIHostedCapabilityDefault(provider);
     }
 
+    public static bool ResolveTranscriptionSupport(AppConfig.ModelProviderConfig provider) =>
+        string.IsNullOrWhiteSpace(provider.BackendId)
+        && (ResolveOpenAIHostedCapabilityDefault(provider)
+            || ModelProviderProtocols.IsGoogleInteractions(provider.Protocol)
+            && ModelProviderDefaults.IsOfficialGoogleEndpoint(provider.EndPoint));
+
     public static bool ResolveFreeformToolSupport(AppConfig.ModelProviderConfig provider)
     {
         ArgumentNullException.ThrowIfNull(provider);

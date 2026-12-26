@@ -228,7 +228,7 @@ describe('desktop pet source handoff', () => {
   it('publishes the source composer dictation state and relays voice actions to it', () => {
     const startRecording = vi.fn(async () => {})
     const stopRecording = vi.fn(async () => {})
-    useVoiceStore.setState({ snapshot: { ...initialVoice.snapshot, chatGpt: { signedIn: true, enabled: true } }, startRecording, stopRecording })
+    useVoiceStore.setState({ snapshot: { ...initialVoice.snapshot, cloud: { providers: [{ id: 'chatgpt', name: 'ChatGPT', chatGpt: true }], selectedId: 'chatgpt' } }, startRecording, stopRecording })
     const view = render(<Welcome editor={{ ...editorSpy(), voiceOrigin: 'welcome-composer:p' }} />)
     detachFrom(view)
     expect(lastSnapshot().voice).toBe('idle')

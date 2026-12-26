@@ -15,7 +15,7 @@ public static partial class AppServerRpc
         new("provider/auth/input", RpcDirection.ClientToServer, "1", BackendSpec, scope: "connection", capability: "providerManagement", errors: CommonErrors);
     public static readonly RpcRequest<ProviderAuthOperationParams, RpcEmpty> ProviderAuthCancel =
         new("provider/auth/cancel", RpcDirection.ClientToServer, "1", BackendSpec, scope: "connection", capability: "providerManagement", errors: CommonErrors);
-    public static readonly RpcRequest<ProviderAuthStatusParams, ProviderAuthStatusResult> ProviderAuthStatus =
+    public static readonly RpcRequest<ProviderAuthInstanceParams, ProviderAuthStatusResult> ProviderAuthStatus =
         new("provider/auth/status", RpcDirection.ClientToServer, "1", BackendSpec, scope: "connection", capability: "providerManagement", errors: CommonErrors);
     public static readonly RpcRequest<ProviderAuthInstanceParams, RpcEmpty> ProviderAuthLogout =
         new("provider/auth/logout", RpcDirection.ClientToServer, "1", BackendSpec, scope: "connection", capability: "providerManagement", errors: CommonErrors);

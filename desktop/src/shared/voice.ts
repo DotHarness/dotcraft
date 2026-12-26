@@ -23,6 +23,7 @@ export type VoiceErrorCode =
   | 'transcription-failed'
   | 'network-error'
   | 'auth-required'
+  | 'api-key-rejected'
   | 'usage-limit'
   | 'cancelled'
 
@@ -42,14 +43,26 @@ export interface VoiceSessionState {
   errorCode?: VoiceErrorCode
 }
 
-export interface VoiceChatGptState {
-  signedIn: boolean
-  enabled: boolean
+export interface VoiceCloudProvider {
+  id: string
+  name: string
+  chatGpt: boolean
+  protocol?: string
+}
+
+export interface VoiceCloudState {
+  providers: VoiceCloudProvider[]
+  selectedId: string | null
+}
+
+export interface VoiceProviderPreference {
+  transcriptionProvider?: string
+  chatGptTranscription?: boolean
 }
 
 export interface VoiceRuntimeSnapshot {
   model: VoiceModelState
-  chatGpt: VoiceChatGptState
+  cloud: VoiceCloudState
   sessions: VoiceSessionState[]
   capacity: typeof VOICE_SESSION_CAPACITY
 }
@@ -109,10 +122,10 @@ export function isVoiceIntent(value: unknown): value is VoiceIntent {
   return value === 'insert' || value === 'send'
 }
 
-export function canTranscribeWithChatGpt(snapshot: VoiceRuntimeSnapshot): boolean {
-  return snapshot.chatGpt.signedIn && snapshot.chatGpt.enabled
+export function canTranscribeInCloud(snapshot: VoiceRuntimeSnapshot): boolean {
+  return snapshot.cloud.selectedId !== null
 }
 
 export function hasVoiceTranscriptionRoute(snapshot: VoiceRuntimeSnapshot): boolean {
-  return canTranscribeWithChatGpt(snapshot) || snapshot.model.phase === 'installed'
+  return canTranscribeInCloud(snapshot) || snapshot.model.phase === 'installed'
 }

@@ -38,11 +38,6 @@ export function withDesktopRequestIdentity(
 
 export function registerAppServerHandlers(context: WindowIpcContext): void {
   const { handleSafe, callbacks, getWireClient, owner } = context
-  const withoutTokenRequest = (params: unknown): Record<string, unknown> => {
-    if (params == null || typeof params !== 'object') return {}
-    const { includeToken: _includeToken, refreshToken: _refreshToken, ...rest } = params as Record<string, unknown>
-    return rest
-  }
 
   // Failures answer with an envelope rather than throwing: Electron would otherwise
   // flatten the JSON-RPC code and `data` to a message.
@@ -80,7 +75,7 @@ export function registerAppServerHandlers(context: WindowIpcContext): void {
       if (!connection) throw new Error('The AppServer connection is no longer active.')
       const requestParams = withDesktopRequestIdentity(
         method,
-        method === 'provider/auth/status' ? withoutTokenRequest(params) : (params ?? {}),
+        params ?? {},
         connection.workspacePath
       )
       const requestGeneration = onStarted?.(client, requestParams)

@@ -35,7 +35,7 @@ import { getLocalProjectDetails, loadSettings, saveSettings, type AppSettings } 
 import { mergeUpdatedSettings } from './settingsMerge'
 import { createDesktopThreadTasks } from './threadTasks/threadTasksIpc'
 import { createDesktopTray, type DesktopTray } from './trayManager'
-import { refreshVoiceChatGptAvailability, shutdownVoiceService } from './voice/voiceIpc'
+import { refreshVoiceAvailability, shutdownVoiceService } from './voice/voiceIpc'
 import { createWindowAttentionNotifier } from './windowAttentionNotifier'
 import type { DesktopWindowRuntime } from './windows/windowRuntime'
 import { applyNativeChromeTheme, resolveInitialTheme, resolveThemeSurface } from './windowTheme'
@@ -368,7 +368,7 @@ export class DesktopApplication implements DesktopApplicationServices {
       if (!quietOnly) window.emitWorkspaceProjects()
     }
     if (quietOnly) return
-    if (partial.voice !== undefined) refreshVoiceChatGptAvailability()
+    if (partial.voice !== undefined || partial.locale !== undefined) refreshVoiceAvailability()
     if (partial.autoInstallUpdates !== undefined) this.updater?.refreshAutoInstall()
     if (!this.lifecycle.isStopping) void this.tray?.refresh()
     this.refreshAppMenu()

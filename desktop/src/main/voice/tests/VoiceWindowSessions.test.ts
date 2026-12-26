@@ -38,7 +38,6 @@ async function service(writeWav?: (path: string, data: Uint8Array) => Promise<vo
       cancelInstall: async () => {}, remove: async () => {}, repair: async () => {}
     },
     localTranscriber: localWorker ?? local.worker,
-    chatGpt: { transcriber: local.worker, isSignedIn: async () => false, isEnabled: () => false },
     writeWav: writeWav ?? (async (path) => { await writeFile(path, 'wav') })
   })
   await runtime.initialize()
@@ -48,7 +47,7 @@ async function service(writeWav?: (path: string, data: Uint8Array) => Promise<vo
 const input = (threadId: string) => ({ threadId, intent: 'insert' as const, durationMs: 500, pcm16: new Uint8Array(16000).buffer })
 const context = (ownerId: number, worker: VoiceTranscriber, controller = new AbortController()): VoiceSessionContext => ({
   ownerId, signal: controller.signal,
-  chatGpt: { transcriber: worker, isSignedIn: async () => true, isEnabled: () => true }
+  cloud: { ...worker, isAvailable: async () => true }
 })
 
 describe('shared voice queue window ownership', () => {
@@ -94,38 +93,18 @@ describe('shared voice queue window ownership', () => {
     await runtime.shutdown()
   })
 
-  it('selects the current owner route when a queued session actually starts', async () => {
-    const local = transcriber()
-    const runtime = await service(undefined, local.worker)
-    const first = transcriber()
-    const second = transcriber()
-    let enabled = true
-    const secondContext = context(2, second.worker)
-    secondContext.chatGpt!.isEnabled = () => enabled
-    await runtime.submitTranscription(input('first'), context(1, first.worker))
-    await first.started.promise
-    await runtime.submitTranscription(input('queued'), secondContext)
-    enabled = false
-    first.result.resolve({ transcript: 'first' })
-    await local.started.promise
-    expect(second.worker.transcribe).not.toHaveBeenCalled()
-    local.result.resolve({ transcript: 'local fallback' })
-    await vi.waitFor(() => expect(runtime.getSnapshot().sessions).toEqual([]))
-    await runtime.shutdown()
-  })
-
-  it('rechecks owner authentication and route selection on retry', async () => {
+  it('rechecks the owner route on retry', async () => {
     const local = transcriber()
     const remote = transcriber()
     const runtime = await service(undefined, local.worker)
-    let signedIn = false
+    let available = false
     const owner = context(5, remote.worker)
-    owner.chatGpt!.isSignedIn = async () => signedIn
+    owner.cloud!.isAvailable = async () => available
     const session = await runtime.submitTranscription(input('retry'), owner)
     await local.started.promise
     local.result.reject(new Error('temporary local failure'))
     await vi.waitFor(() => expect(runtime.getSnapshot(5).sessions[0]?.phase).toBe('retryable'))
-    signedIn = true
+    available = true
     await runtime.retryTranscription(session.sessionId, 5)
     await remote.started.promise
     remote.result.resolve({ transcript: 'signed in after admission' })

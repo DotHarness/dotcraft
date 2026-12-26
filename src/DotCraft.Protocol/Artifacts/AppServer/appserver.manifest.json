@@ -13244,38 +13244,6 @@
       "variants": []
     },
     {
-      "id": "core.ProviderAuthStatusParams",
-      "name": "ProviderAuthStatusParams",
-      "module": "core",
-      "kind": "object",
-      "schema": "schemas/core/ProviderAuthStatusParams.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "includeToken",
-          "type": "boolean",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "providerId",
-          "type": "string",
-          "required": true,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "refreshToken",
-          "type": "boolean",
-          "required": false,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
       "id": "core.ProviderAuthStatusResult",
       "name": "ProviderAuthStatusResult",
       "module": "core",
@@ -13285,13 +13253,6 @@
       "fields": [
         {
           "name": "accountId",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "authToken",
           "type": "string",
           "required": false,
           "nullable": true,
@@ -13941,6 +13902,13 @@
         },
         {
           "name": "supportsImageGeneration",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "supportsTranscription",
           "type": "boolean",
           "required": false,
           "nullable": false,
@@ -15384,6 +15352,13 @@
         },
         {
           "name": "toolCatalog",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "transcription",
           "type": "boolean",
           "required": false,
           "nullable": false,
@@ -23719,6 +23694,213 @@
       "variants": []
     },
     {
+      "id": "core.TranscriptionCreateParams",
+      "name": "TranscriptionCreateParams",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/TranscriptionCreateParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "accountId",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "data",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "mimeType",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "providerId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.TranscriptionResult",
+      "name": "TranscriptionResult",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/TranscriptionResult.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.TranscriptionStreamAppendNotification",
+      "name": "TranscriptionStreamAppendNotification",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/TranscriptionStreamAppendNotification.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "data",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "streamId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.TranscriptionStreamParams",
+      "name": "TranscriptionStreamParams",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/TranscriptionStreamParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "streamId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.TranscriptionStreamStartParams",
+      "name": "TranscriptionStreamStartParams",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/TranscriptionStreamStartParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "accountId",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "providerId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "sampleRate",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.TranscriptionStreamStartResult",
+      "name": "TranscriptionStreamStartResult",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/TranscriptionStreamStartResult.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "streamId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.TranscriptionStreamStopRequestedNotification",
+      "name": "TranscriptionStreamStopRequestedNotification",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/TranscriptionStreamStopRequestedNotification.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "streamId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.TranscriptionStreamUpdatedNotification",
+      "name": "TranscriptionStreamUpdatedNotification",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/TranscriptionStreamUpdatedNotification.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "streamId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
       "id": "core.TurnDiffUpdatedNotification",
       "name": "TurnDiffUpdatedNotification",
       "module": "core",
@@ -30677,7 +30859,7 @@
       "descriptorMember": "ProviderAuthStatus",
       "kind": "request",
       "direction": "clientToServer",
-      "paramsType": "core.ProviderAuthStatusParams",
+      "paramsType": "core.ProviderAuthInstanceParams",
       "resultType": "core.ProviderAuthStatusResult",
       "module": "core",
       "capability": "providerManagement",
@@ -32552,6 +32734,149 @@
       ],
       "since": "1",
       "specRef": "specs/protocols/appserver-protocol.md",
+      "stability": "stable"
+    },
+    {
+      "name": "transcription/create",
+      "descriptorMember": "TranscriptionCreate",
+      "kind": "request",
+      "direction": "clientToServer",
+      "paramsType": "core.TranscriptionCreateParams",
+      "resultType": "core.TranscriptionResult",
+      "module": "core",
+      "capability": "transcription",
+      "scope": "connection",
+      "notificationOptOut": false,
+      "errors": [
+        "InvalidParams",
+        "InvalidRequest",
+        "MethodNotFound",
+        "authRequired",
+        "networkError",
+        "notSupported",
+        "transcriptionFailed",
+        "usageLimit"
+      ],
+      "since": "1",
+      "specRef": "specs/protocols/transcription.md",
+      "stability": "stable"
+    },
+    {
+      "name": "transcription/stream/append",
+      "descriptorMember": "TranscriptionStreamAppend",
+      "kind": "notification",
+      "direction": "clientToServer",
+      "paramsType": "core.TranscriptionStreamAppendNotification",
+      "resultType": "core.RpcEmpty",
+      "module": "core",
+      "capability": "transcription",
+      "scope": "connection",
+      "notificationOptOut": false,
+      "errors": [],
+      "since": "1",
+      "specRef": "specs/protocols/transcription.md",
+      "stability": "stable"
+    },
+    {
+      "name": "transcription/stream/cancel",
+      "descriptorMember": "TranscriptionStreamCancel",
+      "kind": "request",
+      "direction": "clientToServer",
+      "paramsType": "core.TranscriptionStreamParams",
+      "resultType": "core.RpcEmpty",
+      "module": "core",
+      "capability": "transcription",
+      "scope": "connection",
+      "notificationOptOut": false,
+      "errors": [
+        "InvalidParams",
+        "InvalidRequest",
+        "MethodNotFound"
+      ],
+      "since": "1",
+      "specRef": "specs/protocols/transcription.md",
+      "stability": "stable"
+    },
+    {
+      "name": "transcription/stream/finish",
+      "descriptorMember": "TranscriptionStreamFinish",
+      "kind": "request",
+      "direction": "clientToServer",
+      "paramsType": "core.TranscriptionStreamParams",
+      "resultType": "core.TranscriptionResult",
+      "module": "core",
+      "capability": "transcription",
+      "scope": "connection",
+      "notificationOptOut": false,
+      "errors": [
+        "InvalidParams",
+        "InvalidRequest",
+        "MethodNotFound",
+        "authRequired",
+        "networkError",
+        "notSupported",
+        "transcriptionFailed",
+        "usageLimit"
+      ],
+      "since": "1",
+      "specRef": "specs/protocols/transcription.md",
+      "stability": "stable"
+    },
+    {
+      "name": "transcription/stream/start",
+      "descriptorMember": "TranscriptionStreamStart",
+      "kind": "request",
+      "direction": "clientToServer",
+      "paramsType": "core.TranscriptionStreamStartParams",
+      "resultType": "core.TranscriptionStreamStartResult",
+      "module": "core",
+      "capability": "transcription",
+      "scope": "connection",
+      "notificationOptOut": false,
+      "errors": [
+        "InvalidParams",
+        "InvalidRequest",
+        "MethodNotFound",
+        "authRequired",
+        "networkError",
+        "notSupported",
+        "transcriptionFailed",
+        "usageLimit"
+      ],
+      "since": "1",
+      "specRef": "specs/protocols/transcription.md",
+      "stability": "stable"
+    },
+    {
+      "name": "transcription/stream/stopRequested",
+      "descriptorMember": "TranscriptionStreamStopRequested",
+      "kind": "notification",
+      "direction": "serverToClient",
+      "paramsType": "core.TranscriptionStreamStopRequestedNotification",
+      "resultType": "core.RpcEmpty",
+      "module": "core",
+      "capability": "transcription",
+      "scope": "connection",
+      "notificationOptOut": false,
+      "errors": [],
+      "since": "1",
+      "specRef": "specs/protocols/transcription.md",
+      "stability": "stable"
+    },
+    {
+      "name": "transcription/stream/updated",
+      "descriptorMember": "TranscriptionStreamUpdated",
+      "kind": "notification",
+      "direction": "serverToClient",
+      "paramsType": "core.TranscriptionStreamUpdatedNotification",
+      "resultType": "core.RpcEmpty",
+      "module": "core",
+      "capability": "transcription",
+      "scope": "connection",
+      "notificationOptOut": false,
+      "errors": [],
+      "since": "1",
+      "specRef": "specs/protocols/transcription.md",
       "stability": "stable"
     },
     {

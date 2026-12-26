@@ -186,7 +186,7 @@ describe('AppServer ordered IPC requests', () => {
     await pending
   })
 
-  it('enriches creation identity and tools, and strips authentication token requests on the one RPC path', async () => {
+  it('enriches creation identity and tools', async () => {
     const server = wire()
     const ipc = bridge(() => server.client)
     const start = ipc.consumer.request('thread/start', { displayName: 'New chat' })
@@ -194,10 +194,5 @@ describe('AppServer ordered IPC requests', () => {
     expect(request.params).toMatchObject({ identity: { workspacePath: '/workspace' }, dynamicTools: expect.any(Array) })
     server.push({ id: request.id, result: { thread: { id: 'created' } } })
     await start
-    const auth = ipc.consumer.request('provider/auth/status', { providerId: 'provider', includeToken: true, refreshToken: true })
-    const authRequest = await server.read()
-    expect(authRequest.params).toEqual({ providerId: 'provider' })
-    server.push({ id: authRequest.id, result: { isAuthenticated: true } })
-    await auth
   })
 })

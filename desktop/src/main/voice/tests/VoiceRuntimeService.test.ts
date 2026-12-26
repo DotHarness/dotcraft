@@ -7,7 +7,7 @@ import type { VoiceModelPhase, VoiceModelState, VoiceSessionEvent } from '../../
 import {
   VoiceRuntimeError,
   VoiceRuntimeService,
-  type VoiceChatGptRoute,
+  type VoiceSessionContext,
   type VoiceModelController
 } from '../VoiceRuntimeService'
 import type { VoiceTranscriber, VoiceTranscriptionResult } from '../VoiceWorkerClient'
@@ -83,7 +83,6 @@ describe('VoiceRuntimeService', () => {
       voiceRoot,
       modelManager: model,
       localTranscriber: transcriber,
-      chatGpt: signedOutChatGpt(),
       writeWav
     })
     await service.initialize()
@@ -157,8 +156,7 @@ describe('VoiceRuntimeService', () => {
     const service = new VoiceRuntimeService({
       voiceRoot,
       modelManager: model,
-      localTranscriber: transcriber,
-      chatGpt: signedOutChatGpt()
+      localTranscriber: transcriber
     })
     await service.initialize()
 
@@ -203,37 +201,37 @@ describe('VoiceRuntimeService', () => {
 })
 
 describe('VoiceRuntimeService transcription routes', () => {
-  it('admits a session through ChatGPT when no model is installed', async () => {
-    const chatGpt = fakeTranscriber([Promise.resolve({ transcript: 'from chatgpt' })])
+  it('admits a session through the cloud when no model is installed', async () => {
+    const cloud = fakeTranscriber([Promise.resolve({ transcript: 'from cloud' })])
     const local = fakeTranscriber([])
-    const { service, events } = await createRoutedService({ modelPhase: 'missing', signedIn: true, chatGpt, local })
+    const { service, context, events } = await createRoutedService({ modelPhase: 'missing', cloud, local })
 
-    const { sessionId } = await service.submitTranscription(input('thread-a'))
+    const { sessionId } = await service.submitTranscription(input('thread-a'), context)
 
     await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({
       sessionId,
       type: 'completed',
-      transcript: 'from chatgpt'
+      transcript: 'from cloud'
     })), { interval: 1 })
-    expect(chatGpt.transcribe).toHaveBeenCalledWith(sessionId, expect.any(String))
+    expect(cloud.transcribe).toHaveBeenCalledWith(sessionId, expect.any(String))
     expect(local.transcribe).not.toHaveBeenCalled()
     await service.shutdown()
   })
 
   it('chooses the route when a session starts rather than when it is admitted', async () => {
     const first = deferred<VoiceTranscriptionResult>()
-    const chatGpt = fakeTranscriber([first.promise])
+    const cloud = fakeTranscriber([first.promise])
     const local = fakeTranscriber([Promise.resolve({ transcript: 'second' })])
-    const { service, account, events } = await createRoutedService({ signedIn: true, chatGpt, local })
+    const { service, context, account, events } = await createRoutedService({ cloud, local })
 
-    const a = await service.submitTranscription(input('thread-a'))
-    const b = await service.submitTranscription(input('thread-b'))
-    account.enabled = false
+    const a = await service.submitTranscription(input('thread-a'), context)
+    const b = await service.submitTranscription(input('thread-b'), context)
+    account.available = false
     first.resolve({ transcript: 'first' })
 
     await vi.waitFor(() => expect(service.getSnapshot().sessions).toHaveLength(0), { interval: 1 })
-    expect(chatGpt.transcribe).toHaveBeenCalledTimes(1)
-    expect(chatGpt.transcribe).toHaveBeenCalledWith(a.sessionId, expect.any(String))
+    expect(cloud.transcribe).toHaveBeenCalledTimes(1)
+    expect(cloud.transcribe).toHaveBeenCalledWith(a.sessionId, expect.any(String))
     expect(local.transcribe).toHaveBeenCalledTimes(1)
     expect(local.transcribe).toHaveBeenCalledWith(b.sessionId, expect.any(String))
     expect(events.filter((event) => event.type === 'completed').map((event) => event.transcript))
@@ -243,19 +241,18 @@ describe('VoiceRuntimeService transcription routes', () => {
 
   it('chooses the route again when a failed session is retried', async () => {
     const failed = deferred<VoiceTranscriptionResult>()
-    const chatGpt = fakeTranscriber([failed.promise])
+    const cloud = fakeTranscriber([failed.promise])
     const local = fakeTranscriber([Promise.resolve({ transcript: 'recovered on device' })])
-    const { service, account, events } = await createRoutedService({ signedIn: true, chatGpt, local })
+    const { service, context, account, events } = await createRoutedService({ cloud, local })
 
-    const { sessionId } = await service.submitTranscription(input('thread-a'))
+    const { sessionId } = await service.submitTranscription(input('thread-a'), context)
     failed.reject(new VoiceRuntimeError('network-error'))
     await vi.waitFor(() => expect(service.getSnapshot().sessions[0]).toMatchObject({
       phase: 'retryable',
       errorCode: 'network-error'
     }), { interval: 1 })
 
-    account.signedIn = false
-    await service.refreshChatGptAvailability()
+    account.available = false
     await service.retryTranscription(sessionId)
 
     await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({
@@ -263,64 +260,45 @@ describe('VoiceRuntimeService transcription routes', () => {
       type: 'completed',
       transcript: 'recovered on device'
     })), { interval: 1 })
-    expect(chatGpt.transcribe).toHaveBeenCalledTimes(1)
+    expect(cloud.transcribe).toHaveBeenCalledTimes(1)
     expect(local.transcribe).toHaveBeenCalledWith(sessionId, expect.any(String))
     await service.shutdown()
   })
 
   it('fails a queued session with model-missing when no route remains at start', async () => {
     const first = deferred<VoiceTranscriptionResult>()
-    const chatGpt = fakeTranscriber([first.promise])
+    const cloud = fakeTranscriber([first.promise])
     const local = fakeTranscriber([])
-    const { service, account } = await createRoutedService({ modelPhase: 'missing', signedIn: true, chatGpt, local })
+    const { service, context, account } = await createRoutedService({ modelPhase: 'missing', cloud, local })
 
-    await service.submitTranscription(input('thread-a'))
-    const b = await service.submitTranscription(input('thread-b'))
-    account.signedIn = false
-    await service.refreshChatGptAvailability()
+    await service.submitTranscription(input('thread-a'), context)
+    const b = await service.submitTranscription(input('thread-b'), context)
+    account.available = false
     first.resolve({ transcript: 'first' })
 
     await vi.waitFor(() => expect(service.getSnapshot().sessions).toEqual([
       expect.objectContaining({ sessionId: b.sessionId, phase: 'retryable', errorCode: 'model-missing' })
     ]), { interval: 1 })
-    expect(chatGpt.transcribe).toHaveBeenCalledTimes(1)
+    expect(cloud.transcribe).toHaveBeenCalledTimes(1)
     expect(local.transcribe).not.toHaveBeenCalled()
     await service.shutdown()
   })
 
-  it('cancels an in-flight ChatGPT transcription on discard and ignores its late result', async () => {
+  it('cancels an in-flight cloud transcription on discard and ignores its late result', async () => {
     const pending = deferred<VoiceTranscriptionResult>()
-    const chatGpt = fakeTranscriber([pending.promise])
+    const cloud = fakeTranscriber([pending.promise])
     const local = fakeTranscriber([])
-    const { service, events } = await createRoutedService({ signedIn: true, chatGpt, local })
+    const { service, context, events } = await createRoutedService({ cloud, local })
 
-    const { sessionId } = await service.submitTranscription(input('thread-a'))
-    await chatGpt.started
+    const { sessionId } = await service.submitTranscription(input('thread-a'), context)
+    await cloud.started
     await service.discardSession(sessionId)
     pending.resolve({ transcript: 'late' })
     await pending.promise
 
-    expect(chatGpt.cancel).toHaveBeenCalledWith(sessionId)
+    expect(cloud.cancel).toHaveBeenCalledWith(sessionId)
     expect(local.cancel).not.toHaveBeenCalled()
     expect(events.some((event) => event.type === 'completed')).toBe(false)
-    await service.shutdown()
-  })
-
-  it('publishes ChatGPT availability only when it changes', async () => {
-    const { service, account } = await createRoutedService({ signedIn: false })
-    const published: unknown[] = []
-    service.onSnapshot((snapshot) => published.push(snapshot.chatGpt))
-
-    account.signedIn = true
-    await service.refreshChatGptAvailability()
-    await service.refreshChatGptAvailability()
-    account.enabled = false
-    await service.refreshChatGptAvailability()
-
-    expect(published).toEqual([
-      { signedIn: true, enabled: true },
-      { signedIn: true, enabled: false }
-    ])
     await service.shutdown()
   })
 })
@@ -338,8 +316,7 @@ async function createServiceWithRoot(transcriber: VoiceTranscriber): Promise<{
   const service = new VoiceRuntimeService({
     voiceRoot,
     modelManager: new FakeModel(),
-    localTranscriber: transcriber,
-    chatGpt: signedOutChatGpt()
+    localTranscriber: transcriber
   })
   await service.initialize()
   return { service, voiceRoot }
@@ -370,7 +347,6 @@ async function createServiceWithPendingAdmission(transcriber: VoiceTranscriber):
     voiceRoot,
     modelManager: model,
     localTranscriber: transcriber,
-    chatGpt: signedOutChatGpt(),
     writeWav
   })
   await service.initialize()
@@ -379,41 +355,31 @@ async function createServiceWithPendingAdmission(transcriber: VoiceTranscriber):
 
 async function createRoutedService(options: {
   modelPhase?: VoiceModelPhase
-  signedIn: boolean
-  enabled?: boolean
-  chatGpt?: VoiceTranscriber
-  local?: VoiceTranscriber
+  cloud: VoiceTranscriber
+  local: VoiceTranscriber
 }): Promise<{
   service: VoiceRuntimeService
-  account: { signedIn: boolean; enabled: boolean }
+  context: VoiceSessionContext
+  account: { available: boolean }
   events: VoiceSessionEvent[]
 }> {
   const voiceRoot = await mkdtemp(join(tmpdir(), 'dotcraft-voice-test-'))
   tempRoots.push(voiceRoot)
-  const account = { signedIn: options.signedIn, enabled: options.enabled ?? true }
+  const account = { available: true }
   const service = new VoiceRuntimeService({
     voiceRoot,
     modelManager: new FakeModel(options.modelPhase),
-    localTranscriber: options.local ?? fakeTranscriber([]),
-    chatGpt: {
-      transcriber: options.chatGpt ?? fakeTranscriber([]),
-      isSignedIn: async () => account.signedIn,
-      isEnabled: () => account.enabled
-    }
+    localTranscriber: options.local
   })
   await service.initialize()
-  await service.refreshChatGptAvailability()
   const events: VoiceSessionEvent[] = []
   service.onSessionEvent((event) => events.push(event))
-  return { service, account, events }
-}
-
-function signedOutChatGpt(): VoiceChatGptRoute {
-  return {
-    transcriber: fakeTranscriber([]),
-    isSignedIn: async () => false,
-    isEnabled: () => true
+  const context = {
+    ownerId: 1,
+    signal: new AbortController().signal,
+    cloud: { ...options.cloud, isAvailable: async () => account.available }
   }
+  return { service, context, account, events }
 }
 
 function input(threadId: string) {

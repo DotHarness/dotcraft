@@ -16,6 +16,7 @@ internal interface IChatGptResponsesWebSocketConnector
     Task<ChatGptResponsesWebSocketHandshake> ConnectAsync(
         Uri uri,
         IReadOnlyList<KeyValuePair<string, string>> headers,
+        string? subProtocol,
         CancellationToken cancellationToken);
 }
 
@@ -26,6 +27,7 @@ internal sealed class ClientChatGptResponsesWebSocketConnector : IChatGptRespons
     public async Task<ChatGptResponsesWebSocketHandshake> ConnectAsync(
         Uri uri,
         IReadOnlyList<KeyValuePair<string, string>> headers,
+        string? subProtocol,
         CancellationToken cancellationToken)
     {
         var socket = new ClientWebSocket();
@@ -33,6 +35,8 @@ internal sealed class ClientChatGptResponsesWebSocketConnector : IChatGptRespons
         socket.Options.DangerousDeflateOptions = new WebSocketDeflateOptions();
         foreach (var (name, value) in headers)
             socket.Options.SetRequestHeader(name, value);
+        if (subProtocol is not null)
+            socket.Options.AddSubProtocol(subProtocol);
 
         try
         {

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useComputerLink, useComputerSelector } from '../../app-state/SessionContext'
 import { isLive } from '../../core/chatState'
 import { implementationTurn, waitingDecisions } from '../../core/decisions'
-import { plainMessage } from '../../core/draft'
+import { plainMessage, type MessageDraft } from '../../core/draft'
 import { createTaskTreeSelector } from '../../core/taskTree'
 import { chatKey, computerStatus, isReachable, projectById, stateOf, type ComputerState, type PendingRequest } from '../../core/state'
 import { shallowEqual } from '../../core/selection'
@@ -21,13 +21,14 @@ import { ChatStatus } from '../chat/ChatStatus'
 import { ChatTranscript } from '../chat/ChatTranscript'
 import { FileViewerContext } from '../chat/Chips'
 import { Composer } from '../chat/Composer'
-import { Dock, pendingSends, useModels, useReferences } from '../chat/NewChat'
+import { Dock, pendingSends, unsentDrafts, useModels, useReferences } from '../chat/NewChat'
 import { catalogItem, ComposerControls, type ControlChange } from '../chat/ComposerControls'
 import type { DecisionActions } from '../chat/DecisionBodies'
 import { FileSheet } from '../chat/FileSheet'
 import { imageScope } from '../../core/imageCache'
 import { ImageReaderContext } from '../chat/Images'
 import type { ThreadLinks } from '../chat/TimelineMarkers'
+import { useVoiceInput } from '../chat/useVoiceInput'
 import { Screen } from '../layout'
 import { MascotTransition } from '../mascot/Mascot'
 import { chatTitle, projectIcon, projectTitle } from '../rows'
@@ -76,7 +77,9 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   useEffect(() => () => changesProjector.clear(), [changesProjector])
   useEffect(() => {
     pendingSends.delete(key)
+    return () => void unsentDrafts.delete(key)
   }, [key])
+  const keepDraft = useCallback((draft: MessageDraft) => void unsentDrafts.set(key, draft), [key])
   useEffect(() => {
     session.openChat(key)
     return () => session.closeChat(key)
@@ -103,6 +106,7 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   const models = useModels(projectId, ready, configured.providerId)
   const controls: ChatControls = { ...configured, providerId: configured.providerId ?? models?.defaultProviderId ?? null }
   const references = useReferences(projectId, ready)
+  const voice = useVoiceInput(projectId, ready)
   const planMode = state.config?.mode === 'plan'
   const planTurn = state.planTurn
   const decisions = useMemo(
@@ -149,6 +153,9 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
     [computer.id, projectId, router, session],
   )
   const canCompact = ready && models?.canCompact === true && state.hasHistory && !working && !chat?.runtime?.maintenanceKind
+  useEffect(() => {
+    if (decision) void voice.dictation.finish()
+  }, [decision, voice.dictation])
   const docked = !catchingUp && live && !decision && !chat?.archived
   const inset = docked ? dockHeight : insets.bottom
   const title = chat ? chatTitle(chat, t('chat.untitled')) : t('chat.untitled')
@@ -240,6 +247,9 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
               <Composer
                 key={key}
                 autoFocus={pendingSend !== undefined}
+                initialDraft={unsentDrafts.get(key)}
+                onDraftChange={keepDraft}
+                voice={voice}
                 pendingSend={pendingSend}
                 onPendingSettled={() => setPendingSend(undefined)}
                 running={working}

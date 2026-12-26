@@ -2,35 +2,36 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.2 |
+| **Version** | 0.25.0 |
 | **Status** | Living |
-| **Date** | 2026-12-22 |
-| **Related Specs** | [OpenAI Subscription Auth](../architecture/openai-subscription-auth.md), [Design System](../architecture/DESIGN.md), [Desktop Client](../clients/desktop-client.md) |
+| **Date** | 2026-12-26 |
+| **Related Specs** | [Transcription](../protocols/transcription.md), [Design System](../architecture/DESIGN.md), [Desktop Client](../clients/desktop-client.md) |
 
 Purpose: define speech-to-text input for the DotCraft Desktop Composer.
 
 ## 1. Scope
 
-Voice Input lets a user record speech in a DotCraft Composer, transcribe it, and append the transcript to the originating draft. A user signed in with ChatGPT transcribes through the ChatGPT subscription by default; every other user, or a user who turns that route off, transcribes with a DotCraft-managed local Whisper model.
+Voice Input lets a user record speech in a DotCraft Composer, transcribe it, and append the transcript to the originating draft. A user signed in with ChatGPT transcribes through the ChatGPT subscription by default. A user can instead choose an OpenAI or Google Gemini API key or this device. Every other user transcribes with a DotCraft-managed local Whisper model.
 
 The feature covers:
 
 - Foreground-only recording from thread, main welcome, and Agent Builder welcome Composers, from the [memory journal](memory-journal.md) ask bar, and from desktop pet Quick Chat on behalf of its source Composer.
 - Click-to-toggle and fixed hold-to-dictate interaction, with a real signal-driven waveform.
-- Local transcription in an isolated inference worker, and ChatGPT subscription transcription from Electron Main, with a Settings switch that keeps all audio on the device.
+- Local transcription in an isolated inference worker, and cloud transcription with a ChatGPT subscription or an OpenAI or Google Gemini API key through the connected AppServer, with a Settings choice that keeps all audio on the device.
 - One managed multilingual model with automatic language detection, and its install, validation, repair, cancellation, and removal.
 - Microphone selection and permission recovery in Desktop settings.
 - Background transcription and writeback after thread navigation, a bounded queue, and retry after failure.
 
-The feature is owned by Desktop. Audio, model state, and transcription jobs do not cross the AppServer boundary; the ChatGPT route only reads a short-lived access token from the connected AppServer.
+Desktop owns capture, sessions, drafts, and the local model. AppServer owns the provider credentials and performs the cloud transcription, because it is the only process that holds them. Local model state and local transcription never leave Desktop.
 
 ## 2. Principles
 
-- **Subscription first, local always available.** With a ChatGPT sign-in and the ChatGPT switch on, recorded audio is sent only to ChatGPT's transcription service. Otherwise it is processed on the device. Audio is never sent to AppServer or any other speech service.
+- **Subscription first, local always available.** With a ChatGPT sign-in and no other choice, recorded audio goes to the connected AppServer, which sends it only to ChatGPT's transcription service. Without an available cloud route it is processed on the device and is not sent to AppServer.
+- **Paid only by choice.** An API key configured for chat is never used for speech until the user selects it in Voice settings. An unavailable choice falls back to the device, never to another cloud provider.
 - **Composer-native.** Voice Input adds text only to a DotCraft Composer and never injects text into other applications.
 - **Draft-safe.** Recording, transcription, navigation, and failure never destroy or replace existing draft content.
 - **Quiet feedback.** Composer state uses existing inline controls without status copy, percentages, or success notifications.
-- **Two managed routes.** ChatGPT transcription and the managed Whisper model are the only routes. The ChatGPT switch is the only choice exposed; there is no provider, language, or model selection.
+- **One choice.** The user picks where speech is transcribed: ChatGPT, a provider with an OpenAI or Google Gemini API key, or this device. There is no language or model selection.
 - **Bounded work.** One queue serializes transcription on either route, and Desktop accepts at most two unresolved voice sessions.
 - **Agent independence.** Voice Input does not change Agent execution, stop, queue, or send semantics.
 - **User-facing language.** Product copy describes the available action or recovery and does not expose worker, PCM, provider, model-taxonomy, or queue terminology.
@@ -38,10 +39,9 @@ The feature is owned by Desktop. Audio, model state, and transcription jobs do n
 ## 3. Non-goals
 
 - Voice chat, text-to-speech, or live conversational audio.
-- Other cloud speech providers, API-key speech services, or provider selection.
-- AppServer, SDK, CLI, Channel, or protocol methods for speech-to-text.
+- Speech services that are not configured as a model provider.
 - Model-based transcript cleanup.
-- Automatic fallback to the local model after a ChatGPT transcription failure.
+- Automatic fallback to the local model after a cloud transcription failure.
 - Linux support.
 - Custom model import, model selection, model updates, or manual language selection.
 - Global background dictation or text injection into another application.
@@ -56,15 +56,15 @@ The feature is owned by Desktop. Audio, model state, and transcription jobs do n
 | Renderer Voice Coordinator | Owns recording and session UI state across route changes and writes completed transcripts to the originating draft. It lives above the thread route, so unmounting a Composer never loses a result. |
 | Electron Main voice service | Owns microphone permission status and recovery, model lifecycle, queue admission, temporary audio, worker lifecycle, and retry state. |
 | Inference worker | Runs in an isolated Electron Utility Process, loads the managed model through whisper.cpp, and performs one transcription at a time. |
-| ChatGPT transcription client | Runs in Electron Main, reads an access token from the connected AppServer for each request, and uploads the session audio (§6). |
+| AppServer transcription client | Runs in Electron Main and carries session audio and results between the voice service and the connected AppServer (§6). |
 
 Electron Main is the trust boundary:
 
-- Renderer never receives model or temporary-audio filesystem paths, the ChatGPT access token, or the account id.
+- Renderer never receives model or temporary-audio filesystem paths. Desktop never receives a provider token or API key for transcription.
 - The inference worker never accesses thread state or Desktop settings.
-- AppServer does not receive audio, transcripts, progress, or model state.
+- AppServer receives audio only for a cloud session, and never local model state or drafts.
 - Speech-provider types stay behind DotCraft-owned adapters and never appear in the Desktop voice boundary.
-- The ChatGPT route uses the ChatGPT sign-in of the connected AppServer host; with a remote AppServer that is the remote host's sign-in. A model-service connection never exposes a token, so it always uses the local route.
+- A cloud route uses the sign-in or API key of the connected AppServer host. With a remote AppServer those are the remote host's, and the audio passes through that host. A model-service connection offers no transcription, so it always uses the local route.
 
 ## 5. Managed model and runtime
 
@@ -101,54 +101,45 @@ Lifecycle rules:
 
 The worker starts lazily for the first transcription, stays alive for reuse, and is terminated on orderly exit. A crash fails the active job with a stable error and permits one clean worker restart on Retry. The worker loads only the verified model path, always uses automatic language detection, and returns only a trimmed transcript or a stable error code; failures never carry transcript text, audio, or paths. Cancelling active inference terminates the worker, rejects the request as `cancelled`, and a later job creates a clean process; a cancelled session can never produce a late completion.
 
-## 6. ChatGPT transcription
+## 6. Cloud transcription
 
-The ChatGPT route is available when all of these hold:
+A cloud route needs a connected AppServer that advertises `transcription` and a provider in `provider/list` with `supportsTranscription: true` that is ready: a signed-in `chatgptOAuth` provider, or an `apiKey` provider with `hasApiKey`. Two Desktop settings select it:
 
-1. The Desktop setting `voice.chatGptTranscription` is on (default on).
-2. The connected AppServer advertises `providerManagement` and `provider/list` contains a `chatgptOAuth` provider.
-3. `provider/auth/status` for that provider with `includeToken: true` reports `isAuthenticated: true` and returns `authToken` (see [Provider authentication](../protocols/provider-auth.md#status)).
+| `voice.transcriptionProvider` | `voice.chatGptTranscription` | Route |
+|---|---|---|
+| A provider id | Any | That provider |
+| Empty (default) | On (default) | The signed-in ChatGPT provider |
+| Empty | Off | This device |
 
-Main refreshes availability, without keeping the token, when the AppServer connection changes, when `provider/auth/usage/updated` arrives, and when the setting changes. Main reads a fresh token for every request and never caches, persists, logs, or forwards it.
+When the selected provider is not ready, sessions use the local route.
+
+Main refreshes availability and the account id when the AppServer connection changes, when `provider/auth/usage/updated` or a `config/changed` naming `providers` arrives, and when either setting changes. Every session keeps the AppServer connection, provider, and account it started with, and passes that account with each request, along with the [language hint](../protocols/transcription.md#language).
 
 ### 6.1 Streaming dictation
 
-When the ChatGPT route is available and the execution slot is free, Main reserves it for the recording. It reads authentication once for the handshake and opens the ChatGPT backend V1 WebSocket at `/dictation/stream?dictation_surface=composer&client_type=desktop`. Capture proceeds during setup. Main sends `session.start` with mono PCM16 at the actual capture rate, server VAD, automatic language and `segment` delivery. Buffer initial audio until `session.started`, then send ordered `audio.append` frames.
+When a cloud route is available and the execution slot is free, Main reserves it for the recording and opens a [live stream](../protocols/transcription.md) at the actual capture rate. Capture proceeds during setup and frames are sent in capture order.
 
-Stop drains the capture processor, appends 250 ms of silence to nonempty streams and sends `session.close`. A server stop request ends recording with insert intent. Keep the latest revision per utterance in first-seen order. A `transcript.final` replaces that utterance's segment text. While recording, every segment or final sends the owning window a `transcript` session event carrying the joined live text (§12.1). Wait for the server's closed session update before committing one transcript from the finals. A successful empty result changes nothing.
+Stop drains the capture processor and finishes the stream. A stop request from the stream ends recording with insert intent. While recording, every live update sends the owning window a `transcript` session event carrying the live text (§12.1). The finish result is committed as one transcript. A successful empty result changes nothing.
 
-Capture retains a WebM recording from the same microphone for recovery. A transport or transcription failure can use one whole-recording request after stop, replacing any incomplete text. Cancellation, confirmed silence, authorization failures and rate limits do not trigger automatic recovery. Closing a window, removing the origin, disabling cloud transcription or losing the authenticated account stops its live stream and suppresses late results. Never forward recovery audio to a different account.
+Capture retains a WebM recording from the same microphone for recovery. A transport or transcription failure, including a lost AppServer connection, can use one whole-recording request after stop, replacing any incomplete text. Cancellation, confirmed silence, authorization failures and rate limits do not trigger automatic recovery. Closing a window, removing the origin, choosing another route or losing the provider or its account cancels its live stream and suppresses late results. Never forward recovery audio to a different provider or account.
 
 ### 6.2 Whole-recording transcription
 
-Use the existing whole-recording path when the execution slot was busy at capture start. Recovery and explicit retry reuse the retained recording.
+Use a whole-recording request when the execution slot was busy at capture start. Recovery and explicit retry reuse the retained recording. The recording is 16 kHz mono PCM16 WAV or the WebM/Opus recovery recording. Discarding the session, removing its origin, or exiting Desktop drops the result.
 
-| Item | Value |
-|------|-------|
-| Endpoint | `POST https://chatgpt.com/backend-api/transcribe` |
-| Body | `multipart/form-data` with one `file` part: 16 kHz mono PCM16 WAV or the recovery recording with its actual WebM/Opus MIME type |
-| Language | Not sent; the service detects it |
-| Headers | `Authorization: Bearer <authToken>`, `ChatGPT-Account-Id: <accountId>`, and the same `originator` value DotCraft sends on ChatGPT Responses requests |
-| Response | JSON; only `text` is read |
-| HTTP stack | Electron `net.fetch`; other HTTP stacks receive a bot challenge on this endpoint |
-
-Response handling:
-
-- HTTP 401 reads a token with `refreshToken: true` and retries once. A second 401, or a status without a token, fails with `auth-required`.
-- HTTP 429 fails with `usage-limit`; a connection failure fails with `network-error`; any other failure fails with `transcription-failed`.
-- Discarding the session, removing its origin, or exiting Desktop aborts the request.
+An AppServer failure maps to the matching Desktop error code: `auth-required`, `usage-limit`, `network-error`, or `transcription-failed`. For a provider with an API key, `authRequired` becomes `api-key-rejected`. A lost or missing AppServer connection is `network-error`.
 
 ## 7. Desktop voice boundary
 
-The Desktop voice boundary exposes microphone permission and recovery, model management, runtime snapshots, stream start/append/finish, whole-recording submission, retry, discard and session events. The Main service owns session IDs, queue admission and the model and worker lifecycles. Renderer cannot supply filesystem paths. Each session retains its originating window and authentication-reader identity, with the route selected at streaming admission or when a queued whole recording starts. Only the owning window can append frames, finish or discard a stream. Snapshots and session actions are window-scoped. Closing a window cancels only its sessions. Main accepts audio-only media requests only from DotCraft windows.
+The Desktop voice boundary exposes microphone permission and recovery, model management, runtime snapshots, stream start/append/finish, whole-recording submission, retry, discard and session events. The Main service owns session IDs, queue admission and the model and worker lifecycles. Renderer cannot supply filesystem paths. Each session retains its originating window and its AppServer connection and account, with the route selected at streaming admission or when a queued whole recording starts. Only the owning window can append frames, finish or discard a stream. Snapshots and session actions are window-scoped. Closing a window cancels only its sessions. Main accepts audio-only media requests only from DotCraft windows.
 
 - Model phases: `missing`, `downloading`, `installed`, `damaged`, `failed`.
 - Unresolved session phases: `recording`, `queued`, `transcribing`, `retryable`. A session retains its origin, `insert` or `send` intent, and measured duration.
-- Snapshots include model state, ChatGPT availability, and the two-session capacity.
+- Snapshots include model state, the ready cloud providers and the selected one, and the two-session capacity.
 
 Whole-recording submission carries 16 kHz mono PCM16 and returns a session id after admission, before inference. Main validates the payload and rejects a third unresolved session with `queue-full`. Only a completed event carries transcript text.
 
-Stable error codes: `permission-denied`, `device-missing`, `device-unavailable`, `model-missing`, `model-damaged`, `download-failed`, `queue-full`, `invalid-audio`, `worker-unavailable`, `worker-crashed`, `transcription-failed`, `network-error`, `auth-required`, `usage-limit`, `cancelled`.
+Stable error codes: `permission-denied`, `device-missing`, `device-unavailable`, `model-missing`, `model-damaged`, `download-failed`, `queue-full`, `invalid-audio`, `worker-unavailable`, `worker-crashed`, `transcription-failed`, `network-error`, `auth-required`, `api-key-rejected`, `usage-limit`, `cancelled`.
 
 ## 8. Audio capture
 
@@ -166,7 +157,7 @@ Desktop permits at most two unresolved sessions. A live recording holds the exec
 
 - Starting a new recording discards any existing retryable session and its audio before capture begins.
 - Stopping a recording while another session is transcribing makes it `queued`.
-- Retry reuses the original session id, audio, origin, intent, and capacity slot, waits in the same FIFO queue, and checks the route when it starts. A retained cloud stream recording is only retried through the original ChatGPT account.
+- Retry reuses the original session id, audio, origin, intent, and capacity slot, waits in the same FIFO queue, and checks the route when it starts. A retained cloud stream recording is only retried through the original provider and account, over its project's current AppServer connection.
 - When both slots are occupied, every other Composer disables its microphone and explains the busy state in a tooltip.
 - Removing an originating thread discards its unresolved session and audio. Quitting Desktop cancels all work, terminates the worker, and deletes every temporary WAV.
 - A late response for a discarded or cancelled session is ignored.
@@ -211,12 +202,12 @@ Successful audio is deleted once the completion is accepted for writeback. Faile
 
 | State | Composer behavior |
 |-------|-------------------|
-| No route | ChatGPT route unavailable and model missing. Microphone opens first-use setup. |
-| Downloading | Model downloading and ChatGPT unavailable. The microphone slot shows only a compact progress ring. |
+| No route | Cloud route unavailable and model missing. Microphone opens first-use setup. |
+| Downloading | Model downloading and no cloud route. The microphone slot shows only a compact progress ring. |
 | Idle | Microphone enabled when device and queue state allow. |
 | Recording | Elapsed time, live waveform, and inline Stop. A streaming recording also writes its live transcript into the editor, and its waveform shows or hides it (§12.1). |
 | Finalizing, queued, transcribing | Frozen duration. The control that ended the recording shows a spinner at full strength until the transcript lands: the microphone slot for insert, Send for send. The other stays disabled. No status text. |
-| Retryable | Microphone becomes Retry; no inline error row. `usage-limit`, `auth-required`, and `network-error` tooltips name the recovery. |
+| Retryable | Microphone becomes Retry, with no inline error row. `usage-limit`, `auth-required`, `api-key-rejected`, and `network-error` tooltips name the recovery. |
 | Queue full | Microphone disabled with a tooltip explaining another voice input is processing. |
 | Permission denied | The next microphone action opens permission recovery. |
 | Device missing | Microphone stays available for retry. |
@@ -255,7 +246,7 @@ The append operates on structured Composer content: existing file, command, skil
 
 ### 12.1 Live transcript
 
-A streaming ChatGPT recording (§6.1) shows its transcript in the originating editor while the user speaks. Local Whisper, a recording queued behind another transcription, and inline answer inputs keep the final-only insertion above.
+A streaming cloud recording (§6.1) shows its transcript in the originating editor while the user speaks. Local Whisper, a recording queued behind another transcription, and inline answer inputs keep the final-only insertion above.
 
 1. Recording start fixes an insertion point at the caret. A selection collapses to its end, and an editor without a caret uses the end. Each live update rewrites the live range in place, so text already shown and the caret stay put. Spacing follows the neighbouring characters: a space between words, none before punctuation or between CJK characters.
 2. Newly arrived words fade in from the accent color over 500 ms, staggered 30 ms per word and capped at 120 ms. Reduced motion shows them at once. When the draft was empty at start, the caret stays hidden until the user moves it.
@@ -273,16 +264,16 @@ For `send`, Voice Input never bypasses turn-busy, attachment, permission, or val
 Voice is a Personal settings destination with two areas:
 
 1. **Device**: a microphone selector with the system default and available input devices. The choice is a Desktop application setting and applies without an AppServer restart. A missing saved device falls back to the default with a concise notice.
-2. **Models**: a ChatGPT row with the `voice.chatGptTranscription` switch first, then *Always show live transcription*, then the managed Whisper model.
+2. **Models**: a *Transcribe with* selector first, then *Always show live transcription*, then the managed Whisper model.
 
-- The ChatGPT row describes voice transcription with a ChatGPT subscription. Without a ChatGPT sign-in the switch is disabled and the row asks the user to sign in.
-- *Always show live transcription* (`voice.alwaysShowLiveTranscription`, default off) shows the transcript from the start of dictation (§12.1). It is disabled while the ChatGPT route is off.
+- The selector lists ChatGPT, each ready provider with an API key under its display name, and *This device*. It shows the route in use, so an unavailable choice reads as *This device*. ChatGPT is disabled without a sign-in and says so. A provider with an API key says that its use is billed.
+- *Always show live transcription* (`voice.alwaysShowLiveTranscription`, default off) shows the transcript from the start of dictation (§12.1). It is disabled without a cloud route.
 - The model row offers Install, Remove (with confirmation explaining local Voice Input is unavailable until reinstalled), Cancel with detailed progress while downloading, Retry after download failure, and Repair when damaged.
 - Device names are shown in full on hover. Presentation hides OS-appended hardware suffixes; capture uses the unchanged device id.
 
-The page has no input meter, shortcut editor, history, dictionary, or model picker.
+The page has no input meter, shortcut editor, history, dictionary, or speech model picker.
 
-First use from a Composer: clicking the microphone with the model missing and no ChatGPT route opens a compact setup dialog naming OpenAI Whisper (MIT). Confirming starts the model download in the background and does not touch microphone permission. The Composer then shows only the progress ring; Settings shows detailed progress and recovery. Closing or completing the dialog restores the underlying surface.
+First use from a Composer: clicking the microphone with the model missing and no cloud route opens a compact setup dialog naming OpenAI Whisper (MIT). Confirming starts the model download in the background and does not touch microphone permission. The Composer then shows only the progress ring, and Settings shows detailed progress and recovery. Closing or completing the dialog restores the underlying surface.
 
 Microphone authorization is just in time and independent of model installation:
 
@@ -295,11 +286,11 @@ Microphone authorization is just in time and independent of model installation:
 
 ## 14. Failure behavior
 
-Failures preserve the latest draft. Permission and device recovery follow §8 and §13, model recovery §5, ChatGPT errors §6. Transcription failures retain audio only for explicit retry. Empty transcripts succeed without changing the draft. Deleted origins and shutdown discard unresolved audio and suppress late results.
+Failures preserve the latest draft. Permission and device recovery follow §8 and §13, model recovery §5, cloud errors §6. Transcription failures retain audio only for explicit retry. Empty transcripts succeed without changing the draft. Deleted origins and shutdown discard unresolved audio and suppress late results.
 
 ## 15. Privacy and security
 
-- Network transfers are limited to the pinned model download and audio sent to ChatGPT for active cloud transcription. Cancelling cannot retract frames already sent. ChatGPT may retain uploaded audio under its own policy.
+- Network transfers are limited to the pinned model download and audio sent through the connected AppServer to the selected provider for active cloud transcription. Cancelling cannot retract frames already sent. The provider may retain uploaded audio under its own policy.
 - Recorded audio and transcript text never go to telemetry or logs. Logs use session ids and stable error codes; paths and raw provider exceptions are sensitive diagnostics.
 - Main accepts only the fixed model descriptor and generated session paths. Model validation occurs after every download and before worker initialization.
 

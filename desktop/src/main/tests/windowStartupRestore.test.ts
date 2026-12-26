@@ -8,7 +8,7 @@ vi.mock('electron', () => ({}))
 vi.mock('../ipcBridge', () => ({
   broadcastConnectionStatus: vi.fn(), sanitizeHttpOrHttpsUrl: (value: unknown) => value
 }))
-vi.mock('../voice/voiceIpc', () => ({ refreshVoiceChatGptAvailability: vi.fn() }))
+vi.mock('../voice/voiceIpc', () => ({ refreshVoiceAvailability: vi.fn() }))
 vi.mock('../viewerBrowser', () => ({ viewerBrowserManager: {} }))
 vi.mock('../windowFileAccess', () => ({}))
 vi.mock('../defaultChatWorkspace', () => ({}))

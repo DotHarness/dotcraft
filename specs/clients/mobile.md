@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.24.3 |
+| Version | 0.25.0 |
 | Status | Draft |
-| Date | 2026-12-25 |
+| Date | 2026-12-26 |
 | Parent spec | [Hub Architecture](../architecture/hub-architecture.md) |
-| Related Specs | [Device Gateway](../protocols/device-gateway.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Desktop Client](desktop-client.md), [TypeScript SDK](../sdk/typescript.md) |
+| Related Specs | [Device Gateway](../protocols/device-gateway.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Desktop Client](desktop-client.md), [Transcription](../protocols/transcription.md), [TypeScript SDK](../sdk/typescript.md) |
 
 ## 1. Overview
 
@@ -25,8 +25,8 @@ how a device reaches a computer. This spec owns the phone's behavior.
   connected and can reach the user.
 - Read a chat as it streams, answer its approvals and questions, add a message, or stop it.
 - Start a new chat in any project on the computer, including one whose runtime is not running.
-- Compose like on Desktop: attach photos and files, switch to plan mode, and insert
-  skills.
+- Compose like on Desktop: attach photos and files, switch to plan mode, insert skills, and
+  dictate.
 - See what a chat changed, open a file it refers to, and check remaining context and account usage.
 - Keep a dropped connection invisible apart from a status line: reconnect, catch up, and replay
   anything still waiting for an answer.
@@ -99,14 +99,14 @@ of `terminal/outputDelta`, reading terminal output from snapshots instead.
 | Project | The project's chats, newest first, above the compact composer. Opening it starts a project that is not running, so its chats and model controls load. Home never starts a folder project by itself. |
 | New chat | The expanded composer, which is the chat's composer, so model, reasoning, approval policy, and Plan mode are set before the first message; a project switcher lists the computer's projects, most recently used first. Expanding it starts a stopped project. Send keeps the message while the chat is created, then opens the chat in place; a failed send returns the message with the error. |
 | Chat | Top bar with Back, title, project and computer, the context ring (opens Status), and the chat menu. The transcript follows Desktop's turn layout: a finished turn folds work before its final reply into one **Worked for** row (keeping steering messages, the last plan card, and generated images visible); turns that continue one response share that row as on Desktop, each continuing turn starting with a line that names what started it; consecutive tool calls group as on Desktop, into one row naming each kind of work done without counts, with reasoning between them never splitting a group and the trailing group of a running turn naming the call in progress; `CodeMode`, `CodeModeWait`, and `RequestUserInputAsync` calls are hidden as on Desktop, while the calls a script makes still show; `TodoWrite` calls are hidden too, and the latest turn shows Desktop's to-do card instead ([Desktop Client §5.8](desktop-client.md#58-view-changes-plans-and-tool-output)): it shows and folds by the same rules, sits under the final reply above Copy once the turn has one and above the working line before that, and leaves running background tasks to the composer's pill; a running turn ends with Desktop's working line: the thinking glyph loops while the turn works, the label shows the turn's latest reasoning title as on Desktop (its latest heading line, else the first line of its latest written paragraph), including a finished reasoning's title, for as long as the turn works, and otherwise shows Thinking when reasoning yields none; when the turn stops, or while a decision waits, the glyph fades out at once, and the line keeps its space until the next message appears; Copy follows a completed turn's final reply and the response's **Edited** card, and is absent from commentary, including earlier turns of a continued response; the response's **Edited** card carries Desktop's changes icon. While a decision waits, the decision card ends the transcript and the composer is hidden. The composer carries Add, the approval policy, and model controls; during a turn it steers and offers Stop. Pills above the composer open Changes (while a running turn has changed files), reading **Changes** with the line counts, and Background tasks (while any of the chat's background tasks runs); centered when they fit, the row scrolls sideways when they do not, so neither pill shrinks. A jump-to-latest control appears when scrolled away. History follows [Thread History Loading](../features/thread-history-loading.md): a five-Turn summary opening page applies to every Turn status. Detail hydration reads at most one 100-Item page per selected Turn with at most four workers, preview hydration at most two, preserving per-Turn cursors. Scrolling and explicit expansion drive further Turn/Item pages while retaining the reading position, loading indicators and retry state. Restore never drains all cursors; saved history retains summary/partial state. |
-| Add menu | **Photo**, **File**, and **Plan mode** (checked while on). |
+| Add menu | **Photo**, **File**, and **Plan mode** (checked while on). Plan mode has no control of its own in the composer, whose placeholder asks for a task to plan. |
 | Picker | System actions and skills matching what follows `/` or `$` in the composer. |
 | Changes | Every file the turn changed with additions and deletions, each expandable to its diff. Paths are relative to the chat's `effectiveWorkspacePath`, which is also the base for relative file links in the transcript. |
 | File | One read-only file from the computer with **Download** to the phone's `Download/DotCraft/` folder. Images open full screen. |
 | Background tasks | **Running** (expanded) and **Finished** (collapsed, counted). Each task shows its title above a metadata row containing its kind, elapsed or total duration in tabular figures, and an agent's model and tokens, marked Stopped or Failed when it did not finish normally. Duration changes do not take space from the title. Running tasks offer Stop; finished tasks expand to their detail: a shell task's last output lines, an agent's role, or a workflow's agent count. |
 | Status | Context left, account usage when the provider reports it, the project folder, and the chat ID to copy. |
 | Decision card | One card for every decision a chat waits on: an approval, a question, or a plan confirmation. It is the last transcript entry and scrolls with it; the composer stays hidden until the decision is made. |
-| Settings | Every paired computer with its status and Remove, **Add computer**, **Appearance** (**Theme** for System, Light, or Dark, and **Language** for System or any supported locale, persisted locally and applied immediately), and app information. The app version reads **DotCraft &lt;version&gt;** without an appended build number. |
+| Settings | Every paired computer with its status and Remove, **Add computer**, **Appearance** (**Theme** for System, Light, or Dark, and **Language** for System or any supported locale, persisted locally and applied immediately), **Voice input** when there is a transcription service to choose (§6.3.2), and app information. The app version reads **DotCraft &lt;version&gt;** without an appended build number. |
 
 Chat states use one vocabulary: **running**, **needs approval**, **needs answer**, **done**,
 **failed**, from `thread/list` runtime snapshots and `thread/status/changed`. A stopped turn is done
@@ -382,6 +382,58 @@ The thinking glyph retains its shape, three-second cycle, colour, filter and red
 On Android its per-frame SVG properties run on the UI animation runtime, without React state
 updates on the JS thread. An unfocused chat or backgrounded app stops its invisible glyph animation.
 
+### 6.3.2 Voice input
+
+The phone records speech and the computer's AppServer turns it into text through a
+[transcription provider](../protocols/transcription.md). The phone has no speech model of its own
+and never holds a provider credential.
+
+**Choosing the service.** A provider is ready when `provider/list` reports `supportsTranscription`
+and it is signed in through ChatGPT or has an API key. The phone reads the list when a project
+connects, and again on `provider/auth/usage/updated` and on a `config/changed` that names `providers`.
+
+- The phone keeps one choice per computer. It is separate from Desktop's own choice, which the
+  phone cannot see.
+- Without a choice, the phone uses the ChatGPT sign-in when it is ready. An API key is used only
+  after the user picks it on the phone, because its use is billed.
+- When the chosen provider is not ready, or only providers with an API key are, tapping the
+  microphone opens **Transcribe with**, which lists the ready providers. Picking one saves the
+  choice and starts recording.
+- Settings shows **Transcribe with** for each computer that has at least two ready providers.
+
+**Recording.** The microphone sits beside the send button. It is hidden when the server does not
+advertise `capabilities.transcription` or no provider is ready.
+
+- Tapping it asks for the microphone permission when needed, then records. While recording, the
+  composer's controls give way to **Cancel**, the live sound level, the elapsed time, and **Done**.
+  Send stays and sends the message once the text is ready. The field shows the live transcript
+  where the cursor was and cannot be edited until dictation ends. The screen stays on.
+- **Done** inserts the final transcript, spaced from its neighbours as on Desktop. **Cancel** leaves
+  the draft as it was. A recording shorter than 250 ms or without speech changes nothing.
+- The phone records 16 kHz mono PCM16, or the nearest rate the device supports, and streams it as
+  it is captured. Recording ends as with **Done** when the provider asks for it or the recording
+  reaches 9.6 MB, which is five minutes at 16 kHz and fits a whole-recording request.
+- The phone records only while the composer is visible. Moving the app to the background, losing the
+  computer, or a decision card replacing the composer ends the recording as with **Done**, never
+  sending the message. The text is inserted when the composer returns. Opening another chat
+  on top also ends the recording as with **Done** and keeps the text in this chat's draft. Going
+  back from the chat, or folding New chat back, discards the recording.
+
+**Failure.** The phone keeps the recording in memory until its text arrives or the user cancels,
+starts another recording, sends the message, or leaves the chat.
+
+- When the live stream fails for a network or transcription error, the phone sends the whole
+  recording once. If the computer is not connected, the composer keeps showing that the text is on
+  its way, and the phone sends the recording on reconnecting. A sign-in, API key, or usage limit
+  failure is not repeated automatically.
+- A failure that remains shows its reason above the composer with **Retry**. The draft stays as it
+  was before dictation.
+- Every request for a recording names the provider and account it started with, and the
+  [language hint](../protocols/transcription.md#language).
+- When Android no longer lets the app ask for the microphone, the notice offers **Open settings**.
+
+Audio and transcripts are never written to storage or logs.
+
 ### 6.4 Mascot
 
 The app renders the DotCraft mascot with the shared `@dotcraft/avatar` package, so it matches
@@ -452,4 +504,5 @@ owns these guarantees; see [AppServer Protocol](../protocols/appserver-protocol.
 | Project AppServer stops | The relay closes; open chats of that project become read-only with a notice and a Start action, and the phone reconnects when `/m/events` reports it started. |
 | Computer asleep or unreachable | The computer shows offline. |
 | Gateway turned off | Connections close with `gatewayOff`; the phone keeps the last synced chats read-only and shows that phone access is off, remembering that reason until a connection succeeds again so a restarted app does not report it as merely offline. |
+| Transcription fails | The composer keeps the draft, says why, and offers Retry with the same recording (§6.3.2). |
 | Project cannot start | Opening a stopped project while the computer is offline or access is off, or when its start fails, reports that the computer can't start that project right now. |

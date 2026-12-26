@@ -44,6 +44,7 @@ function localeFor(tag: string | null): AppLocale {
 type Vars = Record<string, string | number>
 
 export interface I18n {
+  locale: AppLocale
   t: (key: MessageId, vars?: Vars) => string
   around: (key: MessageId, slot: string) => [string, string]
   ago: (iso: string | null) => string
@@ -63,6 +64,7 @@ function createI18n(locale: AppLocale): I18n {
   }
   const shortDate = (at: number) => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(at)
   return {
+    locale,
     t,
     around(key, slot) {
       const text = t(key)
@@ -122,6 +124,10 @@ function deviceTag(locale: Locale | undefined): string | null {
   const tag = locale?.languageTag ?? null
   const script = locale?.languageScriptCode ?? null
   return script && tag?.startsWith('zh') ? `zh-${script}` : tag
+}
+
+export function deviceLanguages(): string[] {
+  return getLocales().flatMap((locale) => deviceTag(locale) ?? [])
 }
 
 export function useDeviceI18n(override?: string): I18n {

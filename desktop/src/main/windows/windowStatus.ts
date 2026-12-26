@@ -2,7 +2,7 @@ import { BrowserWindow } from 'electron'
 import type { ConnectionStatusPayload } from '../../shared/connectionStatus'
 import type { WorkspaceStatusPayload } from '../../shared/workspaceSetup'
 import { broadcastConnectionStatus, broadcastWorkspaceStatus, sanitizeHttpOrHttpsUrl } from '../ipcBridge'
-import { refreshVoiceChatGptAvailability } from '../voice/voiceIpc'
+import { refreshVoiceAvailability } from '../voice/voiceIpc'
 import type { DesktopWindowRuntime } from './windowRuntime'
 
 export function connectWorkspaceForLoadedWindow(
@@ -45,7 +45,7 @@ export function emitConnectionStatus(
     broadcastConnectionStatus(win, payload)
   }
   ctx.app.refreshAppMenu()
-  refreshVoiceChatGptAvailability(win.webContents.id)
+  refreshVoiceAvailability(win.webContents.id)
   if (payload.status === 'connected' && ctx.startupProjectRestore === 'pending') {
     void ctx.app.restoreRecentProjects(ctx)
   }

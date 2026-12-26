@@ -19,7 +19,7 @@ import { registerComposerVoiceTarget } from './composerDraftBridge'
 
 const INSTALLED_SNAPSHOT: VoiceRuntimeSnapshot = {
   model: { phase: 'installed', bytesDownloaded: 1, bytesTotal: 1 },
-  chatGpt: { signedIn: false, enabled: true },
+  cloud: { providers: [], selectedId: null },
   sessions: [],
   capacity: 2
 }
@@ -189,7 +189,7 @@ describe('voiceStore recording finalization', () => {
       beginStream: vi.fn(),
       stop: async () => ({ durationMs: 2000, streamId: 'live', webm: recording })
     })
-    const cloud = { ...INSTALLED_SNAPSHOT, chatGpt: { signedIn: true, enabled: true } }
+    const cloud = { ...INSTALLED_SNAPSHOT, cloud: { providers: [{ id: 'chatgpt', name: 'ChatGPT', chatGpt: true }], selectedId: 'chatgpt' } }
     snapshotListener?.(cloud)
     await store.startRecording('thread-1')
     const live = {
@@ -208,7 +208,7 @@ describe('voiceStore recording finalization', () => {
   it('discards an active cloud session on escape without submitting its recording', async () => {
     const store = useVoiceStore.getState()
     await store.abortRecording()
-    snapshotListener?.({ ...INSTALLED_SNAPSHOT, chatGpt: { signedIn: true, enabled: true } })
+    snapshotListener?.({ ...INSTALLED_SNAPSHOT, cloud: { providers: [{ id: 'chatgpt', name: 'ChatGPT', chatGpt: true }], selectedId: 'chatgpt' } })
     const abort = vi.fn()
     captureStart.mockResolvedValueOnce({ streamId: 'live', beginStream: vi.fn(), abort })
     await store.startRecording('thread-1')

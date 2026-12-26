@@ -1,4 +1,5 @@
 import type { ThreadConfiguration } from '@dotcraft/sdk/contracts'
+import type { DotCraftWireClient } from '@dotcraft/sdk/wire'
 import { Reconnector, type Timers } from './backoff'
 import type { BackgroundTask } from './backgroundTasks'
 import { plainMessage, type MessageDraft } from './draft'
@@ -411,6 +412,14 @@ export class ComputerLink {
   async send(key: string, draft: MessageDraft, turnTrigger?: string): Promise<void> {
     const { projectId, threadId } = this.split(key)
     await this.connection(projectId).send(threadId, draft, undefined, turnTrigger)
+  }
+
+  wire(projectId: string): DotCraftWireClient {
+    return this.connection(projectId).requireClient()
+  }
+
+  chooseTranscriber(transcriberId: string): void {
+    this.dispatch({ type: 'transcriberChosen', transcriberId })
   }
 
   closeNextStep(key: string, callId: string): void {

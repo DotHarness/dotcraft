@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.10.0 |
+| Version | 0.25.0 |
 | Status | Living |
-| Date | 2026-11-04 |
+| Date | 2026-12-26 |
 
 Provider authentication signs a configured provider in and out and reports its account state and
 usage. One Core coordinator serves built-in providers and [model backends](../architecture/model-backend-plugins.md);
@@ -74,12 +74,9 @@ cancelled login to terminate before removing credentials. When login fails with 
 
 ## Status
 
-`provider/auth/status` takes `providerId` and optional `includeToken` and `refreshToken`. The result
-contains `isAuthenticated`, `accountId`, `displayName`, `email`, `planType`, `failureCode` and
-`failureMessage`. `refreshToken` forces a credential refresh before answering. `authToken` is
-returned only for an explicit `includeToken: true` when the host stores the provider's credentials
-locally and its method exposes an access token (`chatgptOAuth`); refresh failure omits it. Clients
-use a returned token only for their own requests to the same service and never persist or log it.
+`provider/auth/status` takes `providerId`. The result contains `isAuthenticated`, `accountId`,
+`displayName`, `email`, `planType`, `failureCode` and `failureMessage`. It never contains a credential:
+work that needs the provider's token runs on the host.
 
 `provider/list` reports `isAuthenticated` for every provider whose configured method supports login
 and carries no account metadata.

@@ -45,6 +45,8 @@ export interface PickerMatch {
 export const EMPTY_DRAFT: MessageDraft = { text: '', references: [], photos: [], files: [] }
 
 const NAME_CHAR = /[\w.:-]/
+const WORD_CHAR = /[\p{L}\p{N}\p{M}]/u
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
 
 export function plainMessage(text: string): MessageDraft {
   return { ...EMPTY_DRAFT, text }
@@ -129,6 +131,25 @@ export function editText(draft: MessageDraft, next: string): DraftEdit {
       references: shifted(kept, to, inserted.length - (to - from)),
     },
     cursor: from + inserted.length,
+  }
+}
+
+function needsSpace(left: string, right: string): boolean {
+  return WORD_CHAR.test(right) && !(CJK.test(left) && CJK.test(right))
+}
+
+export function insertSpeech(draft: MessageDraft, cursor: number, speech: string): DraftEdit {
+  const inside = draft.references.find((reference) => reference.start < cursor && endOf(reference) > cursor)
+  const at = inside ? endOf(inside) : Math.min(cursor, draft.text.length)
+  if (!speech) return { draft, cursor: at }
+  const before = draft.text.slice(0, at)
+  const after = draft.text.slice(at)
+  const leading = before && !/[\s([{“‘]$/u.test(before) && needsSpace(before.at(-1)!, speech[0]) ? ' ' : ''
+  const trailing = WORD_CHAR.test(speech.at(-1)!) && after && needsSpace(speech.at(-1)!, after[0]) ? ' ' : ''
+  const inserted = leading + speech + trailing
+  return {
+    draft: { ...draft, text: before + inserted + after, references: shifted(draft.references, at, inserted.length) },
+    cursor: at + leading.length + speech.length,
   }
 }
 

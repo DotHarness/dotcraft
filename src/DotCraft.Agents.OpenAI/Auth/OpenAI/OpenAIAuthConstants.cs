@@ -36,6 +36,11 @@ public static class OpenAIAuthConstants
     /// </summary>
     public const string ChatGptUsageUrl = "https://chatgpt.com/backend-api/wham/usage";
 
+    public const string ChatGptTranscribeUrl = "https://chatgpt.com/backend-api/transcribe";
+
+    public const string ChatGptDictationUrl =
+        "wss://chatgpt.com/backend-api/dictation/stream?dictation_surface=composer&client_type=desktop";
+
     /// <summary>Header used by the ChatGPT backend to scope requests to a workspace/account.</summary>
     public const string AccountIdHeader = "chatgpt-account-id";
 

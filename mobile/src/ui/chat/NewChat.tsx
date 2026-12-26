@@ -18,8 +18,10 @@ import { metrics, type, useTheme } from '../theme'
 import { Composer, type PendingSend } from './Composer'
 import { ComposerControls, defaultModel, type ControlChange } from './ComposerControls'
 import { ProjectPicker } from './ProjectPicker'
+import { useVoiceInput } from './useVoiceInput'
 
 export const pendingSends = new Map<string, PendingSend>()
+export const unsentDrafts = new Map<string, MessageDraft>()
 
 const FADE = 96
 const SEAM = 24
@@ -207,6 +209,7 @@ export function NewChatPane({
   const ready = phase === 'ready'
   const models = useModels(projectId, ready, choices.controls.providerId)
   const references = useReferences(projectId, ready)
+  const voice = useVoiceInput(projectId, ready)
   const computer = state.computer
   const status = computerStatus(state)
   const online = status === 'online'
@@ -278,6 +281,7 @@ export function NewChatPane({
             running={false}
             autoFocus
             initialDraft={draft}
+            voice={voice}
             clearOnSend={false}
             onDraftChange={onDraft}
             canSend={online && !starting && !cantStart}

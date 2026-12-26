@@ -133,6 +133,11 @@ const ICONS = {
     ['path', { d: 'M21 12v.01' }],
     ['path', { d: 'M12 21v-1' }],
   ],
+  mic: [
+    ['path', { d: 'M12 19v3' }],
+    ['path', { d: 'M19 10v2a7 7 0 0 1-14 0v-2' }],
+    ['rect', { width: 6, height: 13, x: 9, y: 2, rx: 3 }],
+  ],
   arrowUp: [
     ['path', { d: 'm5 12 7-7 7 7' }],
     ['path', { d: 'M12 19V5' }],

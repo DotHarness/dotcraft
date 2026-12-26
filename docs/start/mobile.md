@@ -41,6 +41,8 @@ The phone and the computer show the same chats, so a chat started on one continu
 
 The composer accepts photos and file attachments. Each document can be up to 10 MiB.
 
+To speak a message instead of typing it, tap the microphone. The text appears as you talk, and you can edit it before you send it. Voice input uses the ChatGPT sign-in, or the OpenAI or Google Gemini API key, set up on the computer, and the app asks you before it first uses an API key. With more than one set up, choose one under **Settings → Voice input**.
+
 ## Keep going in the background
 
 When you leave the app while a chat is running or waiting on you, DotCraft keeps a live session and shows one ongoing notification, such as "2 running · 1 needs you". A new approval arrives as a notification with **Allow once** and **Reject**, so you can answer without opening the app. New questions and finished chats notify you too.

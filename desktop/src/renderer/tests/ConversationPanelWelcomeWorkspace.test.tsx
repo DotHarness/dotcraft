@@ -61,7 +61,7 @@ beforeEach(async () => {
   useVoiceStore.setState({
     initialized: false, recording: null, finalizing: null,
     snapshot: { model: { phase: 'missing', bytesDownloaded: 0, bytesTotal: null },
-      chatGpt: { signedIn: false, enabled: true }, sessions: [], capacity: 2 }
+      cloud: { providers: [], selectedId: null }, sessions: [], capacity: 2 }
   })
   useUIStore.setState({
     activeMainView: 'conversation', composerPrefill: null, pendingWelcomeTurn: null,

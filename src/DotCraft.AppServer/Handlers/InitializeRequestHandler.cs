@@ -60,6 +60,7 @@ internal sealed class InitializeRequestHandler(
             SourceControlManagement = !string.IsNullOrWhiteSpace(workspaceCraftPath),
             FileSystem = true,
             CommandExec = true,
+            Transcription = services.ChatClientRegistry != null,
             MemoryManagement = services.MemoryStore != null,
             Dreams = services.DreamsService != null && !string.IsNullOrWhiteSpace(workspaceCraftPath),
             McpManagement = !string.IsNullOrWhiteSpace(workspaceCraftPath) && services.McpClientManager != null,

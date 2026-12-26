@@ -59,6 +59,8 @@ export interface ServerNotificationMethods {
   "thread/unarchived": { params: Models.ThreadUnarchivedNotification; result: Models.RpcEmpty };
   "thread/updated": { params: Models.ThreadNotification; result: Models.RpcEmpty };
   "thread/worktree/handoffProgress": { params: Models.ThreadWorktreeHandoffProgressNotification; result: Models.RpcEmpty };
+  "transcription/stream/stopRequested": { params: Models.TranscriptionStreamStopRequestedNotification; result: Models.RpcEmpty };
+  "transcription/stream/updated": { params: Models.TranscriptionStreamUpdatedNotification; result: Models.RpcEmpty };
   "turn/cancelled": { params: Models.TurnNotification; result: Models.RpcEmpty };
   "turn/completed": { params: Models.TurnNotification; result: Models.RpcEmpty };
   "turn/diff/updated": { params: Models.TurnDiffUpdatedNotification; result: Models.RpcEmpty };

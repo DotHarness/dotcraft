@@ -60,49 +60,6 @@ public sealed class ChatGptProviderAuthTests : IDisposable
     }
 
     [Fact]
-    public async Task StatusReturnsAccessTokenOnlyWhenRequested()
-    {
-        var auth = new FakeOpenAIAuthService();
-        await using var host = Host(auth, Config());
-        await host.Harness.InitializeAsync();
-
-        foreach (var (includeToken, refreshToken, expected) in new (bool?, bool?, string?)[]
-                 {
-                     (null, null, null),
-                     (false, false, null),
-                     (true, false, "access-token"),
-                     (true, true, "refreshed-token")
-                 })
-        {
-            auth.TokenRequests.Clear();
-            var parameters = new Dictionary<string, object> { ["providerId"] = "openai" };
-            if (includeToken is { } include) parameters["includeToken"] = include;
-            if (refreshToken is { } refresh) parameters["refreshToken"] = refresh;
-
-            var result = await Result(host.Harness, "provider/auth/status", parameters);
-
-            Assert.True(result.GetProperty("isAuthenticated").GetBoolean());
-            Assert.Equal("pro", result.GetProperty("planType").GetString());
-            Assert.Equal(expected, result.TryGetProperty("authToken", out var token) ? token.GetString() : null);
-            bool[] expectedRequests = includeToken == true ? [refreshToken == true] : [];
-            Assert.Equal(expectedRequests, auth.TokenRequests);
-        }
-    }
-
-    [Fact]
-    public async Task TokenRefreshFailureAnswersWithoutAccessToken()
-    {
-        var auth = new FakeOpenAIAuthService { Failure = new OpenAIAuthException(OpenAIAuthFailureReason.Network, "offline") };
-        await using var host = Host(auth, Config());
-        await host.Harness.InitializeAsync();
-
-        var result = await Result(host.Harness, "provider/auth/status", new { providerId = "openai", includeToken = true, refreshToken = true });
-
-        Assert.True(result.GetProperty("isAuthenticated").GetBoolean());
-        Assert.False(result.TryGetProperty("authToken", out _));
-    }
-
-    [Fact]
     public async Task ModelServiceProvidersReportRemoteStateAndRejectSignIn()
     {
         var auth = new FakeOpenAIAuthService();
@@ -112,10 +69,8 @@ public sealed class ChatGptProviderAuthTests : IDisposable
         await using var host = Host(auth, config);
         await host.Harness.InitializeAsync();
 
-        var status = await Result(host.Harness, "provider/auth/status", new { providerId = "openai", includeToken = true, refreshToken = true });
+        var status = await Result(host.Harness, "provider/auth/status", new { providerId = "openai" });
         Assert.Equal("acct_remote", status.GetProperty("accountId").GetString());
-        Assert.False(status.TryGetProperty("authToken", out _));
-        Assert.Empty(auth.TokenRequests);
         Assert.False((await Result(host.Harness, "provider/auth/usage", new { providerId = "openai" })).GetProperty("available").GetBoolean());
 
         foreach (var method in new[] { "provider/auth/login", "provider/auth/logout" })
@@ -263,10 +218,8 @@ public sealed class ChatGptProviderAuthTests : IDisposable
         private readonly TaskCompletionSource _callback = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile bool _signedIn = signedIn;
 
-        public List<bool> TokenRequests { get; } = [];
         public List<bool> OpenBrowserRequests { get; } = [];
         public int LogoutCount { get; private set; }
-        public OpenAIAuthException? Failure { get; init; }
         public bool IsAuthenticated => _signedIn;
 
         public event Action<OpenAIAuthStatus>? LoggedIn
@@ -306,13 +259,8 @@ public sealed class ChatGptProviderAuthTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public Task<string> GetAccessTokenAsync(bool forceRefresh, CancellationToken cancellationToken)
-        {
-            TokenRequests.Add(forceRefresh);
-            return Failure is null
-                ? Task.FromResult(forceRefresh ? "refreshed-token" : "access-token")
-                : Task.FromException<string>(Failure);
-        }
+        public Task<string> GetAccessTokenAsync(bool forceRefresh, CancellationToken cancellationToken) =>
+            Task.FromResult("access-token");
 
         public string? GetAccountId() => _signedIn ? "acct_test" : null;
     }

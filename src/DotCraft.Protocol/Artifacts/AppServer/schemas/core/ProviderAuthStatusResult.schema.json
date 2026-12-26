@@ -14,16 +14,6 @@
         }
       ]
     },
-    "authToken": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "displayName": {
       "anyOf": [
         {

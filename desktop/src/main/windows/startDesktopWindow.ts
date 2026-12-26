@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { knownChatsFolderRootsFromSettings } from '../chatFoldersIpc'
@@ -14,7 +15,8 @@ import { registerThreadTasksIpc } from '../threadTasks/threadTasksIpc'
 import { bindViewerWindow, resolveScopedViewerFileForAccess, viewerUrlToPath } from '../viewerFileProtocol'
 import { viewerBrowserManager } from '../viewerBrowser'
 import { fileURLToPath } from 'node:url'
-import { readAppServerChatGptAuth } from '../voice/VoiceChatGptTranscriber'
+import { readVoiceCloudAccess } from '../voice/AppServerTranscription'
+import { spokenLanguage } from '../voice/spokenLanguage'
 import { registerVoiceIpc } from '../voice/voiceIpc'
 import { createWindowIpcMain } from '../windowIpc'
 import { registerThemeIpc } from '../themes/themeIpc'
@@ -99,12 +101,13 @@ export function startDesktopWindow(
   const releaseVoice = registerVoiceIpc(
     {
       webContents: win.webContents,
-      captureChatGptAuth: () => {
-        const client = ctx.wireClient
-        const capabilities = ctx.lastConnectionStatus.capabilities
-        return (refresh) => readAppServerChatGptAuth(client, capabilities, refresh)
-      },
-      isChatGptTranscriptionEnabled: () => ctx.settings.voice?.chatGptTranscription !== false
+      captureCloudAccess: () => {
+        const captured = ctx.wireClient
+        const connection = ctx.lastConnectionStatus
+        const client = captured && (() => ctx.workspaceConnections.get(connection.connectionKey!)?.client ?? captured)
+        return () => readVoiceCloudAccess(client, connection, ctx.settings.voice,
+          spokenLanguage(ctx.settings.locale ?? 'en', app.getPreferredSystemLanguages()))
+      }
     },
     features
   )

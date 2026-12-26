@@ -115,7 +115,7 @@ describe('Conductor composer slash commands', () => {
       initialized: false,
       recording: null,
       finalizing: null,
-      snapshot: { model: { phase: 'missing', bytesDownloaded: 0, bytesTotal: null }, chatGpt: { signedIn: false, enabled: true }, sessions: [], capacity: 2 }
+      snapshot: { model: { phase: 'missing', bytesDownloaded: 0, bytesTotal: null }, cloud: { providers: [], selectedId: null }, sessions: [], capacity: 2 }
     })
   })
 

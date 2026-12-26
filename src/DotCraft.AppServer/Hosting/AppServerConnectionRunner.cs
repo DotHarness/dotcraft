@@ -31,7 +31,14 @@ public static class AppServerConnectionRunner
 
                 if (msg.IsNotification)
                 {
-                    handler.HandleNotification(msg);
+                    try
+                    {
+                        handler.HandleNotification(msg);
+                    }
+                    catch (AppServerException ex)
+                    {
+                        logger.LogDebug("Ignored an invalid {Method} notification: {ErrorCode}", msg.Method, ex.Code);
+                    }
                     continue;
                 }
 

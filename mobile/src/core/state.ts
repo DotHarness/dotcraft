@@ -19,6 +19,7 @@ import {
 import type { PairingOffer } from '@dotcraft/sdk/gateway'
 import type { ApprovalPolicy } from './threadConfig'
 import type { TodoPlan } from './todoCard'
+import type { Transcriber } from './transcribers'
 
 export interface ComputerRecord {
   id: string
@@ -31,6 +32,7 @@ export interface ComputerRecord {
   lastAddress: string | null
   deviceId: string
   pairedAt: string
+  transcriberId?: string
 }
 
 export interface ProjectInfo {
@@ -100,6 +102,7 @@ export interface ProjectModels {
   approvalDefault: ApprovalPolicy
   defaultProviderId: string | null
   providers: { id: string; name: string }[]
+  transcribers: Transcriber[]
   catalogs: Record<string, ModelCatalogItem[]>
   usage: Record<string, ProviderUsage>
 }
@@ -234,6 +237,8 @@ export type ComputerAction =
   | { type: 'references'; projectId: string; entries: ReferenceEntry[] }
   | { type: 'catalog'; projectId: string; providerId: string; models: ModelCatalogItem[]; isDefault: boolean }
   | { type: 'providers'; projectId: string; providers: ProjectModels['providers'] }
+  | { type: 'transcribers'; projectId: string; transcribers: Transcriber[] }
+  | { type: 'transcriberChosen'; transcriberId: string }
   | { type: 'history'; key: string; event: HistoryEvent }
   | { type: 'historyBatch'; key: string; deltas: Extract<HistoryEvent, { kind: 'delta' }>[] }
   | { type: 'olderLoading'; key: string; value: boolean }
@@ -294,6 +299,7 @@ function patchModels(state: ComputerState, projectId: string, patch: Partial<Pro
     approvalDefault: 'prompt',
     defaultProviderId: null,
     providers: [],
+    transcribers: [],
     catalogs: {},
     usage: {},
   }
@@ -504,6 +510,10 @@ export function computerReducer(state: ComputerState, action: ComputerAction): C
     }
     case 'providers':
       return patchModels(state, action.projectId, { providers: action.providers })
+    case 'transcribers':
+      return patchModels(state, action.projectId, { transcribers: action.transcribers })
+    case 'transcriberChosen':
+      return { ...state, computer: { ...state.computer, transcriberId: action.transcriberId } }
     case 'history':
       return patchDetail(state, action.key, (history) => applyEvent(history, action.event))
     case 'historyBatch': {

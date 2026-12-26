@@ -2689,16 +2689,8 @@ export interface ProviderAuthPrompt {
   [key: string]: unknown;
 }
 
-export interface ProviderAuthStatusParams {
-  includeToken?: boolean;
-  providerId: string;
-  refreshToken?: boolean;
-  [key: string]: unknown;
-}
-
 export interface ProviderAuthStatusResult {
   accountId?: string | null;
-  authToken?: string | null;
   displayName?: string | null;
   email?: string | null;
   failureCode?: string | null;
@@ -2816,6 +2808,7 @@ export interface ProviderInfo {
   streamIdleTimeoutMs?: number | null;
   streamMaxRetries?: number | null;
   supportsImageGeneration?: boolean;
+  supportsTranscription?: boolean;
   webSearchBackend?: string;
   [key: string]: unknown;
 }
@@ -3094,6 +3087,7 @@ export interface ServerCapabilities {
   threadMaintenanceInterrupt?: boolean;
   threadManagement: boolean;
   toolCatalog?: boolean;
+  transcription?: boolean;
   usageTelemetry?: boolean;
   visualizations?: boolean;
   workspaceConfigManagement?: boolean;
@@ -4765,6 +4759,55 @@ export interface ToolSourceProvenancePayload {
   pluginId?: string | null;
   sourceId: string;
   sourceToolId?: string | null;
+  [key: string]: unknown;
+}
+
+export interface TranscriptionCreateParams {
+  accountId?: string;
+  data: string;
+  language?: string;
+  mimeType: string;
+  providerId: string;
+  [key: string]: unknown;
+}
+
+export interface TranscriptionResult {
+  text: string;
+  [key: string]: unknown;
+}
+
+export interface TranscriptionStreamAppendNotification {
+  data: string;
+  streamId: string;
+  [key: string]: unknown;
+}
+
+export interface TranscriptionStreamParams {
+  streamId: string;
+  [key: string]: unknown;
+}
+
+export interface TranscriptionStreamStartParams {
+  accountId?: string;
+  language?: string;
+  providerId: string;
+  sampleRate: number;
+  [key: string]: unknown;
+}
+
+export interface TranscriptionStreamStartResult {
+  streamId: string;
+  [key: string]: unknown;
+}
+
+export interface TranscriptionStreamStopRequestedNotification {
+  streamId: string;
+  [key: string]: unknown;
+}
+
+export interface TranscriptionStreamUpdatedNotification {
+  streamId: string;
+  text: string;
   [key: string]: unknown;
 }
 

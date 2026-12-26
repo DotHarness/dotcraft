@@ -117,7 +117,7 @@ export function providerPresets(
       id: 'anthropic',
       label: t('providerPreset.anthropic'),
       hint: t('providerPreset.anthropicHint'),
-      mark: 'anthropic',
+      mark: 'claude',
       backendId: null,
       protocol: ANTHROPIC_MESSAGES_PROTOCOL,
       endPoint: DEFAULT_ANTHROPIC_ENDPOINT,
@@ -129,7 +129,7 @@ export function providerPresets(
       id: 'google',
       label: t('providerPreset.google'),
       hint: t('providerPreset.googleHint'),
-      mark: 'google',
+      mark: 'gemini',
       backendId: null,
       protocol: GOOGLE_INTERACTIONS_PROTOCOL,
       endPoint: DEFAULT_GOOGLE_ENDPOINT,
@@ -245,12 +245,14 @@ export function providerPresetIdFor(provider: ProviderConnectionShape): Provider
 export function providerPresetMark(provider: ProviderConnectionShape): ProviderMarkKind | null {
   const preset = providerPresetIdFor(provider)
   if (preset === 'chatgpt' || preset === 'openai') return 'openai'
-  if (preset === 'anthropic' || preset === 'google' || preset === 'deepseek') return preset
+  if (preset === 'anthropic') return 'claude'
+  if (preset === 'google') return 'gemini'
+  if (preset === 'deepseek') return 'deepseek'
   if (preset === 'custom') {
     const protocol = tryNormalizeProviderProtocol(provider.protocol)
     if (protocol === null) return null
-    if (protocol === ANTHROPIC_MESSAGES_PROTOCOL) return 'anthropic'
-    if (protocol === GOOGLE_INTERACTIONS_PROTOCOL) return 'google'
+    if (protocol === ANTHROPIC_MESSAGES_PROTOCOL) return 'claude'
+    if (protocol === GOOGLE_INTERACTIONS_PROTOCOL) return 'gemini'
     return 'openai'
   }
   return preset === `backend:${OPENROUTER_BACKEND_ID}` ? 'openrouter' : null

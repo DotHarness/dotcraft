@@ -285,6 +285,9 @@ public sealed class ServerCapabilitySnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CommandExec { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Transcription { get; set; }
+
     /// <summary>
     /// Server supports workspace memory management methods (<c>memory/reset</c>, <c>memory/listStores</c>).
     /// </summary>

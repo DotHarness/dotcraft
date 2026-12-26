@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.23.1 |
+| Version | 0.25.0 |
 | Status | Living |
-| Date | 2026-12-23 |
+| Date | 2026-12-26 |
 
 DotCraft can authenticate outgoing model requests against a user's ChatGPT subscription (Plus,
 Pro, Team, Business, Enterprise, Edu) as an alternative to a pay-as-you-go OpenAI API key. This
@@ -390,6 +390,31 @@ Send success does not imply stream completion. A rejected handshake has no frame
 status without inventing frame data. Use the current local thread as the trace session, not the
 upstream routing header. Include turn id, request index and attempt number when available.
 These details do not count as additional model calls or usage.
+
+## Speech transcription
+
+The ChatGPT provider transcribes speech through two backend endpoints with the same credentials and
+`originator` as model requests. Both detect the language.
+
+A whole recording is one `POST https://chatgpt.com/backend-api/transcribe` with a multipart `file` part in
+its actual media type. Only `text` is read from the response. HTTP 401 refreshes the token and retries
+once.
+
+Live transcription is a WebSocket at
+`wss://chatgpt.com/backend-api/dictation/stream?dictation_surface=composer&client_type=desktop` with the
+`chatgpt-dictation` subprotocol. The client sends `session.start` with mono PCM16 at the capture rate,
+server voice detection and `segment` delivery, and sends `audio.append` frames in order after
+`session.started`. Ending a stream that carried audio appends 250 ms of silence and sends `session.close`.
+
+- The provider keeps the latest revision per utterance in first-seen order, and a `transcript.final`
+  replaces that utterance's segments. The result is the finals after the server reports the session
+  closed. An utterance left without a final fails the stream.
+- `session.stop_requested` becomes the stream's stop request.
+- `session.started` must arrive within 10 seconds and the closed session within 8 seconds of
+  `session.close`.
+
+A bot challenge or other unexpected response is reported as a failure. DotCraft identifies itself
+truthfully on these requests and never imitates a browser to pass a challenge.
 
 ## HTTP 401 recovery
 

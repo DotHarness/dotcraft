@@ -10,7 +10,7 @@ vi.mock('../defaultChatWorkspace', () => ({ isDefaultChatWorkspace: () => false 
 vi.mock('../DesktopAppServerClient', () => ({ DesktopAppServerClient: {} }))
 vi.mock('../ipcBridge', () => ({ broadcastNotification: vi.fn() }))
 vi.mock('../ripgrepRuntime', () => ({ resolveDotCraftRuntimeTools: vi.fn() }))
-vi.mock('../voice/voiceIpc', () => ({ refreshVoiceChatGptAvailability: vi.fn() }))
+vi.mock('../voice/voiceIpc', () => ({ refreshVoiceAvailability: vi.fn() }))
 vi.mock('../workspaceSetup', () => ({ getWorkspaceStatus: vi.fn() }))
 vi.mock('../nodeReplManager', () => ({ nodeReplManager: {} }))
 vi.mock('../threadPanelStateIpc', () => ({ forgetThreadPanelState: vi.fn() }))

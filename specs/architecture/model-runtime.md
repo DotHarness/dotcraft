@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.20.0 |
+| Version | 0.25.0 |
 | Status | Living |
-| Date | 2026-12-19 |
+| Date | 2026-12-26 |
 | Parent Spec | [Session Core](session-core.md) |
 
 ## 1. Overview
@@ -312,6 +312,62 @@ through separate `IChatClient` adapters.
 The provider registry rejects duplicate protocol ownership and reports an unsupported-provider
 error when no registered provider owns the requested protocol. Core caches clients and resolves
 product configuration from immutable provider-neutral runtime requests.
+
+A provider that transcribes speech supplies an MEAI `ISpeechToTextClient` for a resolved runtime. Its
+streaming input is mono PCM16 at the rate named in the options. Each streaming update names its utterance in the
+response id and carries that utterance's whole text, as provisional or final text. The host joins utterances
+in first-seen order, so every provider produces live text the same way. A provider asks for the end of
+recording through a DotCraft-defined update kind, because MEAI has none. MEAI marks this interface as
+experimental, so plugin model backends cannot supply it: an upstream change must not break published
+plugins.
+
+#### OpenAI speech requests
+
+A provider that uses an API key with the official OpenAI endpoint transcribes with that key. A ChatGPT
+sign-in uses its own endpoints ([ChatGPT speech](openai-subscription-auth.md#speech-transcription)).
+
+- A whole recording is one `POST /v1/audio/transcriptions` with `gpt-transcribe`, the lower-priced model.
+- A live stream is a WebSocket at `wss://api.openai.com/v1/realtime?intent=transcription`. The session uses
+  `gpt-live-transcribe` without turn detection, which that model does not support.
+- The endpoint accepts PCM only at 24 kHz, so the provider resamples the caller's audio.
+- The model silently cuts the transcript of one turn at about 512 tokens. The provider therefore commits a
+  turn at the first pause after 30 seconds, and at 60 seconds without one. The end of the audio commits the
+  last turn. The API rejects a turn under 100 ms, so a shorter one is padded with silence.
+- Each turn is one utterance, placed in the order the turns were committed, because completions can arrive
+  out of order. Its deltas accumulate into the provisional text, and its completion replaces them as the
+  final text. An `error` event or a failed transcription fails the stream.
+- The session must be ready within 10 seconds, and the final text must arrive within 30 seconds of the
+  last commit.
+
+#### Gemini speech requests
+
+A provider that uses an API key with the official Google endpoint transcribes with that key. The key
+travels in the `x-goog-api-key` header, never in a URL.
+
+- A whole recording is one `POST /v1beta/interactions` with `gemini-transcribe-1`, the recording inline, and
+  `store: false`, because Google otherwise keeps the request. The stable `v1` API does not offer the speech
+  models. A recording without speech completes without any output.
+- A live stream is a Live API WebSocket with `gemini-transcribe-live-1`. The provider resamples the
+  caller's audio to 16 kHz.
+- Automatic activity detection is off, and the whole stream is one turn. Google's detection ends a turn at
+  each pause and never says that no more text will come, so the end of a stream would be a guess.
+- Interim text is provisional and replaces the previous interim text. The final transcript is the final
+  text. The stream is complete when the server reports the end of the turn and has sent the final transcript
+  for any interim text. Silence ends the turn with no transcript.
+- The server can end the turn by itself after a few minutes of continuous speech, and ignores the audio
+  after that point. When the turn ends before the last audio, the stream fails instead of returning text
+  that misses the rest, and the client sends the whole recording.
+- Both requests hint the caller's language and English. Without a hint, the models can drop a sentence
+  after the speaker changes language, and can write Simplified Chinese speech in Traditional characters. The
+  hint covers only those two languages, so a switch to any other language can still lose a sentence. A
+  longer list of hints brings the fault back for every language.
+- Transcription is verbatim. Google's smart mode follows spoken editing commands, which would change what
+  the user dictated.
+- The server accepts the WebSocket before it checks the key, so a rejected key arrives as the close reason
+  and is reported as such. A quota close stays a network failure, because audio sent faster than real time
+  causes it too, and a used-up quota shows on the whole recording that follows.
+- The session must be ready within 10 seconds, and the end of the turn must arrive within 30 seconds of the
+  end of the audio.
 
 Provider-native conversation state crosses the boundary through an opaque history contract. The
 provider owns MEAI-to-native mapping, entry identity, attempt bookkeeping, and native compaction.

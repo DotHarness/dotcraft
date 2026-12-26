@@ -2,6 +2,7 @@ import type { RelayInfo } from '@dotcraft/sdk/gateway'
 import { FakeBackground, type FakeBackgroundSeed, type FakeWorkflowRun } from './fakeBackground'
 import { FakeFiles } from './fakeFiles'
 import { inputText } from './fakeInput'
+import { FakeTranscription } from './fakeTranscription'
 import { contextUsage, resumeState, threadBody, threadSummary, turnsPage } from './fakeThreadView'
 
 export interface FakeItem {
@@ -82,6 +83,7 @@ export interface FakeProvider {
   id: string
   displayName: string
   authMethod?: string
+  transcribes?: boolean
   models: FakeModel[]
 }
 
@@ -166,12 +168,13 @@ export class FakeComputer {
   pairingAnswer: 'allow' | 'deny' = 'allow'
   private readonly pairingRequests = new Set<string>()
   readonly failingMethods = new Set<string>()
+  readonly transcription = new FakeTranscription()
   readonly files: FakeFiles
   readonly background: FakeBackground
   private readonly credentials: Map<string, string>
   private readonly pairingCodes: Set<string>
   private readonly profiles: { id: string; name: string }[]
-  private readonly providers: FakeProvider[]
+  readonly providers: FakeProvider[]
   private readonly skills: NonNullable<FakeComputerSeed['skills']>
   private readonly accountUsage: FakeComputerSeed['accountUsage']
   private readonly connections = new Map<string, Connection>()
@@ -308,7 +311,7 @@ export class FakeComputer {
       const { after, ...reply } = this.failingMethods.has(message.method)
         ? { error: { code: -32603, message: `${message.method} failed` } }
         : this.request(connection, message.method, params)
-      this.write(connection, { jsonrpc: '2.0', id: message.id, ...reply })
+      if (message.id !== undefined) this.write(connection, { jsonrpc: '2.0', id: message.id, ...reply })
       after?.()
     } else if (message.id !== undefined) {
       this.toolCalls.get(message.id)?.(message)
@@ -371,6 +374,7 @@ export class FakeComputer {
               manualCompaction: true,
               workspaceConfigManagement: true,
               backgroundTerminals: true,
+              transcription: this.providers.some((provider) => provider.transcribes),
               backgroundTasks: true,
               subAgentSessions: true,
               extensions: { dynamicWorkflows: { version: 1, list: true, read: true, pause: true, stop: true, resume: true, notifications: true } },
@@ -387,7 +391,15 @@ export class FakeComputer {
       case 'agent/profiles/list':
         return { result: { profiles: this.profiles } }
       case 'provider/list':
-        return { result: { providers: this.providers.map(({ id, displayName, authMethod }) => ({ id, displayName, authMethod: authMethod ?? 'apiKey' })) } }
+        return {
+          result: {
+            providers: this.providers.map(({ id, displayName, authMethod = 'apiKey', transcribes = false }) => ({
+              id, displayName, authMethod, supportsTranscription: transcribes, isAuthenticated: authMethod !== 'apiKey', hasApiKey: authMethod === 'apiKey',
+            })),
+          },
+        }
+      case 'provider/auth/status':
+        return { result: { providerId: params.providerId, accountId: 'demo-account' } }
       case 'provider/auth/usage': {
         const provider = this.providers.find((entry) => entry.id === params.providerId)
         if (!provider) return { error: { code: -32600, message: `Model provider '${params.providerId}' is not configured.` } }
@@ -426,6 +438,8 @@ export class FakeComputer {
     }
     const files = this.files.handle(method, params)
     if (files) return files
+    const transcription = this.transcription.handle(method, params, (update, body) => this.write(connection, { jsonrpc: '2.0', method: update, params: body }))
+    if (transcription) return transcription
     const background = this.background.handle(method, params)
     if (background) return background
     const { thread } = this.thread(params.threadId as string)

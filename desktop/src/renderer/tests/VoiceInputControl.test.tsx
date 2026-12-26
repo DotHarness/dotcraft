@@ -9,7 +9,7 @@ import { installDesktopApiMock } from './desktopApiMock'
 
 const INSTALLED_SNAPSHOT: VoiceRuntimeSnapshot = {
   model: { phase: 'installed', bytesDownloaded: 1, bytesTotal: 1 },
-  chatGpt: { signedIn: false, enabled: true },
+  cloud: { providers: [], selectedId: null },
   sessions: [],
   capacity: 2
 }
