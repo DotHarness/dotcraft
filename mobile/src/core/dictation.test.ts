@@ -169,6 +169,19 @@ describe('dictation', () => {
     expect(sent('transcription/stream/append')).toEqual([])
   })
 
+  it('uploads nothing when a retry is cancelled before the recording is sent', async () => {
+    const { dictation, microphone, studio, phase, sent } = await bench()
+    studio.transcription.failure = 'usageLimit'
+    await dictation.start(CHATGPT, 'en', 0)
+    microphone.hear(audio(RATE))
+    await dictation.finish()
+    expect(phase()).toBe('failed')
+    const retrying = dictation.retry()
+    dictation.cancel()
+    await retrying
+    expect(sent('transcription/create')).toEqual([])
+  })
+
   it('stops the microphone once and the stream on cancel, and ignores a late result', async () => {
     const { dictation, microphone, phase, sent } = await bench()
     await dictation.start(CHATGPT, 'en', 0)

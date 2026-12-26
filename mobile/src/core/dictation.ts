@@ -227,6 +227,7 @@ export class Dictation {
   private async sendWhole(take: Take): Promise<void> {
     try {
       const target = await this.account(take)
+      if (this.take !== take) return
       const data = toBase64(wavFile(take.chunks, take.sampleRate))
       this.complete(take, await this.client().request('transcription/create', { ...target, language: take.language, data, mimeType: 'audio/wav' }, REQUEST_TIMEOUT_MS))
     } catch (error) {
