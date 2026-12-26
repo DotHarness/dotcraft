@@ -11,13 +11,13 @@ Purpose: define speech-to-text input for the DotCraft Desktop Composer.
 
 ## 1. Scope
 
-Voice Input lets a user record speech in a DotCraft Composer, transcribe it, and append the transcript to the originating draft. A user signed in with ChatGPT transcribes through the ChatGPT subscription by default. A user can instead choose an OpenAI API key or this device. Every other user transcribes with a DotCraft-managed local Whisper model.
+Voice Input lets a user record speech in a DotCraft Composer, transcribe it, and append the transcript to the originating draft. A user signed in with ChatGPT transcribes through the ChatGPT subscription by default. A user can instead choose an OpenAI or Google Gemini API key or this device. Every other user transcribes with a DotCraft-managed local Whisper model.
 
 The feature covers:
 
 - Foreground-only recording from thread, main welcome, and Agent Builder welcome Composers, from the [memory journal](memory-journal.md) ask bar, and from desktop pet Quick Chat on behalf of its source Composer.
 - Click-to-toggle and fixed hold-to-dictate interaction, with a real signal-driven waveform.
-- Local transcription in an isolated inference worker, and cloud transcription with a ChatGPT subscription or an OpenAI API key through the connected AppServer, with a Settings choice that keeps all audio on the device.
+- Local transcription in an isolated inference worker, and cloud transcription with a ChatGPT subscription or an OpenAI or Google Gemini API key through the connected AppServer, with a Settings choice that keeps all audio on the device.
 - One managed multilingual model with automatic language detection, and its install, validation, repair, cancellation, and removal.
 - Microphone selection and permission recovery in Desktop settings.
 - Background transcription and writeback after thread navigation, a bounded queue, and retry after failure.
@@ -31,7 +31,7 @@ Desktop owns capture, sessions, drafts, and the local model. AppServer owns the 
 - **Composer-native.** Voice Input adds text only to a DotCraft Composer and never injects text into other applications.
 - **Draft-safe.** Recording, transcription, navigation, and failure never destroy or replace existing draft content.
 - **Quiet feedback.** Composer state uses existing inline controls without status copy, percentages, or success notifications.
-- **One choice.** The user picks where speech is transcribed: ChatGPT, a provider with an OpenAI API key, or this device. There is no language or model selection.
+- **One choice.** The user picks where speech is transcribed: ChatGPT, a provider with an OpenAI or Google Gemini API key, or this device. There is no language or model selection.
 - **Bounded work.** One queue serializes transcription on either route, and Desktop accepts at most two unresolved voice sessions.
 - **Agent independence.** Voice Input does not change Agent execution, stop, queue, or send semantics.
 - **User-facing language.** Product copy describes the available action or recovery and does not expose worker, PCM, provider, model-taxonomy, or queue terminology.
@@ -113,7 +113,7 @@ A cloud route needs a connected AppServer that advertises `transcription` and a 
 
 When the selected provider is not ready, sessions use the local route.
 
-Main refreshes availability and the account id when the AppServer connection changes, when `provider/auth/usage/updated` or a `config/changed` naming `providers` arrives, and when either setting changes. Every session keeps the AppServer connection, provider, and account it started with, and passes that account with each request.
+Main refreshes availability and the account id when the AppServer connection changes, when `provider/auth/usage/updated` or a `config/changed` naming `providers` arrives, and when either setting changes. Every session keeps the AppServer connection, provider, and account it started with, and passes that account with each request, along with the [language hint](../protocols/transcription.md#language).
 
 ### 6.1 Streaming dictation
 

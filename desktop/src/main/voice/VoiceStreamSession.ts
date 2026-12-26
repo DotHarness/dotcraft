@@ -92,9 +92,9 @@ export class VoiceStreamSession implements VoiceStream {
   }
 
   private async start(sampleRate: number): Promise<string> {
-    const { client, providerId, accountId } = this.account
+    const { client, providerId, accountId, language } = this.account
     const { streamId } = await client.sendRequest<{ streamId: string }>(
-      'transcription/stream/start', { providerId, accountId, sampleRate })
+      'transcription/stream/start', { providerId, accountId, language, sampleRate })
     this.streamId = streamId
     for (const pcm of this.early.splice(0)) this.send(streamId, pcm)
     return streamId

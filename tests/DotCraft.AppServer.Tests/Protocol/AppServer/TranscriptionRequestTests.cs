@@ -24,6 +24,11 @@ public sealed class TranscriptionRequestTests : IDisposable
             ["compatible"] = new()
             {
                 Protocol = ModelProviderProtocols.OpenAIResponses, ApiKey = "sk-test", EndPoint = "https://models.example/v1"
+            },
+            ["gemini"] = new() { Protocol = ModelProviderProtocols.GoogleInteractions, ApiKey = "test" },
+            ["gemini-proxy"] = new()
+            {
+                Protocol = ModelProviderProtocols.GoogleInteractions, ApiKey = "test", EndPoint = "https://models.example/v1"
             }
         }
     };
@@ -43,7 +48,7 @@ public sealed class TranscriptionRequestTests : IDisposable
 
         var supported = ProviderContractMapper.BuildProviderInfos(_config)
             .Where(provider => provider.SupportsTranscription is { IsSet: true, Value: true }).Select(provider => provider.Id);
-        Assert.Equal(["keyed", "openai"], supported);
+        Assert.Equal(["gemini", "keyed", "openai"], supported);
         Assert.Equal("notSupported", ErrorCode(await Send("transcription/create", Recording("compatible"))));
 
         _config.ModelService = new AppConfig.ModelServiceConfig { Endpoint = "https://models.example", Token = "test" };
@@ -57,10 +62,12 @@ public sealed class TranscriptionRequestTests : IDisposable
     {
         await _harness.InitializeAsync();
 
-        var response = await Send("transcription/create", Recording(accountId: "acct-1"));
+        var response = await Send("transcription/create",
+            new { providerId = "openai", accountId = "acct-1", language = "ja", mimeType = "audio/webm", data = "AQID" });
 
         Assert.Equal("audio/webm:3", response.GetProperty("result").GetProperty("text").GetString());
         Assert.Equal("acct-1", _speech.AccountId);
+        Assert.Equal("ja", _speech.Language);
     }
 
     [Theory]
@@ -125,6 +132,7 @@ public sealed class TranscriptionRequestTests : IDisposable
 
         Assert.Equal("Hello", finished.RootElement.GetProperty("result").GetProperty("text").GetString());
         Assert.Equal(48_000, call.SampleRate);
+        Assert.Equal("zh-Hans", _speech.Language);
         Assert.Equal(AppServerErrors.InvalidParamsCode,
             (await Send("transcription/stream/finish", new { streamId })).GetProperty("error").GetProperty("code").GetInt32());
     }
@@ -169,13 +177,11 @@ public sealed class TranscriptionRequestTests : IDisposable
         Assert.Equal(AppServerErrors.InvalidParamsCode, finished.GetProperty("error").GetProperty("code").GetInt32());
     }
 
-    private static object Recording(string providerId = "openai", string? accountId = null) => accountId is null
-        ? new { providerId, mimeType = "audio/webm", data = "AQID" }
-        : new { providerId, accountId, mimeType = "audio/webm", data = "AQID" };
+    private static object Recording(string providerId = "openai") => new { providerId, mimeType = "audio/webm", data = "AQID" };
 
     private async Task<string> Start()
     {
-        var response = await Send("transcription/stream/start", new { providerId = "openai", sampleRate = 48_000 });
+        var response = await Send("transcription/stream/start", new { providerId = "openai", language = "zh-Hans", sampleRate = 48_000 });
         return response.GetProperty("result").GetProperty("streamId").GetString()!;
     }
 
@@ -208,6 +214,7 @@ public sealed class TranscriptionRequestTests : IDisposable
 
         public SpeechToTextFailure? Failure { get; set; }
         public string? AccountId { get; private set; }
+        public string? Language { get; private set; }
         public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.OpenAIResponses];
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => throw new NotSupportedException();
 
@@ -225,9 +232,10 @@ public sealed class TranscriptionRequestTests : IDisposable
             {
                 if (provider.Failure is { } failure)
                     throw new SpeechToTextException(failure);
+                provider.Language = options!.SpeechLanguage;
                 using var bytes = new MemoryStream();
                 await audio.CopyToAsync(bytes, cancellationToken);
-                return new($"{options!.AdditionalProperties![ProviderSpeechToText.MediaTypeProperty]}:{bytes.Length}");
+                return new($"{options.AdditionalProperties![ProviderSpeechToText.MediaTypeProperty]}:{bytes.Length}");
             }
 
             public async IAsyncEnumerable<SpeechToTextResponseUpdate> GetStreamingTextAsync(
@@ -235,7 +243,8 @@ public sealed class TranscriptionRequestTests : IDisposable
             {
                 if (provider.Failure is { } failure)
                     throw new SpeechToTextException(failure);
-                var call = new StreamCall(audio, options!.SpeechSampleRate, cancellationToken);
+                provider.Language = options!.SpeechLanguage;
+                var call = new StreamCall(audio, options.SpeechSampleRate, cancellationToken);
                 provider._streams.Writer.TryWrite(call);
                 await foreach (var update in call.Updates(cancellationToken))
                     yield return update;

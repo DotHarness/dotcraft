@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Laptop } from 'lucide-react'
 
+import { GOOGLE_INTERACTIONS_PROTOCOL } from '../../../../shared/providerProtocols'
 import type { VoiceErrorCode, VoiceRuntimeSnapshot } from '../../../../shared/voice'
 import { useT } from '../../../contexts/LocaleContext'
 import { Button } from '../../ui/Button'
@@ -109,7 +110,7 @@ export function VoicePanel(): JSX.Element {
       value: provider.id,
       label: provider.name,
       description: t('settings.voice.provider.apiKey'),
-      icon: <ProviderPresetMark mark="openai" size={15} />
+      icon: <ProviderPresetMark mark={provider.protocol === GOOGLE_INTERACTIONS_PROTOCOL ? 'google' : 'openai'} size={15} />
     })),
     {
       value: LOCAL,

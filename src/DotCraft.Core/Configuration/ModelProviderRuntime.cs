@@ -109,7 +109,10 @@ public static partial class ModelProviderResolver
     }
 
     public static bool ResolveTranscriptionSupport(AppConfig.ModelProviderConfig provider) =>
-        string.IsNullOrWhiteSpace(provider.BackendId) && ResolveOpenAIHostedCapabilityDefault(provider);
+        string.IsNullOrWhiteSpace(provider.BackendId)
+        && (ResolveOpenAIHostedCapabilityDefault(provider)
+            || ModelProviderProtocols.IsGoogleInteractions(provider.Protocol)
+            && ModelProviderDefaults.IsOfficialGoogleEndpoint(provider.EndPoint));
 
     public static bool ResolveFreeformToolSupport(AppConfig.ModelProviderConfig provider)
     {

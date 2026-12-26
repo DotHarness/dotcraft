@@ -21,6 +21,7 @@ export interface VoiceAccount {
   providerId: string
   chatGpt: boolean
   accountId?: string
+  language?: string
 }
 
 export interface VoiceCloudAccess {
@@ -33,7 +34,8 @@ export type ReadVoiceCloudAccess = () => Promise<VoiceCloudAccess>
 export async function readVoiceCloudAccess(
   client: VoiceAppServerClient | null,
   connection: Pick<ConnectionStatusPayload, 'status' | 'capabilities'>,
-  preference: VoiceProviderPreference = {}
+  preference: VoiceProviderPreference = {},
+  language?: string
 ): Promise<VoiceCloudAccess> {
   const { transcriptionProvider, chatGptTranscription } = preference
   const localOnly = !transcriptionProvider && chatGptTranscription === false
@@ -47,15 +49,15 @@ export async function readVoiceCloudAccess(
     const chatGpt = entry.authMethod === 'chatgptOAuth'
     const ready = chatGpt ? entry.isAuthenticated : entry.hasApiKey
     if (!entry.id || !entry.supportsTranscription || !ready) return []
-    return [{ id: entry.id, name: entry.displayName ?? entry.id, chatGpt }]
+    return [{ id: entry.id, name: entry.displayName ?? entry.id, chatGpt, protocol: entry.protocol }]
   })
   const selected = localOnly ? undefined : providers.find((provider) =>
     transcriptionProvider ? provider.id === transcriptionProvider : provider.chatGpt)
   if (!selected) return { providers, account: null }
   const { id: providerId, chatGpt } = selected
-  if (!chatGpt) return { providers, account: { client, providerId, chatGpt } }
+  if (!chatGpt) return { providers, account: { client, providerId, chatGpt, language } }
   const { accountId } = await client.sendRequest<ProviderAuthStatusResult>('provider/auth/status', { providerId })
-  return { providers, account: { client, providerId, chatGpt, accountId: accountId ?? undefined } }
+  return { providers, account: { client, providerId, chatGpt, accountId: accountId ?? undefined, language } }
 }
 
 export function isSameVoiceAccount(left: VoiceAccount, right: VoiceAccount | null): boolean {
@@ -75,6 +77,7 @@ export async function transcribeRecording(
   return requestTranscript(account, 'transcription/create', {
     providerId: account.providerId,
     accountId: account.accountId,
+    language: account.language,
     data: toBase64(audio),
     mimeType
   })

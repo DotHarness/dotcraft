@@ -26,6 +26,7 @@ export interface DictationState {
 
 interface Take {
   transcriber: Transcriber
+  language: string
   accountId: Promise<string | undefined> | null
   recorder: Recorder | null
   chunks: Uint8Array[]
@@ -77,10 +78,11 @@ export class Dictation {
     return () => this.listeners.delete(listener)
   }
 
-  async start(transcriber: Transcriber, at: number): Promise<void> {
+  async start(transcriber: Transcriber, language: string, at: number): Promise<void> {
     this.cancel()
     const take: Take = {
       transcriber,
+      language,
       accountId: null,
       recorder: null,
       chunks: [],
@@ -185,7 +187,7 @@ export class Dictation {
 
   private async connectLive(take: Take) {
     const client = this.client()
-    const { streamId } = await client.request('transcription/stream/start', { ...(await this.account(take)), sampleRate: take.sampleRate })
+    const { streamId } = await client.request('transcription/stream/start', { ...(await this.account(take)), language: take.language, sampleRate: take.sampleRate })
     const showing = (id: string) => id === streamId && this.take === take && this.state.phase === 'recording'
     take.unsubscribe = [
       client.on('transcription/stream/updated', (update) => {
@@ -226,7 +228,7 @@ export class Dictation {
     try {
       const target = await this.account(take)
       const data = toBase64(wavFile(take.chunks, take.sampleRate))
-      this.complete(take, await this.client().request('transcription/create', { ...target, data, mimeType: 'audio/wav' }, REQUEST_TIMEOUT_MS))
+      this.complete(take, await this.client().request('transcription/create', { ...target, language: take.language, data, mimeType: 'audio/wav' }, REQUEST_TIMEOUT_MS))
     } catch (error) {
       if (this.take === take) this.fail(errorOf(error, take.transcriber))
     }

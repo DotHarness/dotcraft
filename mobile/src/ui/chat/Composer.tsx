@@ -4,6 +4,7 @@ import { sendDraft, type SendFailure } from '../../core/attachments'
 import { fuzzyFilter } from '../../core/fuzzyMatch'
 import type { DictationError } from '../../core/dictation'
 import type { CompactionResult } from '../../core/projectConnection'
+import { spokenLanguage } from '../../core/spokenLanguage'
 import type { Transcriber } from '../../core/transcribers'
 import {
   chooseEntry,
@@ -19,7 +20,7 @@ import {
   type MessageDraft,
   type ReferenceEntry,
 } from '../../core/draft'
-import { useI18n } from '../../i18n'
+import { deviceLanguages, useI18n } from '../../i18n'
 import type { MessageId } from '../../i18n/messages/en'
 import { pickFile, pickPhotos } from '../../platform/attachmentPicker'
 import { Icon, StopGlyph } from '../icons'
@@ -108,7 +109,7 @@ export function Composer({
   onSend: (draft: MessageDraft) => Promise<void>
   onStop: () => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { colors } = useTheme()
   const [draft, setDraft] = useState<MessageDraft>(initialDraft)
   const [cursor, setCursor] = useState<number | null>(null)
@@ -204,7 +205,7 @@ export function Composer({
     if (!transcriber) return setChoosingService(true)
     Keyboard.dismiss()
     setNotice(null)
-    void dictation.start(transcriber, cursor ?? draft.text.length)
+    void dictation.start(transcriber, spokenLanguage(locale, deviceLanguages()), cursor ?? draft.text.length)
   }
 
   async function attach(pick: () => Promise<void>) {

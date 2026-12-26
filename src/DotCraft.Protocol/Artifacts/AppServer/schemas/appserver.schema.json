@@ -19756,6 +19756,9 @@
         "data": {
           "type": "string"
         },
+        "language": {
+          "type": "string"
+        },
         "mimeType": {
           "type": "string"
         },
@@ -19818,6 +19821,9 @@
       "type": "object",
       "properties": {
         "accountId": {
+          "type": "string"
+        },
+        "language": {
           "type": "string"
         },
         "providerId": {

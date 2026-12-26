@@ -339,6 +339,36 @@ sign-in uses its own endpoints ([ChatGPT speech](openai-subscription-auth.md#spe
 - The session must be ready within 10 seconds, and the final text must arrive within 30 seconds of the
   last commit.
 
+#### Gemini speech requests
+
+A provider that uses an API key with the official Google endpoint transcribes with that key. The key
+travels in the `x-goog-api-key` header, never in a URL.
+
+- A whole recording is one `POST /v1beta/interactions` with `gemini-transcribe-1`, the recording inline, and
+  `store: false`, because Google otherwise keeps the request. The stable `v1` API does not offer the speech
+  models. A recording without speech completes without any output.
+- A live stream is a Live API WebSocket with `gemini-transcribe-live-1`. The provider resamples the
+  caller's audio to 16 kHz.
+- Automatic activity detection is off, and the whole stream is one turn. Google's detection ends a turn at
+  each pause and never says that no more text will come, so the end of a stream would be a guess.
+- Interim text is provisional and replaces the previous interim text. The final transcript is the final
+  text. The stream is complete when the server reports the end of the turn and has sent the final transcript
+  for any interim text. Silence ends the turn with no transcript.
+- The server can end the turn by itself after a few minutes of continuous speech, and ignores the audio
+  after that point. When the turn ends before the last audio, the stream fails instead of returning text
+  that misses the rest, and the client sends the whole recording.
+- Both requests hint the caller's language and English. Without a hint, the models can drop a sentence
+  after the speaker changes language, and can write Simplified Chinese speech in Traditional characters. The
+  hint covers only those two languages, so a switch to any other language can still lose a sentence. A
+  longer list of hints brings the fault back for every language.
+- Transcription is verbatim. Google's smart mode follows spoken editing commands, which would change what
+  the user dictated.
+- The server accepts the WebSocket before it checks the key, so a rejected key arrives as the close reason
+  and is reported as such. A quota close stays a network failure, because audio sent faster than real time
+  causes it too, and a used-up quota shows on the whole recording that follows.
+- The session must be ready within 10 seconds, and the end of the turn must arrive within 30 seconds of the
+  end of the audio.
+
 Provider-native conversation state crosses the boundary through an opaque history contract. The
 provider owns MEAI-to-native mapping, entry identity, attempt bookkeeping, and native compaction.
 Core owns append, replacement, abort persistence, replay filtering, and Thread lifecycle.

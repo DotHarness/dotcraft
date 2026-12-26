@@ -427,7 +427,8 @@ starts another recording, sends the message, or leaves the chat.
   failure is not repeated automatically.
 - A failure that remains shows its reason above the composer with **Retry**. The draft stays as it
   was before dictation.
-- Every request for a recording names the provider and account it started with.
+- Every request for a recording names the provider and account it started with, and the
+  [language hint](../protocols/transcription.md#language).
 - When Android no longer lets the app ask for the microphone, the notice offers **Open settings**.
 
 Audio and transcripts are never written to storage or logs.

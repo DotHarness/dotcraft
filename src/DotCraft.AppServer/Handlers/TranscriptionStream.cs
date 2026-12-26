@@ -15,7 +15,7 @@ internal sealed class TranscriptionStream : IDisposable
     private readonly Pipe _audio = new(new PipeOptions(pauseWriterThreshold: 0, useSynchronizationContext: false));
     private readonly CancellationTokenSource _cancellation;
     private readonly ISpeechToTextClient _client;
-    private readonly int _sampleRate;
+    private readonly SpeechToTextOptions _options;
     private readonly Func<string, Task> _onText;
     private readonly Func<Task> _onStopRequested;
     private readonly List<string> _order = [];
@@ -28,7 +28,7 @@ internal sealed class TranscriptionStream : IDisposable
         string id,
         string providerId,
         ISpeechToTextClient client,
-        int sampleRate,
+        SpeechToTextOptions options,
         Func<string, Task> onText,
         Func<Task> onStopRequested,
         CancellationToken connectionClosed)
@@ -36,10 +36,10 @@ internal sealed class TranscriptionStream : IDisposable
         Id = id;
         ProviderId = providerId;
         _client = client;
-        _sampleRate = sampleRate;
+        _options = options;
         _onText = onText;
         _onStopRequested = onStopRequested;
-        _remainingBytes = (long)(MaxDuration.TotalSeconds * sampleRate) * sizeof(short);
+        _remainingBytes = (long)(MaxDuration.TotalSeconds * options.SpeechSampleRate!.Value) * sizeof(short);
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(connectionClosed);
         Completion = Task.Run(RunAsync);
     }
@@ -128,10 +128,9 @@ internal sealed class TranscriptionStream : IDisposable
         try
         {
             using var client = _client;
-            var options = new SpeechToTextOptions { SpeechSampleRate = _sampleRate };
             var live = string.Empty;
             await using var audio = _audio.Reader.AsStream();
-            await foreach (var update in client.GetStreamingTextAsync(audio, options, _cancellation.Token).ConfigureAwait(false))
+            await foreach (var update in client.GetStreamingTextAsync(audio, _options, _cancellation.Token).ConfigureAwait(false))
             {
                 if (update.Kind == ProviderSpeechToText.StopRequested)
                 {

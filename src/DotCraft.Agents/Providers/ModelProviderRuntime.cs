@@ -52,6 +52,12 @@ public static class ModelProviderDefaults
     public const int MaxStreamMaxRetries = 100;
     public const int DefaultStreamIdleTimeoutMs = 300_000;
 
+    public static bool IsOfficialGoogleEndpoint(string? endpoint) =>
+        string.IsNullOrWhiteSpace(endpoint)
+        || Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var candidate)
+        && new Uri(DefaultGoogleEndpoint) is var official
+        && Uri.Compare(candidate, official, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+
     public static bool IsOfficialOpenAIEndpoint(string endpoint)
     {
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var candidate) ||

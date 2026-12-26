@@ -47,6 +47,7 @@ export interface VoiceCloudProvider {
   id: string
   name: string
   chatGpt: boolean
+  protocol?: string
 }
 
 export interface VoiceCloudState {

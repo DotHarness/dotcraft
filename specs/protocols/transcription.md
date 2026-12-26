@@ -30,11 +30,12 @@ The methods are available when `capabilities.transcription` is advertised. All o
 
 Provider discovery uses `provider/list`. A provider that can transcribe reports
 `supportsTranscription: true`: one signed in through ChatGPT, or one that uses an API key with the
-official OpenAI endpoint. `isAuthenticated` tells whether a provider with a sign-in can transcribe now, and
-`hasApiKey` tells it for one with an API key. Compatible third-party endpoints, model backends, and
+official OpenAI or Google Gemini endpoint. `isAuthenticated` tells whether a provider with a sign-in can
+transcribe now, and `hasApiKey` tells it for one with an API key. Compatible third-party endpoints, model backends, and
 providers managed by a remote [model service](../architecture/model-service.md) never support
 transcription. AppServer chooses the speech model
-([OpenAI speech requests](../architecture/model-runtime.md#openai-speech-requests)).
+([OpenAI](../architecture/model-runtime.md#openai-speech-requests),
+[Gemini](../architecture/model-runtime.md#gemini-speech-requests)).
 
 ## Choosing the provider and account
 
@@ -52,11 +53,19 @@ apply to it.
 A stream keeps the account it started with. Signing out of or changing that account ends the stream with
 `authRequired`.
 
+## Language
+
+Both methods accept an optional `language`, a BCP-47 tag such as `zh-Hans`. A client sends its best guess of
+what the user speaks: its display language, or, when that is English, the first language other than English
+among the user's system languages, because many people use an English interface and speak another language.
+It is a hint: the provider still detects the spoken language, and speech in another language is transcribed
+in that language. A provider that needs no hint ignores it.
+
 ## Whole recordings
 
 `transcription/create` takes `data`, the Base64 recording, and `mimeType`, which is `audio/wav` or
 `audio/webm`. A decoded recording is at most 10,000,000 bytes, which keeps the message inside the
-transport limit. The provider detects the language.
+transport limit.
 
 An empty `text` is a successful result for a recording without speech. Closing the connection cancels the
 request to the provider.

@@ -57,6 +57,7 @@ internal sealed class TranscriptionRequestHandler(
             using var audio = new MemoryStream(recording, writable: false);
             var response = await client.GetTextAsync(audio, new SpeechToTextOptions
             {
+                SpeechLanguage = p.Language.IsSet ? p.Language.Value : null,
                 AdditionalProperties = new() { [ProviderSpeechToText.MediaTypeProperty] = p.MimeType }
             }, cancellation.Token);
             return Text(response.Text);
@@ -88,7 +89,11 @@ internal sealed class TranscriptionRequestHandler(
                 id,
                 p.ProviderId,
                 client,
-                p.SampleRate,
+                new SpeechToTextOptions
+                {
+                    SpeechSampleRate = p.SampleRate,
+                    SpeechLanguage = p.Language.IsSet ? p.Language.Value : null
+                },
                 text => transport.NotifyContractAsync(
                     Contract.AppServerRpc.TranscriptionStreamUpdated,
                     new Contract.TranscriptionStreamUpdatedNotification { StreamId = id, Text = text },

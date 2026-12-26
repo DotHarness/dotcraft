@@ -72,6 +72,8 @@ internal abstract class SpeechSocketSession : IAsyncDisposable
 
     protected abstract Task EndAudioAsync();
 
+    protected virtual SpeechToTextFailure ReadCloseFailure(string? reason) => SpeechToTextFailure.Network;
+
     protected void BeginAudio()
     {
         if (_pump is not null)
@@ -121,7 +123,7 @@ internal abstract class SpeechSocketSession : IAsyncDisposable
         {
             var result = await _socket!.ReceiveAsync(_receiveBuffer, _stop.Token).ConfigureAwait(false);
             if (result.MessageType == WebSocketMessageType.Close)
-                throw new SpeechToTextException(SpeechToTextFailure.Network);
+                throw new SpeechToTextException(ReadCloseFailure(result.CloseStatusDescription));
             message.Write(_receiveBuffer, 0, result.Count);
             if (result.EndOfMessage)
                 return JsonDocument.Parse(message.GetBuffer().AsMemory(0, (int)message.Length));

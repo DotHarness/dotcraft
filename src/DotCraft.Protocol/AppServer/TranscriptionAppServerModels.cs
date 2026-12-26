@@ -10,6 +10,10 @@ public sealed class TranscriptionCreateParams : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> AccountId { get; init; }
 
+    [JsonPropertyName("language")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string> Language { get; init; }
+
     [JsonPropertyName("data")] public required string Data { get; init; }
 
     [JsonPropertyName("mimeType")] public required string MimeType { get; init; }
@@ -27,6 +31,10 @@ public sealed class TranscriptionStreamStartParams : ExtensibleJsonObject
     [JsonPropertyName("accountId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> AccountId { get; init; }
+
+    [JsonPropertyName("language")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string> Language { get; init; }
 
     [JsonPropertyName("sampleRate")] public required int SampleRate { get; init; }
 }

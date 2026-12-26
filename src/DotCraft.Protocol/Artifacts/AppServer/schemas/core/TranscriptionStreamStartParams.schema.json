@@ -7,6 +7,9 @@
     "accountId": {
       "type": "string"
     },
+    "language": {
+      "type": "string"
+    },
     "providerId": {
       "type": "string"
     },

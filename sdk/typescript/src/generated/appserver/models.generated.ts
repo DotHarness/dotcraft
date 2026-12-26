@@ -4765,6 +4765,7 @@ export interface ToolSourceProvenancePayload {
 export interface TranscriptionCreateParams {
   accountId?: string;
   data: string;
+  language?: string;
   mimeType: string;
   providerId: string;
   [key: string]: unknown;
@@ -4788,6 +4789,7 @@ export interface TranscriptionStreamParams {
 
 export interface TranscriptionStreamStartParams {
   accountId?: string;
+  language?: string;
   providerId: string;
   sampleRate: number;
   [key: string]: unknown;

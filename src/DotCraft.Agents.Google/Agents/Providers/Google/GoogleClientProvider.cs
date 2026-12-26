@@ -1,11 +1,14 @@
 using System.Net;
+using System.Net.WebSockets;
 using System.Text.Json;
 using DotCraft.Configuration;
 using Microsoft.Extensions.AI;
 
+#pragma warning disable MEAI001
+
 namespace DotCraft.Agents;
 
-public sealed class GoogleClientProvider(IProviderHttpTransport? httpTransport = null) : IModelProvider, IModelCatalogProvider
+public sealed class GoogleClientProvider(IProviderHttpTransport? httpTransport = null) : IModelProvider, IModelCatalogProvider, IProviderSpeechToText
 {
     private static readonly IReadOnlyCollection<string> SupportedProtocols =
         Array.AsReadOnly([ModelProviderProtocols.GoogleInteractions]);
@@ -13,6 +16,8 @@ public sealed class GoogleClientProvider(IProviderHttpTransport? httpTransport =
     private static readonly HttpClient SharedHttpClient = CreateSharedHttpClient();
 
     public IReadOnlyCollection<string> Protocols => SupportedProtocols;
+
+    internal Func<Uri, string, CancellationToken, Task<WebSocket>> ConnectSpeechAsync { get; init; } = ConnectWebSocketAsync;
 
     public IChatClient CreateChatClient(EffectiveModelRuntime runtime)
     {
@@ -39,6 +44,12 @@ public sealed class GoogleClientProvider(IProviderHttpTransport? httpTransport =
             [typeof(IProviderFailureClassifier)] = GoogleInteractionsFailureClassifier.Instance
         };
         return new ProviderServiceChatClient(inner, services);
+    }
+
+    ISpeechToTextClient IProviderSpeechToText.CreateSpeechToTextClient(EffectiveModelRuntime runtime, string? accountId)
+    {
+        var (httpClient, ownsClient) = ResolveHttpClient(runtime, GoogleInteractionsEndpoint.ResolveBaseUri(runtime.EndPoint));
+        return new GoogleSpeechToTextClient(runtime, httpClient, ownsClient, ConnectSpeechAsync);
     }
 
     async Task<ModelCatalogResult> IModelCatalogProvider.FetchModelsAsync(
@@ -195,6 +206,22 @@ public sealed class GoogleClientProvider(IProviderHttpTransport? httpTransport =
         if (runtime.IsRemote)
             throw new InvalidOperationException("Remote provider execution requires an IProviderHttpTransport.");
         return (SharedHttpClient, false);
+    }
+
+    private static async Task<WebSocket> ConnectWebSocketAsync(Uri uri, string apiKey, CancellationToken cancellationToken)
+    {
+        var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("x-goog-api-key", apiKey);
+        try
+        {
+            await socket.ConnectAsync(uri, cancellationToken).ConfigureAwait(false);
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     private static HttpClient CreateSharedHttpClient() => new()

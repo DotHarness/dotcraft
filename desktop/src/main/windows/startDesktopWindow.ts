@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { knownChatsFolderRootsFromSettings } from '../chatFoldersIpc'
@@ -15,6 +16,7 @@ import { bindViewerWindow, resolveScopedViewerFileForAccess, viewerUrlToPath } f
 import { viewerBrowserManager } from '../viewerBrowser'
 import { fileURLToPath } from 'node:url'
 import { readVoiceCloudAccess } from '../voice/AppServerTranscription'
+import { spokenLanguage } from '../voice/spokenLanguage'
 import { registerVoiceIpc } from '../voice/voiceIpc'
 import { createWindowIpcMain } from '../windowIpc'
 import { registerThemeIpc } from '../themes/themeIpc'
@@ -102,7 +104,8 @@ export function startDesktopWindow(
       captureCloudAccess: () => {
         const client = ctx.wireClient
         const connection = ctx.lastConnectionStatus
-        return () => readVoiceCloudAccess(client, connection, ctx.settings.voice)
+        return () => readVoiceCloudAccess(client, connection, ctx.settings.voice,
+          spokenLanguage(ctx.settings.locale ?? 'en', app.getPreferredSystemLanguages()))
       }
     },
     features

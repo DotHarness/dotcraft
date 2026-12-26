@@ -10,6 +10,9 @@
     "data": {
       "type": "string"
     },
+    "language": {
+      "type": "string"
+    },
     "mimeType": {
       "type": "string"
     },

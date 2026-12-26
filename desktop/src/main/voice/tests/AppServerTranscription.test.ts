@@ -21,7 +21,7 @@ async function wavFile(): Promise<string> {
   return path
 }
 
-const key = { id: 'key', displayName: 'OpenAI', authMethod: 'apiKey', hasApiKey: true, supportsTranscription: true }
+const key = { id: 'key', displayName: 'Gemini', protocol: 'google-interactions', authMethod: 'apiKey', hasApiKey: true, supportsTranscription: true }
 const chatGpt = { id: 'chatgpt', authMethod: 'chatgptOAuth', isAuthenticated: true, supportsTranscription: true }
 
 function server(create: () => unknown, accountId = 'account-a') {
@@ -56,6 +56,12 @@ describe('cloud transcription through AppServer', () => {
     await expect(select()).resolves.toBeNull()
   })
 
+  it('offers each provider with its protocol and passes the language with the account', async () => {
+    const access = await readVoiceCloudAccess(server(() => ({ text: '' })), connected, { transcriptionProvider: 'key' }, 'ja')
+    expect(access.providers).toContainEqual({ id: 'key', name: 'Gemini', chatGpt: false, protocol: 'google-interactions' })
+    expect(access.account).toMatchObject({ providerId: 'key', language: 'ja' })
+  })
+
   it('needs a connected AppServer that offers transcription', async () => {
     const client = server(() => ({ text: '' }))
     await expect(readVoiceCloudAccess(client, { status: 'connected', capabilities: {} })).resolves.toEqual({ providers: [], account: null })
@@ -68,13 +74,13 @@ describe('cloud transcription through AppServer', () => {
     const client = server(() => ({ text: ' hello ' }))
     let accountId = 'account-a'
     const transcriber = new AppServerVoiceTranscriber(async () => ({
-      providers: [], account: { client, providerId: 'chatgpt', chatGpt: true, accountId }
+      providers: [], account: { client, providerId: 'chatgpt', chatGpt: true, accountId, language: 'ja' }
     }))
     await expect(transcriber.isAvailable()).resolves.toBe(true)
     await expect(transcriber.transcribe('session', await wavFile())).resolves.toEqual({ transcript: 'hello' })
     expect(client.sent).toEqual([{
       method: 'transcription/create',
-      params: { providerId: 'chatgpt', accountId: 'account-a', data: 'AQID', mimeType: 'audio/wav' }
+      params: { providerId: 'chatgpt', accountId: 'account-a', language: 'ja', data: 'AQID', mimeType: 'audio/wav' }
     }])
     accountId = 'account-b'
     await expect(transcriber.isAvailable()).resolves.toBe(false)

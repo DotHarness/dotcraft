@@ -10,7 +10,7 @@ const input = {
 const speech = new Int16Array(256).fill(1024).buffer
 const recording = {
   method: 'transcription/create',
-  params: { providerId: 'chatgpt', accountId: 'account-a', data: 'AQID', mimeType: 'audio/webm' }
+  params: { providerId: 'chatgpt', accountId: 'account-a', language: 'ja', data: 'AQID', mimeType: 'audio/webm' }
 }
 
 function setup(handlers: ConstructorParameters<typeof FakeSpeechAppServer>[0] = {}) {
@@ -24,7 +24,7 @@ function setup(handlers: ConstructorParameters<typeof FakeSpeechAppServer>[0] = 
   const stop = vi.fn()
   const live = vi.fn()
   const stream = new VoiceStreamSession(
-    { client: server, providerId: 'chatgpt', chatGpt: true, accountId: 'account-a' }, 48_000, stop, live)
+    { client: server, providerId: 'chatgpt', chatGpt: true, accountId: 'account-a', language: 'ja' }, 48_000, stop, live)
   return { server, stream, stop, live }
 }
 
@@ -40,7 +40,7 @@ describe('live recording through AppServer', () => {
     stream.append(new Uint8Array([3, 0]).buffer)
     await expect(stream.transcribe(input)).resolves.toEqual({ transcript: 'final text' })
     expect(server.sent).toEqual([
-      { method: 'transcription/stream/start', params: { providerId: 'chatgpt', accountId: 'account-a', sampleRate: 48_000 } },
+      { method: 'transcription/stream/start', params: { providerId: 'chatgpt', accountId: 'account-a', language: 'ja', sampleRate: 48_000 } },
       ...['AQA=', 'AgA=', 'AwA='].map((data) => (
         { method: 'transcription/stream/append', params: { streamId: 'stream-a', data } })),
       { method: 'transcription/stream/finish', params: { streamId: 'stream-a' } }

@@ -81,7 +81,7 @@ function bytesOf(data: unknown): number {
 describe('dictation', () => {
   it('streams everything heard, shows live text, and ends with the final text', async () => {
     const { dictation, microphone, studio, sent } = await bench()
-    await dictation.start(CHATGPT, 3)
+    await dictation.start(CHATGPT, 'en', 3)
     for (let index = 0; index < 5; index += 1) microphone.hear(audio(RATE))
     await waitFor(() => dictation.getState().text !== '')
     const live = dictation.getState().text
@@ -90,14 +90,14 @@ describe('dictation', () => {
     expect(dictation.getState()).toMatchObject({ phase: 'done', at: 3, send: true })
     expect(studio.transcription.text).toBe(dictation.getState().text)
     expect(studio.transcription.text.startsWith(live)).toBe(true)
-    expect(sent('transcription/stream/start')).toEqual([{ providerId: 'studio', accountId: 'demo-account', sampleRate: RATE }])
+    expect(sent('transcription/stream/start')).toEqual([{ providerId: 'studio', accountId: 'demo-account', language: 'en', sampleRate: RATE }])
     expect(sent('transcription/stream/append').reduce((total, { data }) => total + bytesOf(data), 0)).toBe(5 * RATE + 3_200)
     expect(sent('transcription/create')).toEqual([])
   })
 
   it('sends the whole recording once the computer is back after the connection drops', async () => {
     const { dictation, microphone, studio, harness, projectId, phase, sent } = await bench()
-    await dictation.start(CHATGPT, 0)
+    await dictation.start(CHATGPT, 'en', 0)
     microphone.hear(audio(RATE))
     await waitFor(() => sent('transcription/stream/append').length > 0)
     studio.dropConnections()
@@ -111,7 +111,7 @@ describe('dictation', () => {
     dictation.reconnected()
     await waitFor(() => phase() === 'done')
     const [request] = sent('transcription/create')
-    expect(request).toMatchObject({ providerId: 'studio', accountId: 'demo-account', mimeType: 'audio/wav' })
+    expect(request).toMatchObject({ providerId: 'studio', accountId: 'demo-account', language: 'en', mimeType: 'audio/wav' })
     expect(bytesOf(request.data)).toBe(44 + 2 * RATE)
   })
 
@@ -119,7 +119,7 @@ describe('dictation', () => {
     const { dictation, microphone, studio, harness, projectId, sent } = await bench()
     studio.dropConnections()
     await waitFor(() => harness.computerState().phases[projectId] !== 'ready')
-    await dictation.start(CHATGPT, 0)
+    await dictation.start(CHATGPT, 'en', 0)
     microphone.hear(audio(RATE))
     await waitFor(() => {
       harness.timers.runAll()
@@ -139,7 +139,7 @@ describe('dictation', () => {
   ])('waits for Retry after $code from $transcriber.name', async ({ code, transcriber, error }) => {
     const { dictation, microphone, studio, sent } = await bench()
     studio.transcription.failure = code
-    await dictation.start(transcriber, 0)
+    await dictation.start(transcriber, 'en', 0)
     microphone.hear(audio(RATE))
     await dictation.finish()
     expect(dictation.getState()).toMatchObject({ phase: 'failed', error })
@@ -153,7 +153,7 @@ describe('dictation', () => {
   it('does not upload a silent recording when its stream fails', async () => {
     const { dictation, microphone, studio, sent } = await bench()
     studio.transcription.failure = 'transcriptionFailed'
-    await dictation.start(CHATGPT, 0)
+    await dictation.start(CHATGPT, 'en', 0)
     microphone.hear(audio(RATE, 0))
     await dictation.finish()
     expect(dictation.getState()).toMatchObject({ phase: 'done', text: '' })
@@ -162,7 +162,7 @@ describe('dictation', () => {
 
   it('stops the microphone once and the stream on cancel, and ignores a late result', async () => {
     const { dictation, microphone, phase, sent } = await bench()
-    await dictation.start(CHATGPT, 0)
+    await dictation.start(CHATGPT, 'en', 0)
     microphone.hear(audio(RATE))
     const finishing = dictation.finish()
     dictation.cancel()
@@ -174,7 +174,7 @@ describe('dictation', () => {
 
   it('ends at the size a whole recording may have', async () => {
     const { dictation, microphone, phase } = await bench()
-    await dictation.start(CHATGPT, 0)
+    await dictation.start(CHATGPT, 'en', 0)
     microphone.hear(audio(MAX_RECORDING_BYTES))
     await waitFor(() => phase() === 'done')
     expect(microphone.recording).toBe(false)
@@ -183,10 +183,10 @@ describe('dictation', () => {
   it('does not record without the microphone permission', async () => {
     const { dictation, microphone } = await bench()
     microphone.access = 'denied'
-    await dictation.start(CHATGPT, 0)
+    await dictation.start(CHATGPT, 'en', 0)
     expect(dictation.getState()).toMatchObject({ phase: 'idle', error: null })
     microphone.access = 'blocked'
-    await dictation.start(CHATGPT, 0)
+    await dictation.start(CHATGPT, 'en', 0)
     expect(dictation.getState()).toMatchObject({ phase: 'idle', error: 'blocked' })
     expect(microphone.recording).toBe(false)
   })
