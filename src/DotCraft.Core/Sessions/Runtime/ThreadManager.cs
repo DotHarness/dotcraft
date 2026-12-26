@@ -405,6 +405,8 @@ internal sealed class TurnExecutionState : IDisposable
 
     public PersistedTurnItems PersistedItems { get; } = new();
 
+    public TurnResultStore Results { get; } = new();
+
     public bool IntentionallyInterrupted { get; private set; }
 
     public void Interrupt()

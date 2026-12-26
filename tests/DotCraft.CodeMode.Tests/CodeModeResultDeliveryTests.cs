@@ -84,6 +84,15 @@ public sealed class CodeModeResultDeliveryTests
     }
 
     [Fact]
+    public async Task ExplicitNullResultDoesNotFallBackToModelPreview()
+    {
+        var source = ToolExecutionResult.Succeeded("preview", JsonSerializer.SerializeToElement<object?>(null));
+        var (script, _, _) = await RunAsync(source, "text((await tools.Read({})) === null);", declaresOutput: true);
+
+        Assert.Contains("true", script.Content);
+    }
+
+    [Fact]
     public async Task BusinessFailuresExposeTheSourceCodeWithoutPrivateErrorParameters()
     {
         var source = ToolExecutionResult.Failed(new ToolError(

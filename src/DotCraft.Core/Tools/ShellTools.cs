@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DotCraft.Security;
@@ -353,11 +352,9 @@ public sealed class ShellTools
     {
         if (snapshot.Status is BackgroundTerminalStatus.Running or BackgroundTerminalStatus.Completed
             || snapshot.Status == BackgroundTerminalStatus.Failed && snapshot.ExitCode.HasValue)
-            return ToolExecutionResult.Succeeded(
-                content,
-                ToolInvocationScope.Current?.Origin?.Kind == ToolInvocationOrigin.CodeModeKind
-                    ? CommandResult(snapshot)
-                    : null);
+            return ToolInvocationScope.Current?.Origin?.Kind == ToolInvocationOrigin.CodeModeKind
+                ? ToolExecutionResult.FromCommand(content, CommandResult(snapshot))
+                : ToolExecutionResult.Succeeded(content);
         var code = snapshot.Status switch
         {
             BackgroundTerminalStatus.TimedOut => ToolErrorCodes.Timeout,
@@ -369,7 +366,7 @@ public sealed class ShellTools
             (snapshot.ExitCode is { } exitCode ? $" and exit code {exitCode}." : ".")), content);
     }
 
-    private static JsonElement CommandResult(BackgroundTerminalSnapshot snapshot)
+    private static JsonObject CommandResult(BackgroundTerminalSnapshot snapshot)
     {
         var result = new JsonObject
         {
@@ -381,7 +378,7 @@ public sealed class ShellTools
         };
         if (snapshot.Truncated)
             result["outputPath"] = snapshot.OutputPath;
-        return JsonSerializer.SerializeToElement(result);
+        return result;
     }
 
     private static string FormatSnapshot(BackgroundTerminalSnapshot snapshot, bool waitedForPattern)

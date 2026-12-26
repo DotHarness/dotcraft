@@ -412,7 +412,15 @@ public sealed record ToolResultPayload
     public IReadOnlyList<PluginFunctionContentItem>? ContentItems { get; init; }
 
     /// <summary>Client-only structured data. Never inserted into model history.</summary>
-    public JsonNode? StructuredContent { get; init; }
+    [JsonIgnore]
+    public JsonNode? StructuredContent
+    {
+        get => StructuredValue?.Read();
+        init => StructuredValue = value is null ? null : new(value);
+    }
+
+    [JsonInclude, JsonPropertyName("structuredContent")]
+    internal ToolResultContent? StructuredValue { get; init; }
 
     /// <summary>Host-only metadata. Never inserted into model history.</summary>
     [JsonPropertyName("_meta")]

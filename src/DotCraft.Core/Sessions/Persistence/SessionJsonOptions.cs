@@ -54,24 +54,8 @@ public static class SessionJsonOptions
         public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
             reader.GetString();
 
-        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
-        {
-            // Bound temporary escape and UTF-8 buffers below the large object threshold even for fully escaped text.
-            const int segmentLength = 2048;
-            if (value.Length <= segmentLength)
-            {
-                writer.WriteStringValue(value);
-                return;
-            }
-
-            var remaining = value.AsSpan();
-            while (remaining.Length > segmentLength)
-            {
-                writer.WriteStringValueSegment(remaining[..segmentLength], isFinalSegment: false);
-                remaining = remaining[segmentLength..];
-            }
-            writer.WriteStringValueSegment(remaining, isFinalSegment: true);
-        }
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+            Text.SegmentedJson.WriteString(writer, value);
     }
 }
 

@@ -1017,6 +1017,8 @@ A loaded Thread keeps a bounded working set, independent of how long its history
 - the active Turn, if any, and the most recent terminal Turn, which answer queue pause, plan confirmation, and newest-terminal-Turn questions;
 - after the first execution, the model history and world-state baseline, with provider-history records held by the thread store (Section 9.3).
 
+For non-ephemeral Threads, the working set and live observation may share a private temporary copy of oversized structured tool output. Live reads, events, and snapshots retain access to the original even after the Turn ends. Persisted history keeps the bounded preview defined in Section 9.3.
+
 Loading reads the projected header, counters, and the most recent Turns; it replays the complete rollout only when the projection is unavailable, and then keeps the same working set. Ephemeral Threads have no projection and keep every Turn. An idle subscribed runtime without active turns, pending maintenance, background work, or pending precomputed compaction may release its resident model history, last prompt request snapshot, and rollout writer after an idle period while staying loaded and subscribed. The next Turn replays from the rollout once. An operation that needs older Turns or Items reads them from the projection when it runs: fork copies the forked prefix, import compares against projected Turns, and actions on an older Item (such as opening a View or recording a late background result) address that Item through the projection and append their records without loading its Turn. History-wide aggregates (token totals, tool-call counts) are maintained by the projection and read from it.
 
 ## 10. Approval Flow Integration

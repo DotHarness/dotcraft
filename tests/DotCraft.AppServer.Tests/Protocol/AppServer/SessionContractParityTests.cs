@@ -1,7 +1,5 @@
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using Contract = DotCraft.Protocol.AppServer;
 using DotCraft.AppServer;
 using DotCraft.Sessions;
@@ -52,6 +50,21 @@ public sealed class SessionContractParityTests
                 SerializedProperties(runtimeType!).Order(StringComparer.Ordinal),
                 SerializedProperties(registration.PayloadType).Order(StringComparer.Ordinal));
         }
+    }
+
+    [Fact]
+    public void LargeToolResult_ProjectsTheOriginalObjectWithoutStorageFields()
+    {
+        var value = new JsonObject { ["output"] = new string('界', 70_000) + "\r\n\"\\😀" };
+        var item = new SessionItem
+        {
+            Type = ItemType.ToolResult,
+            Status = ItemStatus.Completed,
+            Payload = new ToolResultPayload { StructuredValue = new TurnResultStore().Store(value, ephemeral: false) }
+        };
+        var contract = AppServerContractMapper.ToContract(item.ToWire());
+        var json = JsonSerializer.SerializeToNode(contract, DotCraft.Protocol.AppServerContractJson.Options)!;
+        Assert.True(JsonNode.DeepEquals(value, json["payload"]!["structuredContent"]));
     }
 
     [Fact]
@@ -267,11 +280,9 @@ public sealed class SessionContractParityTests
     }
 
     private static IEnumerable<string> SerializedProperties(Type type) =>
-        type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
-            .Where(static property => property.GetCustomAttribute<JsonExtensionDataAttribute>() is null)
-            .Where(static property => property.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition != JsonIgnoreCondition.Always)
-            .Select(static property => property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
-                                       ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name));
+        JsonSerializerOptions.Web.GetTypeInfo(type).Properties
+            .Where(static property => property.Get is not null && !property.IsExtensionData)
+            .Select(static property => property.Name);
 
     private static void AssertJsonEqual<TWire, TContract>(TWire wire, TContract contract)
     {

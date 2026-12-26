@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using DotCraft.Tools;
 using DotCraft.Tools.BackgroundTerminals;
 
@@ -210,7 +209,7 @@ internal sealed class ThreadObservationItems
                 case DynamicToolCallPayload call when Named(summaryTools, call.Namespace, call.ToolName):
                     keptCalls.Add(call.CallId);
                     break;
-                case ToolResultPayload result when IsFileChange(result.StructuredContent):
+                case ToolResultPayload result when ThreadSummaryProjection.IsFileChange(result.StructuredValue?.Inline):
                     keptCalls.Add(result.CallId);
                     break;
             }
@@ -234,10 +233,6 @@ internal sealed class ThreadObservationItems
 
     private static bool Named(IReadOnlyList<ToolName> tools, string? ns, string name) =>
         tools.Any(tool => tool.Name == name && (tool.Namespace ?? "") == (ns ?? ""));
-
-    private static bool IsFileChange(JsonNode? content) =>
-        content is JsonObject obj && obj["kind"] is JsonValue kind
-        && kind.TryGetValue<string>(out var value) && value == "fileChange";
 
     private static object? WithText(object? payload, string text) => payload switch
     {
@@ -292,7 +287,7 @@ internal sealed class ThreadObservationItems
             {
                 Presentation = CopyPresentation(result.Presentation),
                 ContentItems = result.ContentItems?.ToList(),
-                StructuredContent = result.StructuredContent?.DeepClone(),
+                StructuredValue = result.StructuredValue?.Snapshot(),
                 Meta = result.Meta?.DeepClone()
             },
             _ => null

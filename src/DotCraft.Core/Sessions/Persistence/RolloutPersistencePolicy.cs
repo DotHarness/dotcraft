@@ -1,6 +1,8 @@
+using System.Buffers;
 using System.Text;
 using System.Text.Json.Nodes;
 using DotCraft.Plugins;
+using DotCraft.Text;
 
 namespace DotCraft.Sessions;
 
@@ -141,11 +143,10 @@ internal static class RolloutPersistencePolicy
         if (!ReferenceEquals(contentItems, payload.ContentItems))
             changed = true;
 
-        var structuredContent = CapStructuredContent(payload.StructuredContent);
-        if (!ReferenceEquals(structuredContent, payload.StructuredContent))
-            changed = true;
-
-        if (!changed)
+        var inline = payload.StructuredValue?.Inline;
+        var offloaded = payload.StructuredValue?.Original is not null;
+        var structuredContent = offloaded ? inline : CapStructuredContent(inline);
+        if (!changed && !offloaded && ReferenceEquals(structuredContent, inline))
             return item;
 
         return CloneWithPayload(item, payload with
@@ -202,15 +203,16 @@ internal static class RolloutPersistencePolicy
         var content = payload.Content;
         if (content != null)
         {
-            var raw = content.ToJsonString();
-            if (Encoding.UTF8.GetByteCount(raw) > ToolResultMaxBytes)
+            using var buffer = new SegmentedBuffer();
+            buffer.WriteJson(content);
+            if (buffer.Length > ToolResultMaxBytes)
             {
                 content = new JsonArray
                 {
                     new JsonObject
                     {
                         ["type"] = "text",
-                        ["text"] = TruncateUtf8HeadTail(raw, ToolResultMaxBytes)
+                        ["text"] = JsonPreview(buffer.Written, ToolResultMaxBytes)
                     }
                 };
                 changed = true;
@@ -284,23 +286,10 @@ internal static class RolloutPersistencePolicy
 
     private static JsonNode? CapStructuredContent(JsonNode? structuredContent)
     {
-        if (structuredContent == null
-            || (structuredContent is JsonObject obj && obj["kind"]?.ToString() == "fileChange"))
-        {
-            return structuredContent;
-        }
-
-        var raw = structuredContent.ToJsonString();
-        var rawBytes = Encoding.UTF8.GetByteCount(raw);
-        if (rawBytes <= ToolResultMaxBytes)
+        if (structuredContent == null || ThreadSummaryProjection.IsFileChange(structuredContent))
             return structuredContent;
 
-        return new JsonObject
-        {
-            ["_truncated"] = true,
-            ["_originalBytes"] = rawBytes,
-            ["_preview"] = TruncateUtf8HeadTail(raw, ArgumentsPreviewMaxBytes)
-        };
+        return TruncatedPreview(structuredContent, ToolResultMaxBytes) ?? structuredContent;
     }
 
     private static SessionItem CapToolExecution(SessionItem item, ToolExecutionPayload payload)
@@ -325,22 +314,31 @@ internal static class RolloutPersistencePolicy
             : CloneWithPayload(item, payload with { ResultPreview = preview, ErrorMessage = error });
     }
 
-    private static JsonObject? CapArgumentsObject(JsonObject? arguments)
+    private static JsonObject? CapArgumentsObject(JsonObject? arguments) =>
+        arguments is null ? null : TruncatedPreview(arguments, ToolArgumentsMaxBytes) ?? arguments;
+
+    private static JsonObject? TruncatedPreview(JsonNode content, int limit)
     {
-        if (arguments == null)
-            return null;
+        using var buffer = new SegmentedBuffer();
+        buffer.WriteJson(content);
+        return buffer.Length <= limit ? null : StructuredPreview(buffer.Written);
+    }
 
-        var raw = arguments.ToJsonString();
-        var rawBytes = Encoding.UTF8.GetByteCount(raw);
-        if (rawBytes <= ToolArgumentsMaxBytes)
-            return arguments;
+    internal static JsonObject StructuredPreview(ReadOnlySequence<byte> json) => new()
+    {
+        ["_truncated"] = true,
+        ["_originalBytes"] = checked((int)json.Length),
+        ["_preview"] = JsonPreview(json, ArgumentsPreviewMaxBytes)
+    };
 
-        return new JsonObject
-        {
-            ["_truncated"] = true,
-            ["_originalBytes"] = rawBytes,
-            ["_preview"] = TruncateUtf8HeadTail(raw, ArgumentsPreviewMaxBytes)
-        };
+    private static string JsonPreview(ReadOnlySequence<byte> json, int maxBytes)
+    {
+        // The default JSON encoder escapes non-ASCII characters, so byte offsets are also character offsets.
+        var marker = $"\n... [truncated from {json.Length} chars] ...\n";
+        var head = (maxBytes - marker.Length) / 2;
+        var tail = maxBytes - marker.Length - head;
+        return string.Concat(Encoding.UTF8.GetString(json.Slice(0, head)), marker,
+            Encoding.UTF8.GetString(json.Slice(json.Length - tail)));
     }
 
     private static SessionItem CloneWithPayload(SessionItem item, object payload)

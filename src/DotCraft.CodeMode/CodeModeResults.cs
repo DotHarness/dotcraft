@@ -1,6 +1,7 @@
-using System.Text;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DotCraft.Text;
 using DotCraft.Tools;
 using Microsoft.Extensions.AI;
 
@@ -20,7 +21,7 @@ public static class CodeModeResults
         if (!result.Success)
         {
             if (isMcp && result.RawSourceResult is { } rawError && result.Error?.Code == ToolErrorCodes.ExecutionFailed)
-                return CheckSize(JsonNode.Parse(rawError.GetRawText()), definition.Name, maxBytes, contentEnvelope: true);
+                return CheckSize(JsonNode.Parse(JsonMarshal.GetRawUtf8Value(rawError)), definition.Name, maxBytes, contentEnvelope: true);
             var code = result.Error?.Code ?? ToolErrorCodes.ExecutionFailed;
             var message = result.Error?.Message ?? result.Content ?? "Tool execution failed.";
             if (result.Error is { } sourceError
@@ -33,10 +34,10 @@ public static class CodeModeResults
         }
 
         if (isMcp && result.RawSourceResult is { } raw)
-            return CheckSize(JsonNode.Parse(raw.GetRawText()), definition.Name, maxBytes, contentEnvelope: true);
+            return CheckSize(JsonNode.Parse(JsonMarshal.GetRawUtf8Value(raw)), definition.Name, maxBytes, contentEnvelope: true);
         if ((definition.OutputSchema is not null || CodeModeDeclarations.IsCommandExecution(definition))
-            && result.StructuredContent is { } structured)
-            return CheckSize(JsonNode.Parse(structured.GetRawText()), definition.Name, maxBytes);
+            && result.TryGetStructuredContent(out var structured))
+            return CheckSize(structured, definition.Name, maxBytes);
         if (definition.OutputSchema is { } schema && !IsStringSchema(schema) && TryParse(result.SourceContent, out var parsed))
             return CheckSize(parsed, definition.Name, maxBytes);
         if (result.SourceContentItems?.Any(IsImage) == true)
@@ -67,16 +68,17 @@ public static class CodeModeResults
         int maxBytes,
         bool contentEnvelope = false)
     {
-        var bytes = Encoding.UTF8.GetByteCount(value?.ToJsonString() ?? "null");
+        HashSet<JsonNode>? images = null;
         if (contentEnvelope && value is JsonObject result && result["content"] is JsonArray content)
         {
-            bytes -= content.OfType<JsonObject>()
-                .Where(static block => (string?)block["type"] == "image")
-                .Sum(static block => block["data"] is JsonValue data && data.TryGetValue<string>(out _)
-                    ? Encoding.UTF8.GetByteCount(data.ToJsonString()) - 2
-                    : 0);
+            foreach (var block in content.OfType<JsonObject>())
+            {
+                if ((string?)block["type"] == "image" && block["data"] is JsonValue data
+                    && data.GetValueKind() == JsonValueKind.String)
+                    (images ??= []).Add(data);
+            }
         }
-        if (bytes <= maxBytes)
+        if (SegmentedJson.ByteCount(value, images) <= maxBytes)
             return (value, null);
         return (null, $"{ResultTooLargeErrorCode}: Tool '{name}' has already run, but its result exceeds the {maxBytes}-byte program limit. Request a smaller page or less data; do not automatically repeat calls with side effects.");
     }
