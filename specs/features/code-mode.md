@@ -355,7 +355,9 @@ The script host is shared by code mode and workflow scripts:
 - host calls: a worker request with an id, answered by exactly one host result or cancellation;
 - RSS monitoring, wall-clock deadlines, cancellation, and process-tree termination.
 
-JSON object keys in payloads are case-sensitive in both directions.
+JSON object keys in payloads are case-sensitive in both directions. Both script hosts enforce the
+frame limit in UTF-8 bytes, excluding the line ending. Reject oversized input without first reading an
+unbounded line and validate an outgoing frame before writing any part of it.
 
 Each feature supplies its own globals and host-call handlers; workflow scripts keep a worker per
 execution attempt. Code mode uses one long-lived worker per AppServer process.

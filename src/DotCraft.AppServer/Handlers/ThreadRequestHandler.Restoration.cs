@@ -89,33 +89,34 @@ internal sealed partial class ThreadRequestHandler
             if (_attachments.TryGetValue(threadId, out var existing)
                 && connection.HasSubscription(threadId) && !existing.Cancellation.IsCancellationRequested)
             {
-                await existing.Observation.RefreshAsync(view, summaryTools, respond, ct);
+                await existing.Subscription.RefreshAsync(view, summaryTools, respond, ct);
                 return;
             }
 
             var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            ThreadObservation? observation = null;
+            ThreadObservationSubscription? subscription = null;
             try
             {
                 connection.BeginObservation(threadId);
-                observation = await sessionService.ObserveThreadAsync(threadId, view, summaryTools, cancellation.Token);
+                var observation = await sessionService.ObserveThreadAsync(threadId, view, summaryTools, cancellation.Token);
+                subscription = observation.Subscription;
                 if (!connection.TryAddSubscription(threadId, cancellation))
                     throw new InvalidOperationException("Thread observation is already attached.");
-                var attachment = new ThreadAttachment(observation, cancellation);
+                var attachment = new ThreadAttachment(subscription, cancellation);
                 _attachments[threadId] = attachment;
-                connection.SetObservation(threadId, observation);
-                connection.CompleteObservation(threadId, observation);
+                connection.SetObservation(threadId, subscription);
+                connection.CompleteObservation(threadId);
                 await respond(observation.Snapshot);
                 _ = RunAttachmentAsync(threadId, attachment);
             }
             catch
             {
-                connection.CompleteObservation(threadId, null);
-                observation?.Dispose();
-                if (observation is not null)
+                connection.CompleteObservation(threadId);
+                if (subscription is not null)
                 {
-                    connection.RemoveObservation(threadId, observation);
-                    if (_attachments.TryGetValue(threadId, out var failed) && ReferenceEquals(failed.Observation, observation))
+                    subscription.Dispose();
+                    connection.RemoveObservation(threadId, subscription);
+                    if (_attachments.TryGetValue(threadId, out var failed) && ReferenceEquals(failed.Subscription, subscription))
                         _attachments.TryRemove(new KeyValuePair<string, ThreadAttachment>(threadId, failed));
                 }
                 connection.TryCancelSubscription(threadId, cancellation);
@@ -145,7 +146,7 @@ internal sealed partial class ThreadRequestHandler
             if (_attachments.TryGetValue(threadId, out var attachment)
                 && connection.HasSubscription(threadId) && !attachment.Cancellation.IsCancellationRequested)
             {
-                await attachment.Observation.RefreshAsync(view, summaryTools, respond, ct, selection);
+                await attachment.Subscription.RefreshAsync(view, summaryTools, respond, ct, selection);
             }
             else
             {
@@ -179,7 +180,7 @@ internal sealed partial class ThreadRequestHandler
         try
         {
             var dispatcher = new AppServerEventDispatcher(
-                attachment.Observation.Events, connection, transport, sessionService,
+                attachment.Subscription.Events, connection, transport, sessionService,
                 streamDebugLogger: streamDebugLogger,
                 enrichThreadWire: threadProjector.EnrichForNotification,
                 workspacePublishesThreadLifecycle: workspacePublishesThreadLifecycle);
@@ -194,8 +195,8 @@ internal sealed partial class ThreadRequestHandler
         }
         finally
         {
-            attachment.Observation.Dispose();
-            connection.RemoveObservation(threadId, attachment.Observation);
+            attachment.Subscription.Dispose();
+            connection.RemoveObservation(threadId, attachment.Subscription);
             _attachments.TryRemove(new KeyValuePair<string, ThreadAttachment>(threadId, attachment));
             connection.TryCancelSubscription(threadId, attachment.Cancellation);
         }
@@ -290,5 +291,5 @@ internal sealed partial class ThreadRequestHandler
         catch (Exception ex) { logger?.LogError(ex, "Restored interactive request failed"); }
     }
 
-    private sealed record ThreadAttachment(ThreadObservation Observation, CancellationTokenSource Cancellation);
+    private sealed record ThreadAttachment(ThreadObservationSubscription Subscription, CancellationTokenSource Cancellation);
 }

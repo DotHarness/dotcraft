@@ -303,8 +303,7 @@ public sealed partial class SessionService
             const string reason = "Tool call skipped because the model changed.";
             foreach (var preview in _previewItemsByIndex.Values)
             {
-                lock (turn.ItemsLock)
-                    turn.Items.Remove(preview);
+                turn.RemoveItem(preview);
                 preview.Payload = preview.Payload switch
                 {
                     McpToolCallPayload mcp => mcp with { Status = "failed", ErrorCode = "model_fallback", ErrorMessage = reason },

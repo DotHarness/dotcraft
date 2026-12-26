@@ -8,7 +8,7 @@ namespace DotCraft.Sessions;
 
 internal sealed class ThreadObservationItems
 {
-    private readonly Dictionary<string, int> _indices = new(StringComparer.Ordinal);
+    private Dictionary<string, int>? _indices;
     private readonly Dictionary<string, StringBuilder> _text = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TerminalOutputBuffer> _commandOutput = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StringBuilder> _arguments = new(StringComparer.Ordinal);
@@ -19,35 +19,36 @@ internal sealed class ThreadObservationItems
     public void Clear()
     {
         Items.Clear();
-        _indices.Clear();
+        _indices = null;
         _text.Clear();
         _commandOutput.Clear();
         _arguments.Clear();
         _progress.Clear();
     }
 
-    public void Seed(SessionItem source)
+    public void Seed(SessionItem source) => Items.Add(source.Snapshot());
+
+    public void FinishMerge(bool terminal)
     {
-        _indices[source.Id] = Items.Count;
-        Items.Add(new SessionItem
-        {
-            Id = source.Id,
-            TurnId = source.TurnId,
-            Type = source.Type,
-            Status = source.Status,
-            Payload = source.Payload,
-            CreatedAt = source.CreatedAt,
-            CompletedAt = source.CompletedAt,
-            InvocationOrigin = source.InvocationOrigin,
-            InvocationSourceId = source.InvocationSourceId,
-            FreeformCall = source.FreeformCall
-        });
+        if (terminal && Items.TrueForAll(static item => item.Status == ItemStatus.Completed))
+            _indices = null;
+        else
+            _indices ??= IndexItems();
+    }
+
+    private Dictionary<string, int> IndexItems()
+    {
+        var indices = new Dictionary<string, int>(Items.Count, StringComparer.Ordinal);
+        for (var i = 0; i < Items.Count; i++)
+            indices[Items[i].Id] = i;
+        return indices;
     }
 
     public void Upsert(SessionItem source)
     {
-        var item = Clone(source);
+        var item = CopyItem(source);
         SessionItem? previous = null;
+        _indices ??= IndexItems();
         if (_indices.TryGetValue(item.Id, out var index))
         {
             previous = Items[index];
@@ -93,7 +94,7 @@ internal sealed class ThreadObservationItems
 
     public void ApplyDelta(string itemId, object? payload)
     {
-        if (!_indices.TryGetValue(itemId, out var index))
+        if (_indices is null || !_indices.TryGetValue(itemId, out var index))
             return;
         var item = Items[index];
         if (item.Status == ItemStatus.Completed)
@@ -188,7 +189,7 @@ internal sealed class ThreadObservationItems
 
     private SessionItem CaptureItem(SessionItem source)
     {
-        var item = Clone(source);
+        var item = CopyItem(source);
         if (_text.TryGetValue(item.Id, out var text))
             item.Payload = WithText(item.Payload, text.ToString());
         if (item.Payload is CommandExecutionPayload command && _commandOutput.TryGetValue(item.Id, out var output))
@@ -270,6 +271,44 @@ internal sealed class ThreadObservationItems
             buffers[id] = buffer = new StringBuilder();
         buffer.Append(delta);
     }
+
+    private static SessionItem CopyItem(SessionItem source)
+    {
+        // Content entries (including image references) and provenance are immutable; the lists and JSON trees are not.
+        object? payload = (source.Type, source.Payload) switch
+        {
+            (ItemType.CommandExecution, CommandExecutionPayload)
+                or (ItemType.ImageGeneration, ImageGenerationPayload)
+                or (ItemType.ReasoningContent, ReasoningContentPayload)
+                or (ItemType.AgentMessage, AgentMessagePayload { Questions: null }) => source.Payload,
+            (ItemType.DynamicToolCall, DynamicToolCallPayload call) => call with
+            {
+                Presentation = CopyPresentation(call.Presentation),
+                Arguments = call.Arguments?.DeepClone().AsObject(),
+                ContentItems = call.ContentItems?.ToList(),
+                StructuredContent = call.StructuredContent?.DeepClone()
+            },
+            (ItemType.ToolResult, ToolResultPayload result) => result with
+            {
+                Presentation = CopyPresentation(result.Presentation),
+                ContentItems = result.ContentItems?.ToList(),
+                StructuredContent = result.StructuredContent?.DeepClone(),
+                Meta = result.Meta?.DeepClone()
+            },
+            _ => null
+        };
+        if (payload is null)
+            return Clone(source);
+
+        var item = source.Snapshot();
+        item.Payload = payload;
+        return item;
+    }
+
+    private static ToolPresentationPayload? CopyPresentation(ToolPresentationPayload? presentation) =>
+        presentation?.Options is { } options
+            ? presentation with { Options = options.DeepClone().AsObject() }
+            : presentation;
 
     internal static T Clone<T>(T value) =>
         JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value, SessionJsonOptions.Default),

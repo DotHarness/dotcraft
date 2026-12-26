@@ -344,7 +344,7 @@ Failures include a concise textual fallback plus stable `errorCode`; `errorMessa
 
 `structuredContent` is never silently serialized into model content; a source returning structured data without useful model content violates the contract. Adapters MAY generate an explicit, bounded model summary when they know the semantic shape; ACP does so for structured-only successful results.
 
-On the Dynamic wire, `contentItems` carries rich content and `structuredContent` carries client data. MCP results preserve standard `content`, `structuredContent`, and `_meta` semantics. Native and plugin results use the same audiences.
+On the Dynamic wire, `contentItems` carries rich content and `structuredContent` carries client data. The host may reuse the validated result across projections without encoding and reparsing it, preserving the original values, errors, and audience boundaries. MCP results preserve standard `content`, `structuredContent`, and `_meta` semantics. Native and plugin results use the same audiences.
 
 Model-only normalization uses `ToolExecutionResult.WithModelContent` to bound display content while retaining original invocation text and rich content for CodeMode. The originals are transient host data and are not serialized or persisted as additional fields.
 

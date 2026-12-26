@@ -203,6 +203,63 @@ public sealed class WireDynamicToolProxyTests
     }
 
     [Fact]
+    public async Task HostCall_PreservesOriginalRichResultWhenModelTextIsBounded()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        const string summary = "The preview is ready.";
+        var response = new RuntimeDynamicToolCallResult
+        {
+            Success = true,
+            ContentItems =
+            [
+                new RuntimeDynamicToolContentItem { Type = "text", Text = summary },
+                new RuntimeDynamicToolContentItem { Type = "image", MediaType = "image/png", DataBase64 = "AQID" }
+            ],
+            StructuredContent = new JsonArray(new JsonObject { ["previewId"] = 42 })
+        };
+        Connect(subscribers, "thread_test", new RecordingTransport(response));
+        var dispatcher = new ToolDispatcher(resultNormalizer: new DefaultToolResultNormalizer(maxModelContentCharacters: 10));
+
+        var result = await dispatcher.DispatchAsync(
+            await BuildSnapshotAsync(proxy),
+            new ToolName(null, "SubmitReviewDraft"),
+            new JsonObject { ["body"] = "capture" },
+            new ToolInvocationRequest("thread_test", "turn_001", "call_preview", ToolInvocationAudience.Host,
+                new ToolInvocationOrigin(ToolInvocationOrigin.CodeModeKind)));
+
+        Assert.True(result.Success);
+        Assert.True(result.Content!.Length <= 10);
+        Assert.Equal(summary, result.SourceContent);
+        Assert.Equal(summary, Assert.IsType<TextContent>(result.SourceContentItems![0]).Text);
+        Assert.Equal(new byte[] { 1, 2, 3 }, Assert.IsType<DataContent>(result.SourceContentItems[1]).Data.ToArray());
+        Assert.Equal(42, result.StructuredContent!.Value[0].GetProperty("previewId").GetInt32());
+        Assert.True(JsonElement.DeepEquals(
+            JsonSerializer.SerializeToElement(response, JsonSerializerOptions.Web), result.RawSourceResult!.Value));
+    }
+
+    [Fact]
+    public void ModelPreview_SharesTheDeferredDynamicEnvelopeWithTheOriginal()
+    {
+        var serializations = 0;
+        var structured = JsonSerializer.SerializeToElement(new { draftId = 7 });
+        var original = ToolExecutionResult.FromDynamic("draft", structured, null, null, [], () =>
+        {
+            serializations++;
+            return JsonSerializer.SerializeToElement(new { success = true, structuredContent = structured });
+        });
+
+        var preview = original.WithModelContent("preview", null);
+
+        Assert.Equal(0, serializations);
+        Assert.Equal(7, preview.StructuredContent!.Value.GetProperty("draftId").GetInt32());
+        Assert.Equal(0, serializations);
+        Assert.True(original.RawSourceResult!.Value.GetProperty("success").GetBoolean());
+        Assert.True(preview.RawSourceResult!.Value.GetProperty("success").GetBoolean());
+        Assert.Equal(1, serializations);
+    }
+
+    [Fact]
     public async Task ApprovalHintIsHandledByCommonDispatcherBeforeCallback()
     {
         var subscribers = new AppServerThreadSubscribers();
@@ -241,7 +298,8 @@ public sealed class WireDynamicToolProxyTests
             Success = false,
             ErrorCode = sourceCode,
             ErrorMessage = "The request could not be read.",
-            ContentItems = [new RuntimeDynamicToolContentItem { Type = "text", Text = "The request could not be read." }]
+            ContentItems = [new RuntimeDynamicToolContentItem { Type = "text", Text = "Review failed." }],
+            StructuredContent = JsonValue.Create(42)
         });
         Connect(subscribers, "thread_test", transport);
         var snapshot = await BuildSnapshotAsync(proxy);
@@ -253,6 +311,11 @@ public sealed class WireDynamicToolProxyTests
         Assert.False(result.Success);
         Assert.Equal(expectedCode, result.Error?.Code);
         Assert.Equal(sourceCode, result.Error?.Parameters["sourceErrorCode"].GetString());
+        Assert.Equal("Review failed.", result.Content);
+        Assert.Equal(42, result.StructuredContent!.Value.GetInt32());
+        var raw = result.RawSourceResult!.Value;
+        Assert.Equal(sourceCode, raw.GetProperty("errorCode").GetString());
+        Assert.Equal("The request could not be read.", raw.GetProperty("errorMessage").GetString());
     }
 
     [Fact]
@@ -374,6 +437,8 @@ public sealed class WireDynamicToolProxyTests
         Assert.True(result.Success);
         Assert.Equal("{\"draftId\":7}", result.Content);
         Assert.Equal(7, result.StructuredContent!.Value.GetProperty("draftId").GetInt32());
+        var item = Assert.Single(result.RawSourceResult!.Value.GetProperty("contentItems").EnumerateArray());
+        Assert.Equal(result.Content, item.GetProperty("text").GetString());
     }
 
     [Fact]

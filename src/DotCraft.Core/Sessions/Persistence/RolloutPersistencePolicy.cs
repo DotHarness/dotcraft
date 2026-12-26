@@ -128,7 +128,16 @@ internal static class RolloutPersistencePolicy
             changed = true;
         }
 
-        var contentItems = CapContentItems(payload.ContentItems, blobStore);
+        var contentItems = payload.ContentItems;
+        if (contentItems is [{ Type: "text" } text] && ReferenceEquals(text.Text, payload.Result))
+        {
+            if (!ReferenceEquals(result, payload.Result))
+                contentItems = [text with { Text = result }];
+        }
+        else
+        {
+            contentItems = CapContentItems(contentItems, blobStore);
+        }
         if (!ReferenceEquals(contentItems, payload.ContentItems))
             changed = true;
 
@@ -354,14 +363,14 @@ internal static class RolloutPersistencePolicy
         return string.Concat(head, marker, tail);
     }
 
-    private static string SlicePrefixUtf8(string value, int maxBytes)
+    private static ReadOnlySpan<char> SlicePrefixUtf8(ReadOnlySpan<char> value, int maxBytes)
     {
         var bytes = 0;
         var index = 0;
         while (index < value.Length)
         {
             var step = char.IsHighSurrogate(value[index]) && index + 1 < value.Length && char.IsLowSurrogate(value[index + 1]) ? 2 : 1;
-            var charBytes = Encoding.UTF8.GetByteCount(value.AsSpan(index, step));
+            var charBytes = Encoding.UTF8.GetByteCount(value.Slice(index, step));
             if (bytes + charBytes > maxBytes)
                 break;
             bytes += charBytes;
@@ -370,14 +379,14 @@ internal static class RolloutPersistencePolicy
         return value[..index];
     }
 
-    private static string SliceSuffixUtf8(string value, int maxBytes)
+    private static ReadOnlySpan<char> SliceSuffixUtf8(ReadOnlySpan<char> value, int maxBytes)
     {
         var bytes = 0;
         var index = value.Length;
         while (index > 0)
         {
             var step = index >= 2 && char.IsLowSurrogate(value[index - 1]) && char.IsHighSurrogate(value[index - 2]) ? 2 : 1;
-            var charBytes = Encoding.UTF8.GetByteCount(value.AsSpan(index - step, step));
+            var charBytes = Encoding.UTF8.GetByteCount(value.Slice(index - step, step));
             if (bytes + charBytes > maxBytes)
                 break;
             bytes += charBytes;

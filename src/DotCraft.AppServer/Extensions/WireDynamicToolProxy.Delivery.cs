@@ -33,7 +33,7 @@ public sealed partial class WireDynamicToolProxy
             _ = OfferAsync(call, connection, transport);
     }
 
-    private async ValueTask<RuntimeDynamicToolCallResult> InvokeAsync(
+    private async ValueTask<DynamicResult> InvokeAsync(
         ThreadDynamicToolDeclaration spec,
         ToolInvocationContext execution,
         JsonObject arguments,
@@ -97,7 +97,7 @@ public sealed partial class WireDynamicToolProxy
         }
     }
 
-    private static RuntimeDynamicToolCallResult ReadResult(
+    private static DynamicResult ReadResult(
         string tool,
         AppServerTypedClientResponse<Contract.DynamicToolCallResult> response)
     {
@@ -127,7 +127,7 @@ public sealed partial class WireDynamicToolProxy
     {
         private readonly Lock _gate = new();
         private readonly HashSet<AppServerConnection> _recipients = [];
-        private readonly TaskCompletionSource<RuntimeDynamicToolCallResult> _result =
+        private readonly TaskCompletionSource<DynamicResult> _result =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // Dispatch counts as one recipient, so an early decline cannot fail a call that is still being sent.
@@ -136,7 +136,7 @@ public sealed partial class WireDynamicToolProxy
         public IReadOnlyList<string> ThreadIds { get; } = threadIds;
         public Contract.DynamicToolCallParams Params { get; } = parameters;
         public CancellationToken Settled { get; } = settled;
-        public Task<RuntimeDynamicToolCallResult> Result => _result.Task;
+        public Task<DynamicResult> Result => _result.Task;
 
         public bool TryAddRecipient(AppServerConnection connection)
         {
@@ -151,7 +151,7 @@ public sealed partial class WireDynamicToolProxy
 
         public void CompleteDispatch() => Decline("no client is connected to the thread.");
 
-        public void Complete(RuntimeDynamicToolCallResult result) => _result.TrySetResult(result);
+        public void Complete(DynamicResult result) => _result.TrySetResult(result);
 
         public void Decline(string reason)
         {

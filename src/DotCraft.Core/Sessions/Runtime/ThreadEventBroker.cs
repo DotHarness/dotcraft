@@ -147,13 +147,14 @@ internal sealed class ThreadEventBroker(string threadId, ITelemetryEventSink? te
         long? runtimeGeneration = null)
     {
         ct.ThrowIfCancellationRequested();
-        ThreadObservation observation;
+        ThreadObservationSnapshot snapshot;
+        ThreadObservationSubscription subscription;
         lock (_publicationLock)
         {
             ObjectDisposedException.ThrowIf(_closed, this);
             if (runtimeGeneration is { } expected && expected != _runtimeGeneration)
                 throw new InvalidOperationException("Thread runtime is no longer current.");
-            var snapshot = Capture(header, maintenanceKind, view, summaryTools);
+            snapshot = Capture(header, maintenanceKind, view, summaryTools);
             var subscriberId = Interlocked.Increment(ref _subscriberSequence);
             var channel = Channel.CreateUnbounded<object>(new UnboundedChannelOptions
             {
@@ -162,20 +163,20 @@ internal sealed class ThreadEventBroker(string threadId, ITelemetryEventSink? te
             });
             _subscribers[subscriberId] = channel;
             MarkActivity();
-            observation = new(snapshot, ReadAllAsync(subscriberId, channel, ct),
+            subscription = new(ReadAllAsync(subscriberId, channel, ct),
                 () => RemoveSubscriber(subscriberId, channel));
-            observation.QueueRefresh = (controls, maintenance, nextView, tools, respond, refreshCt, selection) =>
+            subscription.QueueRefresh = (controls, maintenance, nextView, tools, respond, refreshCt, selection) =>
                 QueueRefresh(subscriberId, controls, maintenance, nextView, tools, respond, refreshCt, selection);
-            observation.Refresh = (nextView, tools, respond, refreshCt, selection) =>
-                observation.QueueRefresh(header, maintenanceKind, nextView, tools, respond, refreshCt, selection);
+            subscription.Refresh = (nextView, tools, respond, refreshCt, selection) =>
+                subscription.QueueRefresh(header, maintenanceKind, nextView, tools, respond, refreshCt, selection);
         }
-        observation.RegisterCancellation(ct);
+        subscription.RegisterCancellation(ct);
         if (ct.IsCancellationRequested)
         {
-            observation.Dispose();
+            subscription.Dispose();
             ct.ThrowIfCancellationRequested();
         }
-        return observation;
+        return new ThreadObservation(snapshot, subscription);
     }
 
     /// <summary>
@@ -499,12 +500,16 @@ internal sealed class ThreadEventBroker(string threadId, ITelemetryEventSink? te
     {
         try
         {
-            await foreach (var evt in channel.Reader.ReadAllAsync(ct))
+            // Do not leave the last refresh snapshot in a channel iterator's Current while the feed is idle.
+            while (await channel.Reader.WaitToReadAsync(ct))
             {
-                if (evt is SessionEvent sessionEvent)
-                    yield return sessionEvent;
-                else if (evt is ThreadObservationRefresh refresh)
-                    await refresh.ExecuteAsync();
+                while (channel.Reader.TryRead(out var evt))
+                {
+                    if (evt is SessionEvent sessionEvent)
+                        yield return sessionEvent;
+                    else if (evt is ThreadObservationRefresh refresh)
+                        await refresh.ExecuteAsync();
+                }
             }
         }
         finally

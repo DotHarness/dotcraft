@@ -46,24 +46,19 @@ public sealed partial class SessionService
         await tracker.WriteGate.WaitAsync(ct);
         try
         {
-            var current = PersistedTurnItems.Capture(turn.SnapshotItems());
-            var changed = tracker.FindChanged(current);
-            if (changed is null)
+            var batch = tracker.Capture(turn);
+            if (batch.Replace)
             {
                 await persistence.SaveThreadAsync(thread, ct);
-                tracker.Reset(current);
-                return;
             }
-
-            if (changed.Count == 0)
-                return;
-
-            await persistence.AppendThreadChangesAsync(
-                thread,
-                changed.Select(item => RolloutChangeRecords.ItemAppended(turn.Id, item.Item)).ToList(),
-                deleteUnreferencedAttachments: true,
-                ct);
-            tracker.MarkPersisted(changed);
+            else if (batch.Items.Count != 0)
+            {
+                var records = new List<ThreadRolloutRecord>(batch.Items.Count);
+                foreach (var candidate in batch.Items)
+                    records.Add(RolloutChangeRecords.ItemAppended(turn.Id, candidate.Item));
+                await persistence.AppendThreadChangesAsync(thread, records, deleteUnreferencedAttachments: true, ct);
+            }
+            tracker.Acknowledge(batch);
         }
         finally
         {
@@ -71,25 +66,33 @@ public sealed partial class SessionService
         }
     }
 
-    private IReadOnlyList<(PersistedTurnItems Tracker, IReadOnlyList<PersistedTurnItems.PersistedItem> Items)> CaptureRunningTurnItems(
-        SessionThread thread)
+    private async Task SaveWithRunningTurnAsync(
+        SessionThread thread, Func<Task> save, CancellationToken ct)
     {
-        if (!_runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))
-            return [];
+        var active = thread.Turns.LastOrDefault(static turn =>
+            turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput);
+        if (active is not null && _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime)
+            && runtime.TryGetTurn(active.Id, out var turnRuntime))
+        {
+            var tracker = turnRuntime.PersistedItems;
+            await tracker.WriteGate.WaitAsync(ct);
+            try
+            {
+                var batch = tracker.Capture(active);
+                await save();
+                tracker.Acknowledge(batch);
+            }
+            finally
+            {
+                tracker.WriteGate.Release();
+            }
+        }
+        else
+        {
+            await save();
+        }
 
-        return thread.Turns
-            .Where(static turn => turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput)
-            .Select(turn => runtime.TryGetTurn(turn.Id, out var turnRuntime)
-                ? (turnRuntime.PersistedItems, PersistedTurnItems.Capture(turn.SnapshotItems()))
-                : default)
-            .Where(static entry => entry.Item1 is not null)
-            .ToList();
-    }
-
-    private static void MarkTurnItemsPersisted(
-        IReadOnlyList<(PersistedTurnItems Tracker, IReadOnlyList<PersistedTurnItems.PersistedItem> Items)> captured)
-    {
-        foreach (var (tracker, items) in captured)
-            tracker.Reset(items);
+        SetMaterializedIfCurrent(thread, materialized: true);
+        ThreadWorkingSet.Trim(thread);
     }
 }

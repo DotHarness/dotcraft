@@ -1375,11 +1375,7 @@ public sealed partial class SessionService(
             return;
         }
 
-        var captured = CaptureRunningTurnItems(thread);
-        await persistence.SaveThreadAsync(thread, ct);
-        SetMaterializedIfCurrent(thread, materialized: true);
-        MarkTurnItemsPersisted(captured);
-        ThreadWorkingSet.Trim(thread);
+        await SaveWithRunningTurnAsync(thread, () => persistence.SaveThreadAsync(thread, ct), ct);
     }
 
     private async Task PersistTurnStateWithMaterializationAsync(
@@ -1395,11 +1391,7 @@ public sealed partial class SessionService(
             return;
         }
 
-        var captured = CaptureRunningTurnItems(thread);
-        await persistence.SaveTurnAsync(thread, turn, ct);
-        SetMaterializedIfCurrent(thread, materialized: true);
-        MarkTurnItemsPersisted(captured);
-        ThreadWorkingSet.Trim(thread);
+        await SaveWithRunningTurnAsync(thread, () => persistence.SaveTurnAsync(thread, turn, ct), ct);
     }
 
     private async Task<ModelHistoryRevision?> PersistTurnCommitWithMaterializationAsync(

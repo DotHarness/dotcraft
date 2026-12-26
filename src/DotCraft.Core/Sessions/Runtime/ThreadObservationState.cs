@@ -224,7 +224,9 @@ internal sealed class ThreadObservationState
         _turn!.Input = _items.Items.FirstOrDefault(item => item.Id == source.Input?.Id)
             ?? _items.Items.FirstOrDefault(item => item.Type == ItemType.UserMessage);
         _turn.Items = _items.Items;
-        if (IsTerminal(_turn.Status))
+        var terminal = IsTerminal(_turn.Status);
+        _items.FinishMerge(terminal);
+        if (terminal)
             _pending.Clear();
 
         void Store(SessionItem item)
