@@ -1466,7 +1466,8 @@ and state already say.
   and the tooltip explains why. The context
   row is centred between the card and the bottom of its panel, 10px above and
   below, in every composer that has one; a composer without it keeps 14px below
-  the card.
+  the card. The row keeps its 28px height while it is empty, so provider usage or a
+  plugin readout that arrives late never moves the composer.
 - Every capsule in either row is transparent at rest, takes
   `--sidebar-control-hover` on hover and keeps it while its menu is open, so
   opening a menu does not change the fill, and shows an accent outline only for
@@ -1598,6 +1599,10 @@ without a known mark uses the generic provider icon. Hover or keyboard focus on
 either end reveals the provider name without adding text to the row. At narrow
 widths the divider uses compact type and ellipsizes long model names rather than
 wrapping.
+
+Here and wherever else a provider shows a mark, it is the product mark people know
+beside a model: ChatGPT's for OpenAI, Claude's for Anthropic, and Gemini's for
+Google. Marks are single-colour and take the surrounding text colour.
 
 ### Message markers
 

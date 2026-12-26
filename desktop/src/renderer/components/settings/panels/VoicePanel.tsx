@@ -110,7 +110,7 @@ export function VoicePanel(): JSX.Element {
       value: provider.id,
       label: provider.name,
       description: t('settings.voice.provider.apiKey'),
-      icon: <ProviderPresetMark mark={provider.protocol === GOOGLE_INTERACTIONS_PROTOCOL ? 'google' : 'openai'} size={15} />
+      icon: <ProviderPresetMark mark={provider.protocol === GOOGLE_INTERACTIONS_PROTOCOL ? 'gemini' : 'openai'} size={15} />
     })),
     {
       value: LOCAL,
