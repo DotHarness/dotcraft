@@ -17,7 +17,8 @@ internal sealed class OrderedAppServerNotificationQueue
     {
         _transport = transport;
         _onWriteFailed = onWriteFailed;
-        Completion = PumpAsync();
+        using (ExecutionContext.SuppressFlow())
+            Completion = PumpAsync();
     }
 
     public Task Completion { get; }

@@ -37,13 +37,13 @@ internal readonly record struct ThreadSummaryProjection(
         ItemType.DynamicToolCall when item.AsDynamicToolCall is { } call =>
             new(ThreadSummaryKind.DynamicToolCall, call.CallId, call.Namespace, call.ToolName),
         ItemType.ToolResult when item.AsToolResult is { } result =>
-            new(ThreadSummaryKind.ToolResult | (IsFileChange(result.StructuredContent) ? ThreadSummaryKind.FileChange : 0),
+            new(ThreadSummaryKind.ToolResult | (IsFileChange(result.StructuredValue?.Inline) ? ThreadSummaryKind.FileChange : 0),
                 result.CallId),
         ItemType.ToolExecution => new(ThreadSummaryKind.ToolExecution),
         _ => new(ThreadSummaryKind.None)
     };
 
-    private static bool IsFileChange(JsonNode? content) =>
+    internal static bool IsFileChange(JsonNode? content) =>
         content is JsonObject obj
         && obj["kind"] is JsonValue kind
         && kind.TryGetValue<string>(out var value)

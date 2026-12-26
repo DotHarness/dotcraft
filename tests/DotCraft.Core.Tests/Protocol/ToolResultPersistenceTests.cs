@@ -4,6 +4,7 @@ using DotCraft.Persistence;
 using DotCraft.Plugins;
 using DotCraft.Sessions;
 using DotCraft.Sessions.Wire;
+using DotCraft.Tools;
 using Xunit;
 
 namespace DotCraft.Tests.Sessions.Protocol;
@@ -58,6 +59,82 @@ public sealed class ToolResultPersistenceTests
             var payload = wire.GetProperty("payload");
             Assert.Equal(text, payload.GetProperty("result").GetString());
             Assert.Equal(text, payload.GetProperty("contentItems")[0].GetProperty("text").GetString());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TemporaryResultFile_LeavesNoPathAfterCloseAndIsAnonymousOnUnix()
+    {
+        string path;
+        using (var file = TurnResultStore.OpenTemporaryFile())
+        {
+            path = file.Name;
+            if (!OperatingSystem.IsWindows())
+                Assert.False(File.Exists(path));
+
+            file.WriteByte(42);
+            file.Position = 0;
+            Assert.Equal(42, file.ReadByte());
+        }
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task LargeResults_KeepFullLiveSnapshotsAndPersistOnlyTheirOriginalPreviews()
+    {
+        var turn = new SessionTurn { Id = "turn_001", ThreadId = "thread_results", Status = TurnStatus.Running };
+        var thread = new SessionThread { Id = turn.ThreadId, Turns = [turn] };
+        var broker = new ThreadEventBroker(thread.Id);
+        broker.Initialize(thread, 1);
+        var channel = broker.CreateTurnChannel(turn.Id);
+        var outputs = new[] { new string('a', 96_000), new string('界', 48_000) + "\r\n\"\\\U0001F680" };
+        using (var runtime = new TurnExecutionState())
+        {
+            foreach (var value in outputs)
+            {
+                var command = ToolExecutionResult.FromCommand("output", new JsonObject { ["output"] = value })
+                    .WithModelContent("preview", null);
+                Assert.True(command.TryGetStructuredContent(out var structured));
+                var item = ResultItem(new ToolResultPayload
+                {
+                    Result = command.Content!,
+                    StructuredValue = runtime.Results.Store(structured!, ephemeral: false)
+                });
+                item.Id = $"item_{turn.Items.Count}";
+                turn.AddItem(item);
+                channel.EmitItemCompleted(item);
+            }
+            turn.Status = TurnStatus.Completed;
+            channel.EmitTurnCompleted(turn);
+        }
+
+        using var snapshot = broker.Observe(thread, null, ThreadObservationView.Full, []);
+        Assert.Equal(outputs, snapshot.Snapshot.Turn!.Items.Select(item =>
+            item.AsToolResult!.StructuredContent!["output"]!.GetValue<string>()));
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var database = new WorkspaceStateDatabase(directory.FullName);
+            await using var store = new ThreadStore(directory.FullName, database);
+            await store.SaveThreadAsync(thread);
+            var page = await store.ListThreadItemsAsync(thread.Id, null, null, outputs.Length, ThreadHistorySortDirection.Ascending);
+            Assert.Equal(outputs.Length, page.Data.Count);
+            Assert.All(page.Data, (entry, index) =>
+            {
+                var result = entry.Item.AsToolResult!;
+                var original = JsonSerializer.Serialize(new { output = outputs[index] });
+                var preview = result.StructuredContent!["_preview"]!.GetValue<string>();
+                Assert.Equal("preview", result.Result);
+                Assert.Equal(original.Length, result.StructuredContent["_originalBytes"]!.GetValue<int>());
+                Assert.Equal(4096, preview.Length);
+                Assert.StartsWith(original[..100], preview);
+                Assert.EndsWith(original[^100..], preview);
+            });
         }
         finally
         {

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DotCraft.AppServer;
 using Xunit;
@@ -6,6 +7,34 @@ namespace DotCraft.Tests.Sessions.Protocol.AppServer;
 
 public sealed class OrderedAppServerNotificationQueueTests
 {
+    [Fact]
+    public async Task Queue_DoesNotRetainTheCreatingTurnWhileWaitingForMoreNotifications()
+    {
+        await using var transport = new InMemoryTransport();
+        var queue = CreateQueueInTurn(transport, out var turn);
+        try
+        {
+            await queue.EnqueueAsync("test/notification", new { sequence = 1 }).WaitAsync(TimeSpan.FromSeconds(5));
+            GC.Collect();
+            Assert.False(turn.IsAlive);
+        }
+        finally
+        {
+            queue.Complete();
+            await queue.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static OrderedAppServerNotificationQueue CreateQueueInTurn(IAppServerTransport transport, out WeakReference turn)
+    {
+        var current = new AsyncLocal<object?> { Value = new object() };
+        turn = new WeakReference(current.Value);
+        var queue = new OrderedAppServerNotificationQueue(transport, () => { });
+        current.Value = null;
+        return queue;
+    }
+
     [Fact]
     public async Task Queue_WritesNotificationsInArrivalOrderWithoutConcurrentTransportWrites()
     {

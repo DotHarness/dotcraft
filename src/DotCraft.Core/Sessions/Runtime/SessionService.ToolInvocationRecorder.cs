@@ -189,6 +189,12 @@ public sealed partial class SessionService
                 context.CallId,
                 result.Content ?? result.Error?.Message ?? "Command execution failed.");
         }
+
+        ToolResultContent? content = null;
+        if (registration.ProjectionShape == ToolProjectionShape.StandardPair
+            && result.TryGetStructuredContent(out var structured) && structured is not null)
+            content = turnRuntime.Results.Store(structured, runtime.Thread.Ephemeral);
+
         lock (turn.ItemsLock)
         {
             switch (registration.ProjectionShape)
@@ -266,8 +272,8 @@ public sealed partial class SessionService
                         DurationMs = durationMs,
                         Result = result.Content ?? result.Error?.Message ?? string.Empty,
                         ContentItems = ToModelContentItems(result.ContentItems, result.Content),
-                        StructuredContent = ToJsonNode(result.StructuredContent),
-                        Meta = ToJsonNode(result.Meta),
+                        StructuredValue = content,
+                        Meta = JsonCollections.ToNode(result.Meta),
                         ErrorCode = result.Error?.Code,
                         ErrorMessage = result.Error?.Message,
                         Success = result.Success
@@ -459,7 +465,7 @@ public sealed partial class SessionService
             return null;
         var options = new JsonObject();
         foreach (var (name, value) in presentation.Options)
-            options[name] = ToJsonNode(value);
+            options[name] = JsonCollections.ToNode(value);
         if (memory is { } mark)
         {
             options[MemoryPresentationOption] = mark.Kind;
@@ -508,8 +514,8 @@ public sealed partial class SessionService
             DurationMs = durationMs,
             Content = content,
             ModelContentItems = ToModelContentItems(result.ContentItems, result.Content),
-            StructuredContent = ToJsonNode(result.StructuredContent),
-            Meta = ToJsonNode(result.Meta),
+            StructuredContent = JsonCollections.ToNode(result.StructuredContent),
+            Meta = JsonCollections.ToNode(result.Meta),
             IsError = isError,
             Success = result.Success,
             ErrorCode = result.Error?.Code,
@@ -542,7 +548,7 @@ public sealed partial class SessionService
             Status = result.Success ? "completed" : "failed",
             DurationMs = durationMs,
             ContentItems = items is { Count: > 0 } ? items : ToModelContentItems(result.Content),
-            StructuredContent = ToJsonNode(result.StructuredContent),
+            StructuredContent = JsonCollections.ToNode(result.StructuredContent),
             Success = result.Success,
             ErrorCode = result.Success ? null : sourceErrorCode ?? result.Error?.Code,
             ErrorMessage = result.Success ? null : sourceErrorMessage ?? result.Error?.Message
@@ -596,13 +602,6 @@ public sealed partial class SessionService
 
         return mapped.Count == 0 ? ToModelContentItems(fallbackContent) : mapped;
     }
-
-    private static JsonNode? ToJsonNode(JsonElement? element) => element switch
-    {
-        { ValueKind: JsonValueKind.Object } obj => JsonObject.Create(obj),
-        { ValueKind: JsonValueKind.Array } array => JsonArray.Create(array),
-        _ => JsonValue.Create(element)
-    };
 
     private readonly record struct DynamicResultFields(
         IReadOnlyList<PluginFunctionContentItem>? ContentItems, JsonElement ErrorCode, JsonElement ErrorMessage);

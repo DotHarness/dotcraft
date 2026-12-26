@@ -2,6 +2,8 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using DotCraft.Text;
 
 namespace DotCraft.Scripting;
 
@@ -11,6 +13,8 @@ public sealed record ScriptProtocolFrame
     public required long Sequence { get; init; }
     public required string Scope { get; init; }
     public required string Type { get; init; }
+
+    [JsonConverter(typeof(SegmentedJson))]
     public JsonNode? Payload { get; init; }
 }
 
@@ -53,7 +57,7 @@ public sealed class ScriptProtocolConnection(
                 var request = Math.Min(capacity - 1, remaining) + 1;
                 var count = await input.ReadAsync(destination[..request], cancellationToken).ConfigureAwait(false);
                 if (count == 0)
-                    return frame.Length == 0 ? null : ParseFrame(frame.WrittenSpan);
+                    return frame.Length == 0 ? null : ParseFrame(frame.Written);
                 chunk = destination[..count];
             }
 
@@ -81,23 +85,26 @@ public sealed class ScriptProtocolConnection(
             if (frame.Length == 0)
             {
                 _unread = tail;
-                return ParseFrame(chunk.Span[..end]);
+                return ParseFrame(new ReadOnlySequence<byte>(chunk[..end]));
             }
 
             tail.CopyTo(_readBuffer);
             _unread = _readBuffer.AsMemory(0, tail.Length);
             frame.Advance(end);
-            return ParseFrame(frame.WrittenSpan);
+            return ParseFrame(frame.Written);
         }
     }
 
-    private ScriptProtocolFrame ParseFrame(ReadOnlySpan<byte> line)
+    private ScriptProtocolFrame ParseFrame(ReadOnlySequence<byte> line)
     {
         ScriptProtocolFrame frame;
         try
         {
-            frame = JsonSerializer.Deserialize<ScriptProtocolFrame>(line, JsonOptions)
+            var reader = new Utf8JsonReader(line);
+            frame = JsonSerializer.Deserialize<ScriptProtocolFrame>(ref reader, JsonOptions)
                 ?? throw new JsonException("Frame was null.");
+            if (reader.Read())
+                throw new JsonException("Unexpected data after frame.");
         }
         catch (JsonException ex)
         {
@@ -133,8 +140,10 @@ public sealed class ScriptProtocolConnection(
                     Payload = payload
                 }, JsonOptions);
             }
-            await output.WriteAsync(buffer.WithLineEnding(), cancellationToken).ConfigureAwait(false);
-            await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var segment in buffer.WithLineEnding())
+                await output.WriteAsync(segment, CancellationToken.None).ConfigureAwait(false);
+            await output.FlushAsync(CancellationToken.None).ConfigureAwait(false);
             _outgoingSequence++;
         }
         finally
@@ -152,48 +161,34 @@ public sealed class ScriptProtocolConnection(
 
     private sealed class FrameBuffer(int limit) : IBufferWriter<byte>, IDisposable
     {
-        private byte[] _bytes = [];
+        private readonly SegmentedBuffer _buffer = new();
 
-        public int Length { get; private set; }
-        public ReadOnlySpan<byte> WrittenSpan => _bytes.AsSpan(0, Length);
+        public int Length => _buffer.Length;
+        public ReadOnlySequence<byte> Written => _buffer.Written;
 
         public void Advance(int count)
         {
             if (count > limit - Length)
                 throw FrameTooLarge();
-            Length += count;
+            _buffer.Advance(count);
         }
 
         public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
 
         public Memory<byte> GetMemory(int sizeHint = 0)
         {
-            sizeHint = Math.Max(1, sizeHint);
-            if (sizeHint > _bytes.Length - Length)
-            {
-                // Utf8JsonWriter reserves up to three bytes per escaped UTF-16 code unit or a 4 KiB growth block.
-                if (sizeHint > Math.Max(BufferSize, 3L * (limit - Length)))
-                    throw FrameTooLarge();
-                var next = ArrayPool<byte>.Shared.Rent(Math.Max(BufferSize, Length + sizeHint));
-                WrittenSpan.CopyTo(next);
-                if (_bytes.Length > 0)
-                    ArrayPool<byte>.Shared.Return(_bytes);
-                _bytes = next;
-            }
-            return _bytes.AsMemory(Length);
+            if (sizeHint > Math.Max(BufferSize, 3L * (limit - Length)))
+                throw FrameTooLarge();
+            return _buffer.GetMemory(sizeHint);
         }
 
-        public ReadOnlyMemory<byte> WithLineEnding()
+        public ReadOnlySequence<byte> WithLineEnding()
         {
-            LineEnding.CopyTo(GetSpan(LineEnding.Length));
-            return _bytes.AsMemory(0, Length + LineEnding.Length);
+            _buffer.Write(LineEnding);
+            return Written;
         }
 
-        public void Dispose()
-        {
-            if (_bytes.Length > 0)
-                ArrayPool<byte>.Shared.Return(_bytes);
-        }
+        public void Dispose() => _buffer.Dispose();
 
         private static ScriptProtocolException FrameTooLarge() =>
             new("protocol_frame_too_large", "Script protocol frame exceeds the configured limit.");

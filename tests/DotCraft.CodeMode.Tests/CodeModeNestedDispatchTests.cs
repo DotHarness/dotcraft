@@ -129,16 +129,32 @@ public sealed class CodeModeNestedDispatchTests
         Assert.DoesNotContain("client_user__Ask", exec.Definition.Description);
     }
 
+    [Fact]
+    public void NestedResultBudget_CountsEscapesButNotInlineImageData()
+    {
+        var registration = McpRegistration();
+        var text = new string('x', 2047) + "😀\r\n<&>" + new string('界', 9_000);
+        var data = new string('+', 120_000);
+        object Envelope(string image) => new
+        {
+            content = new object[] { new { type = "text", text }, new { type = "image", data = image } },
+            structuredContent = new { data = "count me" }
+        };
+        var limit = JsonSerializer.SerializeToUtf8Bytes(Envelope("")).Length;
+        var raw = JsonSerializer.SerializeToElement(Envelope(data));
+        var result = ToolExecutionResult.Succeeded("preview", rawSourceResult: raw);
+
+        Assert.Equal(raw.GetRawText(), CodeModeResults.ToScriptValue(registration, result, limit).Value!.ToJsonString());
+        Assert.StartsWith(CodeModeResults.ResultTooLargeErrorCode,
+            CodeModeResults.ToScriptValue(registration, result, limit - 1).Error);
+    }
+
     [Theory]
     [InlineData(64)]
     [InlineData(2048)]
     public void McpErrorsKeepTheirEnvelopeOrRejectWhenOverTheProgramLimit(int contentLength)
     {
-        var id = new ToolDefinitionId(ToolSourceKind.Mcp, "server", new SourceToolId("Lookup"));
-        var registration = new ToolRegistration(
-            new ToolDefinition(id, new ToolName(null, "Lookup"), "Lookup", JsonSerializer.SerializeToElement(new { type = "object" })),
-            new ToolRuntimeBinding(new RuntimeBindingId("mcp:Lookup"), id, new EchoRuntime(), ToolBindingLeases.AlwaysAvailable, "server", 1),
-            ToolProjectionShape.StandardPair);
+        var registration = McpRegistration();
         var raw = JsonSerializer.SerializeToElement(new
         {
             content = new[] { new { type = "text", text = new string('x', contentLength) } },
@@ -159,6 +175,15 @@ public sealed class CodeModeNestedDispatchTests
             Assert.Null(value);
             Assert.StartsWith(CodeModeResults.ResultTooLargeErrorCode, error);
         }
+    }
+
+    private static ToolRegistration McpRegistration()
+    {
+        var id = new ToolDefinitionId(ToolSourceKind.Mcp, "server", new SourceToolId("Lookup"));
+        return new ToolRegistration(
+            new ToolDefinition(id, new ToolName(null, "Lookup"), "Lookup", JsonSerializer.SerializeToElement(new { type = "object" })),
+            new ToolRuntimeBinding(new RuntimeBindingId("mcp:Lookup"), id, new EchoRuntime(), ToolBindingLeases.AlwaysAvailable, "server", 1),
+            ToolProjectionShape.StandardPair);
     }
 
     private static ToolRegistration Registration(string name, bool requiresApproval, IToolRuntime? runtime = null, bool returnsContent = false, string? ns = null)

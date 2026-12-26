@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DotCraft.Plugins;
 using Microsoft.Extensions.AI;
@@ -128,6 +129,8 @@ public static class ToolErrorCodes
 public sealed class ToolExecutionResult
 {
     private readonly JsonElement? _rawSourceResult;
+    private readonly JsonElement? _structuredContent;
+    private JsonObject? CommandResult { get; init; }
     private Lazy<JsonElement>? DeferredRawSourceResult { get; init; }
     internal IReadOnlyList<PluginFunctionContentItem>? DynamicContentItems { get; private init; }
 
@@ -144,7 +147,7 @@ public sealed class ToolExecutionResult
     {
         Success = success;
         Content = content;
-        StructuredContent = structuredContent?.Clone();
+        _structuredContent = structuredContent?.Clone();
         Meta = meta?.Clone();
         _rawSourceResult = rawSourceResult?.Clone();
         Error = error;
@@ -159,7 +162,8 @@ public sealed class ToolExecutionResult
     /// <summary>Gets model-visible text content.</summary>
     public string? Content { get; }
     /// <summary>Gets client-only structured content.</summary>
-    public JsonElement? StructuredContent { get; }
+    public JsonElement? StructuredContent => CommandResult is null
+        ? _structuredContent : JsonSerializer.SerializeToElement(CommandResult);
     /// <summary>Gets host-private metadata.</summary>
     public JsonElement? Meta { get; }
     /// <summary>Gets an optional raw source result retained for specialized projection.</summary>
@@ -176,9 +180,19 @@ public sealed class ToolExecutionResult
     /// <summary>Gets host-private control flow for the current model Turn.</summary>
     public ToolExecutionDirective Directive { get; }
 
+    internal static ToolExecutionResult FromCommand(string content, JsonObject command) =>
+        new(true, content) { CommandResult = command };
+
+    public bool TryGetStructuredContent(out JsonNode? content)
+    {
+        content = CommandResult?.DeepClone() ?? JsonCollections.ToNode(_structuredContent);
+        return CommandResult is not null || _structuredContent.HasValue;
+    }
+
     public ToolExecutionResult WithModelContent(string content, IReadOnlyList<AIContent>? contentItems) =>
-        new(Success, content, StructuredContent, Meta, _rawSourceResult, Error, ProviderResult, contentItems, Directive)
+        new(Success, content, _structuredContent, Meta, _rawSourceResult, Error, ProviderResult, contentItems, Directive)
         {
+            CommandResult = CommandResult,
             SourceContent = SourceContent,
             SourceContentItems = SourceContentItems,
             DynamicContentItems = DynamicContentItems,
@@ -222,6 +236,13 @@ public sealed class ToolExecutionResult
 
 internal static class JsonCollections
 {
+    public static JsonNode? ToNode(JsonElement? element) => element switch
+    {
+        { ValueKind: JsonValueKind.Object } obj => JsonObject.Create(obj),
+        { ValueKind: JsonValueKind.Array } array => JsonArray.Create(array),
+        _ => JsonValue.Create(element)
+    };
+
     public static IReadOnlyDictionary<string, JsonElement> Clone(
         IReadOnlyDictionary<string, JsonElement>? source) =>
         source is null || source.Count == 0

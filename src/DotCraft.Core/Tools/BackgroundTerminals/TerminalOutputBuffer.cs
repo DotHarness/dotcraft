@@ -11,6 +11,7 @@ internal sealed class TerminalOutputBuffer
     private int _headBytes;
     private bool _headComplete;
     private int _tailBytes;
+    private long _tailStart;
     private long _characters;
     private long _trailingLineEndings;
 
@@ -48,6 +49,7 @@ internal sealed class TerminalOutputBuffer
                         removeChars += rune.Utf16SequenceLength;
                         if (_tailBytes <= CapacityBytes / 2) break;
                     }
+                    _tailStart += removeChars;
                     if (removeChars < firstChunk.Length)
                         _tailChunks.AddFirst(firstChunk[removeChars..]);
                 }
@@ -77,43 +79,28 @@ internal sealed class TerminalOutputBuffer
         {
             var end = _characters;
             from = Math.Clamp(from, 0, end);
-            var tail = string.Concat(_tailChunks);
-            var tailStart = end - tail.Length;
-            var head = _head.ToString();
-            string text;
-            var lossy = false;
-            if (from >= tailStart)
-                text = tail[(int)(from - tailStart)..];
-            else if (head.Length >= tailStart)
-                text = head[(int)from..(int)tailStart] + tail;
-            else
-            {
-                text = tail;
-                lossy = true;
-            }
-
+            var start = SliceStart(from);
+            var lossy = start != from;
             var newChars = (int)Math.Min(end - from, int.MaxValue);
-            text = text.TrimEnd('\r', '\n');
+            var trimmedEnd = end - _trailingLineEndings;
+            var length = (int)Math.Max(0, trimmedEnd - start);
             var limit = maxCharacters > 0 ? Math.Min(maxCharacters, CapacityBytes) : CapacityBytes;
-            if (text.Length <= limit)
-                return new TerminalOutputSlice(text, end, newChars, false, lossy);
-            if (tailOnly)
-            {
-                var start = text.Length - limit;
-                if (char.IsLowSurrogate(text[start]))
-                    start++;
-                return new TerminalOutputSlice(text[start..], end, newChars, true, lossy);
-            }
+            if (length <= limit)
+                return new TerminalOutputSlice(ReadRange(start, length), end, newChars, false, lossy);
 
-            var headLength = (limit + 1) / 2;
-            if (char.IsHighSurrogate(text[headLength - 1]))
-                headLength--;
-            var tailFrom = text.Length - (limit - headLength);
-            if (char.IsLowSurrogate(text[tailFrom]))
-                tailFrom++;
-            var omitted = tailFrom - headLength;
+            var head = tailOnly ? ReadOnlySpan<char>.Empty : ReadRange(start, (limit + 1) / 2).AsSpan();
+            if (!head.IsEmpty && char.IsHighSurrogate(head[^1]))
+                head = head[..^1];
+            var tailLength = limit - head.Length;
+            var tail = ReadRange(trimmedEnd - tailLength, tailLength);
+            if (tail.Length != 0 && char.IsLowSurrogate(tail[0]))
+                tail = tail[1..];
+            if (tailOnly)
+                return new TerminalOutputSlice(tail, end, newChars, true, lossy);
+
+            var omitted = length - head.Length - tail.Length;
             return new TerminalOutputSlice(
-                $"{text[..headLength]}{Environment.NewLine}... (truncated, {omitted} middle chars){Environment.NewLine}{text[tailFrom..]}",
+                $"{head}{Environment.NewLine}... (truncated, {omitted} middle chars){Environment.NewLine}{tail}",
                 end,
                 newChars,
                 true,
@@ -127,14 +114,8 @@ internal sealed class TerminalOutputBuffer
         {
             var end = _characters;
             from = Math.Clamp(from, 0, end);
-            var tail = string.Concat(_tailChunks);
-            var tailStart = end - tail.Length;
-            if (from >= tailStart)
-                return (tail[(int)(from - tailStart)..], end, false);
-            var head = _head.ToString();
-            return head.Length >= tailStart
-                ? (head[(int)from..(int)tailStart] + tail, end, false)
-                : (tail, end, true);
+            var start = SliceStart(from);
+            return (ReadRange(start, (int)(end - start)), end, start != from);
         }
     }
 
@@ -144,29 +125,60 @@ internal sealed class TerminalOutputBuffer
         {
             var total = _characters - _trailingLineEndings;
             var limit = maxCharacters > 0 ? Math.Min(maxCharacters, CapacityBytes) : CapacityBytes;
-            var head = _head.ToString();
-            head = head[..(int)Math.Min(head.Length, total)];
-            var tail = string.Concat(_tailChunks).TrimEnd('\r', '\n');
-            var overlap = head.Length + tail.Length - total;
-            if (total <= limit && overlap >= 0)
+            var availableHead = (int)Math.Min(_head.Length, total);
+            var availableTail = (int)Math.Max(0, total - _tailStart);
+            if (total <= limit && availableHead + availableTail >= total)
             {
-                var complete = head + tail[(int)overlap..];
-                return (complete.Length == 0 ? "(no output)" : complete, (int)total, false);
+                var complete = total == 0 ? "(no output)" : ReadRange(0, (int)total);
+                return (complete, (int)total, false);
             }
-            var headLength = Math.Min(head.Length, (limit + 1) / 2);
-            if (headLength > 0 && headLength < head.Length && char.IsHighSurrogate(head[headLength - 1]))
+
+            var headLength = Math.Min(availableHead, (limit + 1) / 2);
+            if (headLength > 0 && headLength < availableHead && char.IsHighSurrogate(_head[headLength - 1]))
                 headLength--;
-            var tailStart = Math.Max(0, tail.Length - (limit - headLength));
-            if (tailStart < tail.Length && char.IsLowSurrogate(tail[tailStart]))
-                tailStart++;
-            head = head[..headLength];
-            tail = tail[tailStart..];
+            var head = _head.ToString(0, headLength);
+            var tailLength = Math.Min(availableTail, limit - headLength);
+            var tail = ReadRange(total - tailLength, tailLength).AsSpan();
+            if (!tail.IsEmpty && char.IsLowSurrogate(tail[0]))
+                tail = tail[1..];
             var omitted = total - head.Length - tail.Length;
             return (
                 $"{head}{Environment.NewLine}... (truncated, {omitted} middle chars){Environment.NewLine}{tail}",
                 (int)Math.Min(total, int.MaxValue),
                 true);
         }
+    }
+
+    private long SliceStart(long from) =>
+        _head.Length < _tailStart ? Math.Max(from, _tailStart) : from;
+
+    private string ReadRange(long start, int length)
+    {
+        if (start + length <= _head.Length)
+            return _head.ToString((int)start, length);
+
+        return string.Create(length, (Buffer: this, Start: start), static (destination, state) =>
+        {
+            var (buffer, offset) = state;
+            var skip = buffer._characters - offset - destination.Length;
+            for (var node = buffer._tailChunks.Last; node != null && !destination.IsEmpty; node = node.Previous)
+            {
+                var chunk = node.Value.AsSpan();
+                if (skip >= chunk.Length)
+                {
+                    skip -= chunk.Length;
+                    continue;
+                }
+
+                var end = chunk.Length - (int)skip;
+                var count = Math.Min(end, destination.Length);
+                chunk.Slice(end - count, count).CopyTo(destination[^count..]);
+                destination = destination[..^count];
+                skip = 0;
+            }
+            if (!destination.IsEmpty)
+                buffer._head.CopyTo((int)offset, destination, destination.Length);
+        });
     }
 
     public static async Task<TerminalOutputBuffer> ReadAsync(string path, CancellationToken ct)

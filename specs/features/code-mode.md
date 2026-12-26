@@ -297,7 +297,7 @@ viewing an image file as `image()` over the image block of a `ReadFile` result.
 A failed dispatch rejects the Promise with an `Error` whose message is the stable error code and
 message. Programs consume original invocation content, independently of model-facing truncation or
 spill previews; source-owned read and transport limits still apply. A nested result entering the
-engine is at most 1 MiB, counting everything but image data. Oversized results reject with
+engine is at most 1 MiB of encoded JSON, excluding inline image data. Oversized results reject with
 `code_mode_result_too_large` instead of modifying the value or its type. The error states that the
 tool has already run and asks for less data, without automatically repeating calls with side effects.
 Emitted output retains the independent budget in §7.
@@ -357,7 +357,9 @@ The script host is shared by code mode and workflow scripts:
 
 JSON object keys in payloads are case-sensitive in both directions. Both script hosts enforce the
 frame limit in UTF-8 bytes, excluding the line ending. Reject oversized input without first reading an
-unbounded line and validate an outgoing frame before writing any part of it.
+unbounded line. Buffer large frames in segments and validate the entire frame before sending it.
+A caller can cancel a pending write. Once transmission starts, finish and flush the frame before
+letting another writer use the connection.
 
 Each feature supplies its own globals and host-call handlers; workflow scripts keep a worker per
 execution attempt. Code mode uses one long-lived worker per AppServer process.

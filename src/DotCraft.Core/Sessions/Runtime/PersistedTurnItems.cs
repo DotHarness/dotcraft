@@ -79,7 +79,10 @@ internal sealed class PersistedTurnItems
         for (var i = 0; i < items.Count; i++)
         {
             var candidate = items[i];
-            JsonSerializer.Serialize(writer, candidate.Item, SessionJsonOptions.Default);
+            var item = candidate.Item;
+            if (item.AsToolResult?.StructuredValue?.Original is not null)
+                item = RolloutPersistencePolicy.CapItemPayloadForPersistence(item);
+            JsonSerializer.Serialize(writer, item, SessionJsonOptions.Default);
             writer.Flush();
             writer.Reset();
             var digest = hash.GetHashAndReset();

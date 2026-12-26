@@ -45,6 +45,7 @@ public sealed class ScriptProtocolTests
     [Theory]
     [InlineData("\n", "protocol_invalid_json")]
     [InlineData("""{"Sequence":1,"scope":"cell","type":"data"}""", "protocol_invalid_json")]
+    [InlineData("""{"sequence":1,"scope":"cell","type":"data"}{}""", "protocol_invalid_json")]
     [InlineData("""{"version":2,"sequence":1,"scope":"cell","type":"data"}""", "protocol_version_unsupported")]
     [InlineData("""{"sequence":2,"scope":"cell","type":"data"}""", "protocol_sequence_invalid")]
     public async Task ReadAsync_PreservesProtocolErrors(string json, string code)
@@ -62,10 +63,10 @@ public sealed class ScriptProtocolTests
     {
         var payload = new JsonObject
         {
-            ["Data"] = new string('x', 8192),
+            ["Data"] = new string('x', 2047) + "😀\r\n<&>" + new string('界', 48_000),
             ["data"] = JsonValue.Create(new { MixedCase = "café\n<&>" })
         };
-        var frame = new ScriptProtocolFrame { Sequence = 1, Scope = "cell", Type = "data", Payload = payload.DeepClone() };
+        var frame = new { Version = 1, Sequence = 1, Scope = "cell", Type = "data", Payload = payload.DeepClone() };
         var json = JsonSerializer.SerializeToUtf8Bytes(frame, ScriptProtocolConnection.JsonOptions);
         using var stream = new MemoryStream();
         foreach (var limit in new[] { 128, json.Length - 1 })
@@ -88,7 +89,22 @@ public sealed class ScriptProtocolTests
 
         stream.Position = 0;
         var received = await connection.ReadAsync(default);
-        Assert.Equal("café\n<&>", received!.Payload!["data"]!["MixedCase"]!.GetValue<string>());
+        Assert.Equal(payload["Data"]!.GetValue<string>(), received!.Payload!["Data"]!.GetValue<string>());
+        Assert.Equal("café\n<&>", received.Payload["data"]!["MixedCase"]!.GetValue<string>());
+        Assert.Null(await connection.ReadAsync(default));
+    }
+
+    [Fact]
+    public async Task ExactBlockAtEof_KeepsTheLastFrameWithoutANewline()
+    {
+        const int frameSize = 36 * 1024;
+        static string Frame(string text) => $$"""{"sequence":1,"scope":"cell","type":"data","payload":"{{text}}"}""";
+        var value = new string('x', frameSize - Frame("").Length);
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(Frame(value)));
+        await using var connection = new ScriptProtocolConnection(input, Stream.Null, frameSize + 1);
+
+        var frame = await connection.ReadAsync(default);
+        Assert.Equal(value, frame!.Payload!.GetValue<string>());
         Assert.Null(await connection.ReadAsync(default));
     }
 
@@ -115,6 +131,31 @@ public sealed class ScriptProtocolTests
         Assert.Equal(1, (await connection.ReadAsync(default))!.Payload!["value"]!.GetValue<int>());
         Assert.Equal(2, (await connection.ReadAsync(default))!.Payload!["value"]!.GetValue<int>());
         Assert.Null(await connection.ReadAsync(default));
+    }
+
+    [Fact]
+    public async Task WriteAsync_CancellationAfterFirstSegmentKeepsBothCellsReadable()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var stream = new CancellingStream(cancellation);
+        await using var connection = new ScriptProtocolConnection(stream, stream, 256 * 1024);
+        var source = new string('x', 128 * 1024);
+
+        await connection.WriteAsync("first", "start", new JsonObject { ["source"] = source }, cancellation.Token);
+        await connection.WriteAsync("second", "start", null, default);
+
+        stream.Position = 0;
+        Assert.Equal(source, (await connection.ReadAsync(default))!.Payload!["source"]!.GetValue<string>());
+        Assert.Equal("second", (await connection.ReadAsync(default))!.Scope);
+    }
+
+    private sealed class CancellingStream(CancellationTokenSource cancellation) : MemoryStream
+    {
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await base.WriteAsync(buffer, cancellationToken);
+            cancellation.Cancel();
+        }
     }
 
     private sealed class ChunkedStream(byte[] data, int chunkSize) : MemoryStream(data)
