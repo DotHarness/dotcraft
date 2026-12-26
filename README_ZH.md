@@ -121,7 +121,7 @@ console.log(result.text);
 
 ## 更多
 
-<p align="center"><img src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/more.webp" width="830" alt="Satellite 请求运行 npm run test:contrast 的权限、Oratorio 看板上进行中的 Chart labels fail contrast、已连接的聊天机器人，以及三个 Avatar 形象。"></p>
+<p align="center"><img src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/more.webp" width="830" alt="Satellite 请求运行 npm run test:contrast 的权限、Oratorio 看板上待办的 Code blocks ignore the theme、已连接的聊天机器人，以及三个 Avatar 形象。"></p>
 
 - [**卫星**](https://www.dotcraft.net/zh/guide/satellite)：让你的 Agent 在另一台 Windows 电脑上工作。共享电脑的人决定开放多大范围，并可随时暂停共享。
 - [**Oratorio**](https://www.dotcraft.net/zh/guide/oratorio/)：内置在 Desktop 里的项目看板。本地任务和 GitHub、GitLab 的 issue 与 pull request 汇集在同一块看板上；把卡片交给 Agent，再评审结果。

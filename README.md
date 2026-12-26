@@ -121,7 +121,7 @@ console.log(result.text);
 
 ## More from DotCraft
 
-<p align="center"><img src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/more.webp" width="830" alt="Satellite asking for access to run npm run test:contrast, the Oratorio board with Chart labels fail contrast in progress, connected chat bots, and three avatars."></p>
+<p align="center"><img src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/more.webp" width="830" alt="Satellite asking for access to run npm run test:contrast, the Oratorio board with Code blocks ignore the theme in To do, connected chat bots, and three avatars."></p>
 
 - [**Satellite**](https://www.dotcraft.net/guide/satellite): let your agent work on another Windows PC. The person sharing it decides how much it can reach and can pause sharing at any time.
 - [**Oratorio**](https://www.dotcraft.net/guide/oratorio/): your project board, built into Desktop. Local tasks and GitHub or GitLab issues and pull requests land on one board; hand a card to the agent and review the result.

@@ -98,7 +98,7 @@ const voiceSnapshot = {
     bytesDownloaded: 0,
     bytesTotal: null
   },
-  chatGpt: { signedIn: false, enabled: false },
+  cloud: { providers: [], selectedId: null },
   sessions: [],
   capacity: VOICE_SESSION_CAPACITY
 } satisfies VoiceRuntimeSnapshot
