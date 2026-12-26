@@ -173,11 +173,25 @@ the keyboard.
   the rest from the provider's preference. Models and their options come from `model/list`, never
   from app rules, and each control is hidden when the server lacks its capability. The phone never
   changes a chat's Agent Profile.
-- In the Model sheet, **Speed** uses the same expandable single-choice row as reasoning effort.
-  It offers Standard and only the accelerated modes the current model advertises (Fast and/or
-  Ultrafast). Hide the row when the model offers no accelerated mode. Show Standard when the chat's
-  configured speed is unavailable for that model. A successful selection collapses the row without
-  closing the sheet. The composer model chip shows one bolt for active Fast and two for active
+- In the Model sheet, **Intelligence** is one row with a tick per effort the current model offers,
+  the chosen one taller, and it is hidden when the model offers fewer than two. Dragging sideways on
+  the row grows it into a slider under the same finger, and tapping it opens the slider and leaves
+  it open. While it is open the rest of the sheet fades out and the effort's name shows above the
+  slider, without changing the sheet's height. The thumb follows the finger, holds near each stop,
+  and reaches both ends even when the drag starts near one side. Letting go, or tapping a stop, sets
+  that effort and folds the slider back into the row. Nothing is sent before that, and a failed
+  change returns to the previous effort. The row waits while another change is being saved. An
+  effort the model does not list shows its name with no tick chosen. The open slider carries
+  Desktop's effects: the top effort and Ultra bring in their hue with drifting stars and a halo,
+  reaching the top throws a burst of pixels and holds the slider open a moment longer, Fast and
+  Ultrafast speed the stars up, and Ultra and Persistent have their own colours. They run only while
+  the slider is open, and stay still under reduced motion. Tapping beside the slider folds it
+  without a change. Assistive technology adjusts the row directly.
+- In the Model sheet, **Speed** shows its choices side by side in the row, and tapping one sets it
+  in place. A failed change returns to the previous speed. It offers Standard and only the
+  accelerated modes the current model advertises (Fast and/or Ultrafast). Hide the row when the
+  model offers no accelerated mode. Show Standard when the chat's configured speed is unavailable
+  for that model. The composer model chip shows one bolt for active Fast and two for active
   Ultrafast.
 - **Photo** picks images, scales each to at most 2048 px on its longer side, and re-encodes it as
   JPEG. Before sending, the phone writes each photo to

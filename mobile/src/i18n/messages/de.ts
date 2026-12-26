@@ -308,7 +308,7 @@ export const MESSAGES_DE: Catalog = {
   'reasoning.extraHigh': 'xHoch',
   'reasoning.max': 'Max',
   'reasoning.ultra': 'Ultra',
-  'speed.heading': 'Geschwindigkeit',
+  'speed.heading': 'Tempo',
   'speed.standard': 'Standard',
   'speed.fast': 'Schnell',
   'speed.ultrafast': 'Ultraschnell',

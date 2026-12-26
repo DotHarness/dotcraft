@@ -476,6 +476,8 @@ const EFFORTS = [
   { effort: 'medium', label: 'Medium' },
   { effort: 'high', label: 'High' },
   { effort: 'extraHigh', label: 'Extra High' },
+  { effort: 'max', label: 'Max' },
+  { effort: 'ultra', label: 'Ultra' },
 ]
 
 const PROVIDERS: FakeProvider[] = [

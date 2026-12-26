@@ -1,6 +1,7 @@
 import type { ModelCatalogItem } from '@dotcraft/sdk/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useComputerLink } from '../../app-state/SessionContext'
 import type { ProjectModels } from '../../core/state'
 import { effectiveSpeed, supportedSpeeds, type ApprovalPolicy, type ChatControls, type ReasoningValue, type Speed } from '../../core/threadConfig'
@@ -10,6 +11,8 @@ import { Icon, UltrafastGlyph } from '../icons'
 import { Spinner, Txt } from '../parts'
 import { SheetHeader, SheetLayer } from '../Sheet'
 import { type, useTheme } from '../theme'
+import { EffortRow } from './EffortRow'
+import { SpeedRow } from './SpeedRow'
 
 export type ControlChange =
   | { kind: 'provider'; providerId: string }
@@ -86,7 +89,9 @@ export function OptionRow({
   )
 }
 
-type Section = 'provider' | 'model' | 'reasoning' | 'speed'
+type Section = 'provider' | 'model'
+
+const REVEAL = { duration: 280, easing: Easing.bezier(0.23, 1, 0.32, 1) }
 
 function ExpandRow({
   label,
@@ -167,6 +172,9 @@ function ModelSheet({
   const session = useComputerLink()
   const [picked, setPicked] = useState<string | null>(null)
   const [open, setOpen] = useState<Section | null>(null)
+  const [tuning, setTuning] = useState(false)
+  const reveal = useSharedValue(0)
+  const rest = useAnimatedStyle(() => ({ opacity: 1 - reveal.get() }))
   const viewing = picked ?? controls.providerId
   const { busy, failed, apply } = useApply(onChange)
   const catalog = viewing ? models.catalogs[viewing] : undefined
@@ -179,7 +187,12 @@ function ModelSheet({
     if (visible && viewing && !models.catalogs[viewing]) void session.loadModels(projectId, viewing).catch(() => undefined)
   }, [visible, viewing, models.catalogs, projectId, session])
 
+  useEffect(() => {
+    reveal.set(withTiming(tuning ? 1 : 0, REVEAL))
+  }, [reveal, tuning])
+
   const close = () => {
+    setTuning(false)
     setPicked(null)
     setOpen(null)
     onClose()
@@ -191,92 +204,87 @@ function ModelSheet({
   const ids = (catalog ?? []).flatMap((item) => (item.id ? [item.id] : []))
   const sameProvider = viewing === controls.providerId
   if (sameProvider && controls.model && catalog && !ids.includes(controls.model)) ids.unshift(controls.model)
-  const efforts = [...(reasoning?.supportsDisable ? [{ effort: 'off', label: undefined }] : []), ...(reasoning?.supportedEfforts ?? [])]
+  const efforts = [...(reasoning?.supportsDisable ? [{ effort: 'off', label: undefined }] : []), ...(reasoning?.supportedEfforts ?? [])].map(
+    ({ effort, label }) => ({ value: effort ?? '', label: effortLabel(t, effort ?? '', label) }),
+  )
   const effective = controls.reasoning === 'default' ? reasoning?.defaultEffort : controls.reasoning
   const provider = models.providers.find((entry) => entry.id === viewing)
 
   return (
     <SheetLayer visible={visible} onClose={close}>
-      <SheetHeader title={t('model.title')} />
-      {failed ? <Txt tone="error">{t('controls.failed')}</Txt> : null}
-      <View style={styles.options}>
-        {models.providers.length > 1 ? (
-          <ExpandRow label={t('model.provider')} value={provider?.name ?? viewing ?? ''} expanded={open === 'provider'} onPress={() => toggle('provider')}>
-            {models.providers.map((entry) => (
-              <OptionRow
-                key={entry.id}
-                label={entry.name}
-                description={entry.name === entry.id ? undefined : entry.id}
-                selected={entry.id === viewing}
-                onPress={() => {
-                  setPicked(entry.id)
-                  if (entry.id === controls.providerId) return setOpen(null)
-                  setOpen('model')
-                  void onChange({ kind: 'provider', providerId: entry.id })
-                }}
-              />
-            ))}
-          </ExpandRow>
-        ) : null}
-        <ExpandRow label={t('model.title')} value={sameProvider ? (controls.model ?? '') : ''} expanded={open === 'model'} onPress={() => toggle('model')}>
-          {catalog ? (
-            <>
-              {ids.length === 0 ? <Txt tone="secondary">{t('model.none')}</Txt> : null}
-              {ids.map((id) => (
-                <OptionRow
-                  key={id}
-                  label={id}
-                  selected={sameProvider && id === controls.model}
-                  disabled={busy}
-                  onPress={() => void choose({ kind: 'model', providerId: viewing, model: id })}
-                />
-              ))}
-            </>
-          ) : (
-            <View style={styles.loading}>
-              <Spinner size={18} />
-            </View>
-          )}
-        </ExpandRow>
-        {reasoning && efforts.length > 0 ? (
-          <ExpandRow
-            label={t('reasoning.heading')}
-            value={effective ? effortLabel(t, effective) : ''}
-            expanded={open === 'reasoning'}
-            onPress={() => toggle('reasoning')}
-          >
-            {efforts.map((option) => {
-              const value = option.effort ?? ''
-              return (
-                <OptionRow
-                  key={value}
-                  label={effortLabel(t, value, option.label)}
-                  selected={value === effective}
-                  disabled={busy}
-                  onPress={() => void choose({ kind: 'reasoning', value })}
-                />
-              )
-            })}
-          </ExpandRow>
-        ) : null}
-        {speeds.length > 1 ? (
-          <ExpandRow
-            label={t('speed.heading')}
-            value={t(`speed.${speed}`)}
-            expanded={open === 'speed'}
-            onPress={() => toggle('speed')}
-          >
-            {speeds.map((option) => (
-              <OptionRow
-                key={option}
-                label={t(`speed.${option}`)}
-                selected={option === speed}
+      <View style={styles.sheet}>
+        <Animated.View style={rest}>
+          <SheetHeader title={t('model.title')} />
+        </Animated.View>
+        {failed ? <Txt tone="error">{t('controls.failed')}</Txt> : null}
+        {tuning ? <Pressable accessibilityLabel={t('common.close')} onPress={() => setTuning(false)} style={styles.cover} /> : null}
+        <View style={styles.options}>
+          <Animated.View style={[rest, tuning && styles.inert]}>
+            {models.providers.length > 1 ? (
+              <ExpandRow label={t('model.provider')} value={provider?.name ?? viewing ?? ''} expanded={open === 'provider'} onPress={() => toggle('provider')}>
+                {models.providers.map((entry) => (
+                  <OptionRow
+                    key={entry.id}
+                    label={entry.name}
+                    description={entry.name === entry.id ? undefined : entry.id}
+                    selected={entry.id === viewing}
+                    onPress={() => {
+                      setPicked(entry.id)
+                      if (entry.id === controls.providerId) return setOpen(null)
+                      setOpen('model')
+                      void onChange({ kind: 'provider', providerId: entry.id })
+                    }}
+                  />
+                ))}
+              </ExpandRow>
+            ) : null}
+            <ExpandRow label={t('model.title')} value={sameProvider ? (controls.model ?? '') : ''} expanded={open === 'model'} onPress={() => toggle('model')}>
+              {catalog ? (
+                <>
+                  {ids.length === 0 ? <Txt tone="secondary">{t('model.none')}</Txt> : null}
+                  {ids.map((id) => (
+                    <OptionRow
+                      key={id}
+                      label={id}
+                      selected={sameProvider && id === controls.model}
+                      disabled={busy}
+                      onPress={() => void choose({ kind: 'model', providerId: viewing, model: id })}
+                    />
+                  ))}
+                </>
+              ) : (
+                <View style={styles.loading}>
+                  <Spinner size={18} />
+                </View>
+              )}
+            </ExpandRow>
+          </Animated.View>
+          {efforts.length > 1 ? (
+            <EffortRow
+              label={t('reasoning.heading')}
+              stops={efforts}
+              value={effective}
+              valueLabel={effective ? effortLabel(t, effective) : ''}
+              fast={speed !== 'standard'}
+              disabled={busy}
+              open={tuning}
+              reveal={reveal}
+              onOpenChange={setTuning}
+              onChange={(value) => apply({ kind: 'reasoning', value })}
+            />
+          ) : null}
+          <Animated.View style={[rest, tuning && styles.inert]}>
+            {speeds.length > 1 ? (
+              <SpeedRow
+                label={t('speed.heading')}
+                options={speeds.map((option) => ({ value: option, label: t(`speed.${option}`) }))}
+                value={speed}
                 disabled={busy}
-                onPress={() => void choose({ kind: 'speed', speed: option })}
+                onChange={(value) => apply({ kind: 'speed', speed: value })}
               />
-            ))}
-          </ExpandRow>
-        ) : null}
+            ) : null}
+          </Animated.View>
+        </View>
       </View>
     </SheetLayer>
   )
@@ -344,7 +352,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   chipModel: { flexShrink: 1, fontWeight: '500' },
-  options: { marginHorizontal: -8 },
+  sheet: { gap: 12 },
+  options: { marginHorizontal: -8, pointerEvents: 'box-none' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8, paddingHorizontal: 8, borderRadius: 10 },
   optionIcon: { width: 24, alignItems: 'center' },
   optionText: { flex: 1, minWidth: 0, gap: 1 },
@@ -352,6 +361,8 @@ const styles = StyleSheet.create({
   loading: { paddingVertical: 14, alignItems: 'center' },
   rowLabel: { flexShrink: 0 },
   rowValue: { flex: 1, minWidth: 0, textAlign: 'right' },
+  cover: StyleSheet.absoluteFill,
+  inert: { pointerEvents: 'none' },
   choices: { marginLeft: 8, paddingLeft: 4, borderLeftWidth: 1 },
   disabled: { opacity: 0.45 },
 })
