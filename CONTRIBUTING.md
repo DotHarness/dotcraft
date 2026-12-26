@@ -4,9 +4,9 @@ DotCraft welcomes focused fixes, features, tests, and documentation improvements
 
 ## Proposals
 
-Start a [GitHub Discussion](https://github.com/DotHarness/dotcraft/discussions) before opening a pull request for a new feature, protocol change, or material architecture change. Explain the problem, who it affects, and the proposed behavior.
+Before submitting a pull request for a new feature, protocol change, or material architecture change, [open an issue](https://github.com/DotHarness/dotcraft/issues) to discuss the proposal. Explain the problem, who it affects, and the proposed behavior.
 
-Use [GitHub Issues](https://github.com/DotHarness/dotcraft/issues) for reproducible bugs and other concrete defects. Small, self-contained fixes may be submitted directly as pull requests.
+Use issues to report reproducible bugs and other concrete defects. Small, self-contained fixes may be submitted directly as pull requests.
 
 ## Development
 
@@ -20,7 +20,7 @@ Keep each pull request focused on one independently reviewable change. Add meani
 
 Use an English title in the form `type: short description`. Common types are `feat`, `fix`, `refactor`, `docs`, `test`, `perf`, `build`, `ci`, `chore`, and `revert`.
 
-Start the body with `## Summary`, usually followed by one to four short bullets describing the final change and its effect. Keep file inventories, implementation chronology, and conversation history out of the description. Link an applicable Discussion or Issue at the end; use `Closes #123` when the change resolves that issue.
+Start the body with `## Summary`, usually followed by one to four short bullets describing the final change and its effect. Keep file inventories, implementation chronology, and conversation history out of the description. Link the related issue at the end, if applicable. Use `Closes #123` when the change resolves that issue.
 
 ```markdown
 ## Summary
