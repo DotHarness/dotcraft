@@ -31,10 +31,14 @@ describe('streaming Markdown', () => {
     expect(selection.toString()).toBe('alpha\nbeta')
     expect(messageRanges(blocks, 'beta\nNext partial')).toHaveLength(1)
 
+    const withList = source + '`\n\n- `unfinished'
+    rerender(message(withList))
+    expect(selection.toString()).toBe('alpha\nbeta')
+
     parse.mockClear()
-    rerender(message(source, false))
-    expect(parse.mock.calls.map(([props]) => props.children)).toEqual([source])
-    expect(container.textContent).toContain('Next `partial')
+    rerender(message(withList, false))
+    expect(parse.mock.calls.map(([props]) => props.children)).toEqual([withList])
+    expect(container.textContent).toContain('`unfinished')
   })
 
   it('resolves an earlier link when its definition arrives after other paragraphs', () => {

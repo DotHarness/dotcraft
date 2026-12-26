@@ -289,9 +289,8 @@ describe('InputComposer commands and references', () => {
     const textbox = screen.getByRole('textbox')
     textbox.textContent = 'Review this file'
     fireEvent.input(textbox)
-    const surface = textbox.closest('div[style*="border-radius: 20px"]') as HTMLElement
     const note = new File(['notes'], 'notes.txt', { type: 'text/plain' })
-    fireEvent.drop(surface, {
+    fireEvent.drop(textbox, {
       dataTransfer: {
         types: ['Files'],
         files: [note],
@@ -691,9 +690,8 @@ describe('InputComposer commands and references', () => {
     const textbox = screen.getByRole('textbox')
     textbox.textContent = '/workflow:review'
     fireEvent.input(textbox)
-    const surface = textbox.closest('div[style*="border-radius: 20px"]') as HTMLElement
     const note = new File(['notes'], 'notes.txt', { type: 'text/plain' })
-    fireEvent.drop(surface, {
+    fireEvent.drop(textbox, {
       dataTransfer: {
         types: ['Files'],
         files: [note],
@@ -734,14 +732,11 @@ describe('InputComposer commands and references', () => {
 
     renderWithLocale(<InputComposer threadId="thread-1" workspacePath="X:\\fixtures\\workspace" />)
 
-    const surface = screen
-      .getByRole('textbox')
-      .closest('div[style*="border-radius: 20px"]') as HTMLElement
-
+    const textbox = screen.getByRole('textbox')
     const image = new File(['image-bytes'], 'diagram.png', { type: 'image/png' })
     const note = new File(['notes'], 'notes.txt', { type: 'text/plain' })
 
-    fireEvent.drop(surface, {
+    fireEvent.drop(textbox, {
       dataTransfer: {
         types: ['Files'],
         files: [image, note],
@@ -765,7 +760,6 @@ describe('InputComposer commands and references', () => {
       expect(screen.getByText('notes.txt')).toBeInTheDocument()
     })
 
-    const textbox = screen.getByRole('textbox')
     textbox.textContent = '/workflow:review'
     fireEvent.input(textbox)
     fireEvent.keyDown(textbox, { key: 'Enter' })

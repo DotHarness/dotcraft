@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useMemo, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useState } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options as MarkdownOptions } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Extension as FromMarkdownExtension } from 'mdast-util-from-markdown'
@@ -18,6 +18,7 @@ import { rehypeStreamingFade } from './streamingFade'
 import { findTrailingOpenFenceLine, streamingMarkdownBlocks } from './streamingMarkdown'
 
 const MarkdownBlock = memo(ReactMarkdown)
+const OpenFenceLine = createContext<number | null>(null)
 
 interface MarkdownRendererProps {
   content: string
@@ -44,21 +45,19 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   const activeThreadId = useThreadStore((s) => s.activeThreadId)
   const basePlugins = useKatexPlugins()
   const blocks = useMemo(() => streaming ? streamingMarkdownBlocks(content) : [content], [content, streaming])
-  const openFenceLine = useMemo(
-    () => streaming && blocks.length === 1 ? findTrailingOpenFenceLine(blocks[0]) : null,
-    [blocks, streaming]
-  )
+  const openFenceLine = streaming ? findTrailingOpenFenceLine(blocks[blocks.length - 1]) : null
 
   const customComponents = useMemo<Components>(() => ({
     ...baseComponents,
     ...(workspaceImages ? { img: ReplyMarkdownImage } : {}),
-    code({ className, ...props }) {
+    code: function MarkdownCode({ className, node, ...props }) {
+      const isFenceOpen = useContext(OpenFenceLine) === node?.position?.start.line
       return className
-        ? <HighlightedCode className={className} streaming={streaming} {...props} />
+        ? <HighlightedCode className={className} streaming={isFenceOpen} {...props} />
         : <code style={inlineCodeStyle} {...props} />
     },
-    pre({ node, children, ...props }) {
-      const isFenceOpen = openFenceLine !== null && node?.position?.start?.line === openFenceLine
+    pre: function MarkdownPre({ node, children, ...props }) {
+      const isFenceOpen = useContext(OpenFenceLine) === node?.position?.start.line
       return <CodeBlock enableMermaid={enableMermaid} isFenceOpen={isFenceOpen} {...props}>{children}</CodeBlock>
     },
     a({ href, children, ...props }) {
@@ -76,7 +75,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
         </InlineReferenceLink>
       )
     }
-  }), [activeThreadId, enableMermaid, linkMode, openFenceLine, remoteWorkspaceActive, streaming, t, workspaceImages, workspacePath])
+  }), [activeThreadId, enableMermaid, linkMode, remoteWorkspaceActive, t, workspaceImages, workspacePath])
 
   const options = useMemo<MarkdownOptions>(() => ({
     remarkPlugins,
@@ -93,10 +92,10 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       onCopy={copySelectionWithMathSource}
     >
       {blocks.map((block, index) => (
-        <Fragment key={index}>
+        <OpenFenceLine.Provider key={index} value={index === blocks.length - 1 ? openFenceLine : null}>
           {index > 0 && '\n'}
           <MarkdownBlock {...options}>{block}</MarkdownBlock>
-        </Fragment>
+        </OpenFenceLine.Provider>
       ))}
     </div>
   )

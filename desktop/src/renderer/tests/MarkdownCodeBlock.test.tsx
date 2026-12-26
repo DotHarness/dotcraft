@@ -109,6 +109,31 @@ describe('Markdown code highlighting', () => {
     expect(view.container.querySelector('code')?.textContent).toBe('let x = 1\n')
   })
 
+  it('reuses a closed fence while a second fence opens and closes', async () => {
+    const { jobs, wrapper } = fixture()
+    const first = 'Introduction\n\n```ts\nconst a = 1\n```'
+    const both = first + '\n\n```ts\nconst b = 2'
+    const message = (content: string) => (
+      <LocaleProvider loadSettings={false}>
+        <MarkdownRenderer content={content} streaming />
+      </LocaleProvider>
+    )
+    const view = render(message(first), { wrapper })
+    expect(jobs[0].request.cacheKey).toBeDefined()
+    await act(async () => jobs[0].finish())
+    fireEvent.click(screen.getByRole('button', { name: 'Disable word wrap' }))
+
+    view.rerender(message(both))
+    expect(jobs[1].request.cacheKey).toBeUndefined()
+    await act(async () => jobs[1].finish())
+    view.rerender(message(both + '\n```'))
+    expect(jobs).toHaveLength(3)
+    expect(jobs[2].request.contents).toContain('const b = 2')
+    expect(jobs[2].request.cacheKey).toBeDefined()
+    expect(screen.getByRole('button', { name: /word wrap/i, pressed: false })).toBeInTheDocument()
+    await act(async () => jobs[2].finish())
+  })
+
   it('accepts only matching prefixes and ignores superseded results and unmounted timers', async () => {
     vi.useFakeTimers()
     const { jobs, wrapper } = fixture()

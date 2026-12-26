@@ -47,9 +47,11 @@ afterEach(() => { vi.unstubAllGlobals() })
 it('defers reads offscreen and while folded, then opens the loaded original through its owning connection', async () => {
   const visible = mockViewport()
   const { close, decode } = mockResize()
-  const dataBase64 = 'QUJD'.repeat(20000)
+  const original = 'ABC'.repeat(20_000)
+  const dataBase64 = btoa(original)
   const sendConnectionRequest = vi.fn().mockResolvedValue({ dataBase64 })
-  installDesktopApiMock({ appServer: { sendConnectionRequest } })
+  const saveFileAs = vi.fn().mockResolvedValue(undefined)
+  installDesktopApiMock({ appServer: { sendConnectionRequest }, shell: { saveFileAs } })
   const ref = { turnId: 'turn', itemId: 'tool', index: 0, mediaType: 'image/png' }
   const item = {
     id: 'tool', type: 'toolCall' as const, createdAt: '2026-01-01T00:00:00Z',
@@ -77,6 +79,14 @@ it('defers reads offscreen and while folded, then opens the loaded original thro
   expect(sendConnectionRequest).toHaveBeenCalledTimes(2)
   expect(sendConnectionRequest).toHaveBeenLastCalledWith('owner', 'thread/image/read',
     { threadId: 'thread', turnId: 'turn', itemId: 'tool', index: 0 }, undefined, { connectionId: 'first' })
+
+  sendConnectionRequest.mockRejectedValue(new Error('disconnected'))
+  fireEvent.click(screen.getByRole('button', { name: 'Download image' }))
+  fireEvent.contextMenu(full)
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Download a copy' }))
+  await waitFor(() => expect(saveFileAs).toHaveBeenCalledTimes(2))
+  for (const [file] of saveFileAs.mock.calls) expect(new TextDecoder().decode(file.data)).toBe(original)
+
   view.unmount()
   render(strip(images()))
   visible(true)

@@ -10,6 +10,28 @@
   container: composer-card / inline-size;
 }
 
+.topAccessory {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% - 1px);
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 50%, var(--seed-surface));
+}
+
+.card {
+  position: relative;
+  z-index: 1;
+  border-radius: 20px;
+  background: var(--composer-input-background);
+  box-shadow: var(--composer-input-shadow);
+}
+
+.topAccessory + .card {
+  background: var(--composer-attached-background);
+  box-shadow: var(--composer-input-shadow), inset 0 1px 0 var(--composer-top-accessory-separator);
+}
+
 .adaptiveToolbar[data-hide-context='true'] :global([data-adaptive-control='context']),
 .adaptiveToolbar[data-hide-model='true'] :global([data-adaptive-control='model']),
 .adaptiveToolbar[data-hide-goal='true'] :global([data-adaptive-control='goal']),

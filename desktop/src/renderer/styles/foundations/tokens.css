@@ -194,9 +194,6 @@
   --glass-shadow-soft:
     0 16px 42px rgba(0, 0, 0, 0.22),
     inset 0 1px 0 color-mix(in srgb, #ffffff 5%, transparent);
-  --background-activity-dock-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.14),
-    inset 0 1px 0 color-mix(in srgb, #ffffff 5%, transparent);
   --main-surface-frame-shadow: inset 0 0 0 0.5px var(--main-surface-border);
   /* Painted by ResizeEdgeGlow only while a resizable edge is hovered or dragged;
      at rest the edge stays the --main-surface-border line that the frame shadow
@@ -212,12 +209,8 @@
   --glass-blur: blur(18px) saturate(1.08);
   --glass-blur-soft: blur(12px) saturate(1.05);
   --composer-input-background: color-mix(in srgb, var(--text-primary) 0.5%, var(--bg-tertiary));
-  --background-activity-dock-background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--composer-input-background) 86%, transparent),
-      color-mix(in srgb, var(--composer-input-background) 76%, transparent)
-    );
+  --composer-attached-background: color-mix(in srgb, var(--seed-ink) calc(8% + var(--contrast-k) * 8%), var(--seed-surface));
+  --background-activity-dock-background: color-mix(in srgb, var(--seed-ink) calc(6% + var(--contrast-k) * 5%), var(--seed-surface));
   --composer-top-accessory-separator: color-mix(in srgb, var(--text-primary) 9%, transparent);
   --composer-input-rest-border: transparent;
   --composer-input-border: var(--border-default);

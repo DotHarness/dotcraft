@@ -7,9 +7,6 @@
   border-left: 1px solid var(--composer-input-border);
   border-radius: 16px 16px 0 0;
   background: var(--background-activity-dock-background);
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
-  box-shadow: var(--background-activity-dock-shadow);
   overflow: hidden;
   pointer-events: auto;
 }

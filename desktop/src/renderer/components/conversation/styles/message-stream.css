@@ -12,6 +12,10 @@
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
 }
 
+:where([data-conversation-surface]:has([data-composer-top-accessory])) .dc-conversation-message-stream {
+  mask-image: none;
+}
+
 .dc-conversation-column-stack {
   display: flex;
   flex: none;

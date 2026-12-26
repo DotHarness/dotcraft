@@ -63,7 +63,7 @@ export function ImageLightbox({ images: gallery, initialIndex, onClose }: ImageL
   const pinchRef = useRef<{ distance: number; zoom: number } | null>(null)
   const backdropPressRef = useRef<{ x: number; y: number } | null>(null)
 
-  const currentSrc = image.src ?? (resolved?.key === image.key ? resolved.src : undefined)
+  const currentImage = !image.src && resolved?.key === image.key ? { ...image, src: resolved.src } : image
   const natural = loaded?.key === image.key ? loaded : null
   const failed = failedKey === image.key
   const effectiveZoom = zoom ?? fitPercent
@@ -94,7 +94,7 @@ export function ImageLightbox({ images: gallery, initialIndex, onClose }: ImageL
 
   useLayoutEffect(() => {
     measure()
-  }, [measure, natural, currentSrc])
+  }, [measure, natural, currentImage.src])
 
   useEffect(() => {
     const scroller = scrollRef.current
@@ -321,7 +321,7 @@ export function ImageLightbox({ images: gallery, initialIndex, onClose }: ImageL
           label={t('imagePreview.download')}
           tooltipLabel={t('imagePreview.download')}
           tooltipPlacement="bottom"
-          onClick={() => { void downloadImage(image, t, locale) }}
+          onClick={() => { void downloadImage(currentImage, t, locale) }}
           style={floatingButtonStyle}
           icon={<Download size={18} strokeWidth={2} aria-hidden />}
         />
@@ -368,10 +368,10 @@ export function ImageLightbox({ images: gallery, initialIndex, onClose }: ImageL
           <div style={zoom == null ? fitStageStyle : zoomStageStyle}>
             {failed ? (
               <div role="status" style={loadFailedStyle}>{t('imagePreview.loadFailed')}</div>
-            ) : currentSrc ? (
+            ) : currentImage.src ? (
               <img
                 ref={imgRef}
-                src={currentSrc}
+                src={currentImage.src}
                 alt={title}
                 draggable={false}
                 onLoad={(event) => {
@@ -441,7 +441,7 @@ export function ImageLightbox({ images: gallery, initialIndex, onClose }: ImageL
 
       {imageMenu && (
         <ContextMenu
-          items={imageContextMenuEntries(image, { t, locale })}
+          items={imageContextMenuEntries(currentImage, { t, locale })}
           position={imageMenu}
           zIndex={LIGHTBOX_MENU_Z_INDEX}
           onClose={() => setImageMenu(null)}

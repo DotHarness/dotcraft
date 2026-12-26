@@ -114,9 +114,6 @@ html[data-theme="light"] {
   --glass-shadow-soft:
     0 8px 16px -4px rgba(0, 0, 0, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --background-activity-dock-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72);
   /* Light theme keeps a slightly softer peak so the dark-ink gradient reads as a
      quiet divider highlight on the white card rather than a hard streak. Width is
      inherited from :root (--main-surface-edge-glow-width). */
@@ -130,12 +127,8 @@ html[data-theme="light"] {
   --glass-blur: blur(18px) saturate(1.05);
   --glass-blur-soft: blur(12px) saturate(1.03);
   --composer-input-background: var(--bg-secondary);
-  --background-activity-dock-background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--composer-input-background) 94%, transparent),
-      color-mix(in srgb, var(--composer-input-background) 86%, transparent)
-    );
+  --composer-attached-background: var(--composer-input-background);
+  --background-activity-dock-background: color-mix(in srgb, white calc(9% + var(--contrast-k) * 4%), var(--seed-surface));
   --composer-top-accessory-separator: transparent;
   --composer-input-rest-border: var(--border-default);
   --composer-input-border: var(--border-default);

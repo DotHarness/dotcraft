@@ -17,7 +17,7 @@ describe('streamingMarkdownBlocks', () => {
       '<pre>one\n\ntwo</pre>'
     ]) {
       const source = 'Before\n\n' + content + '\n\nAfter'
-      expect(streamingMarkdownBlocks(source)).toEqual([source])
+      expect(streamingMarkdownBlocks(source)).toEqual(['Before', content + '\n\nAfter'])
     }
   })
 
