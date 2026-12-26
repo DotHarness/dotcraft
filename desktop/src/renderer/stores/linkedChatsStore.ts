@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { LinkedChatStart, LinkedChatSummary } from '../../shared/linkedChats'
+import { isPendingThreadArchive } from './pendingThreadArchives'
 
 const EMPTY: readonly LinkedChatSummary[] = []
 
@@ -28,7 +29,8 @@ let stopListening: (() => void) | null = null
 export function loadLinkedChats(parentThreadId: string): Promise<readonly LinkedChatSummary[]> {
   const read = window.api?.threadTasks?.linkedChats
   if (!read) return Promise.resolve(useLinkedChatsStore.getState().byParent[parentThreadId] ?? EMPTY)
-  return read(parentThreadId).then((chats) => {
+  return read(parentThreadId).then((linked) => {
+    const chats = linked.filter((chat) => !isPendingThreadArchive(chat.projectId, chat.threadId))
     if (JSON.stringify(chats) !== JSON.stringify(useLinkedChatsStore.getState().byParent[parentThreadId] ?? EMPTY)) {
       useLinkedChatsStore.getState().setLinkedChats(parentThreadId, chats)
     }
@@ -53,9 +55,13 @@ function loadLinkedChatStarts(): void {
   }, () => undefined)
 }
 
+export function refreshLinkedChats(): void {
+  for (const parent of tracked.keys()) void loadLinkedChats(parent)
+}
+
 function listenForChanges(): void {
   stopListening ??= window.api?.threadTasks?.onLinkedChatsChanged?.(() => {
-    for (const parent of tracked.keys()) void loadLinkedChats(parent)
+    refreshLinkedChats()
     if (startsTracked > 0) loadLinkedChatStarts()
   }) ?? null
 }

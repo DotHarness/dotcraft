@@ -3083,6 +3083,7 @@ export const MESSAGES_KO = {
   'conductor.preview.failedBody': '파일이 삭제되었거나 서버가 중지되었을 수 있습니다. 채팅에 복구를 요청하거나 다시 시도하세요.',
   'conductor.preview.chatFailed': '이 채팅을 열 수 없습니다',
   'conductor.chatActions': '채팅 작업',
+  'conductor.archiveConnectFirst': '먼저 이 프로젝트를 연결하세요',
   'conductor.checkIn': '정기 확인',
   'conductor.relay.answered': '답변함',
   'featureGuides.worktrees.title': '채팅을 나란히 실행',

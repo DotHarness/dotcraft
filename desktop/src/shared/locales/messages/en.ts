@@ -2681,6 +2681,7 @@ export const MESSAGES_EN = {
   'conductor.preview.failedBody': 'Its file may be gone or its server may have stopped. Ask the chat to bring it back, or try again.',
   'conductor.preview.chatFailed': 'Could not open this chat',
   'conductor.chatActions': 'Chat actions',
+  'conductor.archiveConnectFirst': 'Connect this project first',
   'conductor.checkIn': 'Check-in',
   'conductor.relay.answered': 'Answered',
   'featureGuides.worktrees.title': 'Run chats side by side',

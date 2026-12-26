@@ -1,5 +1,5 @@
-import { useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
-import { FolderOpen, MessageSquare, MoreHorizontal, Unlink } from 'lucide-react'
+import { useRef, useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
+import { Archive, FolderOpen, MessageSquare, MoreHorizontal, Unlink } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { unfollowLinkedChat, useLinkedChats } from '../../stores/linkedChatsStore'
 import { addToast } from '../../stores/toastStore'
@@ -16,7 +16,7 @@ import { ThreadPullRequestGlyph } from '../sidebar/ThreadPullRequest'
 import { ThreadRowTitle } from '../sidebar/ThreadRowTitle'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
-import { FollowedChatMark, openFollowedChat, openFollowedChatInProject, useFollowedChatDetails, useShownFollowedThreadId } from './followedChats'
+import { archiveFollowedChat, canArchiveFollowedChat, FollowedChatMark, openFollowedChat, openFollowedChatInProject, useFollowedChatDetails, useShownFollowedThreadId } from './followedChats'
 import styles from './ConductorTab.module.css'
 
 const DONE_VISIBLE = 5
@@ -83,6 +83,7 @@ function ChatRow({ parentThreadId, chat, shown }: {
   const t = useT()
   const { content, pull, relativeTime } = useFollowedChatDetails(chat)
   const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
+  const rowRef = useRef<HTMLLIElement>(null)
   const moreLabel = t('conductor.chatActions')
   const openMenu = (event: ReactMouseEvent<HTMLElement>): void => {
     event.preventDefault()
@@ -90,7 +91,7 @@ function ChatRow({ parentThreadId, chat, shown }: {
   }
 
   return (
-    <li className="conversation-summary-row-item">
+    <li ref={rowRef} className="conversation-summary-row-item">
       <SidebarEntryDetailsCard label={chat.title} width={260} interactive content={content}>
         <button
           type="button"
@@ -142,12 +143,27 @@ function ChatRow({ parentThreadId, chat, shown }: {
               onClick: () => {
                 void unfollowLinkedChat(parentThreadId, chat).catch(() => addToast(t('summary.chats.unfollowFailed'), 'error'))
               }
+            },
+            {
+              label: t('threadEntry.archive'),
+              icon: <Archive size={14} aria-hidden />,
+              disabled: !canArchiveFollowedChat(chat),
+              title: canArchiveFollowedChat(chat) ? undefined : t('conductor.archiveConnectFirst'),
+              onClick: () => {
+                const byKeyboard = document.activeElement?.matches(':focus-visible') === true
+                void archiveFollowedChat(chat, t, () => { if (byKeyboard) focusNeighbor(rowRef.current) })
+              }
             }
           ]}
         />
       ) : null}
     </li>
   )
+}
+
+function focusNeighbor(row: HTMLElement | null): void {
+  const neighbor = row?.nextElementSibling ?? row?.previousElementSibling
+  neighbor?.querySelector<HTMLElement>('.conversation-summary-row--action')?.focus()
 }
 
 function ChatRowStatus({ chat, shown, pull, relativeTime }: {

@@ -27,6 +27,8 @@ import { connectViaWebSocket } from '../windows/windowConnections'
 import { buildDefaultChatSummary, disposeWorkspaceConnection, getWorkspaceProjectsPayload, refreshConnectionThreadList } from '../windows/windowProjects'
 import { createSecondaryWorkspaceConnection, enforceSecondaryWorkspaceBudget, ensureDefaultChatConnection, getManagedAppServerEndpoint, isHubAppServerLifecycleEvent, isSecondaryProjectEvent, refreshSecondaryWorkspaceConnections, startHubEventSubscription, startLocalProjectConnection } from '../windows/windowSecondaryConnections'
 import { connectLinkedChats, disconnectedThreadProjectName, listThreadProjects, openThreadProject, threadToolsHoldConnection } from '../windows/windowThreadProjects'
+import { buildCallbacks } from '../windows/windowWorkspaceActions'
+import { DesktopLinkedChats } from '../threadTasks/linkedChats'
 import { ThreadProjectError } from '../threadTasks/threadProjects'
 import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 
@@ -124,6 +126,28 @@ describe('background project connection for thread tools', () => {
     expect(entry).toMatchObject({ role: 'secondary', connected: true })
     expect(ctx.wireClient).toBe(foreground)
     expect(threadToolsHoldConnection(ctx, entry)).toBe(false)
+  })
+
+  it('starts a stopped project to archive a followed chat, and Undo follows it again without a lifecycle notification', async () => {
+    const { ctx, tasks, localCreated } = projectFixture()
+    const links = new DesktopLinkedChats(null)
+    Object.assign(ctx.app, { tasks: { linkedChats: links }, toolConfirm: { observeUserRequest: vi.fn() } })
+    ctx.applyWorkspaceThreadNotification = vi.fn()
+    ctx.observeAppServerRequestCompletion = vi.fn()
+    ctx.findWorkspaceConnectionByClient = client => [...ctx.workspaceConnections.values()].find(entry => entry.client === client)
+    vi.spyOn(tasks, 'observeUserRequest').mockImplementation(() => {})
+    const parent = { threadId: 'parent', projectId: '/chats', workspacePath: '/chats' }
+    links.follow(parent, { threadId: 'chat', projectId: project.id, workspacePath: project.path, projectName: project.name, title: 'Chat' })
+    const callbacks = buildCallbacks(ctx)
+    const archived = callbacks.archiveThreadInWorkspace?.(project.path, 'chat', project.id)
+    const client = await localCreated
+    client.emit('ready', initialized)
+    await archived
+    expect(client.sendRequest).toHaveBeenCalledWith('thread/archive', { threadId: 'chat' })
+    expect(links.list(parent)).toEqual([])
+
+    callbacks.onAppServerRequestCompleted?.(client as never, 'thread/unarchive', { threadId: 'chat' }, {})
+    expect(links.list(parent)).toMatchObject([{ followed: true, child: { threadId: 'chat' } }])
   })
 
   it('fails the open when the project disconnects before becoming ready', async () => {

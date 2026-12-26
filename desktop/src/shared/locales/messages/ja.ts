@@ -3081,6 +3081,7 @@ export const MESSAGES_JA = {
   'conductor.preview.failedBody': 'ファイルが削除されたか、サーバーが停止した可能性があります。チャットに復旧を依頼するか、もう一度お試しください。',
   'conductor.preview.chatFailed': 'このチャットを開けませんでした',
   'conductor.chatActions': 'チャットの操作',
+  'conductor.archiveConnectFirst': '先にこのプロジェクトに接続してください',
   'conductor.checkIn': '定期チェック',
   'conductor.relay.answered': '回答済み',
   'featureGuides.worktrees.title': 'チャットを並行して進める',

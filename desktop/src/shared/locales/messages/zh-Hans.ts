@@ -2637,6 +2637,7 @@ export const MESSAGES_ZH_HANS = {
   'conductor.preview.failedBody': '文件可能已删除，或服务已停止。可以让对话恢复它，或再试一次。',
   'conductor.preview.chatFailed': '无法打开此对话',
   'conductor.chatActions': '对话操作',
+  'conductor.archiveConnectFirst': '请先连接此项目',
   'conductor.checkIn': '例行检查',
   'conductor.relay.answered': '已回答',
   'featureGuides.worktrees.title': '让对话并行',

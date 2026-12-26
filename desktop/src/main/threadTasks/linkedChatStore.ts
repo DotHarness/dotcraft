@@ -97,6 +97,7 @@ interface StoppedLink {
 export class LinkedChatStore {
   private readonly links = new Map<string, StoredLinkedChat>()
   private readonly stopped = new Map<string, StoppedLink>()
+  private readonly archived = new Map<string, StoredLinkedChat[]>()
 
   constructor(private readonly filePath: string | null, private readonly onSaved?: () => void) {
     if (!filePath) return
@@ -189,8 +190,31 @@ export class LinkedChatStore {
   }
 
   remove(ref: LinkedChatRef): boolean {
+    this.archived.delete(linkedChatRefKey(ref))
+    return this.drop(ref)
+  }
+
+  archive(ref: LinkedChatRef): boolean {
+    const key = linkedChatRefKey(ref)
+    const links = this.all().filter(link => linkedChatRefKey(link.child) === key)
+    if (links.length) this.archived.set(key, links)
+    return this.drop(ref)
+  }
+
+  unarchive(ref: LinkedChatRef): StoredLinkedChat[] {
+    const key = linkedChatRefKey(ref)
+    const links = this.archived.get(key)
+    if (!links) return []
+    this.archived.delete(key)
+    for (const link of links) this.links.set(linkKey(link), link)
+    this.save()
+    return links
+  }
+
+  private drop(ref: LinkedChatRef): boolean {
     let changed = false
     const key = linkedChatRefKey(ref)
+    this.forgetArchived(parent => linkedChatRefKey(parent) === key)
     for (const links of [this.links, this.stopped]) {
       for (const [id, link] of links) {
         if (linkedChatRefKey(link.parent) !== key && linkedChatRefKey(link.child) !== key) continue
@@ -204,6 +228,7 @@ export class LinkedChatStore {
 
   removeForParent(parentThreadId: string): boolean {
     let changed = false
+    this.forgetArchived(parent => parent.threadId === parentThreadId)
     for (const links of [this.links, this.stopped]) {
       for (const [id, link] of links) {
         if (link.parent.threadId !== parentThreadId) continue
@@ -213,6 +238,10 @@ export class LinkedChatStore {
     }
     if (changed) this.save()
     return changed
+  }
+
+  private forgetArchived(isGone: (parent: LinkedChatRef) => boolean): void {
+    for (const [key, links] of this.archived) this.archived.set(key, links.filter(link => !isGone(link.parent)))
   }
 
   save(): void {

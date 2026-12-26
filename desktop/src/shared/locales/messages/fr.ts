@@ -3081,6 +3081,7 @@ export const MESSAGES_FR = {
   'conductor.preview.failedBody': 'Le fichier a peut-être été supprimé ou le serveur arrêté. Demandez à la discussion de la rétablir, ou réessayez.',
   'conductor.preview.chatFailed': 'Impossible d’ouvrir cette discussion',
   'conductor.chatActions': 'Actions de la discussion',
+  'conductor.archiveConnectFirst': 'Connectez d’abord ce projet',
   'conductor.checkIn': 'Point de suivi',
   'conductor.relay.answered': 'Répondu',
   'featureGuides.worktrees.title': 'Des conversations en parallèle',

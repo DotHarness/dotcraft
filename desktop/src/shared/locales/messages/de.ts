@@ -3081,6 +3081,7 @@ export const MESSAGES_DE = {
   'conductor.preview.failedBody': 'Die Datei fehlt möglicherweise oder der Server wurde beendet. Bitte den Chat, sie wiederherzustellen, oder versuche es erneut.',
   'conductor.preview.chatFailed': 'Dieser Chat konnte nicht geöffnet werden',
   'conductor.chatActions': 'Chat-Aktionen',
+  'conductor.archiveConnectFirst': 'Verbinde zuerst dieses Projekt',
   'conductor.checkIn': 'Check-in',
   'conductor.relay.answered': 'Beantwortet',
   'featureGuides.worktrees.title': 'Chats parallel ausführen',

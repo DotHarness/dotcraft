@@ -74,6 +74,7 @@ interface Observation {
   runtime?: RuntimeSnapshot
   refreshHeader: boolean
   inspectLatest: boolean
+  stoppedByArchive?: boolean
   endedTurns: Set<string>
   pendingWaits: Map<string, { turnId: string; kind: LinkedChatRequest; timer: ReturnType<typeof setTimeout> }>
   observing: boolean
@@ -298,7 +299,7 @@ export class DesktopLinkedChats {
       return
     }
     if (method !== 'thread/status/changed' && method !== 'thread/deleted' &&
-      method !== 'thread/archived' && method !== 'thread/renamed' && method !== 'thread/readState/changed' && method !== 'plan/updated') return
+      method !== 'thread/archived' && method !== 'thread/unarchived' && method !== 'thread/renamed' && method !== 'thread/readState/changed' && method !== 'plan/updated') return
 
     const event = params as {
       threadId?: string
@@ -309,8 +310,16 @@ export class DesktopLinkedChats {
     } | null
     if (!event?.threadId) return
     const ref = { threadId: event.threadId, projectId: connection.projectId, workspacePath: connection.workspacePath }
-    if (method === 'thread/deleted' || method === 'thread/archived') {
+    if (method === 'thread/deleted') {
       this.remove(ref)
+      return
+    }
+    if (method === 'thread/archived') {
+      this.archive(ref)
+      return
+    }
+    if (method === 'thread/unarchived') {
+      this.unarchive(ref)
       return
     }
     for (const link of this.store.all()) {
@@ -408,7 +417,7 @@ export class DesktopLinkedChats {
             const { thread } = await project.connection.request<ThreadHeaderResult>('thread/read', { threadId: link.child.threadId })
             if (!this.current(project, link)) return
             if (thread?.status === 'archived') {
-              this.remove(link.child)
+              this.archive(link.child)
               return
             }
             if (title === link.child.title) this.rename(link, thread?.displayName)
@@ -540,8 +549,10 @@ export class DesktopLinkedChats {
       }
       for (const turn of ended.reverse()) {
         state.endedTurns.delete(turn.id)
-        this.stageEnding(link, turn)
+        if (state.stoppedByArchive && terminalStatus(turn) === 'stopped') this.skipEnding(link, turn)
+        else this.stageEnding(link, turn)
       }
+      delete state.stoppedByArchive
       for (const missing of known) state.endedTurns.delete(missing)
     }
     if (!earlier && revision === state.revision && state.runtime?.waitingOnPlanConfirmation && latestTerminal === 'completed') {
@@ -711,6 +722,13 @@ export class DesktopLinkedChats {
     } catch {
       return false
     }
+  }
+
+  private skipEnding(link: StoredLinkedChat, turn: LinkedTurn): void {
+    if (isEarlier(turn.startedAt, link.lastReportedTurnStartedAt)) return
+    link.lastReportedTurnId = turn.id
+    link.lastReportedTurnStartedAt = turn.startedAt
+    this.store.save()
   }
 
   private stageEnding(link: StoredLinkedChat, turn: LinkedTurn): void {
@@ -917,7 +935,7 @@ export class DesktopLinkedChats {
         const { thread } = await project.connection.request<ThreadHeaderResult>('thread/read', { threadId: parent.threadId })
         if (!stillCurrent()) return false
         if (thread?.status !== 'archived') return true
-        this.remove(parent)
+        this.archive(parent)
       } catch (error) {
         if (!stillCurrent()) return false
         if (isThreadNotFound(error)) this.remove(parent)
@@ -939,6 +957,24 @@ export class DesktopLinkedChats {
   }
 
   private remove(ref: LinkedChatRef): void {
+    this.stopObserving(ref)
+    if (this.store.remove(ref)) this.onConnectionNeedsChanged?.()
+  }
+
+  private archive(ref: LinkedChatRef): void {
+    this.stopObserving(ref)
+    if (this.store.archive(ref)) this.onConnectionNeedsChanged?.()
+  }
+
+  private unarchive(ref: LinkedChatRef): void {
+    for (const link of this.store.unarchive(ref)) {
+      link.pending = link.pending.filter(report => report.status !== 'stopped' && report.wait === undefined)
+      this.observation(link).stoppedByArchive = true
+      this.track(link)
+    }
+  }
+
+  private stopObserving(ref: LinkedChatRef): void {
     const refKey = linkedChatRefKey(ref)
     for (const link of this.store.all()) {
       if (linkedChatRefKey(link.parent) === refKey || linkedChatRefKey(link.child) === refKey) {
@@ -947,7 +983,6 @@ export class DesktopLinkedChats {
     }
     this.clearCompletionBatch(ref)
     this.primary(ref.projectId)?.parentChecks.delete(refKey)
-    if (this.store.remove(ref)) this.onConnectionNeedsChanged?.()
   }
 }
 

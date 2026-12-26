@@ -1,4 +1,5 @@
 import { normalizeLocale, translate } from '../../shared/locales'
+import { isRemoteProjectKey } from '../../shared/workspaceProjectKey'
 import type { WorkspaceSwitchOptions } from '../../shared/workspaceProjects'
 import type { WorkspaceSetupModelListRequest, WorkspaceSetupRequest } from '../../shared/workspaceSetup'
 import { ensureDefaultChatWorkspace, isDefaultChatWorkspace } from '../defaultChatWorkspace'
@@ -17,6 +18,7 @@ import { beginWorkspaceThreadListRequest } from '../workspaceThreadCache'
 import { hideExternalProject } from './windowExternalProjects'
 import { startLocalProjectConnection } from './windowSecondaryConnections'
 import type { DesktopWindowRuntime } from './windowRuntime'
+import { observeLinkedChatNotification, openThreadProject } from './windowThreadProjects'
 import { resolveLocalUsageConnection } from './windowUsageStatistics'
 
 export async function removeLocalProject(ctx: DesktopWindowRuntime, workspacePath: string): Promise<void> {
@@ -171,13 +173,17 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     archiveThreadInWorkspace: async (workspacePath: string, threadId: string, connectionKey?: string) => {
       const id = threadId.trim()
       if (!id) throw new Error('A thread id is required to archive.')
-      const entry = connectionKey ? ctx.workspaceConnections.get(connectionKey) : ctx.getWorkspaceConnection(workspacePath)
+      const open = connectionKey ? ctx.workspaceConnections.get(connectionKey) : ctx.getWorkspaceConnection(workspacePath)
+      const entry = open?.connected || isRemoteProjectKey(connectionKey) ? open : await openThreadProject(ctx, {
+        id: connectionKey ?? ctx.localProjectId(workspacePath), name: workspacePath, path: workspacePath
+      })
       if (!entry || !entry.connected) {
         throw new Error('Workspace connection is not available for archiving.')
       }
       await entry.client.sendRequest('thread/archive', { threadId: id })
       if (ctx.workspaceConnections.get(entry.key) === entry) {
         ctx.applyWorkspaceThreadNotification(entry, 'thread/archived', { threadId: id })
+        observeLinkedChatNotification(ctx, entry, 'thread/archived', { threadId: id })
       }
     },
     getUsageConnection: () => resolveLocalUsageConnection(ctx),
@@ -200,6 +206,8 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     },
     onAppServerRequestCompleted: (client, method, params, result, requestGeneration) => {
       ctx.observeAppServerRequestCompletion(client, method, params, result, requestGeneration)
+      const unarchivedIn = method === 'thread/unarchive' ? ctx.findWorkspaceConnectionByClient(client) : undefined
+      if (unarchivedIn) observeLinkedChatNotification(ctx, unarchivedIn, 'thread/unarchived', params)
       ctx.getThreadTasks().observeUserRequest(method, params)
       ctx.app.toolConfirm.observeUserRequest(method, params)
     },

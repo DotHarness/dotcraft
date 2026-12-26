@@ -8,9 +8,12 @@ import { addToast } from '../../stores/toastStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import type { ForgePullSummary } from '../../../shared/forgeReferences'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
-import { sameWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
+import { isRemoteProjectKey, sameWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import type { ThreadSummary } from '../../types/thread'
+import { getWorkspaceArchiveThreads } from '../../utils/archiveWorkspaceThread'
+import { confirmThreadArchive, needsThreadTreeArchiveConfirmation } from '../../utils/confirmThreadArchive'
 import { formatRelativeTime } from '../../utils/relativeTime'
+import { performThreadArchive } from '../../utils/threadArchive'
 import { openThread } from '../sidebar/projectConnectionActions'
 import { projectIdentity } from '../sidebar/projectThreads'
 import { ThreadEntryDetailsContent } from '../sidebar/ThreadEntryDetails'
@@ -44,6 +47,30 @@ export function openFollowedChat(parentThreadId: string, chat: LinkedChatSummary
     .catch((error: unknown) => {
       addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
     })
+}
+
+export function canArchiveFollowedChat(chat: LinkedChatSummary): boolean {
+  return !isRemoteProjectKey(chat.projectId) || canShowFollowedChat(chat.projectId)
+}
+
+export async function archiveFollowedChat(chat: LinkedChatSummary, t: Translate, onArchiving?: () => void): Promise<void> {
+  const { projectId, threadId, workspacePath } = chat
+  const threads = getWorkspaceArchiveThreads(projectId, [])
+  const running = chat.status === 'running' || chat.status === 'waitingForInput' ||
+    needsThreadTreeArchiveConfirmation(threadId, threads)
+  const archived = await confirmThreadArchive(JSON.stringify([projectId, threadId]), running, t, () => {
+    onArchiving?.()
+    return performThreadArchive({
+      projectKey: projectId, threadId, threads, t,
+      archive: () => window.api.workspace.archiveThread(workspacePath, threadId, projectId),
+      unarchive: () => window.api.appServer.sendConnectionRequest(projectId, 'thread/unarchive', { threadId })
+    })
+  })
+  if (!archived) return
+  const { chats, release } = useSideChatStore.getState()
+  for (const open of chats.values()) {
+    if (open.followed?.projectId === projectId && open.threadId === threadId) release(open.key)
+  }
 }
 
 function useLastActiveAt(chat: LinkedChatSummary): string | undefined {

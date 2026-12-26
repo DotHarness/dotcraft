@@ -3,6 +3,7 @@ import { useUIStore } from '../stores/uiStore'
 import { addToast, removeToast, showToast } from '../stores/toastStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { filterPendingProjectArchives, useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
+import { refreshLinkedChats } from '../stores/linkedChatsStore'
 import { beginPendingThreadArchive, endPendingThreadArchive } from '../stores/pendingThreadArchives'
 import { beginThreadNavigation, isThreadNavigationCurrent } from '../stores/projectThreadNavigation'
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
@@ -58,6 +59,7 @@ export async function performThreadArchive({ projectKey, threadId, threads, arch
   const projectCaptured = projectRows.filter(thread => ids.has(thread.id))
 
   beginPendingThreadArchive(projectKey, threadId, ids)
+  refreshLinkedChats()
   if (ownsForeground()) {
     useThreadStore.setState({ threadList: before.threadList.filter(thread => !ids.has(thread.id)) })
     if (wasActive) {
@@ -110,12 +112,14 @@ export async function performThreadArchive({ projectKey, threadId, threads, arch
   let toastId: string
   const archived = Promise.resolve().then(archive).then(() => {
     endPendingThreadArchive(projectKey, threadId)
+    refreshLinkedChats()
     if (ownsForeground()) {
       for (const id of ids) useThreadStore.getState().removeThread(id)
     }
     return true
   }, error => {
     endPendingThreadArchive(projectKey, threadId)
+    refreshLinkedChats()
     removeToast(toastId)
     restore(false)
     addToast(t('threadArchive.toast.archiveFailed', { error: errorText(error) }), 'error')

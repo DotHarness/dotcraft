@@ -252,6 +252,57 @@ describe('following an existing chat', () => {
     expect(new DesktopLinkedChats(filePath).wasStopped(PARENT, CHILD)).toBe(false)
   })
 
+  it('puts a followed chat back when it is unarchived, without reporting the Turn archiving stopped', async () => {
+    const filePath = statePath()
+    const chats = new DesktopLinkedChats(filePath, undefined, undefined, IMMEDIATE)
+    const parent = appServer(PARENT)
+    const child = appServer(CHILD)
+    const reported = turn('first', 'completed', [agentMessage('First')], '2026-11-25T00:00:00Z')
+    child.state.turns = [reported]
+    chats.follow(PARENT, CHILD, reported)
+    chats.follow(PARENT, { ...CHILD, threadId: 'newer' })
+    chats.connected(parent.connection)
+    chats.connected(child.connection)
+    runtime(chats, child, { activeTurnId: 'stopped', running: true })
+    await settle()
+
+    chats.handleNotification(child.connection, 'thread/archived', { threadId: CHILD.threadId })
+    chats.handleNotification(child.connection, 'thread/archived', { threadId: CHILD.threadId })
+    expect(chats.find(PARENT, CHILD.threadId)).toBeUndefined()
+    expect(new DesktopLinkedChats(filePath).find(PARENT, CHILD.threadId)).toBeUndefined()
+
+    parent.notify.mockClear()
+    child.state.header.runtime = {}
+    child.state.turns = [turn('stopped', 'cancelled', undefined, '2026-11-25T00:01:00Z'), reported]
+    chats.handleNotification(child.connection, 'thread/unarchived', { threadId: CHILD.threadId })
+    await settle()
+    expect(chats.find(PARENT, CHILD.threadId)).toMatchObject({ followed: true, status: 'stopped' })
+    expect(new DesktopLinkedChats(filePath).find(PARENT, CHILD.threadId)).toMatchObject({ followed: true })
+    expect(parent.notify).not.toHaveBeenCalled()
+
+    child.state.turns = [turn('next', 'completed', [agentMessage('Next')], '2026-11-25T00:02:00Z')]
+    runtime(chats, child, { activeTurnId: 'next', running: true })
+    runtime(chats, child, { running: false })
+    await settle()
+    expect(parent.notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 'completed', result: 'Next' }))
+  })
+
+  it('does not follow a chat again after its deletion or its parent’s archive', async () => {
+    const { chats, parent, child } = await fixture()
+    chats.handleNotification(child.connection, 'thread/archived', { threadId: CHILD.threadId })
+    chats.handleNotification(parent.connection, 'thread/archived', { threadId: PARENT.threadId })
+    chats.handleNotification(child.connection, 'thread/unarchived', { threadId: CHILD.threadId })
+    expect(chats.list(PARENT)).toEqual([])
+    chats.handleNotification(parent.connection, 'thread/unarchived', { threadId: PARENT.threadId })
+    expect(chats.list(PARENT)).toEqual([])
+
+    chats.link(PARENT, CHILD)
+    chats.handleNotification(child.connection, 'thread/archived', { threadId: CHILD.threadId })
+    chats.handleNotification(child.connection, 'thread/deleted', { threadId: CHILD.threadId })
+    chats.handleNotification(child.connection, 'thread/unarchived', { threadId: CHILD.threadId })
+    expect(chats.list(PARENT)).toEqual([])
+  })
+
   it('blocks a report cycle through started and followed chats', () => {
     const chats = new DesktopLinkedChats(null)
     const third = { ...CHILD, threadId: 'third' }

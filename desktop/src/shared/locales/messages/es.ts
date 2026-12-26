@@ -3081,6 +3081,7 @@ export const MESSAGES_ES = {
   'conductor.preview.failedBody': 'Puede que el archivo ya no exista o que el servidor se haya detenido. Pide al chat que la recupere o inténtalo de nuevo.',
   'conductor.preview.chatFailed': 'No se pudo abrir este chat',
   'conductor.chatActions': 'Acciones del chat',
+  'conductor.archiveConnectFirst': 'Conecta primero este proyecto',
   'conductor.checkIn': 'Revisión',
   'conductor.relay.answered': 'Respondida',
   'featureGuides.worktrees.title': 'Chats en paralelo',
