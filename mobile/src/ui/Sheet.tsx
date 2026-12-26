@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
   Easing,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -9,10 +10,11 @@ import {
   View,
   type GestureResponderEvent,
 } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useI18n } from '../i18n'
-import { nativeDriver, PhoneButton, Txt } from './parts'
+import { PhoneButton, Txt } from './parts'
 import { metrics, type, useTheme } from './theme'
+import { useOpenProgress } from './useOpenProgress'
 
 const EXPAND = Easing.bezier(0.23, 1, 0.32, 1)
 const EXPAND_MS = 240
@@ -102,7 +104,7 @@ function SheetPanel({
       onLayout={({ nativeEvent }) => {
         if (mode === 'fit') natural.current = nativeEvent.layout.height
       }}
-      style={[{ transform: [{ translateY: drop }] }, mode === 'fit' ? (space > 0 ? { maxHeight: space * FIT_SHARE } : null) : { height }]}
+      style={[{ transform: [{ translateY: drop }] }, mode === 'fit' ? { maxHeight: space * FIT_SHARE } : { height }]}
     >
       <Animated.View
         accessibilityViewIsModal
@@ -152,27 +154,20 @@ export function SheetLayer({
 }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const [progress] = useState(() => new Animated.Value(0))
-  const [space, setSpace] = useState(0)
-  useEffect(() => {
-    if (!visible) {
-      progress.setValue(0)
-      return
-    }
-    Animated.timing(progress, { toValue: 1, duration: EXPAND_MS, easing: EXPAND, useNativeDriver: nativeDriver }).start()
-  }, [progress, visible])
+  const progress = useOpenProgress(visible, EXPAND_MS)
+  const { height } = useSafeAreaFrame()
   return (
     <Modal transparent visible={visible} animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <View style={styles.layer} onLayout={({ nativeEvent }) => setSpace(nativeEvent.layout.height)}>
+      <KeyboardAvoidingView behavior="padding" style={[styles.layer, { height }]}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlayScrim, opacity: progress }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} />
         </Animated.View>
         {visible ? (
-          <SheetPanel progress={progress} space={space} alert={alert} onClose={onClose}>
+          <SheetPanel progress={progress} space={height} alert={alert} onClose={onClose}>
             {children}
           </SheetPanel>
         ) : null}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }
@@ -229,7 +224,7 @@ export function ConfirmSheet({
 }
 
 const styles = StyleSheet.create({
-  layer: { flex: 1, justifyContent: 'flex-end' },
+  layer: { justifyContent: 'flex-end' },
   sheet: {
     flexShrink: 1,
     borderTopLeftRadius: metrics.heroRadius,

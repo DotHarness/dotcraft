@@ -6,8 +6,8 @@ import type { ProjectModels } from '../../core/state'
 import { effectiveSpeed, supportedSpeeds, type ApprovalPolicy, type ChatControls, type ReasoningValue, type Speed } from '../../core/threadConfig'
 import { useI18n, type I18n } from '../../i18n'
 import type { MessageId } from '../../i18n/messages/en'
-import { Icon, UltrafastGlyph, type IconName } from '../icons'
-import { PhoneButton, Spinner, Txt } from '../parts'
+import { Icon, UltrafastGlyph } from '../icons'
+import { Spinner, Txt } from '../parts'
 import { SheetHeader, SheetLayer } from '../Sheet'
 import { type, useTheme } from '../theme'
 
@@ -129,10 +129,10 @@ function ExpandRow({
   )
 }
 
-function useApply(onChange: (change: ControlChange) => Promise<void>) {
+export function useApply<T>(onChange: (change: T) => Promise<void>) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const apply = async (change: ControlChange) => {
+  const apply = async (change: T) => {
     setBusy(true)
     setFailed(false)
     try {
@@ -146,70 +146,6 @@ function useApply(onChange: (change: ControlChange) => Promise<void>) {
     }
   }
   return { busy, failed, apply }
-}
-
-const POLICY_ICON: Record<ApprovalPolicy, IconName> = { prompt: 'hand', autoApprove: 'triangleAlert' }
-
-function ApprovalSheet({
-  visible,
-  policy,
-  onClose,
-  onChange,
-}: {
-  visible: boolean
-  policy: ApprovalPolicy
-  onClose: () => void
-  onChange: (change: ControlChange) => Promise<void>
-}) {
-  const { t } = useI18n()
-  const { colors } = useTheme()
-  const [confirming, setConfirming] = useState(false)
-  const { busy, failed, apply } = useApply(onChange)
-  const close = () => {
-    setConfirming(false)
-    onClose()
-  }
-  const choose = async (next: ApprovalPolicy) => {
-    if (next === policy) return close()
-    if (next === 'autoApprove' && !confirming) return setConfirming(true)
-    if (await apply({ kind: 'approval', policy: next })) close()
-  }
-  if (confirming) {
-    return (
-      <SheetLayer visible={visible} onClose={close} alert>
-        <SheetHeader title={t('approval.fullAccess.warningTitle')} />
-        <Txt tone="secondary">{t('approval.fullAccess.warningBody')}</Txt>
-        {failed ? <Txt tone="error">{t('controls.failed')}</Txt> : null}
-        <View style={styles.decision}>
-          <PhoneButton variant="danger" loading={busy} onPress={() => void choose('autoApprove')}>
-            {t('approval.fullAccess.warningConfirm')}
-          </PhoneButton>
-          <PhoneButton variant="ghost" onPress={() => setConfirming(false)}>
-            {t('common.cancel')}
-          </PhoneButton>
-        </View>
-      </SheetLayer>
-    )
-  }
-  return (
-    <SheetLayer visible={visible} onClose={close}>
-      <SheetHeader title={t('approval.policy')} />
-      {failed ? <Txt tone="error">{t('controls.failed')}</Txt> : null}
-      <View accessibilityRole="radiogroup" style={styles.options}>
-        {(['prompt', 'autoApprove'] as const).map((option) => (
-          <OptionRow
-            key={option}
-            icon={<Icon name={POLICY_ICON[option]} size={18} color={colors.textSecondary} />}
-            label={t(option === 'prompt' ? 'approval.prompt.label' : 'approval.fullAccess.label')}
-            description={t(option === 'prompt' ? 'approval.prompt.description' : 'approval.fullAccess.description')}
-            selected={option === policy}
-            disabled={busy}
-            onPress={() => void choose(option)}
-          />
-        ))}
-      </View>
-    </SheetLayer>
-  )
 }
 
 function ModelSheet({
@@ -359,10 +295,8 @@ export function ComposerControls({
 }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const [sheet, setSheet] = useState<'approval' | 'model' | null>(null)
-  if (!models?.canConfigure) return null
-  const auto = controls.approvalPolicy === 'autoApprove'
-  const policyLabel = t(auto ? 'approval.fullAccess.label' : 'approval.prompt.label')
+  const [open, setOpen] = useState(false)
+  if (!models?.canConfigure || !models.canListModels) return null
   const current = catalogItem(models, controls.providerId, controls.model)
   const speed = effectiveSpeed(controls.speed, supportedSpeeds(current))
   const effort = controls.reasoning === 'default' ? current?.reasoning?.defaultEffort : controls.reasoning
@@ -372,47 +306,32 @@ export function ComposerControls({
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${t('approval.policy')}: ${policyLabel}`}
-        onPress={() => setSheet('approval')}
-        hitSlop={4}
-        style={({ pressed }) => [styles.round, pressed && { backgroundColor: colors.roundFill }]}
+        accessibilityLabel={speed === 'standard' ? modelAccessibilityLabel : `${modelAccessibilityLabel}, ${t(`speed.${speed}`)}`}
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.chip, pressed && { backgroundColor: colors.roundFill }]}
       >
-        <Icon name={POLICY_ICON[controls.approvalPolicy]} size={20} color={auto ? colors.warning : colors.textSecondary} />
+        {speed === 'fast' ? <Icon name="zap" size={14} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={1.5} /> : null}
+        {speed === 'ultrafast' ? <UltrafastGlyph size={14} color={colors.textPrimary} strokeWidth={1.5} /> : null}
+        <Text numberOfLines={1} style={[type.body, styles.chipModel, { color: colors.textPrimary }]}>
+          {modelLabel}
+        </Text>
+        {effort && current?.reasoning ? (
+          <Text style={[type.body, { color: colors.textSecondary }]}>{effortLabel(t, effort)}</Text>
+        ) : null}
       </Pressable>
-      {models.canListModels ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={speed === 'standard' ? modelAccessibilityLabel : `${modelAccessibilityLabel}, ${t(`speed.${speed}`)}`}
-          onPress={() => setSheet('model')}
-          style={({ pressed }) => [styles.chip, pressed && { backgroundColor: colors.roundFill }]}
-        >
-          {speed === 'fast' ? <Icon name="zap" size={14} color={colors.textPrimary} fill={colors.textPrimary} strokeWidth={1.5} /> : null}
-          {speed === 'ultrafast' ? <UltrafastGlyph size={14} color={colors.textPrimary} strokeWidth={1.5} /> : null}
-          <Text numberOfLines={1} style={[type.body, styles.chipModel, { color: colors.textPrimary }]}>
-            {modelLabel}
-          </Text>
-          {effort && current?.reasoning ? (
-            <Text style={[type.body, { color: colors.textSecondary }]}>{effortLabel(t, effort)}</Text>
-          ) : null}
-        </Pressable>
-      ) : null}
-      <ApprovalSheet visible={sheet === 'approval'} policy={controls.approvalPolicy} onClose={() => setSheet(null)} onChange={onChange} />
-      {models.canListModels ? (
-        <ModelSheet
-          visible={sheet === 'model'}
-          projectId={projectId}
-          controls={controls}
-          models={models}
-          onClose={() => setSheet(null)}
-          onChange={onChange}
-        />
-      ) : null}
+      <ModelSheet
+        visible={open}
+        projectId={projectId}
+        controls={controls}
+        models={models}
+        onClose={() => setOpen(false)}
+        onChange={onChange}
+      />
     </>
   )
 }
 
 const styles = StyleSheet.create({
-  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   chip: {
     marginLeft: 'auto',
     flexShrink: 1,
@@ -434,6 +353,5 @@ const styles = StyleSheet.create({
   rowLabel: { flexShrink: 0 },
   rowValue: { flex: 1, minWidth: 0, textAlign: 'right' },
   choices: { marginLeft: 8, paddingLeft: 4, borderLeftWidth: 1 },
-  decision: { gap: 8, marginTop: 4 },
   disabled: { opacity: 0.45 },
 })

@@ -1,16 +1,15 @@
 import * as Clipboard from 'expo-clipboard'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Animated, Modal, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { windowSpan, type ProviderUsage } from '../../core/accountUsage'
 import { compactCount, type ContextUsage } from '../../core/contextUsage'
 import { useI18n } from '../../i18n'
 import { Icon } from '../icons'
-import { nativeDriver, Txt } from '../parts'
+import { Txt } from '../parts'
 import { metrics, useTheme } from '../theme'
+import { useOpenProgress } from '../useOpenProgress'
 import { BAR_HEIGHT } from './ChatBar'
-
-const OPEN = Easing.bezier(0.23, 1, 0.32, 1)
 
 function Row({ label, value, action }: { label: string; value: string; action?: ReactNode }) {
   return (
@@ -61,14 +60,7 @@ export function StatusPopover({
   const { t, dateTime, formatCurrency } = useI18n()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const [progress] = useState(() => new Animated.Value(0))
-  useEffect(() => {
-    if (!visible) {
-      progress.setValue(0)
-      return
-    }
-    Animated.timing(progress, { toValue: 1, duration: 180, easing: OPEN, useNativeDriver: nativeDriver }).start()
-  }, [progress, visible])
+  const progress = useOpenProgress(visible, 180)
   const windows = usage?.windows ?? []
   const balances = usage?.balances ?? []
   const insufficientBalance = usage?.limitReachedKind === 'balance'

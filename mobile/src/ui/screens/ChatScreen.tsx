@@ -259,6 +259,8 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
                 references={references}
                 planMode={planMode}
                 onPlanMode={(on) => session.setMode(key, on ? 'plan' : 'agent')}
+                approvalPolicy={models?.canConfigure ? controls.approvalPolicy : null}
+                onApprovalPolicy={(policy) => change({ kind: 'approval', policy })}
                 onCompact={canCompact ? () => session.compact(key) : undefined}
                 controls={<ComposerControls projectId={projectId} controls={controls} models={models} onChange={change} />}
                 onSend={(draft) => session.send(key, draft)}

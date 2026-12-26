@@ -242,6 +242,7 @@ export function NewChatPane({
     model: choices.controls.model ?? defaultModel(models, providerId),
     approvalPolicy: choices.touched.approval ? choices.controls.approvalPolicy : (models?.approvalDefault ?? 'prompt'),
   }
+  const change = (next: ControlChange) => setChoices((previous) => chosen(previous, next))
   const starting = sending ? !project.running : needsStart || phase === 'starting'
   const cantStart = failed || phase === 'cantStart'
 
@@ -300,12 +301,14 @@ export function NewChatPane({
             references={references}
             planMode={planMode}
             onPlanMode={async (on) => setPlanMode(on)}
+            approvalPolicy={models?.canConfigure ? controls.approvalPolicy : null}
+            onApprovalPolicy={async (policy) => change({ kind: 'approval', policy })}
             controls={
               <ComposerControls
                 projectId={projectId}
                 controls={controls}
                 models={models}
-                onChange={async (change) => setChoices((previous) => chosen(previous, change))}
+                onChange={async (next) => change(next)}
               />
             }
             onSend={send}

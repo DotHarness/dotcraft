@@ -5,6 +5,7 @@ import { fuzzyFilter } from '../../core/fuzzyMatch'
 import type { DictationError } from '../../core/dictation'
 import type { CompactionResult } from '../../core/projectConnection'
 import { spokenLanguage } from '../../core/spokenLanguage'
+import type { ApprovalPolicy } from '../../core/threadConfig'
 import type { Transcriber } from '../../core/transcribers'
 import {
   chooseEntry,
@@ -27,6 +28,7 @@ import { Icon, StopGlyph } from '../icons'
 import { Spinner, Txt } from '../parts'
 import { type, useTheme } from '../theme'
 import { AddMenu } from './AddMenu'
+import { ApprovalSheet } from './ApprovalSheet'
 import { ComposerAttachments } from './ComposerAttachments'
 import { DictationControls } from './DictationControls'
 import { ReferencePicker, type ComposerAction } from './ReferencePicker'
@@ -86,6 +88,8 @@ export function Composer({
   references,
   planMode,
   onPlanMode,
+  approvalPolicy,
+  onApprovalPolicy,
   onCompact,
   onSend,
   onStop,
@@ -105,6 +109,8 @@ export function Composer({
   references: ReferenceEntry[]
   planMode: boolean
   onPlanMode: (on: boolean) => Promise<void>
+  approvalPolicy: ApprovalPolicy | null
+  onApprovalPolicy: (policy: ApprovalPolicy) => Promise<void>
   onCompact?: () => Promise<CompactionResult>
   onSend: (draft: MessageDraft) => Promise<void>
   onStop: () => void
@@ -118,6 +124,7 @@ export function Composer({
   const [notice, setNotice] = useState<{ text: string; retry: boolean } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [choosingService, setChoosingService] = useState(false)
+  const [choosingPolicy, setChoosingPolicy] = useState(false)
   const { dictation } = voice
   const current = useSyncExternalStore(dictation.subscribe, dictation.getState)
   const awaitingConnection = current.phase === 'failed' && current.error === 'network' && !voice.connected
@@ -432,11 +439,19 @@ export function Composer({
         canAttachFiles={canAttachFiles}
         canPlan={canPlan}
         planMode={planMode}
+        approvalPolicy={approvalPolicy}
         onClose={() => setMenuOpen(false)}
         onPhoto={() => void addPhotos()}
         onFile={() => void addFile()}
         onPlanMode={(on) => void switchPlan(on)}
+        onApprovalPolicy={() => {
+          setMenuOpen(false)
+          setChoosingPolicy(true)
+        }}
       />
+      {approvalPolicy ? (
+        <ApprovalSheet visible={choosingPolicy} policy={approvalPolicy} onClose={() => setChoosingPolicy(false)} onChange={onApprovalPolicy} />
+      ) : null}
       <TranscriberSheet
         visible={choosingService}
         transcribers={voice.transcribers}
