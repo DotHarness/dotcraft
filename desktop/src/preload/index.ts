@@ -214,6 +214,7 @@ import type {
   WorkspaceSetupSignInResult,
   WorkspaceStatusPayload
 } from '../shared/workspaceSetup'
+import type { ModelServiceConnectRequest, ModelServiceResult } from '../shared/modelService'
 export type * from '../shared/workspaceSetup'
 import type { OpenNewWindowOptions, WorkspaceProjectsPayload, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
 import type { OpenInTargetRequest, OpenTargetInfo, OpenTargetPreferences } from '../shared/openTargets'
@@ -1017,6 +1018,18 @@ const api = {
     },
     fetch(request: import('@dotcraft/plugin').DesktopPluginHttpRequest): Promise<import('@dotcraft/plugin').DesktopPluginHttpResponse> {
       return ipcRenderer.invoke('desktop-plugin:fetch', request)
+    }
+  },
+
+  modelService: {
+    get(): Promise<ModelServiceResult> {
+      return ipcRenderer.invoke('model-service:get')
+    },
+    connect(request: ModelServiceConnectRequest): Promise<ModelServiceResult> {
+      return ipcRenderer.invoke('model-service:connect', request)
+    },
+    disconnect(id: string): Promise<ModelServiceResult> {
+      return ipcRenderer.invoke('model-service:disconnect', id)
     }
   },
 

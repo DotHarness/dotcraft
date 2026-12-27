@@ -1,11 +1,13 @@
 import type { ModelPreference } from '../../../shared/modelPreference'
-import type { WorkspaceSetupModelListResult } from '../../../preload/api.d'
+import type { WorkspaceSetupModelListResult, WorkspaceSetupProviderSummary } from '../../../preload/api.d'
 import { useT } from '../../contexts/LocaleContext'
 import type { ModelCatalogItem } from '../../stores/modelCatalogStore'
 import { PreferenceModelPicker } from '../conversation/PreferenceModelPicker'
 import { Button } from '../ui/Button'
 import type { ProviderMarkKind } from '../ui/ProviderMark'
 import { ProviderPresetMark } from '../settings/providers/ProviderPresetMark'
+import { providerPresetMark } from '../settings/providers/providerPresets'
+import { Select } from '../ui/Select'
 import type { SetupSignInState } from './SetupAccessSection'
 
 export interface SetupModelCatalog {
@@ -16,6 +18,7 @@ export interface SetupModelCatalog {
 
 export function SetupModelSection({
   providerName,
+  providerChoice,
   catalog,
   preference,
   savedNeedsSignIn,
@@ -26,6 +29,7 @@ export function SetupModelSection({
   onPreference
 }: {
   providerName: string
+  providerChoice?: { providers: WorkspaceSetupProviderSummary[]; value: string; onChange(providerId: string): void }
   catalog: SetupModelCatalog
   preference: ModelPreference
   savedNeedsSignIn: boolean
@@ -57,6 +61,24 @@ export function SetupModelSection({
         </div>
       )}
       <div className="workspace-setup__group">
+        {providerChoice && (
+          <div className="workspace-setup__row workspace-setup__row--field">
+            <div className="workspace-setup__row-text">
+              <span className="workspace-setup__row-title">{t('providerPreset.provider')}</span>
+            </div>
+            <Select
+              value={providerChoice.value}
+              ariaLabel={t('providerPreset.provider')}
+              style={{ width: '100%' }}
+              options={providerChoice.providers.map((provider) => ({
+                value: provider.id,
+                label: provider.displayName,
+                icon: <ProviderPresetMark mark={providerPresetMark(provider)} size={15} />
+              }))}
+              onValueChange={providerChoice.onChange}
+            />
+          </div>
+        )}
         <div className="workspace-setup__row workspace-setup__row--field">
           <div className="workspace-setup__row-text">
             <label className="workspace-setup__row-title" htmlFor="workspace-setup-model">{t('setupWizard.model.model')}</label>

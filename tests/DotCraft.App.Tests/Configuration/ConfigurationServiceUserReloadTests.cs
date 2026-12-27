@@ -70,6 +70,38 @@ public sealed class ConfigurationServiceUserReloadTests
     }
 
     [Fact]
+    public async Task ModelServiceStoredByAnotherRuntime_IsConnectedAndDisconnected()
+    {
+        const string connection = """{ "Endpoint": "https://models.example", "Token": "client" }""";
+        using var a = new ConfigurationServiceFixture();
+        var b = OtherWorkspace(a, workspace: null);
+        var applied = new List<string?>();
+        b.Service.RegisterSubsystemHandler(ConfigurationSubsystems.ModelService, (_, _) =>
+        {
+            applied.Add(b.Monitor.Current.ModelService?.Token);
+            return Task.CompletedTask;
+        });
+        var service = new AppConfig.ModelProviderConfig { IsRemote = true };
+        b.Monitor.Current.SetRemoteProviders(new Dictionary<string, AppConfig.ModelProviderConfig> { ["team:shared"] = service });
+
+        await a.WriteAsync("ModelService", connection);
+        await a.WriteAsync("Providers.local", """{ "ApiKey": "sk-local" }""");
+        await b.Service.ReloadUserLayerAsync();
+        Assert.Same(service, b.Monitor.Current.Providers["team:shared"]);
+        Assert.Contains("local", b.Monitor.Current.Providers.Keys);
+
+        await a.WriteAsync("ModelService", null);
+        await b.Service.ReloadUserLayerAsync();
+        Assert.Equal(["client", null], applied);
+
+        var hosted = new AppConfig.ModelServiceConfig { Endpoint = "https://host.example", Token = "host", IsHostSupplied = true };
+        b.Monitor.Current.ModelService = hosted;
+        await a.WriteAsync("ModelService", connection);
+        await b.Service.ReloadUserLayerAsync();
+        Assert.Same(hosted, b.Monitor.Current.ModelService);
+    }
+
+    [Fact]
     public async Task LocalWrite_FirstAppliesThePendingUserLayerChange()
     {
         using var a = new ConfigurationServiceFixture();

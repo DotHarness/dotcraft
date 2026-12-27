@@ -1,5 +1,6 @@
 import type { CSSProperties, JSX } from 'react'
 import { useT } from '../../../contexts/LocaleContext'
+import { ProviderName } from '../../ui/ProviderName'
 import type { ProviderInfoWire } from '../providerInfo'
 import { findProvider } from '../panels/subAgentModels/subAgentModels'
 import { SettingsSelect, type SettingsSelectOption } from '../ui/SettingsSelect'
@@ -35,7 +36,7 @@ export function ProviderSelect({
     const ready = !unsupportedProtocol && (!requireReady || providerUsable(provider))
     return {
       value: provider.id,
-      label: provider.displayName,
+      label: <ProviderName name={provider.displayName} serviceName={provider.serviceName} />,
       icon: <ProviderPresetMark mark={providerPresetMark(provider)} pluginId={provider.pluginId} size={15} />,
       disabled: !ready,
       description: unsupportedProtocol

@@ -115,7 +115,19 @@ DOTCRAFT_PROVIDER=openai
 DOTCRAFT_MODEL=your-model-id
 ```
 
-每个 Runtime 的工作区和配置卷与模型服务的 `state` 目录分开挂载。Desktop 可以选择所连接 Runtime 的模型，提供商配置和登录在模型服务端管理。
+每个 Runtime 的工作区和配置卷与模型服务的 `state` 目录分开挂载。Desktop 可以选择所连接 Runtime 的模型。共享提供商的配置和登录在模型服务端修改。
+
+## 在自己的电脑上使用
+
+为每个人创建一份客户端凭据，然后在 DotCraft Desktop 中连接：
+
+1. 打开**设置 → 模型提供商 → 服务商**，选择**新建提供商**。
+2. 选择**模型服务**。
+3. 填写服务地址（例如 `http://model-host:8090/model-service/`）和凭据，然后选择**连接**。
+
+服务提供的模型会与自己的提供商一起列出，每个对话使用为它选择的提供商。在新电脑上，可以直接在首次设置中选择**模型服务**。
+
+插件也可以为用户完成连接，参见[连接模型服务](../extend/desktop-extension-api.md#连接模型服务)。
 
 ## 管理访问
 

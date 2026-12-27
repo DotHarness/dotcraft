@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX, MouseEvent as ReactMouseEvent } from 'react'
+import type { CSSProperties, JSX, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 
 export type SecondaryMenu = 'provider' | 'model' | 'speed'
@@ -17,7 +17,7 @@ export function MainMenuRow({
   onClick
 }: {
   label: string
-  value: string
+  value: ReactNode
   highlighted: boolean
   submenu: SecondaryMenu
   onHover: (event: ReactMouseEvent<HTMLButtonElement>) => void
@@ -54,7 +54,7 @@ export function OptionRow({
 }: {
   selected: boolean
   highlighted: boolean
-  label: string
+  label: ReactNode
   description?: string
   onHover?: () => void
   onSelect?: () => void
@@ -132,9 +132,9 @@ const trailingSlotStyle: CSSProperties = {
 function mainMenuRowStyle(highlighted: boolean): CSSProperties {
   return {
     display: 'grid',
-    gridTemplateColumns: 'minmax(82px, 1fr) minmax(0, 110px) 32px',
+    gridTemplateColumns: 'auto minmax(0, 1fr) 32px',
     alignItems: 'center',
-    gap: 0,
+    columnGap: 12,
     width: '100%',
     minHeight: '40px',
     padding: '0 4px 0 9px',

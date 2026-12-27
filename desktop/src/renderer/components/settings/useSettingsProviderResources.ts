@@ -4,6 +4,7 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { useProvidersStore } from '../../stores/providersStore'
 import { useWorkspaceResourcesStore } from '../../stores/providerConnectionScope'
 import { requestWorkspaceResource, workspaceResourceKey, type WorkspaceResourceScope } from '../../stores/workspaceResourceScope'
+import { readModelServiceInfo } from '../../utils/modelServiceInfo'
 import { normalizeProviderList } from './providerInfo'
 
 export function isSettingsResourceScopeCurrent(scope: WorkspaceResourceScope): boolean {
@@ -30,6 +31,7 @@ export function useSettingsProviderResources(enabled: boolean) {
   const backendRequest = useRef<{ key: string; promise: Promise<void> } | null>(null)
   const issued = useRef(0)
   const providers = useMemo(() => scope ? normalizeProviderList(listResult) : [], [listResult, scope])
+  const modelService = useMemo(() => scope ? readModelServiceInfo(listResult) : null, [listResult, scope])
   const key = scope ? workspaceResourceKey(scope) : null
 
   const reloadBackends = useCallback((): Promise<void> => {
@@ -72,7 +74,7 @@ export function useSettingsProviderResources(enabled: boolean) {
 
   return {
     providers,
-    providersManagedRemotely: scope != null && (listResult as { managedBy?: string } | null)?.managedBy === 'modelService',
+    modelService,
     providersLoading: scope != null && (status === 'idle' || status === 'loading'),
     providersReady: scope != null && status === 'ready',
     providerError: scope ? error : null,

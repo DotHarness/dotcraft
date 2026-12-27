@@ -194,54 +194,102 @@ public sealed class ConfigurationServiceProviderTests
     }
 
     [Fact]
-    public async Task RemoteModelService_RejectsProviderEditsAndKeepsTheServiceProviders()
+    public async Task ModelService_ProviderEditsApplyBesideTheServiceProvidersAndAreNeverStoredWithThem()
     {
         using var fixture = Create(user: """{ "Providers": { "local": { "ApiKey": "sk-local" } } }""");
-        var managed = ManageRemotely(fixture);
-        var before = File.ReadAllBytes(fixture.UserPath);
+        var service = Connect(fixture, "team:shared");
 
-        var error = await Assert.ThrowsAsync<ConfigWriteException>(() => fixture.WriteAsync("Providers.p1", "{}"));
-        Assert.Equal(ConfigWriteErrorCode.ConfigValidationError, error.Code);
-        Assert.Contains("model service", error.Message);
-        await Assert.ThrowsAsync<ConfigWriteException>(() => fixture.Service.ReplaceLayerAsync(
-            ConfigLayerType.User,
-            (JsonObject)JsonNode.Parse("""{ "Providers": {} }""")!,
-            "dashboard"));
-        Assert.Equal(before, File.ReadAllBytes(fixture.UserPath));
-
-        await fixture.WriteAsync("ProviderId", "\"managed\"");
+        await fixture.WriteAsync("Providers.p1", """{ "ApiKey": "sk-p1" }""");
+        await fixture.WriteAsync("ProviderId", "\"TEAM:shared\"");
         await fixture.WriteAsync("InstantInterruptEnabled", "false", filePath: fixture.WorkspacePath);
 
-        Assert.Same(managed, Assert.Single(fixture.Monitor.Current.Providers).Value);
-        Assert.Equal("managed", fixture.Monitor.Current.ProviderId);
-        Assert.DoesNotContain(fixture.Events, change => change.Regions.Contains("Providers"));
-    }
-
-    [Fact]
-    public async Task RemoteModelService_SelectionMustNameAServiceManagedProvider()
-    {
-        using var fixture = Create(user: """{ "Providers": { "local": { "ApiKey": "sk-local" } } }""", workspace: "{}");
-        ManageRemotely(fixture);
-        var before = File.ReadAllBytes(fixture.WorkspacePath);
-
-        var error = await Assert.ThrowsAsync<ConfigWriteException>(() => fixture.WriteAsync("ProviderId", "\"local\""));
-
+        var runtime = fixture.Monitor.Current;
+        Assert.Equal(["local", "p1", "team:shared"], runtime.Providers.Keys.Order());
+        Assert.Same(service, runtime.Providers["team:shared"]);
+        Assert.Equal("TEAM:shared", runtime.ProviderId);
+        var stored = ConfigurationServiceFixture.ReadFile(fixture.UserPath)["Providers"]!.AsObject();
+        Assert.Equal(["local", "p1"], stored.Select(pair => pair.Key).Order());
+        var error = await Assert.ThrowsAsync<ConfigWriteException>(() => fixture.WriteAsync("ProviderId", "\"team:other\""));
         Assert.Equal(ConfigWriteErrorCode.ConfigValidationError, error.Code);
-        Assert.Equal(before, File.ReadAllBytes(fixture.WorkspacePath));
-        await fixture.WriteAsync("ProviderId", "\"MANAGED\"");
-        Assert.Equal("MANAGED", fixture.Monitor.Current.ProviderId);
     }
 
     [Fact]
-    public async Task RemoteModelService_PreviousConfigurationThatFailsToBuild_DoesNotReplaceTheServiceProviders()
+    public async Task ModelService_ServiceProviderReplacesALocalOneWithTheSameIdUntilItIsGone()
+    {
+        using var fixture = Create(user: """{ "Providers": { "shared": { "ApiKey": "sk-old" } } }""");
+        var service = Connect(fixture, "shared");
+
+        await fixture.WriteAsync("Providers.shared.ApiKey", "\"sk-new\"");
+        Assert.Same(service, Assert.Single(fixture.Monitor.Current.Providers).Value);
+
+        fixture.Monitor.Current.SetRemoteProviders(new Dictionary<string, AppConfig.ModelProviderConfig>());
+        Assert.Equal("sk-new", Assert.Single(fixture.Monitor.Current.Providers).Value.ApiKey);
+    }
+
+    [Fact]
+    public async Task ModelService_PreviousConfigurationThatFailsToBuild_KeepsTheServiceProviders()
     {
         using var fixture = Create();
-        var managed = ManageRemotely(fixture);
+        var service = Connect(fixture, "team:shared");
+        fixture.Monitor.Current.ModelService!.IsHostSupplied = true;
         ConfigurationServiceFixture.WriteFile(fixture.WorkspacePath, """{ "InstantInterruptEnabled": "yes" }""");
 
         await fixture.WriteAsync("InstantInterruptEnabled", "false", filePath: fixture.WorkspacePath);
 
-        Assert.Same(managed, Assert.Single(fixture.Monitor.Current.Providers).Value);
+        Assert.Same(service, Assert.Single(fixture.Monitor.Current.Providers).Value);
+        Assert.NotNull(fixture.Monitor.Current.ModelService);
+        Assert.DoesNotContain(fixture.Events, change => change.Regions.Contains(ConfigChangeRegions.ProviderRegistry));
+    }
+
+    [Fact]
+    public async Task ModelService_IsUserOnlyMaskedAndAppliedOnlyWhenTheHostSuppliesNoConnection()
+    {
+        const string connection = """{ "Id": "team", "Endpoint": "https://models.example", "Token": "client-secret" }""";
+        using var fixture = Create(workspace: """{ "ModelService": { "Endpoint": "https://project.example", "Token": "project" } }""");
+        Assert.Null(fixture.Monitor.Current.ModelService);
+        await Assert.ThrowsAsync<ConfigWriteException>(() =>
+            fixture.WriteAsync("ModelService", connection, filePath: fixture.WorkspacePath));
+
+        await fixture.WriteAsync("ModelService", connection);
+        Assert.Equal("https://models.example", fixture.Monitor.Current.ModelService!.Endpoint);
+        Assert.Equal("***", fixture.Service.Read().Config["ModelService"]!["Token"]!.GetValue<string>());
+
+        await fixture.WriteAsync("ModelService", null);
+        Assert.Null(fixture.Monitor.Current.ModelService);
+
+        var hosted = new AppConfig.ModelServiceConfig { Endpoint = "https://host.example", Token = "host", IsHostSupplied = true };
+        fixture.Monitor.Current.ModelService = hosted;
+        await fixture.WriteAsync("ModelService", connection);
+        Assert.Same(hosted, fixture.Monitor.Current.ModelService);
+    }
+
+    [Fact]
+    public async Task ModelService_ChangedTokenReachesTheConnectionWithoutRebuildingThreadAgents()
+    {
+        using var fixture = Create(user: """{ "ModelService": { "Endpoint": "https://models.example", "Token": "first" } }""");
+        var refreshed = new List<string>();
+        fixture.Service.RegisterSubsystemHandler(ConfigurationSubsystems.ThreadAgents, (_, _) => { refreshed.Add("agents"); return Task.CompletedTask; });
+        fixture.Service.RegisterSubsystemHandler(ConfigurationSubsystems.ModelService, (_, _) => { refreshed.Add("connection"); return Task.CompletedTask; });
+
+        await fixture.WriteAsync("ModelService.Token", "\"second\"");
+
+        Assert.Equal("second", fixture.Monitor.Current.ModelService!.Token);
+        Assert.Equal(["connection"], refreshed);
+        Assert.DoesNotContain(ConfigChangeRegions.ProviderRegistry, Assert.Single(fixture.Events).Regions);
+    }
+
+    [Theory]
+    [InlineData("""{ "Endpoint": "models.example", "Token": "t" }""")]
+    [InlineData("""{ "Endpoint": "ftp://models.example", "Token": "t" }""")]
+    [InlineData("""{ "Endpoint": "https://models.example", "Token": " " }""")]
+    [InlineData("""{ "Id": "a:b", "Endpoint": "https://models.example", "Token": "t" }""")]
+    public async Task ModelService_RejectsAnUnusableConnection(string connection)
+    {
+        using var fixture = Create();
+
+        await Assert.ThrowsAsync<ConfigWriteException>(() => fixture.WriteAsync("ModelService", connection));
+
+        Assert.Null(fixture.Monitor.Current.ModelService);
     }
 
     private static ConfigurationServiceFixture Create(string? user = null, string? workspace = null)
@@ -251,11 +299,11 @@ public sealed class ConfigurationServiceProviderTests
         return fixture;
     }
 
-    private static AppConfig.ModelProviderConfig ManageRemotely(ConfigurationServiceFixture fixture)
+    private static AppConfig.ModelProviderConfig Connect(ConfigurationServiceFixture fixture, string providerId)
     {
-        var managed = new AppConfig.ModelProviderConfig { Protocol = ModelProviderProtocols.OpenAIResponses };
+        var provider = new AppConfig.ModelProviderConfig { IsRemote = true, Protocol = ModelProviderProtocols.OpenAIResponses };
         fixture.Monitor.Current.ModelService = new AppConfig.ModelServiceConfig { Endpoint = "https://models.example", Token = "client" };
-        fixture.Monitor.Current.Providers = new(StringComparer.OrdinalIgnoreCase) { ["managed"] = managed };
-        return managed;
+        fixture.Monitor.Current.SetRemoteProviders(new Dictionary<string, AppConfig.ModelProviderConfig> { [providerId] = provider });
+        return provider;
     }
 }

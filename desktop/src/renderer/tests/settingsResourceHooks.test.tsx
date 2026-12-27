@@ -22,9 +22,9 @@ function deferred<T>() {
 beforeEach(() => {
   sendRequest.mockReset().mockImplementation(async (method: string) => {
     if (method === 'provider/list') return {
-      managedBy: 'modelService',
-      providers: [{ id: 'provider', displayName: 'Provider', protocol: 'openai', hasApiKey: true,
-        endPoint: 'https://example.test', isAuthenticated: true }]
+      providers: [{ id: 'provider', managedBy: 'modelService', displayName: 'Provider', protocol: 'openai', hasApiKey: true,
+        endPoint: 'https://example.test', isAuthenticated: true }],
+      modelService: { id: 'team', endpoint: 'https://models.example', status: 'unavailable' }
     }
     if (method === 'model/list') return { success: true, providerId: 'provider', models: [{ id: 'model' }] }
     return { backends: [] }
@@ -52,7 +52,7 @@ it('does not read settings resources until a foreground scope is ready', async (
     expect(hook.result.current.providers.providersReady).toBe(true)
     expect(hook.result.current.models.providerModelCatalog.map((model) => model.id)).toEqual(['model'])
   })
-  expect(hook.result.current.providers.providersManagedRemotely).toBe(true)
+  expect(hook.result.current.providers.modelService).toMatchObject({ id: 'team', state: 'unavailable' })
   expect(hook.result.current.providers.providers[0]).toMatchObject({
     hasApiKey: true, isAuthenticated: true, endPoint: 'https://example.test'
   })

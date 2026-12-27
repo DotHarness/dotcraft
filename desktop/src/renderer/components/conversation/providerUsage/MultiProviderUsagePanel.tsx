@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import { useT } from '../../../contexts/LocaleContext'
 import type { ProviderSummary, ProviderUsageSnapshot } from '../../../stores/providersStore'
+import { providerLabel } from '../../../utils/modelServiceInfo'
 import { ProviderMark, type ProviderMarkKind } from '../../ui/ProviderMark'
 import { providerPresetMark } from '../../settings/providers/providerPresets'
 import { PluginUsageIcon } from '../PluginUsageIcon'
@@ -27,7 +28,7 @@ export function UsageProviderMark({ provider, usage, size }: { provider: Provide
 }
 
 export function usageProviderTitle(provider: ProviderSummary, t: (key: string) => string): string {
-  return provider.authMethod === 'chatgptOAuth' ? t('composer.chatgptUsage.title') : provider.displayName
+  return provider.authMethod === 'chatgptOAuth' ? t('composer.chatgptUsage.title') : providerLabel(provider)
 }
 
 export function CompactReading({ reading }: { reading: UsageReading }): JSX.Element {

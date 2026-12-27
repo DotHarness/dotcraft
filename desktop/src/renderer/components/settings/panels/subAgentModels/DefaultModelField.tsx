@@ -179,7 +179,7 @@ export function DefaultModelField({
               name: troubleProvider?.displayName ?? current.providerId,
               provider: troubleProvider?.displayName ?? current.providerId
             })}
-            action={troubleProvider && onEditProvider
+            action={troubleProvider && troubleProvider.managedBy !== 'modelService' && onEditProvider
               ? { label: t('settings.llm.subAgentModels.setUpProvider'), run: () => onEditProvider(troubleProvider) }
               : undefined}
           />

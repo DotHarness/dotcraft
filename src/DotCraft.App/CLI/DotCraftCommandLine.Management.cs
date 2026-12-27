@@ -235,6 +235,29 @@ public static partial class DotCraftCommandLine
         return command;
     }
 
+    private static Command CreateModelConnectionCommand()
+    {
+        var group = new Command("model-connection", "Manage this computer's model service connection as JSON.") { Hidden = true };
+        var get = new Command("get", "Show the connection and its state.");
+        get.SetAction((parsed, ct) => ModelConnectionCliRunner.GetAsync(
+            HubPaths.ForCurrentUser(), parsed.InvocationConfiguration.Output, ct));
+        var connect = new Command("connect", "Check and save the connection read from standard input.");
+        connect.SetAction(async (parsed, ct) =>
+        {
+            using var input = new StreamReader(Console.OpenStandardInput());
+            return await ModelConnectionCliRunner.ConnectAsync(
+                HubPaths.ForCurrentUser(), input, parsed.InvocationConfiguration.Output, ct);
+        });
+        var id = new Argument<string>("id");
+        var disconnect = new Command("disconnect", "Remove the connection with this id.") { id };
+        disconnect.SetAction((parsed, _) => ModelConnectionCliRunner.DisconnectAsync(
+            HubPaths.ForCurrentUser(), parsed.GetRequiredValue(id), parsed.InvocationConfiguration.Output));
+        group.Subcommands.Add(get);
+        group.Subcommands.Add(connect);
+        group.Subcommands.Add(disconnect);
+        return group;
+    }
+
     private static Command CreateScriptWorkerCommand()
     {
         var kind = RequiredArgument("kind", "Script worker kind.");

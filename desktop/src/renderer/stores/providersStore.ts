@@ -1,9 +1,11 @@
 import { create } from 'zustand'
+import { providerServiceName, readModelServiceInfo } from '../utils/modelServiceInfo'
 import { requestWorkspaceResource, workspaceResourceKey, type WorkspaceResourceScope } from './workspaceResourceScope'
 
 export interface ProviderSummary {
   id: string
   displayName: string
+  serviceName?: string
   protocol: string
   authMethod: 'apiKey' | 'chatgptOAuth'
   isAuthenticated?: boolean
@@ -269,6 +271,7 @@ export const useProvidersStore = create<ProvidersStore>((set, get) => {
             | null
           if (!isLive(entry)) return
           entry.listResult = result
+          const service = readModelServiceInfo(result)
           entry.providers = (result?.providers ?? [])
             .map((raw): ProviderSummary | null => {
               if (!raw || typeof raw !== 'object') return null
@@ -278,6 +281,7 @@ export const useProvidersStore = create<ProvidersStore>((set, get) => {
               return {
                 id,
                 displayName: typeof raw.displayName === 'string' ? raw.displayName : id,
+                serviceName: providerServiceName(service, raw.managedBy),
                 protocol: typeof raw.protocol === 'string' ? raw.protocol : '',
                 authMethod: authMethodRaw === 'chatgptoauth' ? 'chatgptOAuth' : 'apiKey',
                 isAuthenticated: typeof raw.isAuthenticated === 'boolean' ? raw.isAuthenticated : undefined,

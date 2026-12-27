@@ -43,7 +43,7 @@ export interface ProviderDraft {
   supportsImageGenerationTouched: boolean
 }
 
-export type ProviderEditorId = string | '__new__' | null
+export type ProviderEditorId = string | '__new__' | '__service__' | null
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
 
@@ -195,14 +195,14 @@ export function providerProblem(
   if (providerHasUnsupportedProtocol(provider)) {
     return t('settings.llm.providerProtocolUnsupported', { protocol: provider.protocol || 'unknown' })
   }
+  if (provider.managedBy === 'modelService') {
+    return provider.isAuthenticated === false ? t('settings.llm.serviceAuthenticationRequired') : null
+  }
   if (provider.backendId) {
     if (backends && !backends.some((backend) => backend.id === provider.backendId)) {
       return t('settings.llm.providerBackendUnavailable')
     }
     return provider.isAuthenticated === false ? t('settings.llm.providerNotSignedIn') : null
-  }
-  if (provider.managedBy === 'modelService') {
-    return provider.isAuthenticated === false ? t('settings.llm.serviceAuthenticationRequired') : null
   }
   if (provider.authMethod === CHATGPT_METHOD) {
     return provider.isAuthenticated === true ? null : t('settings.llm.providerChatGptNotSignedIn')
@@ -226,8 +226,7 @@ export function providerDetails(
     provider.backendId
       ? backend?.displayName ?? provider.backendId
       : formatLabel,
-    provider.endPoint.trim() || null,
-    provider.managedBy === 'modelService' && provider.isAuthenticated ? t('settings.llm.managedByService') : null
+    provider.endPoint.trim() || null
   ].filter(Boolean).join(' · ')
 }
 

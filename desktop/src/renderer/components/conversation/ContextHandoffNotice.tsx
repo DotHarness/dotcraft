@@ -1,6 +1,7 @@
 import { selectModelCatalog, useModelCatalogStore } from '../../stores/modelCatalogStore'
 import { useProviderSummary } from '../../stores/providersStore'
 import type { ContextHandoff, HandoffIdentity } from '../../types/contextHandoff'
+import { providerLabel } from '../../utils/modelServiceInfo'
 import { providerPresetMark } from '../settings/providers/providerPresets'
 import { ContextHandoffDivider, type ContextHandoffEndpoint } from './ContextHandoffDivider'
 
@@ -10,7 +11,7 @@ function useHandoffEndpoint({ providerId, model }: HandoffIdentity): ContextHand
     selectModelCatalog(state, providerId).models.find((item) => item.id === model)?.displayName || model
   )
   return {
-    providerName: provider?.displayName || providerId,
+    providerName: (provider && providerLabel(provider)) || providerId,
     mark: provider ? providerPresetMark(provider) : null,
     pluginId: provider?.pluginId ?? null,
     model: modelName

@@ -116,7 +116,19 @@ DOTCRAFT_PROVIDER=openai
 DOTCRAFT_MODEL=your-model-id
 ```
 
-Keep each Runtime's workspace and configuration volumes separate from the model service's `state` directory. Desktop can select models on a connected Runtime. Provider configuration and sign-in are managed on the model service.
+Keep each Runtime's workspace and configuration volumes separate from the model service's `state` directory. Desktop can select models on a connected Runtime. Change the shared providers and their sign-in on the model service.
+
+## Use the service on your own computer
+
+Create a client credential for each person, then connect DotCraft Desktop:
+
+1. Open **Settings → Model providers → Providers** and select **New provider**.
+2. Choose **Model service**.
+3. Enter the service address, such as `http://model-host:8090/model-service/`, and the credential, then select **Connect**.
+
+The service's models appear beside your own providers, and each chat uses the one you select for it. On a new computer, choose **Model service** during first-run setup instead.
+
+A plugin can also set up this connection for its users. See [Connect a model service](../extend/desktop-extension-api.md#connect-a-model-service).
 
 ## Manage access
 
