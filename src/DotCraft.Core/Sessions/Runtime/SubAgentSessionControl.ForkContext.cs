@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace DotCraft.Sessions;
 
 public static partial class SubAgentSessionControl
@@ -47,12 +45,10 @@ public static partial class SubAgentSessionControl
             return [];
 
         var stable = source.Turns.Where(turn => !IsActiveTurn(turn)).ToList();
-
-        var selected = DeepCloneTurns(stable);
         var active = source.Turns.LastOrDefault(IsActiveTurn);
         if (active?.Input != null)
         {
-            var activeInput = DeepCloneTurns([new SessionTurn
+            stable.Add(new SessionTurn
             {
                 Id = active.Id,
                 ThreadId = active.ThreadId,
@@ -63,18 +59,12 @@ public static partial class SubAgentSessionControl
                 CompletedAt = now,
                 OriginChannel = active.OriginChannel,
                 Initiator = active.Initiator
-            }]).Single();
-            selected.Add(activeInput);
+            });
         }
 
+        var selected = ForkTurnCloner.Clone(stable);
         RetargetTurns(selected, targetThreadId);
         return selected;
-    }
-
-    private static List<SessionTurn> DeepCloneTurns(IReadOnlyList<SessionTurn> turns)
-    {
-        var json = JsonSerializer.Serialize(turns, SessionJsonOptions.Default);
-        return JsonSerializer.Deserialize<List<SessionTurn>>(json, SessionJsonOptions.Default) ?? [];
     }
 
     private static void RetargetTurns(List<SessionTurn> turns, string threadId)
