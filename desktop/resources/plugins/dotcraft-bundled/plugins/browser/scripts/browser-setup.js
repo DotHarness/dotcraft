@@ -176,6 +176,29 @@ function nativeHostWrapperPath(context) {
   return path.join(nativeHostFolder(context), context.platform === 'win32' ? 'dotcraft-native-host.cmd' : 'dotcraft-native-host.sh');
 }
 
+function normalizeExtensionId(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return /^[a-p]{32}$/i.test(id) ? id : null;
+}
+
+function extensionIdsForFamily(metadata, family) {
+  const storeId = normalizeExtensionId(metadata?.stores?.[family]?.extensionId);
+  const devId = normalizeExtensionId(metadata?.extensionId);
+  return [...new Set([storeId, devId].filter(Boolean))];
+}
+
+function allExtensionIds(metadata) {
+  const storeIds = Object.values(metadata?.stores ?? {})
+    .map((entry) => normalizeExtensionId(entry?.extensionId))
+    .filter(Boolean);
+  const devId = normalizeExtensionId(metadata?.extensionId);
+  return [...new Set([...storeIds, devId].filter(Boolean))];
+}
+
+function extensionOrigins(ids) {
+  return ids.map((id) => `chrome-extension://${id}/`);
+}
+
 function nativeMessagingDestinations(families, hostName, context) {
   return families.map((family) => {
     const descriptor = platformDescriptor(family, context);
@@ -193,7 +216,10 @@ function nativeMessagingDestinations(families, hostName, context) {
 module.exports = {
   BROWSERS,
   FAMILIES,
+  allExtensionIds,
   chooseProfile,
+  extensionIdsForFamily,
+  extensionOrigins,
   findExecutable,
   nativeHostWrapperPath,
   nativeMessagingDestinations,

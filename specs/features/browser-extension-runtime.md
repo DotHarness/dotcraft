@@ -42,7 +42,7 @@ This spec does not define:
 
 The extension determines its family from the user agent when its service worker starts. Desktop setup tooling reads one browser descriptor per family with its display names, extension management page, internal schemes, and each platform's commands, install locations, process names, user data directory, and native messaging location. Adding a Chromium browser means adding a descriptor and a detection rule, without new transport or engine code.
 
-Every family loads the same unpacked extension. Its manifest carries a fixed public key, so the extension id is the same in every browser and the native host allows a single origin.
+Every family runs the same extension bundle, either from its browser extension store (when published) or unpacked in local development using a fixed manifest public key. The native messaging host manifest allows every configured store and development extension origin (`allowed_origins`), so store-installed and local development builds both connect without extra configuration.
 
 ## 4. Architecture
 
@@ -166,7 +166,7 @@ Each check has `ok`, a stable `code`, a short user-safe `message`, and optional 
 
 The `backend` check succeeds when an extension backend of that family answers `getInfo`. Overall status per family follows this priority: browser missing, extension not ready, native host missing, browser not running, backend disconnected, connected.
 
-Setup scripts that concern one browser accept `--browser chrome|edge`, default to `chrome`, and read that family's descriptor. The installed browsers check reports every installed supported family. The extension check inspects the last used profile of the family's user data directory. The native host check verifies every family's manifest location, and on Windows every family's registry key, unless `--browser` limits it to one family. It reports `nativeHostNeedsRepair` when the installed launcher does not start the current plugin's native host script, such as after the plugin moved. Opening the extension management page uses the family's own page.
+Setup scripts that concern one browser accept `--browser chrome|edge`, default to `chrome`, and read that family's descriptor. The installed browsers check reports every installed supported family. The extension check inspects all accepted store and development extension ids for the family in the last used profile of the family's user data directory, preferring an enabled installation. The native host check verifies every family's manifest location, all expected origins for that family, and on Windows every family's registry key, unless `--browser` limits it to one family. It reports `nativeHostNeedsRepair` when the installed launcher does not start the current plugin's native host script or does not allow the expected origins. Installing a missing extension registers the native host if needed and opens the family's published store listing URL in that browser (falling back to the family's extension management page when no store URL is configured); opening the extension management page targets the family's own extensions page.
 
 Allowed diagnostics: session, turn, evaluation, and command ids, backend family, method, status, elapsed time, timeout, cancellation flag, error category, and candidate count. Forbidden diagnostics are listed in §2.
 

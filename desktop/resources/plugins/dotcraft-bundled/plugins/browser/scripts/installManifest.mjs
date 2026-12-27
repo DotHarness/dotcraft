@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { FAMILIES, nativeHostWrapperPath, nativeMessagingDestinations, selectedFamilies, setupContext } = require('./browser-setup.js');
+const { FAMILIES, allExtensionIds, extensionOrigins, nativeHostWrapperPath, nativeMessagingDestinations, selectedFamilies, setupContext } = require('./browser-setup.js');
 const metadata = require('./extension-id.json');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -35,7 +35,7 @@ export function buildManifest(hostPath) {
     description: 'DotCraft browser extension native messaging host',
     type: 'stdio',
     path: hostPath,
-    allowed_origins: [`chrome-extension://${metadata.extensionId}/`]
+    allowed_origins: extensionOrigins(allExtensionIds(metadata))
   };
 }
 

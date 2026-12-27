@@ -81,10 +81,17 @@ export function BrowserDetailPage({
             ? 'settings.computerUse.browser.check.extensionDisabled'
             : 'settings.computerUse.browser.check.extensionMissing')}
           action={
-            <Button size="toolbar" variant="secondary" disabled={busy} onClick={() => void setup.openBrowser(family, 'extensions')}>
-              <ExtensionsIcon size={14} />
-              {t('settings.chrome.openExtensions')}
-            </Button>
+            status.extension.code === 'extensionDisabled' ? (
+              <Button size="toolbar" variant="secondary" disabled={busy} onClick={() => void setup.openBrowser(family, 'extensions')}>
+                <ExtensionsIcon size={14} />
+                {t('settings.chrome.openExtensions')}
+              </Button>
+            ) : (
+              <Button size="toolbar" variant="secondary" disabled={busy} onClick={() => void setup.installExtension(family)}>
+                <ExtensionsIcon size={14} />
+                {t('settings.computerUse.browser.install')}
+              </Button>
+            )
           }
         />
         <CheckRow

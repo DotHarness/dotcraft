@@ -156,6 +156,7 @@ export function ComputerUsePanel(): JSX.Element {
       </span>
     )
     if (!status.extension.ok) {
+      const disabled = status.extension.code === 'extensionDisabled'
       return (
         <ComputerUseControlRow
           key={family}
@@ -163,8 +164,13 @@ export function ComputerUsePanel(): JSX.Element {
           name={name.full}
           detail={statusLine}
           action={
-            <Button size="toolbar" variant="secondary" disabled={setup.busy != null} onClick={() => void setup.openBrowser(family, 'extensions')}>
-              {t('settings.computerUse.browser.install')}
+            <Button
+              size="toolbar"
+              variant="secondary"
+              disabled={setup.busy != null}
+              onClick={() => void (disabled ? setup.openBrowser(family, 'extensions') : setup.installExtension(family))}
+            >
+              {t(disabled ? 'settings.chrome.openExtensions' : 'settings.computerUse.browser.install')}
             </Button>
           }
         />

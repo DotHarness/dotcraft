@@ -54,10 +54,12 @@ export interface BrowserSetupRequest {
   browser?: BrowserFamily
 }
 
+export type BrowserOpenPage = 'extensions' | 'install'
+
 export interface BrowserOpenRequest {
   browser: BrowserFamily
-  /** Opens the family's extension management page at the DotCraft extension instead of `url`. */
-  page?: 'extensions'
+  /** Opens the family's store listing (`install`) or extension management page (`extensions`) instead of `url`. */
+  page?: BrowserOpenPage
   url?: string
 }
 

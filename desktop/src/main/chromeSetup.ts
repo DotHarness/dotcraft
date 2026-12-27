@@ -20,6 +20,16 @@ interface BrowserDescriptor {
   extensionsUrl: string
 }
 
+interface ExtensionStoreEntry {
+  extensionId?: unknown
+  storeUrl?: unknown
+}
+
+interface ExtensionMetadata {
+  extensionId?: unknown
+  stores?: Partial<Record<BrowserFamily, ExtensionStoreEntry>>
+}
+
 export function resolveBundledBrowserPluginRoot(): string {
   if (app.isPackaged) {
     return join(process.resourcesPath, 'plugins', 'dotcraft-bundled', 'plugins', 'browser')
@@ -54,20 +64,40 @@ function readBrowserDescriptor(workspacePath: string | undefined, browser: Brows
   return descriptors[browser]
 }
 
-function readChromeExtensionId(workspacePath?: string): string | null {
+function normalizeExtensionId(value: unknown): string | null {
+  const extensionId = typeof value === 'string' ? value.trim() : ''
+  return /^[a-p]{32}$/i.test(extensionId) ? extensionId : null
+}
+
+function readExtensionMetadata(workspacePath?: string): ExtensionMetadata | null {
   try {
-    const metadata = JSON.parse(readFileSync(chromeScriptPath(workspacePath, 'extension-id.json'), 'utf8')) as { extensionId?: unknown }
-    const extensionId = typeof metadata.extensionId === 'string' ? metadata.extensionId.trim() : ''
-    return /^[a-z]{32}$/i.test(extensionId) ? extensionId : null
+    return JSON.parse(readFileSync(chromeScriptPath(workspacePath, 'extension-id.json'), 'utf8')) as ExtensionMetadata
   } catch {
     return null
   }
 }
 
+function readExtensionId(workspacePath: string | undefined, browser: BrowserFamily): string | null {
+  const metadata = readExtensionMetadata(workspacePath)
+  return normalizeExtensionId(metadata?.stores?.[browser]?.extensionId) ?? normalizeExtensionId(metadata?.extensionId)
+}
+
+function readExtensionStoreUrl(workspacePath: string | undefined, browser: BrowserFamily): string | null {
+  const raw = readExtensionMetadata(workspacePath)?.stores?.[browser]?.storeUrl
+  const trimmed = typeof raw === 'string' ? raw.trim() : ''
+  return trimmed && /^https:\/\//i.test(trimmed) ? trimmed : null
+}
+
 function extensionManagementUrl(workspacePath: string | undefined, browser: BrowserFamily): string {
   const { extensionsUrl } = readBrowserDescriptor(workspacePath, browser)
-  const extensionId = readChromeExtensionId(workspacePath)
+  const extensionId = readExtensionId(workspacePath, browser)
   return extensionId ? `${extensionsUrl}/?id=${encodeURIComponent(extensionId)}` : extensionsUrl
+}
+
+function extensionInstallUrl(workspacePath: string | undefined, browser: BrowserFamily): string {
+  const storeUrl = readExtensionStoreUrl(workspacePath, browser)
+  if (storeUrl) return storeUrl
+  return readBrowserDescriptor(workspacePath, browser).extensionsUrl
 }
 
 function resolveNodeRuntime(): { command: string; env: NodeJS.ProcessEnv } {
@@ -138,9 +168,10 @@ export function parseBrowserSetupRequest(value: unknown): BrowserSetupRequest {
 
 export function parseBrowserOpenRequest(value: unknown): BrowserOpenRequest {
   const record = asRecord(value)
+  const page = record?.page === 'extensions' || record?.page === 'install' ? record.page : undefined
   return {
     browser: requireBrowserFamily(record?.browser),
-    ...(record?.page === 'extensions' ? { page: 'extensions' as const } : {}),
+    ...(page ? { page } : {}),
     ...(typeof record?.url === 'string' ? { url: record.url } : {})
   }
 }
@@ -175,7 +206,11 @@ export async function installBrowserNativeHost(workspacePath: string | undefined
 }
 
 export async function openBrowserWindow(workspacePath: string | undefined, request: BrowserOpenRequest): Promise<unknown> {
-  const url = request.page === 'extensions' ? extensionManagementUrl(workspacePath, request.browser) : normalizeOpenUrl(request.url)
+  const url = request.page === 'install'
+    ? extensionInstallUrl(workspacePath, request.browser)
+    : request.page === 'extensions'
+      ? extensionManagementUrl(workspacePath, request.browser)
+      : normalizeOpenUrl(request.url)
   return runChromeSetupScript(workspacePath, 'open-chrome-window.js', ['--browser', request.browser, '--json', url])
 }
 

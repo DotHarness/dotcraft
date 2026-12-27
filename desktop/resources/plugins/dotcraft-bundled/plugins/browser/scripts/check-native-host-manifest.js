@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const { FAMILIES, nativeMessagingDestinations, readJson, selectedFamilies, setupContext } = require('./browser-setup.js');
+const { FAMILIES, extensionIdsForFamily, extensionOrigins, nativeMessagingDestinations, readJson, selectedFamilies, setupContext } = require('./browser-setup.js');
 
 const metadata = JSON.parse(fs.readFileSync(path.join(__dirname, 'extension-id.json'), 'utf8'));
-const expectedOrigin = `chrome-extension://${metadata.extensionId}/`;
 const nativeHostScript = path.join(__dirname, 'native-host.mjs');
 
 function readText(file) {
@@ -21,8 +20,9 @@ function checkDestination(destination, context) {
   const exists = Boolean(manifestPath) && fs.existsSync(manifestPath);
   const manifest = exists ? readJson(manifestPath) : null;
   const origins = Array.isArray(manifest?.allowed_origins) ? manifest.allowed_origins : [];
+  const expectedOrigins = extensionOrigins(extensionIdsForFamily(metadata, destination.family));
   const nameMatches = manifest?.name === metadata.extensionHostName;
-  const allowedOriginMatches = origins.includes(expectedOrigin);
+  const allowedOriginMatches = expectedOrigins.length > 0 && expectedOrigins.every((origin) => origins.includes(origin));
   const hostPath = typeof manifest?.path === 'string' ? manifest.path : '';
   const hostExists = hostPath ? fs.existsSync(hostPath) : false;
   const wrapperText = hostExists ? readText(hostPath) : '';

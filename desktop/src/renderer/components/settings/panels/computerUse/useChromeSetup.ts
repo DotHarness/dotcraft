@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-import type { BrowserFamily, BrowserSetupResult } from '../../../../../shared/chromeSetup'
+import type { BrowserFamily, BrowserOpenPage, BrowserSetupResult } from '../../../../../shared/chromeSetup'
 import { useT } from '../../../../contexts/LocaleContext'
 import { useBrowserControlStore } from '../../../../stores/browserControlStore'
 import { addToast } from '../../../../stores/toastStore'
@@ -17,7 +17,8 @@ export interface ChromeSetup {
   busy: BrowserSetupBusy | null
   reload: () => Promise<void>
   installNativeHost: (browser: BrowserFamily) => Promise<void>
-  openBrowser: (browser: BrowserFamily, page?: 'extensions') => Promise<void>
+  installExtension: (browser: BrowserFamily) => Promise<void>
+  openBrowser: (browser: BrowserFamily, page?: BrowserOpenPage) => Promise<void>
 }
 
 export function useChromeSetup(): ChromeSetup {
@@ -52,7 +53,7 @@ export function useChromeSetup(): ChromeSetup {
     }
   }
 
-  async function openBrowser(browser: BrowserFamily, page?: 'extensions'): Promise<void> {
+  async function openBrowser(browser: BrowserFamily, page?: BrowserOpenPage): Promise<void> {
     if (!window.api.chrome?.openBrowser) return
     const name = BROWSER_NAMES[browser].short
     setBusy({ browser, action: 'open' })
@@ -70,7 +71,28 @@ export function useChromeSetup(): ChromeSetup {
     }
   }
 
-  return { result, loading, busy, reload, installNativeHost, openBrowser }
+  async function installExtension(browser: BrowserFamily): Promise<void> {
+    if (!window.api.chrome?.openBrowser) return
+    const name = BROWSER_NAMES[browser].short
+    setBusy({ browser, action: 'open' })
+    try {
+      if (!result?.[browser]?.nativeHost.ok && window.api.chrome.installNativeHost) {
+        await window.api.chrome.installNativeHost({ browser }).catch(() => {})
+      }
+      const outcome = await window.api.chrome.openBrowser({ browser, page: 'install' })
+      if (!setupResultOk(outcome)) {
+        throw new Error(setupResultText(outcome, 'error') || `${BROWSER_NAMES[browser].full} was not found.`)
+      }
+      addToast(t('settings.chrome.opened', { name }), 'success')
+      await reload()
+    } catch (err) {
+      addToast(t('settings.chrome.openFailed', { name, error: errorMessage(err) }), 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return { result, loading, busy, reload, installNativeHost, installExtension, openBrowser }
 }
 
 function errorMessage(err: unknown): string {

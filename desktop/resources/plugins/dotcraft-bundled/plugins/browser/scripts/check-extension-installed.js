@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const { BROWSERS, chooseProfile, readJson, selectedFamily, setupContext, userDataDir } = require('./browser-setup.js');
+const { BROWSERS, chooseProfile, extensionIdsForFamily, readJson, selectedFamily, setupContext, userDataDir } = require('./browser-setup.js');
 
 const asJson = process.argv.includes('--json');
 const metadata = JSON.parse(fs.readFileSync(path.join(__dirname, 'extension-id.json'), 'utf8'));
@@ -27,22 +27,33 @@ function extensionSetting(profileDir, extensionId) {
   return null;
 }
 
+function inspectCandidate(profileDir, extensionId) {
+  const versions = extensionVersionDirs(profileDir, extensionId);
+  const setting = extensionSetting(profileDir, extensionId);
+  const installed = versions.length > 0 || setting != null;
+  const disableReasons = Array.isArray(setting?.disable_reasons)
+    ? setting.disable_reasons
+    : setting?.disable_reasons ? [setting.disable_reasons] : [];
+  const enabled = installed && setting?.state !== 0 && disableReasons.length === 0;
+  return { extensionId, installed, enabled, versions };
+}
+
 const root = userDataDir(family, context);
 const profile = chooseProfile(family, root, context);
 const profileDir = path.join(root, profile);
-const versions = extensionVersionDirs(profileDir, metadata.extensionId);
-const setting = extensionSetting(profileDir, metadata.extensionId);
-const installed = versions.length > 0 || setting != null;
-const disableReasons = Array.isArray(setting?.disable_reasons)
-  ? setting.disable_reasons
-  : setting?.disable_reasons ? [setting.disable_reasons] : [];
-const enabled = installed && setting?.state !== 0 && disableReasons.length === 0;
+const candidateIds = extensionIdsForFamily(metadata, family);
+const inspections = candidateIds.map((id) => inspectCandidate(profileDir, id));
+const matched = inspections.find((item) => item.installed && item.enabled)
+  ?? inspections.find((item) => item.installed)
+  ?? inspections[0]
+  ?? { extensionId: metadata.extensionId, installed: false, enabled: false, versions: [] };
+const { installed, enabled, versions } = matched;
 const result = {
   ok: installed && enabled,
   browser: family,
   installed,
   enabled,
-  extensionId: metadata.extensionId,
+  extensionId: matched.extensionId,
   profile,
   profileDir,
   userDataDir: root,
@@ -56,7 +67,7 @@ if (asJson) {
 } else if (installed) {
   console.log(`DotCraft extension is installed but disabled in ${browser.displayName} (${profile}).`);
 } else {
-  console.log(`DotCraft extension ${metadata.extensionId} was not found in ${browser.displayName} (${profile}).`);
+  console.log(`DotCraft extension ${result.extensionId} was not found in ${browser.displayName} (${profile}).`);
 }
 
 process.exit(result.ok ? 0 : installed ? 1 : 2);
