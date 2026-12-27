@@ -105,6 +105,8 @@ public sealed class UsageStatisticsDatabase : IDisposable
 
     public SqliteConnection OpenConnection()
     {
+        // SQLite creates long-lived pruning timers when the factory or pool is first used.
+        using var flow = ExecutionContext.SuppressFlow();
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
@@ -123,6 +125,7 @@ public sealed class UsageStatisticsDatabase : IDisposable
 
     public void Dispose()
     {
+        using var flow = ExecutionContext.SuppressFlow();
         using var connection = new SqliteConnection(_connectionString);
         SqliteConnection.ClearPool(connection);
     }

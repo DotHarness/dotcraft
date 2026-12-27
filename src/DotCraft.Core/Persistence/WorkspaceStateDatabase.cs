@@ -65,6 +65,8 @@ public sealed class WorkspaceStateDatabase : IDisposable
         if (!_readOnly)
             EnsureInitialized();
 
+        // SQLite creates long-lived pruning timers when the factory or pool is first used.
+        using var flow = ExecutionContext.SuppressFlow();
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
         using var pragma = connection.CreateCommand();
@@ -88,6 +90,7 @@ public sealed class WorkspaceStateDatabase : IDisposable
     /// </summary>
     public void Dispose()
     {
+        using var flow = ExecutionContext.SuppressFlow();
         using var connection = new SqliteConnection(_connectionString);
         SqliteConnection.ClearPool(connection);
     }
@@ -225,6 +228,7 @@ public sealed class WorkspaceStateDatabase : IDisposable
             if (_initialized)
                 return;
 
+            using var flow = ExecutionContext.SuppressFlow();
             using var connection = new SqliteConnection(_connectionString);
             InitializeStage(_logger, "workspace-state-open", connection.Open);
             WorkspaceStateSchema.EnsureInitialized(connection, _logger);
