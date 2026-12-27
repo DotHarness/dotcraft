@@ -65,15 +65,15 @@ public sealed class ProviderAuthenticationCoordinator(
 
     public async Task<ProviderAuthenticationStatus> GetStatusAsync(AppConfig config, string providerId, CancellationToken ct)
     {
-        if (config.ModelService is not null)
-            return RequireProvider(config, providerId).RemoteAuthentication ?? new ProviderAuthenticationStatus(false);
+        if (RequireProvider(config, providerId) is { IsRemote: true } provider)
+            return provider.RemoteAuthentication ?? new ProviderAuthenticationStatus(false);
         return await GetConfiguredAuthenticator(config, providerId).GetStatusAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<bool?> TryGetAuthenticatedAsync(AppConfig config, string providerId, CancellationToken ct)
     {
-        if (config.ModelService is not null)
-            return RequireProvider(config, providerId).RemoteAuthentication?.IsAuthenticated;
+        if (RequireProvider(config, providerId) is { IsRemote: true } provider)
+            return provider.RemoteAuthentication?.IsAuthenticated;
         try
         {
             var runtime = resolver.Normalize(ModelProviderResolver.ResolveProvider(config, providerId));
@@ -90,7 +90,7 @@ public sealed class ProviderAuthenticationCoordinator(
 
     public async Task<string?> GetAccessTokenAsync(AppConfig config, string providerId, bool forceRefresh, CancellationToken ct)
     {
-        if (config.ModelService is not null)
+        if (RequireProvider(config, providerId).IsRemote)
             return null;
         var runtime = ResolveLocal(config, providerId);
         if (resolver.Resolve(runtime).GetService(typeof(IProviderAccessTokenReader)) is not IProviderAccessTokenReader reader
@@ -125,12 +125,11 @@ public sealed class ProviderAuthenticationCoordinator(
 
     public async Task<ProviderUsageSnapshot?> ReadUsageAsync(AppConfig config, string providerId, CancellationToken ct)
     {
-        if (config.ModelService is not null)
+        if (RequireProvider(config, providerId) is { IsRemote: true } provider)
         {
-            RequireProvider(config, providerId);
             var remoteRuntime = resolver.Normalize(ModelProviderResolver.ResolveProvider(config, providerId));
             var reader = resolver.Resolve(remoteRuntime).GetService(typeof(IProviderUsageReader)) as IProviderUsageReader;
-            return reader is null ? config.Providers[providerId].RemoteUsage : await reader.ReadAsync(ct).ConfigureAwait(false);
+            return reader is null ? provider.RemoteUsage : await reader.ReadAsync(ct).ConfigureAwait(false);
         }
         var runtime = resolver.Normalize(ModelProviderResolver.ResolveProvider(config, providerId));
         if (string.IsNullOrWhiteSpace(runtime.BackendId) && !runtime.IsChatGptOAuth)
@@ -186,9 +185,8 @@ public sealed class ProviderAuthenticationCoordinator(
 
     private EffectiveModelRuntime ResolveLocal(AppConfig config, string providerId)
     {
-        if (config.ModelService is not null)
+        if (RequireProvider(config, providerId).IsRemote)
         {
-            RequireProvider(config, providerId);
             throw new ProviderAuthenticationException("ProviderManagedByModelService",
                 "Provider sign-in is managed by the model service. Use its configuration or CLI.");
         }

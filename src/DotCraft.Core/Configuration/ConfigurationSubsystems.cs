@@ -1,3 +1,4 @@
+using DotCraft.Agents;
 using DotCraft.Context;
 using DotCraft.Dreams;
 using DotCraft.Lsp;
@@ -13,8 +14,9 @@ public static class ConfigurationSubsystems
     public const string Lsp = "lsp";
     public const string Dreams = "dreams";
     public const string Skills = "skills";
+    public const string ModelService = "modelService";
 
-    public static IReadOnlyList<string> Keys { get; } = [ThreadAgents, Lsp, Dreams, Skills];
+    public static IReadOnlyList<string> Keys { get; } = [ThreadAgents, Lsp, Dreams, Skills, ModelService];
 
     public static void Register(
         ConfigurationService configuration,
@@ -23,7 +25,8 @@ public static class ConfigurationSubsystems
         SkillsLoader? skills,
         LspServerManager? lsp,
         DreamsService? dreams,
-        IContextPageManager? contextPages)
+        IContextPageManager? contextPages,
+        IProviderConnectionLifecycle? modelService = null)
     {
         configuration.RegisterSubsystemHandler(ThreadAgents, (_, _) =>
         {
@@ -42,7 +45,10 @@ public static class ConfigurationSubsystems
             threadAgents?.InvalidateThreadAgents();
             return Task.CompletedTask;
         });
+        configuration.RegisterSubsystemHandler(ModelService, (_, ct) => modelService?.ApplyAsync(ct) ?? Task.CompletedTask);
 
+        configuration.RegisterValidator(ModelServiceConfiguration.KeyPath, candidate =>
+            ModelServiceConfiguration.Validate(candidate.ModelService));
         configuration.RegisterValidator("Dreams.Interval", candidate =>
             candidate.Dreams.Interval > TimeSpan.Zero ? null : "'Dreams.Interval' must be a positive duration.");
         configuration.RegisterValidator("Memory.Types", candidate => MemoryPolicyRules.ValidateTypes(candidate.Memory.Types));

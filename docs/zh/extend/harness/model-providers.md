@@ -188,7 +188,7 @@ Host 配置发生变化时，不会改写已有 Thread 的模型快照。
 
 ## 连接模型服务
 
-在 Harness 选项中设置连接，通过普通配置选择 provider ID 和模型。此 Runtime 的所有模型操作都使用这个服务。
+在 Harness 选项中设置连接，通过普通配置选择 provider ID 和模型。服务中的 provider 与 `AppConfig` 中的 provider 同时可用，只有使用服务 provider 的请求才会发往服务。
 
 ```csharp
 using DotCraft.Agents.Remote;
@@ -200,9 +200,14 @@ builder.Services.AddDotCraftHarness(appConfig, options =>
     options.UserDataPath = userDataPath;
     options.ModelService = new ModelServiceConnection(
         new Uri("https://models.example/model-service/"),
-        Environment.GetEnvironmentVariable("MODEL_SERVICE_TOKEN")!);
+        Environment.GetEnvironmentVariable("MODEL_SERVICE_TOKEN")!,
+        Id: "team");
 });
 ```
+
+设置 `Id` 后，服务 provider 的 ID 以它开头，例如 `team:openai`。未设置时，provider 沿用服务端的 ID，并在连接期间替换同名的本地 provider。
+
+不设置 `options.ModelService` 时，使用用户配置中的 `ModelService`。`Endpoint` 和 `Token` 必填，`Id` 和 `DisplayName` 可选。工作区配置不能设置此项。通过 `config/batchWrite` 写入的更改无需重启即可生效。选项中设置的连接优先于配置中的连接。
 
 Harness 包含远程传输，原生历史、工具、重试和会话持久化由 Runtime 管理。提供商配置和客户端凭据操作见[部署模型服务](../../self-hosting/model-service)。
 

@@ -65,36 +65,204 @@ public sealed class RemoteModelRuntimeConnectionTests
     }
 
     [Fact]
-    public async Task CatalogRefresh_ReportsTheProviderRegistryRegionOnlyWhenTheCatalogChanges()
+    public async Task ServiceProvidersJoinLocalOnesAndLeaveOnDisconnect()
     {
-        var config = new AppConfig
-        {
-            ModelService = new AppConfig.ModelServiceConfig { Endpoint = "https://models.test/", Token = "token" }
-        };
-        var monitor = new AppConfigMonitor(config);
-        var changes = new List<AppConfigChangedEventArgs>();
-        monitor.Changed += (_, change) => changes.Add(change);
-        using var transport = new RemoteProviderTransport(
-            new ModelServiceConnection(new Uri("https://models.test/"), "token"),
-            new HttpClient(new CatalogHandler()));
-        await using var connection = new RemoteModelRuntimeConnection(
-            config,
-            transport,
-            monitor,
-            NullLogger<RemoteModelRuntimeConnection>.Instance);
+        await using var fixture = new Fixture();
+        fixture.Config.Providers["shared"] = new AppConfig.ModelProviderConfig { ApiKey = "sk-local" };
+        fixture.Config.ProviderId = "team:shared";
 
-        await connection.RefreshAsync(CancellationToken.None);
-        await connection.RefreshAsync(CancellationToken.None);
+        await fixture.Connection.ApplyAsync(default);
 
-        Assert.Equal([ConfigChangeRegions.ProviderRegistry], Assert.Single(changes).Regions);
+        Assert.Equal(["shared", "team:shared"], fixture.Config.Providers.Keys.Order());
+        Assert.False(ModelProviderResolver.ResolveProvider(fixture.Config, "shared").IsRemote);
+        Assert.True(ModelProviderResolver.ResolveProvider(fixture.Config).IsRemote);
+        Assert.Equal(ProviderConnectionStatus.Connected, fixture.Connection.Status);
+        Assert.Equal(ConfigChangeSources.ModelService, fixture.TakeProviderChange());
+
+        await fixture.Connection.RefreshAsync(default);
+        Assert.Empty(fixture.Changes);
+
+        fixture.Config.ModelService = null;
+        await fixture.Connection.ApplyAsync(default);
+
+        Assert.Equal("sk-local", Assert.Single(fixture.Config.Providers).Value.ApiKey);
+        Assert.Equal("team:shared", fixture.Config.ProviderId);
+        Assert.Null(fixture.Connection.Status);
+        Assert.Equal(ConfigChangeSources.ModelService, fixture.TakeProviderChange());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.SendAsync());
     }
 
-    private sealed class CatalogHandler : HttpMessageHandler
+    [Fact]
+    public async Task ChangedCredentialAppliesWithoutReplacingTheProviders()
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        await using var fixture = new Fixture();
+        await fixture.Connection.ApplyAsync(default);
+        var provider = fixture.Config.Providers["team:shared"];
+        fixture.Changes.Clear();
+
+        fixture.Service.AcceptedToken = "second";
+        fixture.Config.ModelService = fixture.ConnectionConfig("second");
+        await fixture.Connection.ApplyAsync(default);
+
+        Assert.Empty(fixture.Changes);
+        Assert.Same(provider, fixture.Config.Providers["team:shared"]);
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync()).StatusCode);
+    }
+
+    [Fact]
+    public async Task ConnectionStatusFollowsTheServiceAndKeepsTheLastCatalog()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Connection.ApplyAsync(default);
+        fixture.Changes.Clear();
+
+        fixture.Service.Online = false;
+        await fixture.Connection.RefreshAsync(default);
+        Assert.Equal(ProviderConnectionStatus.Unavailable, fixture.Connection.Status);
+        Assert.Equal(ConfigChangeSources.ModelServiceStatus, fixture.TakeProviderChange());
+
+        fixture.Service.Online = true;
+        fixture.Service.AcceptedToken = "other";
+        await fixture.Connection.RefreshAsync(default);
+        Assert.Equal(ProviderConnectionStatus.Unauthorized, fixture.Connection.Status);
+        Assert.Contains("team:shared", fixture.Config.Providers.Keys);
+        Assert.Equal(ConfigChangeSources.ModelServiceStatus, fixture.TakeProviderChange());
+    }
+
+    [Fact]
+    public async Task SilentServiceDoesNotHoldUpStartupAndConnectsOnceItAnswers()
+    {
+        await using var fixture = new Fixture();
+        var answer = new TaskCompletionSource();
+        fixture.Service.Answer = answer.Task;
+
+        await fixture.Connection.InitializeAsync(default).WaitAsync(TimeSpan.FromSeconds(8));
+        Assert.Empty(fixture.Config.Providers);
+        Assert.Null(fixture.Connection.Status);
+
+        answer.SetResult();
+        for (var i = 0; i < 50 && fixture.Connection.Status is null; i++)
+            await Task.Delay(100);
+        Assert.Equal(ProviderConnectionStatus.Connected, fixture.Connection.Status);
+        Assert.Contains("team:shared", fixture.Config.Providers.Keys);
+    }
+
+    [Fact]
+    public async Task RefusedRequestIsRepeatedOnceWithTheStoredCredential()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Connection.ApplyAsync(default);
+        fixture.Changes.Clear();
+        fixture.Service.Requests.Clear();
+
+        fixture.Service.AcceptedToken = "second";
+        fixture.StoreConnection("second");
+        Assert.Equal(HttpStatusCode.OK, (await fixture.SendAsync("question")).StatusCode);
+        Assert.Equal([("first", "question"), ("second", "question")], fixture.Service.Requests);
+        Assert.Equal("second", fixture.Config.ModelService!.Token);
+        Assert.Empty(fixture.Changes);
+
+        fixture.Service.Requests.Clear();
+        fixture.Service.AcceptedToken = "third";
+        var refused = await Assert.ThrowsAsync<ModelServiceException>(() => fixture.SendAsync());
+        Assert.Equal(ModelServiceErrorCodes.ClientUnauthorized, refused.Code);
+        Assert.Single(fixture.Service.Requests);
+    }
+
+    [Fact]
+    public async Task StoredConnectionToAnotherServiceDoesNotReceiveARefusedRequest()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Connection.ApplyAsync(default);
+        fixture.Service.AcceptedToken = "second";
+        fixture.StoreConnection("second", "https://elsewhere.test/");
+
+        await Assert.ThrowsAsync<ModelServiceException>(() => fixture.SendAsync());
+    }
+
+    private sealed class Fixture : IAsyncDisposable
+    {
+        private readonly string _root = Directory.CreateTempSubdirectory("dotcraft-connection-").FullName;
+        private readonly RemoteProviderTransport _transport;
+
+        public Fixture()
+        {
+            Config = new AppConfig { ModelService = ConnectionConfig("first"), GlobalConfigPath = Path.Combine(_root, "config.json") };
+            StoreConnection("first");
+            _transport = new RemoteProviderTransport(client: new HttpClient(Service));
+            var monitor = new AppConfigMonitor(Config);
+            monitor.Changed += (_, change) => Changes.Add(change);
+            Connection = new RemoteModelRuntimeConnection(Config, _transport, monitor, NullLogger<RemoteModelRuntimeConnection>.Instance);
+        }
+
+        public AppConfig Config { get; }
+        public ServiceHandler Service { get; } = new();
+        public RemoteModelRuntimeConnection Connection { get; }
+        public List<AppConfigChangedEventArgs> Changes { get; } = [];
+
+        public AppConfig.ModelServiceConfig ConnectionConfig(string token, string endpoint = "https://models.test/") =>
+            new() { Id = "team", Endpoint = endpoint, Token = token };
+
+        public void StoreConnection(string token, string endpoint = "https://models.test/") =>
+            File.WriteAllText(Config.GlobalConfigPath!, System.Text.Json.JsonSerializer.Serialize(
+                new { ModelService = ConnectionConfig(token, endpoint) }));
+
+        public string TakeProviderChange()
+        {
+            var change = Assert.Single(Changes);
+            Changes.Clear();
+            Assert.Equal([ConfigChangeRegions.ProviderRegistry], change.Regions);
+            return change.Source;
+        }
+
+        public Task<HttpResponseMessage> SendAsync(string body = "{}") =>
+            _transport.CreateClient("team:shared", new Uri("https://upstream.test/v1"))
+                .PostAsync("https://upstream.test/v1/responses", new StringContent(body));
+
+        public async ValueTask DisposeAsync()
+        {
+            await Connection.DisposeAsync();
+            _transport.Dispose();
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+
+    private sealed class ServiceHandler : HttpMessageHandler
+    {
+        public string AcceptedToken { get; set; } = "first";
+        public bool Online { get; set; } = true;
+        public Task Answer { get; set; } = Task.CompletedTask;
+        public List<(string? Token, string Body)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var token = request.Headers.Authorization?.Parameter;
+            if (request.Content is { } content)
+                Requests.Add((token, await content.ReadAsStringAsync(cancellationToken)));
+            await Answer.WaitAsync(cancellationToken);
+            if (!Online)
+                throw new HttpRequestException("Connection refused.");
+            if (token != AcceptedToken)
             {
-                Content = new StringContent("""{ "callerId": "caller", "providers": [] }""", Encoding.UTF8, "application/json")
-            });
+                var refused = new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    Content = Json("""{ "code": "client_unauthorized", "message": "The model service client credential is invalid." }""")
+                };
+                refused.Headers.Add(ModelServiceProtocol.ErrorHeader, ModelServiceErrorCodes.ClientUnauthorized);
+                return refused;
+            }
+
+            if (request.RequestUri!.AbsolutePath != "/providers")
+                Assert.Equal("/providers/shared/http/responses", request.RequestUri.AbsolutePath);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = Json("""
+                    { "callerId": "caller", "providers": [ { "id": "shared", "displayName": "Shared", "protocol": "openai-responses",
+                      "endpoint": "https://upstream.test/v1", "authMethod": "apiKey", "supportsImageGeneration": false, "supportsFreeformTools": false } ] }
+                    """)
+            };
+        }
+
+        private static StringContent Json(string value) => new(value, Encoding.UTF8, "application/json");
     }
 }

@@ -201,7 +201,7 @@ public sealed class GoogleClientProvider(IProviderHttpTransport? httpTransport =
 
     private (HttpClient Client, bool OwnsClient) ResolveHttpClient(EffectiveModelRuntime runtime, Uri baseUri)
     {
-        if (httpTransport is not null)
+        if (httpTransport is not null && (runtime.IsRemote || !httpTransport.RemoteOnly))
             return (httpTransport.CreateClient(runtime.ProviderId, baseUri), true);
         if (runtime.IsRemote)
             throw new InvalidOperationException("Remote provider execution requires an IProviderHttpTransport.");

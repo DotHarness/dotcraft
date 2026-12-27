@@ -2,13 +2,41 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.15.0 |
+| Version | 0.26.0 |
 | Status | Living |
-| Date | 2026-11-26 |
+| Date | 2026-12-27 |
 
-DotCraft runtimes select either direct model access or one remote model service. A service exposes
-multiple configured providers. The worker runs the provider adapters, model loop, tools,
-native history, and compaction policy. The service owns upstream credentials and network access.
+A DotCraft runtime reaches models through its own configured providers and, when connected, through
+one remote model service. A service exposes multiple configured providers. The worker runs the
+provider adapters, model loop, tools, native history, and compaction policy. The service owns
+upstream credentials and network access.
+
+## Connection
+
+A runtime has at most one model service connection. It holds the service endpoint, the caller
+credential, and an optional id and display name for the service. The connection adds the service's
+providers to the runtime's provider set. Whether a request goes to the service or directly to a
+vendor is a property of the provider it uses, so one thread can use a service provider while its
+subagents use a local one.
+
+- A service provider's id in the runtime is `<connection id>:<service provider id>`. Local provider
+  ids cannot contain `:`, so the two never collide and a thread always resolves to the provider it
+  was started with. The service itself only ever receives its own provider id.
+- A connection without an id exposes the service's provider ids unchanged, and a service provider
+  takes the place of a local provider with the same id. Hosts whose providers all come from the
+  service use this form.
+- Connecting, disconnecting, and changing the credential take effect without restarting the
+  runtime. A request already sent keeps the credential it started with. A changed credential alone
+  does not rebuild thread agents.
+- When the service refuses the credential, the runtime reads the stored connection again and, if the
+  credential changed, repeats the request once with the new one. A long Turn therefore survives a
+  credential replaced while it runs, including in a runtime that receives no other request.
+- Connecting never changes the selected provider or model. Disconnecting removes the service's
+  providers and leaves selections that name them in place, so those threads report that the provider
+  is not configured instead of moving to another provider and its bill.
+- An unreachable service affects only its own providers. The runtime keeps the last catalog it
+  received, retries on its refresh interval, and reports the connection as unavailable. When the
+  service refuses the current credential, the connection reads as unauthorized.
 
 ## Transport boundary
 
@@ -16,7 +44,8 @@ Remote access replaces provider HTTP transport after native request construction
 native request bodies, streaming responses, HTTP status, and protocol headers without translating
 messages or tool calls into another inference format. Responses, Chat Completions, Anthropic,
 native compaction, images, and catalogs use the same transport boundary. Runtime startup does not
-require a reachable model service. The provider catalog carries the [ChatGPT OAuth model
+require a reachable model service and waits only briefly for one that does not
+answer. The provider catalog carries the [ChatGPT OAuth model
 metadata](openai-subscription-auth.md) for Responses Lite selection and the worker's context budget.
 It includes metadata for explicitly selectable models that are hidden from the picker. Picker
 visibility applies to model listing, not runtime lookup by model ID.
@@ -58,7 +87,10 @@ stable caller identity.
 Cancellation closes the upstream request. OAuth recovery belongs to the service; model and
 tool-loop retry remain in the runtime. An upstream response is not replayed after streaming starts.
 Native failures retain their status, headers, and body. Service failures have stable codes and are
-translated by the remote transport into DotCraft failures. There is no direct-credential fallback.
+translated by the remote transport into DotCraft failures. A service refuses a caller that has spent
+its allowance with `429 usage_limit_reached` and a message saying when it returns. That failure is
+terminal: the runtime shows the message and does not retry. A failed service request never moves to
+a local provider.
 
 ## Hosting and authentication
 
@@ -129,8 +161,8 @@ credentials are not included in these records. Usage reading never alters the fo
 The official Compose model service is independently deployable and may serve multiple Stacks.
 Each Stack has a separate inference credential. Only the model service and its login helper mount
 the upstream credential directory. Worker containers retain their own workspace and user state.
-Remote providers are managed by the service; worker clients can select models and read status,
-but cannot mutate providers or start or revoke upstream authentication.
+The service's providers are managed on the service. Worker clients can select their models and read
+their status, but cannot change them or start or revoke upstream authentication.
 
 ## DeepSeek search
 

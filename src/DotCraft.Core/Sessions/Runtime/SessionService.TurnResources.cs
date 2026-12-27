@@ -19,11 +19,12 @@ public sealed partial class SessionService
         var config = _appConfigMonitor?.Current ?? context.Config;
         var providerId = runtime.Thread.Configuration?.ProviderId;
         providerId = string.IsNullOrWhiteSpace(providerId) ? config.ProviderId : providerId;
+        AppConfig.ModelProviderConfig? provider = null;
         var usesSubscription = providerId is not null
-            && config.Providers.TryGetValue(providerId.Trim(), out var provider)
+            && config.Providers.TryGetValue(providerId.Trim(), out provider)
             && string.IsNullOrWhiteSpace(provider.BackendId)
             && ModelProviderAuthMethods.IsChatGptOAuth(provider.AuthMethod);
-        if (usesSubscription && config.ModelService is null)
+        if (usesSubscription && provider is { IsRemote: false })
         {
             await ModelProviderCatalog.FetchAsync(config, context.ChatClientRegistry.RuntimeResolver, providerId,
                 cancellationToken: ct).ConfigureAwait(false);

@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -233,6 +234,68 @@ public sealed class ModelServiceTransportTests
         fixture.Access.Revoked = true;
         var revoked = await Assert.ThrowsAsync<ModelServiceException>(() => fixture.Transport.GetCatalogAsync());
         Assert.Equal("client_unauthorized", revoked.Code);
+    }
+
+    [Theory]
+    [InlineData(ModelProviderProtocols.OpenAIResponses)]
+    [InlineData(ModelProviderProtocols.OpenAIChatCompletions)]
+    [InlineData(ModelProviderProtocols.AnthropicMessages)]
+    [InlineData(ModelProviderProtocols.GoogleInteractions)]
+    public async Task SpentAllowanceIsATerminalFailureWithTheServiceMessage(string protocol)
+    {
+        const string message = "Your allowance returns on 1 January.";
+        await using var fixture = await Fixture.CreateAsync(
+            _ => throw new Xunit.Sdk.XunitException("Unexpected upstream call."), protocol: protocol);
+        fixture.Access.Refusal = new ModelServiceException(ModelServiceErrorCodes.UsageLimitReached, message, 429);
+        using var client = ChatClient(protocol, fixture.Transport, isRemote: true, fixture.Access.Endpoint);
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => client.GetStreamingResponseAsync("hello").ToListAsync().AsTask());
+
+        var failure = ((IProviderFailureClassifier)client.GetService(typeof(IProviderFailureClassifier))!).Classify(exception);
+        Assert.Equal(ProviderFailureKind.UsageLimitExceeded, failure.Kind);
+        Assert.True(failure.IsTerminal);
+        Assert.Equal(message, failure.Message);
+        Assert.Equal(1, fixture.Access.Requests);
+    }
+
+    [Theory]
+    [InlineData(ModelProviderProtocols.OpenAIResponses)]
+    [InlineData(ModelProviderProtocols.OpenAIChatCompletions)]
+    [InlineData(ModelProviderProtocols.AnthropicMessages)]
+    [InlineData(ModelProviderProtocols.GoogleInteractions)]
+    public async Task LocalProvidersCallTheirOwnEndpointWhileAServiceIsConnected(string protocol)
+    {
+        var calls = 0;
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var vendor = builder.Build();
+        vendor.Run(context =>
+        {
+            Interlocked.Increment(ref calls);
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return Task.CompletedTask;
+        });
+        await vendor.StartAsync();
+        using var transport = new RemoteProviderTransport(
+            new ModelServiceConnection(new Uri("http://localhost/model-service/"), "caller-secret"),
+            new HttpClient(new Handler((_, _) => throw new Xunit.Sdk.XunitException("The model service received a local request."))));
+        using var client = ChatClient(protocol, transport, isRemote: false, vendor.Urls.Single() + "/v1");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => client.GetStreamingResponseAsync("hello").ToListAsync().AsTask());
+
+        Assert.Equal(1, calls);
+    }
+
+    private static IChatClient ChatClient(string protocol, IProviderHttpTransport transport, bool isRemote, string endpoint)
+    {
+        IModelProvider provider = protocol switch
+        {
+            ModelProviderProtocols.AnthropicMessages => new AnthropicClientProvider(transport),
+            ModelProviderProtocols.GoogleInteractions => new GoogleClientProvider(transport),
+            _ => new OpenAIClientProvider(httpTransport: transport)
+        };
+        return provider.CreateChatClient(new EffectiveModelRuntime("primary", "test-model", protocol, "Primary",
+            isRemote ? "" : "local-key", endpoint, 30, 256, ModelProviderCapabilities.ForProtocol(protocol), IsRemote: isRemote));
     }
 
     [Fact]
@@ -519,6 +582,8 @@ public sealed class ModelServiceTransportTests
         public string AuthMethod { get; init; } = ModelProviderAuthMethods.ApiKey;
         public bool Revoked { get; set; }
         public bool ThrowOnUsage { get; set; }
+        public ModelServiceException? Refusal { get; set; }
+        public int Requests { get; private set; }
         private readonly Channel<ModelServiceCall> _calls = Channel.CreateUnbounded<ModelServiceCall>();
         public Task<ModelServiceCall> ReadCallAsync() =>
             _calls.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -537,7 +602,11 @@ public sealed class ModelServiceTransportTests
             new RemoteModelProvider("primary", "Primary", Protocol, Endpoint, AuthMethod, true, true, new ProviderAuthenticationStatus(true)),
             new EffectiveModelRuntime("primary", "", Protocol, "Primary", "upstream-secret",
                 Endpoint, 30, null, ModelProviderCapabilities.ForProtocol(Protocol), AuthMethod: AuthMethod));
-        public ValueTask<IDisposable?> BeginRequestAsync(ModelServiceCaller caller, ModelServiceRequestContext request, CancellationToken cancellationToken) => ValueTask.FromResult<IDisposable?>(null);
+        public ValueTask<IDisposable?> BeginRequestAsync(ModelServiceCaller caller, ModelServiceRequestContext request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            return Refusal is null ? ValueTask.FromResult<IDisposable?>(null) : throw Refusal;
+        }
         public ValueTask OnCompletedAsync(ModelServiceCall call, CancellationToken cancellationToken)
         {
             _calls.Writer.TryWrite(call);

@@ -151,7 +151,7 @@ internal sealed class TranscriptionRequestHandler(
         var config = readConfig();
         if (!config.Providers.TryGetValue(providerId, out var provider))
             throw AppServerErrors.InvalidParams("Unknown provider.");
-        if (clients is null || config.ModelService is not null || !ModelProviderResolver.ResolveTranscriptionSupport(provider))
+        if (clients is null || !ModelProviderResolver.ResolveTranscriptionSupport(provider))
             throw NotSupported();
         var runtime = ModelProviderResolver.ResolveProvider(config, providerId);
         return clients.GetProviderService<IProviderSpeechToText>(runtime)?

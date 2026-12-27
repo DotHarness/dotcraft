@@ -80,6 +80,7 @@ public sealed record AppServerConnectionServices
     public ChatClientRegistry? ChatClientRegistry { get; init; }
     public ModelProviderRegistry? ModelProviderRegistry { get; init; }
     public ProviderAuthenticationCoordinator? ProviderAuthentication { get; init; }
+    public IProviderConnectionLifecycle? ProviderConnection { get; init; }
     public IBackgroundTerminalService? BackgroundTerminalService { get; init; }
 
     public IRemoteToolHostClient? RemoteToolHostClient { get; init; }

@@ -344,6 +344,7 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
     {
         _ = sender;
         if (_started?.SessionService is IThreadAgentRefreshService refreshService
+            && e.Source != ConfigChangeSources.ModelServiceStatus
             && e.Regions.Contains(ConfigChangeRegions.ProviderRegistry))
         {
             refreshService.InvalidateThreadAgents();

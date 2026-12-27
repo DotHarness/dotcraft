@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.25.0 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-12-26 |
+| **Date** | 2026-12-27 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -1182,6 +1182,8 @@ Errors use the JSON-RPC 2.0 error object. `error.message` is always an English d
 | `-32108` | Git review | `sourceControl/review/*`: a Git command failed or timed out, with `error.data.code` `GitCommandFailed` or `Timeout`. |
 | `-32109` | Transcription | `transcription/*`: the provider failed; `error.data.code` names the case ([Transcription](transcription.md)). |
 
+A request that needs a model provider returns `-32600` with `error.data.code = "ProviderNotConfigured"` when none is selected or the selected one is neither configured nor supplied by the connected model service.
+
 Automation task methods (`automation/*`) share this error space; their params, results, and persisted shapes are owned by the automations feature.
 
 ### 8.4 Turn-Level Errors
@@ -1825,7 +1827,7 @@ These methods list and probe model providers and discover models. `provider/list
 
 Provider records are personal configuration under `Providers`, created, edited, and deleted only through configuration writes in the user layer ([Section 25.4](#254-configuration-writes)). The workspace layer may override which provider and model are selected but never defines providers. A configuration write that changes `Providers` emits `config/changed` whose `regions` include `Providers` and the domain tag `providers`.
 
-With a remote [model service](../architecture/model-service.md), provider records come from that service, carry `managedBy: "modelService"` and `isAuthenticated`, and expose no upstream credentials. Listing, testing an existing provider, model selection, and authentication status and usage remain available; draft testing and provider login/logout return InvalidRequest naming the management location, and writes under `Providers` fail with `configValidationError`.
+Providers of the connected [model service](../architecture/model-service.md) appear beside the configured ones. Their records carry `managedBy: "modelService"` and `isAuthenticated`, and expose no upstream credentials. Listing, testing, model selection, and authentication status and usage work as for any provider, while login and logout return InvalidRequest naming the management location. Connecting, changing, and disconnecting the service are configuration writes of `ModelService`.
 
 ### 21.2 `ProviderInfo` Wire DTO
 
@@ -1834,6 +1836,7 @@ Non-obvious fields:
 - `protocol`: `openai-chat-completions`, `openai-responses`, `anthropic-messages`, or `google-interactions`; a backend instance reports its backend's protocol.
 - `backendId`: present for [model backend](../architecture/model-backend-plugins.md) instances.
 - `pluginId`: present when `backendId` resolves to an active plugin-contributed model backend.
+- `managedBy`: `modelService` for a provider of the connected model service, omitted otherwise.
 - `isAuthenticated`: present when the provider's configured method supports sign-in or a model service manages it.
 - `apiKey`: a redacted marker when a key exists; raw secrets are never returned. `hasApiKey` reports presence.
 - `endPoint`: empty means the protocol's official endpoint.
@@ -1845,7 +1848,7 @@ Non-obvious fields:
 
 ### 21.3 Provider Methods
 
-`provider/list` returns configured personal providers (or the remote service's providers) with secrets redacted and defaults resolved: a missing display name becomes the id, the protocol is canonical, and `supportsImageGeneration` is effective. The server never synthesizes a provider that no configuration or service defines. With a remote model service, the result itself reports `managedBy: "modelService"`, even when no provider is currently available. Clients creating a provider check existing ids and may pass `expectedVersion` to avoid overwriting a concurrent edit.
+`provider/list` returns configured personal providers and the connected model service's providers with secrets redacted and defaults resolved: a missing display name becomes the id, the protocol is canonical, and `supportsImageGeneration` is effective. The server never synthesizes a provider that no configuration or service defines. While a model service is connected, the result's `modelService` reports its optional `id` and `displayName`, its `endpoint`, and its `status`: `connected`, `unavailable`, or `unauthorized`, even when it supplies no provider. A status change emits `config/changed` with the `providers` domain tag. Clients creating a provider check existing ids and may pass `expectedVersion` to avoid overwriting a concurrent edit.
 
 `provider/test` probes a persisted provider (`{ providerId }`) or an unsaved draft (`protocol`, `apiKey`, `endPoint`, timeout and stream settings) by attempting model listing; it never sends a hidden chat request. The result mirrors `model/list` (`success`, `protocol`, `models`, `errorCode`, `errorMessage`) and never includes raw credentials. `EndpointNotSupported` is a normal outcome: clients still allow saving the provider and entering a model id manually.
 

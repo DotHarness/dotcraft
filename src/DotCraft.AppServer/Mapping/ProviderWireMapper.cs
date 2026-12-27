@@ -18,7 +18,7 @@ public static class ProviderContractMapper
                 ? provider.RemoteAuthentication?.IsAuthenticated
                 : await authentication.TryGetAuthenticatedAsync(config, id, ct).ConfigureAwait(false);
             infos.Add(BuildProviderInfo(id, provider, ResolveRuntime(config, id, resolver), authenticated,
-                ResolvePluginId(provider, resolver), managedByModelService: config.ModelService is not null));
+                ResolvePluginId(provider, resolver)));
         }
         return infos;
     }
@@ -28,7 +28,7 @@ public static class ProviderContractMapper
         return config.Providers
             .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
             .Select(pair => BuildProviderInfo(pair.Key, pair.Value, ResolveRuntime(config, pair.Key, resolver),
-                pluginId: ResolvePluginId(pair.Value, resolver), managedByModelService: config.ModelService is not null))
+                pluginId: ResolvePluginId(pair.Value, resolver)))
             .ToList();
     }
 
@@ -37,8 +37,7 @@ public static class ProviderContractMapper
         AppConfig.ModelProviderConfig provider,
         EffectiveModelRuntime? runtime = null,
         bool? authenticated = null,
-        string? pluginId = null,
-        bool managedByModelService = false)
+        string? pluginId = null)
     {
         var custom = !string.IsNullOrWhiteSpace(provider.BackendId);
         var normalizedProtocol = string.Empty;
@@ -64,7 +63,7 @@ public static class ProviderContractMapper
             BackendId = custom ? provider.BackendId! : default(Protocol.Optional<string>),
             PluginId = pluginId is null ? default(Protocol.Optional<string>) : pluginId,
             BackendSettings = custom ? System.Text.Json.JsonSerializer.SerializeToElement(provider.BackendSettings) : default(Protocol.Optional<System.Text.Json.JsonElement>),
-            ManagedBy = managedByModelService ? "modelService" : default,
+            ManagedBy = provider.IsRemote ? "modelService" : default(Protocol.Optional<string>),
             IsAuthenticated = (authenticated ?? provider.RemoteAuthentication?.IsAuthenticated) is { } ready
                 ? ready : default(Protocol.Optional<bool>),
             DisplayName = string.IsNullOrWhiteSpace(provider.DisplayName) ? id : provider.DisplayName.Trim(),
@@ -80,8 +79,7 @@ public static class ProviderContractMapper
             SupportsImageGeneration = custom
                 ? runtime is { IsRemote: false, Capabilities.ImageGeneration: true }
                 : builtInValid && ModelProviderResolver.ResolveImageGenerationSupport(provider),
-            SupportsTranscription = builtInValid && !managedByModelService
-                && ModelProviderResolver.ResolveTranscriptionSupport(provider),
+            SupportsTranscription = builtInValid && ModelProviderResolver.ResolveTranscriptionSupport(provider),
             AuthMethod = authMethod,
             Capabilities = MapProviderCapabilities(custom
                 ? runtime?.Capabilities ?? emptyCapabilities

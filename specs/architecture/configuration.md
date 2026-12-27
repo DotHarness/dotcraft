@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.23.1 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-12-23 |
+| **Date** | 2026-12-27 |
 
 Purpose: Define how DotCraft configuration fields are declared, layered, read, written, applied at runtime, and exposed to AppServer clients.
 
@@ -58,7 +58,7 @@ Each layer has a version: `sha256:` followed by the hex digest of the layer's JS
 
 For each field whose value comes from a file layer, the origin of its key path is that layer. Fields at their defaults have no origin.
 
-A user-only section, such as `Telemetry` ([Telemetry](telemetry.md)), takes its values from the user layer alone. It holds settings a repository must not decide for the user who opens it. Workspace values under a user-only section take no part in the effective configuration and have no origin, although `config/read` with `includeLayers` still returns them as stored. A write or layer replacement that targets the workspace layer and changes content under a user-only section fails with `configValidationError`.
+A user-only section, such as `Telemetry` ([Telemetry](telemetry.md)) or `ModelService` (§5.5), takes its values from the user layer alone. It holds settings a repository must not decide for the user who opens it. Workspace values under a user-only section take no part in the effective configuration and have no origin, although `config/read` with `includeLayers` still returns them as stored. A write or layer replacement that targets the workspace layer and changes content under a user-only section fails with `configValidationError`.
 
 ## 5. Configuration service
 
@@ -123,7 +123,7 @@ Semantic rules registered by the runtime:
 - The memory policy fields (`Memory.Types`, `Memory.SaveGuidance`, `Memory.ConsolidationGuidance`) follow the rules of [Memory](../features/memory.md#101-settings).
 - Each `ProviderPreferences` entry the write changes must name a model, and when its provider and model resolve, its reasoning selection must be supported by that model. The write never rewrites a preference; a preference that becomes unsupported later, for example after a catalog change, is normalized when a thread captures it.
 - Each `SubAgent.ProviderPreferences` entry the write changes must name a non-default model, name a configured provider when its optional `ProviderId` is set, and use a reasoning selection supported by its target provider and model.
-- `SubAgent.Models` holds at most eight entries, each with a non-empty `ProviderId` and `Model`, no two equal case-insensitively, and each entry the write adds names a provider defined in the candidate configuration or managed by the remote model service. Entries whose provider is later removed stay stored and are skipped at use ([SubAgents §5](../features/subagents.md#5-context-and-fork-modes)).
+- `SubAgent.Models` holds at most eight entries, each with a non-empty `ProviderId` and `Model`, no two equal case-insensitively, and each entry the write adds names a provider defined in the candidate configuration or supplied by the connected model service. Entries whose provider is later removed stay stored and are skipped at use ([SubAgents §5](../features/subagents.md#5-context-and-fork-modes)).
 - The provider rules of §5.5.
 
 Option sets are declared on the field: `Permissions.DefaultApprovalPolicy` accepts `default` and `autoApprove`, and enum fields such as `Tools.CodeMode.Mode` accept their member names case-insensitively.
@@ -139,12 +139,14 @@ Providers are created, edited, and deleted only by configuration writes: an edit
 
 Provider definitions are personal and live in the user layer, the default write target. A write with an edit under `Providers` that names the workspace layer fails with `configValidationError`, as does a replacement of the workspace layer that changes content under `Providers`.
 
-While a remote model service manages providers, a write with any edit under `Providers` fails with `configValidationError`, and no configuration write replaces the service-managed provider set.
+`ModelService` holds the [model service](model-service.md) connection with the fields `Id`, `DisplayName`, `Endpoint`, and `Token`. `Token` is sensitive. It is a user-only section (§4), because a checked-out project must not be able to redirect model requests. Its `Endpoint` is an absolute HTTP or HTTPS URI, its `Token` is non-empty, and its `Id`, when set, follows the rules for provider ids. A `null` value at `ModelService` disconnects. Applying a change to anything but `Token` replaces the service's part of the runtime provider set like a change to `Providers`, and its change event also lists the `providers` domain tag.
+
+The service's providers are never stored in a configuration layer, and an edit of `Providers` neither changes nor replaces them.
 
 Semantic rules, each failing with `configValidationError`:
 
 - Each provider entry the write changes has an id that is non-empty and contains no `/`, `\`, or `:`; a `Protocol`, when set, of `openai-chat-completions`, `openai-responses`, `anthropic-messages`, or `google-interactions`, case-insensitively; an `EndPoint`, when non-empty, that is an absolute URI; positive `NetworkTimeoutSeconds`, `MaxOutputTokens`, and `StreamIdleTimeoutMs`; a `StreamMaxRetries` from `0` to `100`; and an `AuthMethod`, when set, of `apiKey` or `chatgptOAuth`, where `chatgptOAuth` requires an OpenAI protocol.
-- After a write that edits `ProviderId` or anything under `Providers`, a non-empty effective `ProviderId` names a provider defined in the candidate configuration, or, while a remote model service manages providers, a provider that service manages, because the runtime then uses only the service-managed set. A write that leaves an already unresolved `ProviderId` unchanged is not rejected for it. Deleting or renaming the selected provider therefore fails.
+- After a write that edits `ProviderId` or anything under `Providers`, a non-empty effective `ProviderId` names a provider defined in the candidate configuration or supplied by the connected model service. A write that leaves an already unresolved `ProviderId` unchanged is not rejected for it. Deleting or renaming the selected provider therefore fails.
 
 Defaults are resolved when the configuration is applied, not written: a missing `DisplayName` is the provider id, a missing `Protocol` is `openai-chat-completions`, protocol spelling is canonicalized, a missing `AuthMethod` is `apiKey`, and a missing `SupportsImageGeneration` or `SupportsFreeformTools` is `true` for `chatgptOAuth` providers and API-key providers on the official OpenAI endpoint and `false` otherwise. Model backends declare image generation themselves and ignore `SupportsImageGeneration`. The file keeps exactly what was written, and `config/read` reports stored values.
 
@@ -178,7 +180,7 @@ Region key paths are the canonical key paths from the descriptor registry. Clien
 
 ### 6.6 Provider views and sign-in
 
-`provider/list` is the read view of providers: each configured provider, or with a remote model service each provider it manages, with resolved defaults, capability flags, and whether a key is set instead of the key. `provider/test` probes a saved provider or an unsaved draft. Neither writes configuration.
+`provider/list` is the read view of providers: each configured provider and each provider of the connected model service, with resolved defaults, capability flags, and whether a key is set instead of the key. `provider/test` probes a saved provider or an unsaved draft. Neither writes configuration.
 
 [Provider authentication](../protocols/provider-auth.md) signs providers in and out without writing configuration; choosing a provider's sign-in method is an ordinary write of `AuthMethod`.
 

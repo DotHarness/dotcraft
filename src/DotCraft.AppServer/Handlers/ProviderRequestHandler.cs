@@ -14,7 +14,8 @@ internal sealed class ProviderRequestHandler(
     ModelProviderRegistry? modelProviderRegistry,
     bool supportsUltraReasoning,
     IModelRuntimeResolver? runtimeResolver = null,
-    ProviderAuthenticationCoordinator? authentication = null) : IAppServerDomainHandler
+    ProviderAuthenticationCoordinator? authentication = null,
+    IProviderConnectionLifecycle? modelService = null) : IAppServerDomainHandler
 {
     public void RegisterMethods(AppServerMethodTable table)
     {
@@ -32,11 +33,27 @@ internal sealed class ProviderRequestHandler(
         var config = workspaceConfig.LoadCurrentMergedConfig();
         return new Contract.ProviderListResult
         {
-            ManagedBy = config.ModelService is null ? default : new Protocol.Optional<string>("modelService"),
+            ModelService = config.ModelService is { } service
+                ? ToModelServiceInfo(service, modelService is null ? ProviderConnectionStatus.Connected : modelService.Status)
+                : default(Protocol.Optional<Contract.ModelServiceInfo>),
             Providers = new Protocol.Optional<IReadOnlyList<Contract.ProviderInfo>>(
                 await ProviderContractMapper.BuildProviderInfosAsync(config, runtimeResolver, authentication, ct).ConfigureAwait(false))
         };
     }
+
+    private static Protocol.Optional<Contract.ModelServiceInfo> ToModelServiceInfo(
+        AppConfig.ModelServiceConfig service, ProviderConnectionStatus? status) => new Contract.ModelServiceInfo
+        {
+            Id = NormalizeOptionalString(service.Id) is { } id ? id : default(Protocol.Optional<string>),
+            DisplayName = NormalizeOptionalString(service.DisplayName) is { } name ? name : default(Protocol.Optional<string>),
+            Endpoint = service.Endpoint,
+            Status = status switch
+            {
+                ProviderConnectionStatus.Connected => "connected",
+                ProviderConnectionStatus.Unauthorized => "unauthorized",
+                _ => "unavailable"
+            }
+        };
 
     private async Task<object?> HandleModelListAsync(AppServerTypedRequest<Contract.ModelListParams> request, CancellationToken ct)
     {
@@ -87,7 +104,7 @@ internal sealed class ProviderRequestHandler(
         ModelCatalogResult result;
         if (!string.IsNullOrWhiteSpace(providerId))
         {
-            if (config.Providers.TryGetValue(providerId, out var saved) && p.Protocol.IsSet)
+            if (config.Providers.TryGetValue(providerId, out var saved) && !saved.IsRemote && p.Protocol.IsSet)
             {
                 var draft = saved.Clone();
                 draft.Protocol = ValueOrDefault(p.Protocol) ?? draft.Protocol;
@@ -105,7 +122,6 @@ internal sealed class ProviderRequestHandler(
         }
         else
         {
-            EnsureLocallyManaged();
             var backendId = NormalizeOptionalString(ValueOrDefault(p.BackendId));
             var protocol = backendId is null ? NormalizeProviderProtocol(ValueOrDefault(p.Protocol)) : ValueOrDefault(p.Protocol) ?? "auto";
             if (backendId is null) ValidateProviderPayload(
@@ -169,12 +185,6 @@ internal sealed class ProviderRequestHandler(
     {
         if (string.IsNullOrWhiteSpace(workspaceCraftPath))
             throw AppServerErrors.MethodNotFound("provider/*");
-    }
-
-    private void EnsureLocallyManaged()
-    {
-        if (appConfigMonitor?.Current.ModelService is not null)
-            throw AppServerErrors.InvalidRequest("Providers are managed by the model service. Use its configuration or CLI.");
     }
 
     private ModelProviderRegistry RequireProviderRegistry() =>

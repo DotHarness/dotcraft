@@ -4,8 +4,8 @@
   "title": "ProviderListResult",
   "type": "object",
   "properties": {
-    "managedBy": {
-      "type": "string"
+    "modelService": {
+      "$ref": "./ModelServiceInfo.schema.json"
     },
     "providers": {
       "type": "array",

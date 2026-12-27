@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.22.2 |
+| Version | 0.26.0 |
 | Status | Living |
-| Date | 2026-12-22 |
+| Date | 2026-12-27 |
 
 This specification defines the stable boundary of the in-process .NET Harness package. Runtime
 ownership and lifecycle rules remain defined by
@@ -72,9 +72,11 @@ Host and plugin replacements follow the shared
 host replacements are registered before plugins activate, so a plugin that replaces the same target
 wins over the host's replacement.
 
-Harness supports one optional remote model-service connection for the entire runtime. It selects the
-remote HTTP transport for the built-in providers, preserving their protocol and history
-capabilities, and does not register local credential storage or OAuth refresh for remote providers.
+Harness supports one optional [model service](../architecture/model-service.md) connection, supplied
+through its options or the application's configuration. The service's providers join those in the
+application's configuration, keep their protocol and history capabilities, and use no local
+credential storage or OAuth refresh. An application that offers only the service's models configures
+no providers of its own.
 The client is packaged with Harness; the optional server is packaged as `DotCraft.ModelService`.
 
 The default Harness refreshes the model-service catalog at startup and every 30 seconds. Hosts that

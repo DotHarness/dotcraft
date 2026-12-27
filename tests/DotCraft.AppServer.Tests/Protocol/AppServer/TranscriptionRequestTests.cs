@@ -52,9 +52,11 @@ public sealed class TranscriptionRequestTests : IDisposable
         Assert.Equal("notSupported", ErrorCode(await Send("transcription/create", Recording("compatible"))));
 
         _config.ModelService = new AppConfig.ModelServiceConfig { Endpoint = "https://models.example", Token = "test" };
-        Assert.DoesNotContain(ProviderContractMapper.BuildProviderInfos(_config),
-            provider => provider.SupportsTranscription is { IsSet: true, Value: true });
-        Assert.Equal("notSupported", ErrorCode(await Send("transcription/create", Recording())));
+        _config.Providers["service"] = _config.Providers["keyed"].Clone();
+        _config.Providers["service"].IsRemote = true;
+        Assert.Equal(["gemini", "keyed", "openai"], ProviderContractMapper.BuildProviderInfos(_config)
+            .Where(provider => provider.SupportsTranscription is { IsSet: true, Value: true }).Select(provider => provider.Id));
+        Assert.Equal("notSupported", ErrorCode(await Send("transcription/create", Recording("service"))));
     }
 
     [Fact]

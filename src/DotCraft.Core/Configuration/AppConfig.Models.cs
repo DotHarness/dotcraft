@@ -8,16 +8,52 @@ public sealed partial class AppConfig
     [JsonIgnore, ConfigField(Ignore = true)]
     public IModelRuntimeResolver? RuntimeResolver { get; set; }
 
-    [ConfigField(Ignore = true)]
+    [ConfigField(FieldType = "json", UserLayerOnly = true, Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ModelService)]
     public ModelServiceConfig? ModelService { get; set; }
+
+    private readonly Lock _providerGate = new();
+    private Dictionary<string, ModelProviderConfig> _replacedProviders = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A local provider with the same id is set aside until the service stops supplying that id.</summary>
+    public void SetRemoteProviders(IReadOnlyDictionary<string, ModelProviderConfig> remote)
+    {
+        ArgumentNullException.ThrowIfNull(remote);
+        lock (_providerGate)
+            MergeProviders(Providers.Where(pair => !pair.Value.IsRemote).Concat(_replacedProviders).ToArray(), [.. remote]);
+    }
+
+    public void SetLocalProviders(IReadOnlyDictionary<string, ModelProviderConfig> local)
+    {
+        ArgumentNullException.ThrowIfNull(local);
+        lock (_providerGate)
+            MergeProviders([.. local], Providers.Where(pair => pair.Value is { IsRemote: true }).ToArray());
+    }
+
+    private void MergeProviders(
+        KeyValuePair<string, ModelProviderConfig>[] local,
+        KeyValuePair<string, ModelProviderConfig>[] remote)
+    {
+        var merged = new Dictionary<string, ModelProviderConfig>(remote, StringComparer.OrdinalIgnoreCase);
+        var replaced = new Dictionary<string, ModelProviderConfig>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, provider) in local)
+        {
+            if (!merged.TryAdd(id, provider))
+                replaced[id] = provider;
+        }
+        _replacedProviders = replaced;
+        Providers = merged;
+    }
 
     public sealed class ModelServiceConfig
     {
+        public string? Id { get; set; }
+        public string? DisplayName { get; set; }
         public string Endpoint { get; set; } = string.Empty;
         [ConfigField(Sensitive = true)]
         public string Token { get; set; } = string.Empty;
+        /// <summary>Stored configuration never replaces a connection the embedding host supplied.</summary>
         [JsonIgnore]
-        public string? CallerId { get; set; }
+        public bool IsHostSupplied { get; set; }
     }
 
     public sealed class ModelProviderConfig
@@ -26,6 +62,12 @@ public sealed partial class AppConfig
         private string? _authMethod;
         public string? BackendId { get; set; }
         public System.Text.Json.Nodes.JsonObject BackendSettings { get; set; } = new();
+
+        [JsonIgnore]
+        public bool IsRemote { get; set; }
+
+        [JsonIgnore]
+        public string? RemoteCallerId { get; set; }
 
         [JsonIgnore]
         public ProviderAuthenticationStatus? RemoteAuthentication { get; set; }
@@ -78,6 +120,8 @@ public sealed partial class AppConfig
         {
             BackendId = BackendId,
             BackendSettings = (System.Text.Json.Nodes.JsonObject)BackendSettings.DeepClone(),
+            IsRemote = IsRemote,
+            RemoteCallerId = RemoteCallerId,
             RemoteAuthentication = RemoteAuthentication,
             RemoteWebSearchBackend = RemoteWebSearchBackend,
             RemoteModels = RemoteModels,

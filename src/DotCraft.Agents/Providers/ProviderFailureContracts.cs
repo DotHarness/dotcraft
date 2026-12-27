@@ -116,6 +116,11 @@ public sealed class ProviderFailureException(ProviderFailure failure, Exception 
     public ProviderFailure Failure { get; } = failure;
 }
 
+public interface IProviderFailureSource
+{
+    ProviderFailure Failure { get; }
+}
+
 public interface IProviderFailureClassifier
 {
     ProviderFailure Classify(Exception exception);
@@ -134,8 +139,8 @@ public sealed class DefaultProviderFailureClassifier : IProviderFailureClassifie
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        if (exception is ProviderFailureException carried)
-            return carried.Failure;
+        if (FindCarried(exception) is { } carried)
+            return carried;
 
         if (IsStreamDisconnect(exception))
             return new ProviderFailure(ProviderFailureKind.ResponseStreamDisconnected);
@@ -160,6 +165,19 @@ public sealed class DefaultProviderFailureClassifier : IProviderFailureClassifie
         }
 
         return new ProviderFailure(ProviderFailureKind.Other);
+    }
+
+    public static ProviderFailure? FindCarried(Exception exception)
+    {
+        if (exception is ProviderFailureException carried)
+            return carried.Failure;
+        for (var current = exception; current != null; current = current.InnerException)
+        {
+            if (current is IProviderFailureSource source)
+                return source.Failure;
+        }
+
+        return null;
     }
 
     public static ProviderFailureKind FromStatusCode(HttpStatusCode statusCode) => (int)statusCode switch

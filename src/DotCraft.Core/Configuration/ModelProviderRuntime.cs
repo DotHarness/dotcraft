@@ -70,7 +70,7 @@ public static partial class ModelProviderResolver
             return false;
         if (provider.RemoteAuthentication != null)
             return provider.RemoteAuthentication.IsAuthenticated;
-        if (config.ModelService is not null || !string.IsNullOrWhiteSpace(provider.BackendId))
+        if (provider.IsRemote || !string.IsNullOrWhiteSpace(provider.BackendId))
             return true;
         return ModelProviderAuthMethods.Normalize(provider.AuthMethod ?? ModelProviderAuthMethods.ApiKey) == ModelProviderAuthMethods.ChatGptOAuth
             || !string.IsNullOrWhiteSpace(provider.ApiKey);
@@ -109,7 +109,8 @@ public static partial class ModelProviderResolver
     }
 
     public static bool ResolveTranscriptionSupport(AppConfig.ModelProviderConfig provider) =>
-        string.IsNullOrWhiteSpace(provider.BackendId)
+        !provider.IsRemote
+        && string.IsNullOrWhiteSpace(provider.BackendId)
         && (ResolveOpenAIHostedCapabilityDefault(provider)
             || ModelProviderProtocols.IsGoogleInteractions(provider.Protocol)
             && ModelProviderDefaults.IsOfficialGoogleEndpoint(provider.EndPoint));
@@ -123,7 +124,7 @@ public static partial class ModelProviderResolver
     public static string? ResolveWebSearchBackend(AppConfig.ModelProviderConfig provider)
     {
         if (provider.BackendId is not null) return null;
-        if (provider.RemoteAuthentication is not null && provider.RemoteWebSearchBackend != ProviderWebSearchBackend.DeepSeek)
+        if (provider.IsRemote && provider.RemoteWebSearchBackend != ProviderWebSearchBackend.DeepSeek)
             return null;
 
         return ProviderWebSearchBackend.Resolve(provider.EndPoint, provider.AuthMethod);
@@ -211,7 +212,7 @@ public static partial class ModelProviderResolver
 
             // API key is irrelevant in OAuth mode; the OpenAIClientProvider injects a placeholder so
             // the SDK still constructs a client.
-            var apiKey = config.ModelService is not null || authMethod == ModelProviderAuthMethods.ChatGptOAuth
+            var apiKey = provider.IsRemote || authMethod == ModelProviderAuthMethods.ChatGptOAuth
                 ? string.Empty
                 : provider.ApiKey?.Trim() ?? string.Empty;
 
@@ -234,8 +235,8 @@ public static partial class ModelProviderResolver
                 ProviderStateDirectory: string.IsNullOrWhiteSpace(config.GlobalConfigPath)
                     ? null
                     : Path.GetDirectoryName(config.GlobalConfigPath),
-                IsRemote: config.ModelService is not null,
-                CallerNamespace: config.ModelService?.CallerId,
+                IsRemote: provider.IsRemote,
+                CallerNamespace: provider.RemoteCallerId,
                 WebSearchBackend: ResolveWebSearchBackend(provider));
             return true;
         }

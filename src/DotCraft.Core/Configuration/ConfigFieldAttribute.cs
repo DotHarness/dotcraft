@@ -21,6 +21,11 @@ public sealed class ConfigFieldAttribute : Attribute
     public string? DisplayName { get; set; }
 
     /// <summary>
+    /// Excludes the field and its descendants from the workspace configuration layer.
+    /// </summary>
+    public bool UserLayerOnly { get; set; }
+
+    /// <summary>
     /// When true, the field value is masked as "***" in the Dashboard API response.
     /// The field is rendered as a password input in the UI.
     /// </summary>

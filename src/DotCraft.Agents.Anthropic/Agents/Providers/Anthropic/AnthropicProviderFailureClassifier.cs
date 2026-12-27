@@ -11,8 +11,8 @@ internal sealed class AnthropicProviderFailureClassifier : IProviderFailureClass
 
     public ProviderFailure Classify(Exception exception)
     {
-        if (exception is ProviderFailureException carried)
-            return carried.Failure;
+        if (DefaultProviderFailureClassifier.FindCarried(exception) is { } carried)
+            return carried;
 
         var fallback = DefaultProviderFailureClassifier.Instance.Classify(exception);
         var service = FindServiceException(exception);

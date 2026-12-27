@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.25.0 |
+| Version | 0.26.0 |
 | Status | Living |
-| Date | 2026-12-26 |
+| Date | 2026-12-27 |
 
 Provider authentication signs a configured provider in and out and reports its account state and
 usage. One Core coordinator serves built-in providers and [model backends](../architecture/model-backend-plugins.md);
@@ -111,7 +111,7 @@ refresh such usage after a turn completes and show the remaining limit, else the
 
 ## Model service
 
-Providers managed by a remote [model service](../architecture/model-service.md) report the service's
+Providers of a connected [model service](../architecture/model-service.md) report the service's
 sign-in state and usage without credentials. Login, input, cancel and logout for them return
 InvalidRequest naming the management location.
 

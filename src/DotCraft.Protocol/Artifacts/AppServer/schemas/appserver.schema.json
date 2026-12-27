@@ -9117,6 +9117,25 @@
       },
       "additionalProperties": true
     },
+    "ModelServiceInfo": {
+      "title": "ModelServiceInfo",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
     "ModelSpeedCapability": {
       "title": "ModelSpeedCapability",
       "type": "object",
@@ -11334,8 +11353,8 @@
       "title": "ProviderListResult",
       "type": "object",
       "properties": {
-        "managedBy": {
-          "type": "string"
+        "modelService": {
+          "$ref": "#/$defs/ModelServiceInfo"
         },
         "providers": {
           "type": "array",

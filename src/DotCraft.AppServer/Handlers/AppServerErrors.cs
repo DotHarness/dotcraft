@@ -149,6 +149,9 @@ public static class AppServerErrors
     public static AppServerException InvalidRequest(string detail) =>
         Create(InvalidRequestCode, "InvalidRequest", "errors.invalidRequest", "Invalid request", detail: detail);
 
+    public static AppServerException ProviderNotConfigured(string detail) =>
+        Create(InvalidRequestCode, "ProviderNotConfigured", "errors.providerNotConfigured", "The selected model provider is not available.", detail: detail);
+
     public static AppServerException ConfigWrite(Configuration.ConfigWriteException ex) =>
         new(InvalidRequestCode, ex.Message, new ConfigWriteErrorData
         {
