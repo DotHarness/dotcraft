@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Text.Json;
+using DotCraft.Text;
 using DotCraft.Tools;
 
 namespace DotCraft.Sessions;
@@ -211,7 +213,54 @@ internal sealed partial class ThreadRolloutStore
 
     private bool TurnsEquivalent(SessionTurn previous, SessionTurn current)
     {
-        return JsonEquals(previous, RolloutPersistencePolicy.CapTurnItemsForPersistence(current.Snapshot(), BlobStore));
+        var capped = RolloutPersistencePolicy.CapTurnItemsForPersistence(current.Snapshot(), BlobStore);
+        using var baseline = new SegmentedBuffer();
+        WriteTurn(baseline, previous);
+        using var comparison = new ComparingBufferWriter(baseline.Written);
+        WriteTurn(comparison, capped);
+        return comparison.Matches;
+    }
+
+    private static void WriteTurn(IBufferWriter<byte> output, SessionTurn turn)
+    {
+        using var writer = new Utf8JsonWriter(output);
+        JsonSerializer.Serialize(writer, turn, JsonOptions);
+    }
+
+    private sealed class ComparingBufferWriter(ReadOnlySequence<byte> remaining) : IBufferWriter<byte>, IDisposable
+    {
+        private byte[] _buffer = ArrayPool<byte>.Shared.Rent(32 * 1024);
+        private bool _mismatch;
+
+        public bool Matches => !_mismatch && remaining.IsEmpty;
+
+        public void Advance(int count)
+        {
+            if (_mismatch)
+                return;
+
+            var reader = new SequenceReader<byte>(remaining);
+            if (reader.IsNext(_buffer.AsSpan(0, count), advancePast: true))
+                remaining = remaining.Slice(reader.Position);
+            else
+                _mismatch = true;
+        }
+
+        public Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            if (sizeHint > _buffer.Length)
+            {
+                var previous = _buffer;
+                _buffer = ArrayPool<byte>.Shared.Rent(sizeHint);
+                ArrayPool<byte>.Shared.Return(previous);
+            }
+
+            return _buffer;
+        }
+
+        public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
+
+        public void Dispose() => ArrayPool<byte>.Shared.Return(_buffer);
     }
 
     private static bool JsonEquals<T>(T? left, T? right)
