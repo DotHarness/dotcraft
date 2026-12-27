@@ -67,7 +67,8 @@ public sealed class ChatGptProviderAuthTests : IDisposable
         config.ModelService = new AppConfig.ModelServiceConfig { Endpoint = "https://models.example/model-service", Token = "client-test" };
         config.Providers["openai"].IsRemote = true;
         config.Providers["openai"].RemoteAuthentication = new ProviderAuthenticationStatus(true, "acct_remote", PlanType: "team");
-        await using var host = Host(auth, config);
+        var personal = new FakeUsageService(new OpenAIUsageSnapshot("pro", null, null, null, null, DateTimeOffset.UtcNow));
+        await using var host = Host(auth, config, personal);
         await host.Harness.InitializeAsync();
 
         var status = await Result(host.Harness, "provider/auth/status", new { providerId = "openai" });

@@ -102,6 +102,27 @@ public sealed class ConfigurationServiceUserReloadTests
     }
 
     [Fact]
+    public async Task ModelServiceStoredWithASelectionOfItsProviders_IsApplied()
+    {
+        using var a = new ConfigurationServiceFixture();
+        var b = OtherWorkspace(a, workspace: null);
+        ConfigurationSubsystems.Register(b.Service, b.Monitor, null, null, null, null, null);
+
+        ConfigurationServiceFixture.WriteFile(a.UserPath, """
+            {
+              "ModelService": { "Id": "team", "Endpoint": "https://models.example", "Token": "client" },
+              "ProviderId": "team:shared",
+              "SubAgent": { "Models": [{ "ProviderId": "team:shared", "Model": "small" }] }
+            }
+            """);
+        await b.Service.ReloadUserLayerAsync();
+
+        Assert.Equal("team", b.Monitor.Current.ModelService?.Id);
+        Assert.Equal("team:shared", b.Monitor.Current.ProviderId);
+        await Assert.ThrowsAsync<ConfigWriteException>(() => b.WriteAsync("ProviderId", "\"team:other\""));
+    }
+
+    [Fact]
     public async Task LocalWrite_FirstAppliesThePendingUserLayerChange()
     {
         using var a = new ConfigurationServiceFixture();

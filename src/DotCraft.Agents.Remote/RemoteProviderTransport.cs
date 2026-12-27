@@ -60,7 +60,9 @@ public sealed class RemoteProviderTransport : IProviderHttpTransport, IDisposabl
             HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ModelServiceCatalog>(Json, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidDataException("The model service returned no provider catalog.");
+            is { Providers: not null } catalog
+            ? catalog
+            : throw new InvalidDataException("The model service returned no provider catalog.");
     }
 
     private static HttpRequestMessage CreateRequest(ModelServiceConnection connection, HttpMethod method, string path)

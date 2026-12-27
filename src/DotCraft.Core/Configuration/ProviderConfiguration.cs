@@ -31,7 +31,8 @@ public static class ProviderConfiguration
         var providerId = candidate.ProviderId?.Trim();
         if (string.IsNullOrEmpty(providerId)
             || Find(candidate.Providers, providerId) != null
-            || Find(runtime.Providers, providerId) is { IsRemote: true })
+            || Find(runtime.Providers, providerId) is { IsRemote: true }
+            || ModelServiceConfiguration.MayNewlySupply(previous, candidate, providerId))
             return null;
 
         var unchanged = string.Equals(previous.ProviderId?.Trim(), providerId, StringComparison.OrdinalIgnoreCase);

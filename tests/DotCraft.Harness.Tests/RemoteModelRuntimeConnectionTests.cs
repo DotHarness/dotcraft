@@ -130,6 +130,18 @@ public sealed class RemoteModelRuntimeConnectionTests
     }
 
     [Fact]
+    public async Task AnswerWithoutACatalogLeavesTheServiceUnavailable()
+    {
+        await using var fixture = new Fixture();
+        fixture.Service.Catalog = """{ "data": [] }""";
+
+        await fixture.Connection.InitializeAsync(default);
+
+        Assert.Equal(ProviderConnectionStatus.Unavailable, fixture.Connection.Status);
+        Assert.Empty(fixture.Config.Providers);
+    }
+
+    [Fact]
     public async Task SilentServiceDoesNotHoldUpStartupAndConnectsOnceItAnswers()
     {
         await using var fixture = new Fixture();
@@ -232,6 +244,10 @@ public sealed class RemoteModelRuntimeConnectionTests
         public string AcceptedToken { get; set; } = "first";
         public bool Online { get; set; } = true;
         public Task Answer { get; set; } = Task.CompletedTask;
+        public string Catalog { get; set; } = """
+            { "callerId": "caller", "providers": [ { "id": "shared", "displayName": "Shared", "protocol": "openai-responses",
+              "endpoint": "https://upstream.test/v1", "authMethod": "apiKey", "supportsImageGeneration": false, "supportsFreeformTools": false } ] }
+            """;
         public List<(string? Token, string Body)> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -256,10 +272,7 @@ public sealed class RemoteModelRuntimeConnectionTests
                 Assert.Equal("/providers/shared/http/responses", request.RequestUri.AbsolutePath);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = Json("""
-                    { "callerId": "caller", "providers": [ { "id": "shared", "displayName": "Shared", "protocol": "openai-responses",
-                      "endpoint": "https://upstream.test/v1", "authMethod": "apiKey", "supportsImageGeneration": false, "supportsFreeformTools": false } ] }
-                    """)
+                Content = Json(Catalog)
             };
         }
 

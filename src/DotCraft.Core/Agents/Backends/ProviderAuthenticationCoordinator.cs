@@ -127,6 +127,8 @@ public sealed class ProviderAuthenticationCoordinator(
     {
         if (RequireProvider(config, providerId) is { IsRemote: true } provider)
         {
+            if (string.IsNullOrWhiteSpace(provider.BackendId))
+                return provider.RemoteUsage;
             var remoteRuntime = resolver.Normalize(ModelProviderResolver.ResolveProvider(config, providerId));
             var reader = resolver.Resolve(remoteRuntime).GetService(typeof(IProviderUsageReader)) as IProviderUsageReader;
             return reader is null ? provider.RemoteUsage : await reader.ReadAsync(ct).ConfigureAwait(false);

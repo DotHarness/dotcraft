@@ -67,7 +67,8 @@ public static class ConfigurationSubsystems
             SubAgentModelChoiceRules.Validate(
                 previous.SubAgent.Models,
                 candidate.SubAgent.Models,
-                providerId => candidate.Providers.ContainsKey(providerId) || monitor.Current.Providers.ContainsKey(providerId)));
+                providerId => candidate.Providers.ContainsKey(providerId) || monitor.Current.Providers.ContainsKey(providerId)
+                    || ModelServiceConfiguration.MayNewlySupply(previous, candidate, providerId)));
         configuration.RegisterValidator("ProviderId", (previous, candidate) =>
             ProviderConfiguration.ValidateSelection(previous, candidate, monitor.Current));
     }
@@ -114,7 +115,8 @@ public static class ConfigurationSubsystems
                 return $"'SubAgent.ProviderPreferences.{providerId}.Model' is required.";
             if (!string.IsNullOrWhiteSpace(preference!.ProviderId)
                 && !candidate.Providers.ContainsKey(targetProviderId)
-                && !runtime.Providers.ContainsKey(targetProviderId))
+                && !runtime.Providers.ContainsKey(targetProviderId)
+                && !ModelServiceConfiguration.MayNewlySupply(previous, candidate, targetProviderId))
             {
                 return $"Model provider '{targetProviderId}' is not configured.";
             }
