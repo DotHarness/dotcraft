@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.22.2 |
+| **Version** | 0.26.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-22 |
+| **Date** | 2026-12-27 |
 | **Parent Specs** | [Session Core](session-core.md), [Model Runtime](model-runtime.md), [Canonical OpenAI Responses Provider History](responses-provider-history.md), [OpenAI Subscription Auth](openai-subscription-auth.md) |
 
 Purpose: Define the backend-neutral context compaction pipeline. This spec owns backend selection,
@@ -398,10 +398,9 @@ model, and the ordinary failure policy applies to that result.
 
 A change of provider or protocol cannot reuse a provider-native window, because no other provider
 can read its opaque items. When the active window is a natively compacted Responses generation that
-covers a Turn later than the newest neutral checkpoint, Session Core performs a context handoff
-before PreTurn compaction. The handoff is an automatic compaction attempt in the PreTurn phase with
-backend id `context_handoff`, and it runs whatever the context occupancy. It produces a neutral
-replacement with the PreTurn coverage:
+covers a Turn later than the newest neutral checkpoint, Session Core may request a handoff before
+ordinary PreTurn compaction, independent of occupancy. This best-effort attempt uses backend id
+`context_handoff` and produces a neutral replacement with PreTurn coverage:
 
 1. **Handoff summary.** The previous runtime receives the active native window followed by the
    handoff summary task and returns a summary under the local summary contract. The previous
@@ -411,14 +410,24 @@ replacement with the PreTurn coverage:
    and the neutral history of the Turns after the newest Turn the native window covers. Session Core
    commits it as a model-history checkpoint, which every later neutral load and protocol return
    starts from.
-Success emits the ordinary compaction events and `compacted` notice and runs the compaction hooks.
-When the previous runtime is unavailable, rejects the request, returns no valid summary, or the
-checkpoint cannot be committed, the handoff fails under the ordinary PreTurn auto-compaction
-failure policy. After the handoff, ordinary PreTurn compaction evaluates the active neutral history
-with the new runtime.
 
-A window that was never natively compacted, or whose native compaction is already covered by a
-neutral checkpoint, needs no handoff: the neutral history is already bounded by its own compactions.
+Success emits the ordinary compaction events and `compacted` notice and runs the compaction hooks.
+An unavailable source or a rejected or invalid summary leaves neutral history intact. The target
+runtime evaluates the projected neutral history against its own thresholds before sampling, without
+waiting for a matching source request fingerprint. If target compaction is required at the blocking
+limit, failure or a skipped attempt stops the Turn. After a successful target summary, the old
+provider's measured overhead does not count toward the replacement. Cancellation, hook vetoes and
+checkpoint write failures retain their existing semantics. A failed handoff never installs a checkpoint.
+
+Do not start a handoff or show progress for a source known to be unavailable. Quota exhaustion
+without a reset time and authentication rejection stop automatic attempts for that source window.
+Honor provider retry deadlines and bound transient failures separately from the target's compaction
+budget. These retry limits are local to the running session.
+Once a surviving Turn beyond the native window has used neutral history, the old window is no
+longer eligible for handoff, including after reload. Apply the same coverage rules as protocol
+return: a pre-sampling cancellation or failure alone does not supersede the window. Rollback
+re-evaluates eligibility against surviving history. A newer neutral checkpoint supersedes the
+native window without another handoff.
 
 ## Replacement installation
 
@@ -531,7 +540,7 @@ messages take the remainder of the current usage.
 | Authentication, transport, or provider error | The provider error code, such as `context_length_exceeded` from an SSE `error` or `response.failed` event, or `provider_compaction_failed` | Fail selected backend after normal bounded OAuth recovery. The provider message is kept in the failure message. |
 | Replacement rollout append failure | `provider_history_persist_failed` | Keep old live generation and fail the attempt. |
 | Previous-model PreTurn compaction fails | The previous attempt's reason | Retry once with the new model. The ordinary policy applies to that attempt. |
-| Handoff summary unavailable | `provider_unavailable`, `summary_unavailable`, or the provider error code | Fail the handoff attempt under the ordinary auto-compaction failure policy. |
+| Handoff summary unavailable | `provider_unavailable`, `summary_unavailable`, or the provider error code | Continue with neutral history under the [target runtime's policy](#provider-or-protocol-change). |
 | Context-window projection is stale after commit | State-store diagnostic | Keep the committed generation live and reconcile before the next request. |
 | User cancellation during manual compaction | `cancelled` | Emit `compactCancelled`; install nothing. |
 
@@ -560,8 +569,8 @@ tracker so an operator can explicitly retry after prior failures.
   covering the removed Turn is discarded.
 - **Fork:** copy an exact compatible provider prefix for whole-Turn forks. Partial or incompatible
   forks materialize from neutral history.
-- **Leave Responses:** retain provider history and use neutral history for the new protocol, after
-  a context handoff when the generation was natively compacted.
+- **Leave Responses:** retain provider history and use neutral history for the new protocol under
+  the [handoff policy](#provider-or-protocol-change).
 - **Return without intervening Turns:** reuse the valid Responses generation.
 - **Pre-sampling failed Turns:** a failed or cancelled Turn that never sampled a provider does not
   trigger a `protocol_return` replacement; the next Responses request or compaction reuses the valid
@@ -574,7 +583,7 @@ tracker so an operator can explicitly retry after prior failures.
 
 The neutral transcript is the semantic interoperability fallback. On its own it does not reproduce
 the token savings or hidden state of an opaque provider compaction item, which is why leaving a
-natively compacted window goes through a context handoff.
+natively compacted window can benefit from a context handoff.
 
 ## Observability and privacy
 

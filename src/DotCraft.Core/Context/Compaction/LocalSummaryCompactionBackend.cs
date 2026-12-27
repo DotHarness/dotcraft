@@ -22,7 +22,8 @@ internal sealed class LocalSummaryCompactionBackend(CompactionPipeline pipeline)
                     cancellationToken,
                     request.PromptSnapshot,
                     turnEnd: request.Phase == CompactionPhase.PostTurn,
-                    evaluateThreshold: request.ThresholdEvaluator)
+                    evaluateThreshold: request.ThresholdEvaluator,
+                    carryRequestOverhead: request.CarryRequestOverhead)
                 .ConfigureAwait(false),
             CompactionTrigger.Manual => await pipeline.TryManualCompactHistoryAsync(
                     request.NeutralHistory,

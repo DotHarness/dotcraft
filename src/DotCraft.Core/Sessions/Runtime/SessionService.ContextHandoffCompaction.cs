@@ -9,10 +9,15 @@ namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
-    private const string ContextHandoffBackendId = "context_handoff";
+    private sealed record ContextHandoff(
+        ProviderHistorySnapshot Window,
+        EffectiveModelRuntime Source,
+        IProviderHistorySessionFactory Factory,
+        CompactionPipeline Pipeline);
 
     private async Task<ProviderHistorySnapshot?> ResolveContextHandoffWindowAsync(
         SessionThread thread,
+        SessionTurn turn,
         EffectiveModelRuntime current,
         CancellationToken ct)
     {
@@ -36,21 +41,63 @@ public sealed partial class SessionService
         if (!snapshot.IsNativeCompacted || snapshot.Origin is not { } origin)
             return null;
 
-        return string.Equals(origin.ProviderId, current.ProviderId, StringComparison.OrdinalIgnoreCase)
-               && string.Equals(origin.Protocol, current.Protocol, StringComparison.Ordinal)
-            ? null
-            : snapshot;
+        if (string.Equals(origin.ProviderId, current.ProviderId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(origin.Protocol, current.Protocol, StringComparison.Ordinal))
+            return null;
+
+        var last = ResolveNewestTerminalTurn(thread);
+        if (last is null || last.Id == snapshot.CoveredThroughTurnId)
+            return snapshot;
+
+        if (!IsPreSamplingFailedTurn(last))
+            return null;
+
+        var pending = await TryGetPreSamplingFailedTurnsAfterAsync(
+            thread, turn.Id, snapshot.CoveredThroughTurnId, thread.Turns.Where(ThreadWorkingSet.IsTerminal).ToArray(), ct);
+        return pending is null ? null : snapshot;
+    }
+
+    private ContextHandoff? PrepareContextHandoff(SessionThread thread, ProviderHistorySnapshot window)
+    {
+        var origin = window.Origin!;
+        var last = ResolveNewestTerminalTurn(thread);
+        if (last?.Status == TurnStatus.Failed
+            && string.Equals(last.SampledModel?.Identity.ProviderId, origin.ProviderId, StringComparison.OrdinalIgnoreCase)
+            && (last.ProviderError == ProviderFailureKinds.ToWireName(ProviderFailureKind.UsageLimitExceeded)
+                || last.ProviderError == ProviderFailureKinds.ToWireName(ProviderFailureKind.Unauthorized)))
+            return null;
+
+        var config = _appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config;
+        var registry = agentFactory.RuntimeContext.ChatClientRegistry;
+        try
+        {
+            var previous = registry.ResolveMainRuntime(config, origin.ProviderId, origin.Model);
+            if (!string.Equals(previous.ProviderId, origin.ProviderId, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(previous.Protocol, origin.Protocol, StringComparison.Ordinal)
+                || registry.GetProviderService<IProviderHistorySessionFactory>(previous) is not { } factory)
+                return null;
+
+            var pipeline = agentFactory.GetCompactionPipeline(thread.Id, config, previous);
+            return pipeline.CanSummarizeProviderWindow(thread.Id, window.GenerationId)
+                ? new ContextHandoff(window, previous, factory, pipeline)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogDebug(ex, "Previous provider unavailable for thread {ThreadId}", thread.Id);
+            return null;
+        }
     }
 
     private async Task<CompactionExecutionResult> RunContextHandoffAsync(
         SessionThread thread,
         SessionTurn turn,
-        ProviderHistorySnapshot window,
+        ContextHandoff handoff,
         IReadOnlyList<AITool>? tools,
         CompactionThreshold before,
         CancellationToken ct)
     {
-        var (summary, failureReason) = await TrySummarizeContextHandoffWindowAsync(thread, turn, window, tools, ct)
+        var (summary, failureReason) = await TrySummarizeContextHandoffWindowAsync(thread, turn, handoff, tools, ct)
             .ConfigureAwait(false);
         var tokensBefore = (int)Math.Min(int.MaxValue, before.Tokens);
         if (summary is null)
@@ -63,12 +110,12 @@ public sealed partial class SessionService
                     before,
                     before,
                     FailureReason: failureReason),
-                ContextHandoffBackendId,
+                CompactionBackendIds.ContextHandoff,
                 Replacement: null);
         }
 
         List<ChatMessage> replacement = [CompactionSummaryMessage.Create(summary)];
-        if (window.CoveredThroughTurnId is { } coveredTurnId)
+        if (handoff.Window.CoveredThroughTurnId is { } coveredTurnId)
         {
             replacement.AddRange(await persistence.LoadModelHistoryAfterTurnAsync(thread, coveredTurnId, turn.Id, ct)
                 .ConfigureAwait(false));
@@ -82,42 +129,27 @@ public sealed partial class SessionService
                 after,
                 before,
                 before),
-            ContextHandoffBackendId,
+            CompactionBackendIds.ContextHandoff,
             new CompactionReplacement.Neutral(replacement));
     }
 
     private async Task<(string? Summary, string? FailureReason)> TrySummarizeContextHandoffWindowAsync(
         SessionThread thread,
         SessionTurn turn,
-        ProviderHistorySnapshot window,
+        ContextHandoff handoff,
         IReadOnlyList<AITool>? tools,
         CancellationToken ct)
     {
-        var origin = window.Origin!;
-        var config = _appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config;
-        var registry = agentFactory.RuntimeContext.ChatClientRegistry;
+        var (window, previous, factory, pipeline) = handoff;
         try
         {
-            var previous = registry.ResolveMainRuntime(config, origin.ProviderId, origin.Model);
-            var factory = string.Equals(previous.ProviderId, origin.ProviderId, StringComparison.OrdinalIgnoreCase)
-                          && string.Equals(previous.Protocol, origin.Protocol, StringComparison.Ordinal)
-                ? registry.GetProviderService<IProviderHistorySessionFactory>(previous)
-                : null;
-            if (factory is null)
-                return (null, "provider_unavailable");
-
             var identity = ThreadConversationIdentity.Create(
                 thread, turn, window.ContextWindowId, ProviderRequestKind.Turn);
             var history = factory.CreateSession(
                 previous, identity, ToOpaqueHistory(previous, identity, window), coveredMessages: [], sink: null);
             using var scope = ProviderRequestContextScope.Push(
                 new ProviderRequestContext(identity, history, Diagnostics: traceCollector));
-            var attempt = await agentFactory.GetCompactionPipeline(thread.Id, config, previous)
-                .SummarizeProviderWindowAsync(tools, thread.Id, ct)
-                .ConfigureAwait(false);
-            return attempt.Result is { } result
-                ? (result.FormattedSummary, null)
-                : (null, attempt.Reason ?? "summary_unavailable");
+            return await pipeline.SummarizeProviderWindowAsync(tools, thread.Id, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

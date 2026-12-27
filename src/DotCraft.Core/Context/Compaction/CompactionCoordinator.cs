@@ -7,6 +7,7 @@ namespace DotCraft.Context.Compaction;
 internal static class CompactionBackendIds
 {
     public const string LocalSummary = "local_summary";
+    public const string ContextHandoff = "context_handoff";
     public const string ChatGptResponsesCompact = "chatgpt_responses_compact";
 }
 
