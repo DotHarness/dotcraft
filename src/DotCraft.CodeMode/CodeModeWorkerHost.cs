@@ -258,6 +258,7 @@ public sealed class CodeModeWorkerHost(
                 if (!IsAlive || !Cells.IsEmpty)
                     return;
                 _idleTimer?.Dispose();
+                using var flow = ExecutionContext.SuppressFlow();
                 _idleTimer = new Timer(
                     static state =>
                     {
@@ -280,6 +281,7 @@ public sealed class CodeModeWorkerHost(
 
         public void Start()
         {
+            using var flow = ExecutionContext.SuppressFlow();
             _ = ReadAsync();
             _ = ScriptWorkerProcess.DrainStderrAsync(
                 process.Process,

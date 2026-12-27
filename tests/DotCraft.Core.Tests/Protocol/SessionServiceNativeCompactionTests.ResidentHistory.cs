@@ -82,17 +82,25 @@ public sealed partial class SessionServiceNativeCompactionTests
         AssertContainsOnce(_provider.Requests[^1], "after-reload");
     }
 
-    [Fact]
-    public async Task SubscribedIdleThread_TrimsResidentHistoryWhileStayingLoaded()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SubscribedIdleThread_TrimsResidentHistoryWhileStayingLoaded(bool compact)
     {
         await using var factory = CreateFactory();
-        var store = new ThreadStore(Path.Combine(_workspace, ".craft"));
-        var service = CreateResidentService(factory, store);
+        await using var store = new ThreadStore(Path.Combine(_workspace, ".craft"));
+        using var service = CreateResidentService(factory, store);
         await service.CreateThreadAsync(new SessionIdentity
         {
             WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
         }, threadId: ResidentThreadId);
         await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("before-trim")]));
+
+        if (compact)
+        {
+            await CompactAsync(service, ResidentThreadId);
+            Assert.Single(_provider.Compactions);
+        }
 
         using var subscription = new CancellationTokenSource();
         await using var events = service.SubscribeThreadAsync(ResidentThreadId, ct: subscription.Token)
@@ -101,12 +109,15 @@ public sealed partial class SessionServiceNativeCompactionTests
         var releases = 0;
         service.ThreadMemoryReleased = () => releases++;
 
-        Assert.Equal(0, await service.UnloadIdleThreadsAsync(DateTimeOffset.UtcNow, SessionService.ThreadIdleUnloadDelay));
+        var trimAt = DateTimeOffset.UtcNow + SessionService.SubscribedIdleTrimDelay;
+        var delay = SessionService.ThreadIdleUnloadDelay;
+        Assert.Equal(0, await service.UnloadIdleThreadsAsync(trimAt.AddMinutes(-1), delay));
+        Assert.True(store.ResidentProviderHistoryCount(ResidentThreadId) > 0);
         Assert.Equal(0, releases);
-        var unloaded = await service.UnloadIdleThreadsAsync(
-            DateTimeOffset.UtcNow + SessionService.SubscribedIdleTrimDelay,
-            SessionService.ThreadIdleUnloadDelay);
-        Assert.Equal(0, unloaded);
+        Assert.Equal(0, await service.UnloadIdleThreadsAsync(trimAt, delay));
+        Assert.Equal(0, store.ResidentProviderHistoryCount(ResidentThreadId));
+        Assert.Equal(1, releases);
+        Assert.Equal(0, await service.UnloadIdleThreadsAsync(trimAt.AddMinutes(1), delay));
         Assert.Equal(1, releases);
         Assert.NotNull(service.TryGetLoadedThread(ResidentThreadId));
 
@@ -116,7 +127,7 @@ public sealed partial class SessionServiceNativeCompactionTests
         Assert.True(afterNextTurn > beforeNextTurn);
         await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("warm-again")]));
         Assert.Equal(afterNextTurn, store.RolloutReplayCount);
-        AssertContainsOnce(_provider.Requests[^1], "before-trim");
+        AssertContainsOnce(_provider.Requests[^1], compact ? "encrypted-test" : "before-trim");
         AssertContainsOnce(_provider.Requests[^1], "after-trim");
 
         Assert.True(await pending);

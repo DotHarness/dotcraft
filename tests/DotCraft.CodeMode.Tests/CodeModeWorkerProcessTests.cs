@@ -183,6 +183,25 @@ public sealed class CodeModeWorkerProcessTests
     }
 
     [Fact]
+    public async Task WorkerHost_ReleasesCallerContextWhileWorkerIsIdle()
+    {
+        _ = typeof(CommandLineArgs).Assembly;
+        await using var host = new CodeModeWorkerHost(new ManagedChildProcessFactory(), Path.GetTempPath(), new CodeModeLimits());
+        var caller = await Task.Run(async () =>
+        {
+            var context = new AsyncLocal<object?> { Value = new object() };
+            var reference = new WeakReference(context.Value);
+            Assert.True(await host.TryStartAsync(CancellationToken.None));
+            context.Value = null;
+            return reference;
+        });
+
+        GC.Collect();
+        Assert.False(caller.IsAlive);
+        Assert.True(host.HasRunningWorker);
+    }
+
+    [Fact]
     public async Task WorkerHost_ReclaimsIdleWorkerAndRestartsOnNextCell()
     {
         _ = typeof(CommandLineArgs).Assembly;

@@ -5,6 +5,7 @@ import { useConnectionStore } from '../stores/connectionStore'
 import { registerThreadConnection } from '../stores/threadConnectionStore'
 import { useThreadStore } from '../stores/threadStore'
 import { releaseOlderTurnDetails } from '../stores/turnDetailRetention'
+import { mergeRestoredTurns } from '../stores/turnItemsHydration'
 import { placeResponses } from '../components/conversation/responseRuns'
 import { finishToolCallReveal, requestToolCallReveal, useToolCallRevealStore } from '../stores/toolCallRevealStore'
 import type { Thread } from '../types/thread'
@@ -105,6 +106,16 @@ describe('Turn Item loading', () => {
       expect(transcript().filter(t => t.summary)).toHaveLength(7)
       expect(transcript()[0]).toMatchObject({ summary: { itemCount: 100 }, items: [{ id: 'last' }] })
       expect(transcript()[7]).toBe(original[7])
+    })
+
+    it('can trim restored details only when the summary still matches their origin', () => {
+      const summaries = transcript().map(({ id }) => ({ ...turn(id), summary: { itemCount: 100 } }))
+      summaries[0].items = [item('step-1', 1)]
+      const restored = mergeRestoredTurns(transcript(), summaries)
+      useConversationStore.setState({ turns: restored })
+      trim(10)
+      expect(transcript()[0]).toBe(restored[0])
+      expect(transcript()[1]).toMatchObject({ summary: { itemCount: 100 }, items: [{ id: 'last' }] })
     })
 
     it('keeps partial pages, live data, unfinished commands and gallery images', () => {

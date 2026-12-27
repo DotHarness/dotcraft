@@ -3,6 +3,7 @@ import type { SubAgentEntry } from '../types/toolCall'
 import type { ThreadRuntimeSnapshot, ThreadSummary } from '../types/thread'
 import { useConnectionStore } from './connectionStore'
 import { useThreadStore } from './threadStore'
+import { useSubAgentTranscriptStore } from './subAgentTranscriptStore'
 import { getThreadConnection, requestThreadConnection } from './threadConnectionStore'
 import { syncSubAgentTaskActivity, clearSubAgentTaskActivity, resetSubAgentTaskActivity, useSubAgentTaskActivity, beginSubAgentIdleReconciliation } from './subAgentTaskActivity'
 import { childIsWorking, subAgentDescendants } from './subAgentActivity'
@@ -370,9 +371,9 @@ export const useSubAgentStore = create<SubAgentStore>((set, get) => ({
       return { childrenByParent, staleProgressBlockedParents, discoveryByParent, selectedChildByParent }
     })
     for (const child of descendants) {
-      if (!getThreadConnection(child.childThreadId) && get().childrenByParent.has(child.childThreadId)) {
-        get().clearParent(child.childThreadId)
-      }
+      if (getThreadConnection(child.childThreadId)) continue
+      useSubAgentTranscriptStore.getState().releaseTranscript(child.childThreadId)
+      if (get().childrenByParent.has(child.childThreadId)) get().clearParent(child.childThreadId)
     }
   },
 

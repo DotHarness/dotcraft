@@ -61,8 +61,15 @@ export function mergeRestoredTurns(
     if (!previous || previous.threadId !== turn.threadId) return turn
     const oldItems = new Map(previous.items.map(item => [item.id, item]))
     const items = turn.items.map(item => mergeItem(item, oldItems.get(item.id)))
+    let detailOrigin = turn.detailOrigin
     if (turn.summary && turn.summary.itemCount >= previous.items.length) {
       const known = new Set(items.map(item => item.id))
+      const origin = previous.detailOrigin
+      if (origin && turn.status === 'completed' && !turn.summary.nextCursor
+        && origin.itemCount === turn.summary.itemCount && known.size === origin.itemIds.size
+        && items.every(item => origin.itemIds.has(item.id))) {
+        detailOrigin = origin
+      }
       items.push(...previous.items.filter(item => !known.has(item.id)))
       items.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     }
@@ -81,6 +88,7 @@ export function mergeRestoredTurns(
         ? { reasoningEffort: previous.reasoningEffort }
         : {}),
       items,
+      detailOrigin,
       summary: turn.summary && items.length < turn.summary.itemCount ? { ...turn.summary } : undefined
     }
   })

@@ -284,6 +284,9 @@ public sealed partial class SessionPersistenceService(
     internal ModelHistoryRevision GetModelHistoryRevision(string threadId)
         => threadStore.GetModelHistoryRevision(threadId);
 
+    internal bool HasResidentHistory(string threadId)
+        => threadStore.HasResidentHistory(threadId);
+
     internal void ReleaseResidentHistory(string threadId)
         => threadStore.ReleaseResidentHistory(threadId);
 

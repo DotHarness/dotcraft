@@ -22,6 +22,7 @@ import {
 import { deriveItemDiffs, foldHistoryTurnDiffs, applyLiveTurnDiff, setTurnFileStatus } from './turnDiffs'
 
 const DELTA_FLUSH_MS = 50
+const MAX_IDLE_TRANSCRIPTS = 4
 
 export interface SubAgentTranscript {
   status: 'loading' | 'ready' | 'error'
@@ -36,6 +37,7 @@ export interface SubAgentTranscript {
 interface SubAgentTranscriptStore {
   transcripts: Map<string, SubAgentTranscript>
   watchTranscript(childThreadId: string): () => void
+  releaseTranscript(childThreadId: string): void
   loadEarlier(childThreadId: string): Promise<void>
   loadTurnItems(childThreadId: string, turnId: string, isNeeded?: () => boolean, complete?: boolean): Promise<void>
   setTurnFileStatus(childThreadId: string, turnId: string, key: string, status: FileDiff['status']): void
@@ -72,12 +74,14 @@ function withTimeline(
 
 interface TranscriptWatch {
   users: number
+  discardOnClose?: boolean
   loadEarlier(): Promise<void>
   loadTurnItems(turnId: string, isNeeded: () => boolean, complete: boolean): Promise<void>
   stop(): void
 }
 
 const watches = new Map<string, TranscriptWatch>()
+const idleTranscripts = new Set<string>()
 
 export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, get) => {
   const update = (childThreadId: string, change: (transcript: SubAgentTranscript) => SubAgentTranscript): void => {
@@ -99,6 +103,7 @@ export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, 
       if (existing) {
         existing.users += 1
       } else {
+        idleTranscripts.delete(childThreadId)
         let active = true
         let ready = false
         let attached = false
@@ -316,11 +321,29 @@ export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, 
         if (!watching) return
         watching = false
         watch.users -= 1
-        if (watch.users === 0) {
-          watch.stop()
-          if (watches.get(childThreadId) === watch) watches.delete(childThreadId)
+        if (watch.users > 0 || watches.get(childThreadId) !== watch) return
+        watch.stop()
+        watches.delete(childThreadId)
+        idleTranscripts.add(childThreadId)
+        if (watch.discardOnClose) {
+          get().releaseTranscript(childThreadId)
+        } else if (idleTranscripts.size > MAX_IDLE_TRANSCRIPTS) {
+          const [oldest] = idleTranscripts
+          get().releaseTranscript(oldest)
         }
       }
+    },
+
+    releaseTranscript(childThreadId) {
+      const watch = watches.get(childThreadId)
+      if (watch) {
+        watch.discardOnClose = true
+        return
+      }
+      if (!idleTranscripts.delete(childThreadId)) return
+      const transcripts = new Map(get().transcripts)
+      transcripts.delete(childThreadId)
+      set({ transcripts })
     },
 
     async loadEarlier(childThreadId) {
@@ -341,6 +364,7 @@ export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, 
     reset() {
       for (const watch of watches.values()) watch.stop()
       watches.clear()
+      idleTranscripts.clear()
       set({ transcripts: new Map() })
     }
   }
