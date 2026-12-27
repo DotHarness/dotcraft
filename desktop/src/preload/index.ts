@@ -1724,7 +1724,7 @@ const api = {
       chatsSectionCollapsed?: boolean
       summaryHidden?: boolean
       environmentSetupTipDismissed?: boolean
-      feedbackSurveyShown?: boolean
+      feedbackSurveyCooldownUntil?: number
       featureGuides?: FeatureGuidesSettings
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode
@@ -1829,7 +1829,7 @@ const api = {
       chatsSectionCollapsed?: boolean
       summaryHidden?: boolean
       environmentSetupTipDismissed?: boolean
-      feedbackSurveyShown?: boolean
+      feedbackSurveyCooldownUntil?: number
       featureGuides?: FeatureGuidesSettings
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode

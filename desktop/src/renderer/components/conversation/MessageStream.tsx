@@ -352,7 +352,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
 
           {streamRetry && <StreamRetryNotice status={streamRetry} />}
 
-          {activeThreadId && <FeedbackSurvey key={activeThreadId} threadId={activeThreadId} />}
+          {activeThreadId && <FeedbackSurvey key={activeThreadId} threadId={activeThreadId} scrollContainerRef={scrollRef} />}
 
           <div
             className="dc-conversation-bottom-clearance"

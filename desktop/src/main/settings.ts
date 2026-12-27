@@ -173,7 +173,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   chatsSectionCollapsed?: boolean
   summaryHidden?: boolean
   environmentSetupTipDismissed?: boolean
-  feedbackSurveyShown?: boolean
+  feedbackSurveyCooldownUntil?: number
   featureGuides?: FeatureGuidesSettings
   chatsFolder?: string
   chatsFolderHistory?: string[]
@@ -406,8 +406,9 @@ function normalizeEnvironmentSetupTipDismissed(settings: AppSettings): boolean |
   return settings.environmentSetupTipDismissed === true ? true : undefined
 }
 
-function normalizeFeedbackSurveyShown(settings: AppSettings): boolean | undefined {
-  return settings.feedbackSurveyShown === true ? true : undefined
+function normalizeFeedbackSurveyCooldownUntil(settings: AppSettings): number | undefined {
+  const value = settings.feedbackSurveyCooldownUntil
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined
 }
 
 function normalizeSidebarThreadOrderSettings(settings: AppSettings): void {
@@ -672,7 +673,7 @@ export function loadSettings(): AppSettings {
       raw.chatsSectionCollapsed = normalizeChatsSectionCollapsed(raw)
       raw.summaryHidden = normalizeSummaryHidden(raw)
       raw.environmentSetupTipDismissed = normalizeEnvironmentSetupTipDismissed(raw)
-      raw.feedbackSurveyShown = normalizeFeedbackSurveyShown(raw)
+      raw.feedbackSurveyCooldownUntil = normalizeFeedbackSurveyCooldownUntil(raw)
       raw.featureGuides = raw.featureGuides === undefined ? undefined : normalizeFeatureGuides(raw.featureGuides)
       raw.chatsFolder = normalizeChatsFolderSetting(raw.chatsFolder)
       raw.chatsFolderHistory = rememberChatsFolder(raw.chatsFolderHistory, raw.chatsFolder)
@@ -751,7 +752,7 @@ export function saveSettings(settings: AppSettings): void {
     settings.chatsSectionCollapsed = normalizeChatsSectionCollapsed(settings)
     settings.summaryHidden = normalizeSummaryHidden(settings)
     settings.environmentSetupTipDismissed = normalizeEnvironmentSetupTipDismissed(settings)
-    settings.feedbackSurveyShown = normalizeFeedbackSurveyShown(settings)
+    settings.feedbackSurveyCooldownUntil = normalizeFeedbackSurveyCooldownUntil(settings)
     settings.featureGuides = settings.featureGuides === undefined ? undefined : normalizeFeatureGuides(settings.featureGuides)
     settings.chatsFolder = normalizeChatsFolderSetting(settings.chatsFolder)
     settings.chatsFolderHistory = rememberChatsFolder(settings.chatsFolderHistory, settings.chatsFolder)

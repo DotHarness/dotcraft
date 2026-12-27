@@ -4,17 +4,28 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { isHiddenThread } from '../../../shared/hiddenThreads'
 import { getSpawnedFromThreadId } from '../../utils/subAgentThreads'
+import { turnNextStep } from '../../utils/threadToolDisplay'
 
-const MIN_TURNS_SINCE_OPEN = 5
-const MIN_MS_SINCE_OPEN = 10 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+const MIN_TURNS_SINCE_OPEN = 3
+const MIN_MS_SINCE_OPEN = 5 * 60 * 1000
+const SURVEY_PROBABILITY = 0.25
+export const FEEDBACK_UNANSWERED_COOLDOWN_MS = 2 * DAY_MS
+export const FEEDBACK_DISMISSED_COOLDOWN_MS = 14 * DAY_MS
+export const FEEDBACK_POSITIVE_COOLDOWN_MS = 30 * DAY_MS
 
 export type FeedbackRating = 'bad' | 'fine' | 'good'
 export type FeedbackSurveyState = { phase: 'ask' } | { phase: 'thanks'; rating: FeedbackRating }
 
 export interface FeedbackSurvey {
   state: FeedbackSurveyState | null
+  markSeen: () => void
   rate: (rating: FeedbackRating) => void
   dismiss: () => void
+}
+
+export interface FeedbackSurveyOptions {
+  random?: () => number
 }
 
 function isOrdinaryDesktopChat(threadId: string): boolean {
@@ -28,15 +39,24 @@ function isOrdinaryDesktopChat(threadId: string): boolean {
 }
 
 /** Mount once per opened thread: turns and elapsed time count from mount. */
-export function useFeedbackSurvey(threadId: string): FeedbackSurvey {
+export function useFeedbackSurvey(threadId: string, options?: FeedbackSurveyOptions): FeedbackSurvey {
   const turnStatus = useConversationStore((s) => s.turnStatus)
   const activeTurnId = useConversationStore((s) => s.activeTurnId)
-  const lastTurnStatus = useConversationStore((s) => s.turns.at(-1)?.status)
+  const latestTurn = useConversationStore((s) => s.turns.at(-1))
+  const lastTurnStatus = latestTurn?.status
+  const hasNextStep = latestTurn?.status === 'completed' && turnNextStep(latestTurn.items) !== null
   const [state, setState] = useState<FeedbackSurveyState | null>(null)
   const [startedTurns] = useState(() => new Set<string>())
   const [startedTurnCount, setStartedTurnCount] = useState(0)
   const openedAt = useRef(Date.now())
-  const settled = useRef(false)
+  const shownInThread = useRef(false)
+  const evaluatedTurnCount = useRef(0)
+  const cooldownUntilRef = useRef<number | null>(null)
+  const seenRecorded = useRef(false)
+  const phaseRef = useRef<FeedbackSurveyState['phase'] | null>(null)
+  phaseRef.current = state?.phase ?? null
+  const randomRef = useRef(options?.random)
+  randomRef.current = options?.random
 
   useEffect(() => {
     if (activeTurnId === null || startedTurns.has(activeTurnId)) return
@@ -46,47 +66,77 @@ export function useFeedbackSurvey(threadId: string): FeedbackSurvey {
 
   useEffect(() => {
     if (
-      settled.current
+      shownInThread.current
       || turnStatus !== 'idle'
       || lastTurnStatus !== 'completed'
+      || hasNextStep
       || startedTurnCount < MIN_TURNS_SINCE_OPEN
+      || startedTurnCount <= evaluatedTurnCount.current
       || Date.now() - openedAt.current < MIN_MS_SINCE_OPEN
       || !isOrdinaryDesktopChat(threadId)
     ) return undefined
 
-    settled.current = true
-    let cancelled = false
-    let stopWaiting = (): void => {}
-    const appear = (): void => {
-      void window.api.settings.set({ feedbackSurveyShown: true }).catch(() => {})
-      setState({ phase: 'ask' })
+    if (cooldownUntilRef.current !== null && Date.now() < cooldownUntilRef.current) {
+      evaluatedTurnCount.current = startedTurnCount
+      return undefined
     }
+
+    let cancelled = false
     void window.api.settings.get().then((settings) => {
-      if (cancelled || settings.feedbackSurveyShown === true) return
-      if (!document.hidden) {
-        appear()
+      if (cancelled || shownInThread.current || startedTurnCount <= evaluatedTurnCount.current) return
+      evaluatedTurnCount.current = startedTurnCount
+      const now = Date.now()
+      const persistedUntil = settings.feedbackSurveyCooldownUntil
+      if (typeof persistedUntil === 'number' && now < persistedUntil) {
+        cooldownUntilRef.current = persistedUntil
         return
       }
-      const onVisible = (): void => {
-        if (document.hidden) return
-        stopWaiting()
-        appear()
-      }
-      document.addEventListener('visibilitychange', onVisible)
-      stopWaiting = () => document.removeEventListener('visibilitychange', onVisible)
+      const draw = (randomRef.current ?? Math.random)()
+      if (draw >= SURVEY_PROBABILITY) return
+      shownInThread.current = true
+      setState({ phase: 'ask' })
     }).catch(() => {})
+
     return () => {
       cancelled = true
-      stopWaiting()
     }
-  }, [lastTurnStatus, startedTurnCount, threadId, turnStatus])
+  }, [hasNextStep, lastTurnStatus, startedTurnCount, threadId, turnStatus])
 
   useEffect(() => {
     if (turnStatus !== 'idle') setState((current) => current?.phase === 'thanks' ? null : current)
   }, [turnStatus])
 
-  const rate = useCallback((rating: FeedbackRating) => setState({ phase: 'thanks', rating }), [])
-  const dismiss = useCallback(() => setState(null), [])
+  const persistCooldown = useCallback((durationMs: number) => {
+    const until = Date.now() + durationMs
+    if (cooldownUntilRef.current !== null && until <= cooldownUntilRef.current) return
+    cooldownUntilRef.current = until
+    void window.api.settings.set({ feedbackSurveyCooldownUntil: until }).catch(() => {})
+  }, [])
 
-  return { state: turnStatus === 'idle' ? state : null, rate, dismiss }
+  const markSeen = useCallback(() => {
+    if (seenRecorded.current || phaseRef.current !== 'ask') return
+    seenRecorded.current = true
+    persistCooldown(FEEDBACK_UNANSWERED_COOLDOWN_MS)
+  }, [persistCooldown])
+
+  const rate = useCallback((rating: FeedbackRating) => {
+    seenRecorded.current = true
+    persistCooldown(rating === 'good' ? FEEDBACK_POSITIVE_COOLDOWN_MS : FEEDBACK_DISMISSED_COOLDOWN_MS)
+    setState({ phase: 'thanks', rating })
+  }, [persistCooldown])
+
+  const dismiss = useCallback(() => {
+    if (phaseRef.current === 'ask') {
+      seenRecorded.current = true
+      persistCooldown(FEEDBACK_DISMISSED_COOLDOWN_MS)
+    }
+    setState(null)
+  }, [persistCooldown])
+
+  return {
+    state: turnStatus === 'idle' && !hasNextStep ? state : null,
+    markSeen,
+    rate,
+    dismiss,
+  }
 }

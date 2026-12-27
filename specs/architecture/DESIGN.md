@@ -2074,26 +2074,33 @@ their tool rows.
 
 ### Feedback prompt
 
-After sustained use, DotCraft asks once how the session is going. The question is
-one row at the end of the transcript, in its flow, so it covers nothing and scrolls
-with the conversation.
+After sustained use, DotCraft occasionally asks how the session is going. The
+question is one outlined row at the end of the transcript, in its flow, so it covers
+nothing and scrolls with the conversation.
 
-- The row is plain text in the conversation's body style, with Bad, Fine, and Good
-  as ghost buttons and a frameless dismiss on its trailing edge. It has no frame,
-  fill, icon, or entrance motion, and stays 28px tall unless the column is too narrow
-  for one line.
-- It asks at most once per installation. Appearing counts, so a question the user
-  ignores never returns. There is no sampling and no reminder.
-- It appears when a Desktop chat goes idle after a completed turn, with at least five
-  turns started and ten minutes passed since that chat was opened, while the window
-  is visible. Sub-agent, channel, hidden, failed, and stopped turns do not qualify.
-- The row hides while a turn runs and leaves with the chat when the user switches
-  away.
+- The row sits in a transparent box with a 1px `--border-default` outline and 8px
+  radius, carrying plain body text, Bad, Fine, and Good as ghost buttons, and a
+  frameless dismiss on its trailing edge. It has no fill, shadow, icon, or entrance
+  motion, and stays at least 44px tall unless the column is too narrow for one line.
+- Cadence is governed by a persisted cooldown timestamp rather than a one-time flag.
+  Once a prompt actually enters view (at least half visible in the transcript
+  viewport while the window is visible), it records a 2-day cooldown so an unseen
+  prompt is not spent and an ignored prompt stays quiet briefly without disappearing
+  forever. Rating Bad or Fine, or dismissing the question, extends the cooldown to
+  14 days; rating Good extends it to 30 days.
+- Eligibility is checked at most once per completed turn in an ordinary Desktop chat
+  after at least three turns started and five minutes passed since that chat was
+  opened, using a 25% sampling rate and showing at most once per opened chat.
+  Sub-agent, channel, hidden, failed, stopped, and next-step-card turns do not
+  qualify.
+- The row hides while a turn runs or when a next-step card occupies the end of the
+  turn, and leaves with the chat when the user switches away.
 - A rating replaces the row with one thanks line and one ghost action: Star on GitHub
   after Good, Tell us more after Bad or Fine, which opens a prefilled new issue the
-  user reviews before posting. The line leaves when that action is pressed, when it
-  is dismissed, or when the next turn starts.
-- Nothing is sent anywhere. The rating only chooses the follow-up.
+  user reviews before posting. Dismissing the thanks line keeps the rating's
+  cooldown intact. The line leaves when that action is pressed, when it is dismissed,
+  or when the next turn starts.
+- Nothing is sent anywhere. The rating only chooses the follow-up and cooldown.
 
 ### Feature guides
 

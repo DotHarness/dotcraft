@@ -1,12 +1,14 @@
+import { useEffect, useRef, type JSX, type Ref, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
-import { useFeedbackSurvey, type FeedbackRating, type FeedbackSurveyState } from './useFeedbackSurvey'
+import { useFeedbackSurvey, type FeedbackRating, type FeedbackSurveyOptions, type FeedbackSurveyState } from './useFeedbackSurvey'
 import css from './FeedbackSurvey.module.css'
 
 const REPOSITORY_URL = 'https://github.com/DotHarness/dotcraft'
 const RATINGS: FeedbackRating[] = ['bad', 'fine', 'good']
+const MIN_VISIBLE_RATIO = 0.5
 
 export function feedbackFollowUpUrl(rating: FeedbackRating, platform: string): string {
   if (rating === 'good') return REPOSITORY_URL
@@ -20,12 +22,13 @@ interface FeedbackSurveyRowProps {
   onRate: (rating: FeedbackRating) => void
   onFollowUp: (rating: FeedbackRating) => void
   onDismiss: () => void
+  rowRef?: Ref<HTMLDivElement>
 }
 
-export function FeedbackSurveyRow({ state, onRate, onFollowUp, onDismiss }: FeedbackSurveyRowProps): JSX.Element {
+export function FeedbackSurveyRow({ state, onRate, onFollowUp, onDismiss, rowRef }: FeedbackSurveyRowProps): JSX.Element {
   const t = useT()
   return (
-    <div className={css.row}>
+    <div ref={rowRef} className={css.row}>
       <span className={css.text} role="status" aria-live="polite" aria-atomic="true">
         {t(state.phase === 'ask' ? 'feedbackSurvey.question' : 'feedbackSurvey.thanks')}
       </span>
@@ -47,11 +50,63 @@ export function FeedbackSurveyRow({ state, onRate, onFollowUp, onDismiss }: Feed
   )
 }
 
-export function FeedbackSurvey({ threadId }: { threadId: string }): JSX.Element | null {
-  const { state, rate, dismiss } = useFeedbackSurvey(threadId)
+interface FeedbackSurveyProps {
+  threadId: string
+  scrollContainerRef?: RefObject<HTMLElement | null>
+  options?: FeedbackSurveyOptions
+}
+
+export function FeedbackSurvey({ threadId, scrollContainerRef, options }: FeedbackSurveyProps): JSX.Element | null {
+  const { state, markSeen, rate, dismiss } = useFeedbackSurvey(threadId, options)
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  const asking = state?.phase === 'ask'
+
+  useEffect(() => {
+    if (!asking) return undefined
+    const node = rowRef.current
+    if (!node) return undefined
+
+    let done = false
+    let inView = typeof IntersectionObserver === 'undefined'
+    let observer: IntersectionObserver | null = null
+
+    const finish = (): void => {
+      if (done) return
+      done = true
+      observer?.disconnect()
+      document.removeEventListener('visibilitychange', check)
+      markSeen()
+    }
+
+    const check = (): void => {
+      if (inView && !document.hidden) finish()
+    }
+
+    document.addEventListener('visibilitychange', check)
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries.at(-1)
+          inView = Boolean(entry?.isIntersecting && entry.intersectionRatio >= MIN_VISIBLE_RATIO)
+          check()
+        },
+        { root: scrollContainerRef?.current ?? null, threshold: MIN_VISIBLE_RATIO }
+      )
+      observer.observe(node)
+    } else {
+      check()
+    }
+
+    return () => {
+      observer?.disconnect()
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [asking, markSeen, scrollContainerRef])
+
   if (state === null) return null
   return (
     <FeedbackSurveyRow
+      rowRef={rowRef}
       state={state}
       onRate={rate}
       onFollowUp={(rating) => {
