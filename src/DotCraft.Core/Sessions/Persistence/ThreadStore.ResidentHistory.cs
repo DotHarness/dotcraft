@@ -65,6 +65,9 @@ public sealed partial class ThreadStore
         return MessageGrouper.NormalizeFunctionCallArguments(messages.Select(codec.Decode).ToList());
     }
 
+    internal bool HasResidentHistory(string threadId) =>
+        _residentProviderHistory.ContainsKey(threadId) || _persistedBaselines.ContainsKey(threadId);
+
     internal void ReleaseResidentHistory(string threadId)
     {
         _residentProviderHistory.TryRemove(threadId, out _);

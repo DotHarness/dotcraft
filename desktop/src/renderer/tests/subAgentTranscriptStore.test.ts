@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSubAgentTranscriptStore } from '../stores/subAgentTranscriptStore'
+import { useSubAgentStore } from '../stores/subAgentStore'
+import { makeSubAgent } from './subAgentFixtures'
+import { coreToolFields } from './testToolPresentation'
 import { makeRestoreResult } from './threadRestorationFixtures'
 import type { Thread } from '../types/thread'
 import { useTurnItemsLoadStore } from '../stores/turnItemsLoadStore'
@@ -12,9 +15,9 @@ let resolve: (result: unknown) => void
 let archived = false
 let itemPages: Record<string, { data: unknown[]; nextCursor: string | null }>
 
-function thread(): Thread {
+function thread(id = 'child'): Thread {
   return {
-    id: 'child', userId: 'local', metadata: {}, turns: [], workspacePath: 'workspace',
+    id, userId: 'local', metadata: {}, turns: [], workspacePath: 'workspace',
     displayName: 'Child', originChannel: 'dotcraft', status: archived ? 'archived' : 'active',
     createdAt: '2026-11-07T00:00:00Z', lastActiveAt: '2026-11-07T00:00:00Z'
   }
@@ -31,7 +34,7 @@ beforeEach(() => {
   itemPages = {}
   useTurnItemsLoadStore.setState({ statuses: {} })
   request.mockReset().mockImplementation((_connection, method, params, _timeout, options) => {
-    if (method === 'thread/read') return Promise.resolve({ thread: thread() })
+    if (method === 'thread/read') return Promise.resolve({ thread: thread(params.threadId) })
     if (method === 'thread/resume') {
       apply = options.onResponse
       return new Promise(done => { resolve = done })
@@ -53,14 +56,15 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  useSubAgentStore.getState().reset()
   useSubAgentTranscriptStore.getState().reset()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
-function summarySnapshot(itemCount: number) {
-  return makeRestoreResult({ ...thread(), turns: [{
-    id: 'turn', threadId: 'child', status: 'completed', startedAt: '2026-11-07T00:00:00Z',
+function summarySnapshot(itemCount: number, threadId = 'child') {
+  return makeRestoreResult({ ...thread(threadId), turns: [{
+    id: 'turn', threadId, status: 'completed', startedAt: '2026-11-07T00:00:00Z',
     itemsView: 'summary', itemCount,
     items: [{ id: 'reply', type: 'agentMessage', status: 'completed', createdAt: '2026-11-07T00:05:00Z', payload: { text: 'reply' } }]
   }] } as unknown as Thread)
@@ -74,6 +78,94 @@ function itemPage(ids: string[], nextCursor: string | null) {
 }
 
 describe('child transcript observation', () => {
+  it('evicts the least recently closed transcript and protects shared viewers', async () => {
+    const { watchTranscript } = useSubAgentTranscriptStore.getState()
+    const closeLastViewer = watchTranscript('open')
+    for (const id of ['open', 'a', 'b', 'c', 'd', 'a', 'e']) {
+      const close = watchTranscript(id)
+      await settle()
+      const snapshot = summarySnapshot(2, id)
+      apply(snapshot)
+      resolve(snapshot)
+      close()
+    }
+
+    const cached = () => new Set(useSubAgentTranscriptStore.getState().transcripts.keys())
+    expect(cached()).toEqual(new Set(['open', 'a', 'c', 'd', 'e']))
+    closeLastViewer()
+    expect(cached()).toEqual(new Set(['open', 'a', 'd', 'e']))
+  })
+
+  it.each(['history', 'live'])('preserves Undo across eviction of a %s diff until Reapply or parent release', async (source) => {
+    const store = useSubAgentTranscriptStore.getState()
+    const diff = 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n'
+    const change = { path: 'a.txt', kind: 'update', diff, additions: 1, deletions: 1 }
+    const tool = { callId: 'call', toolName: 'EditFile', ...coreToolFields('EditFile') }
+    const snapshot = makeRestoreResult({
+      ...thread(), turns: [{
+        id: 'turn', threadId: 'child', status: 'completed', createdAt: thread().createdAt,
+        items: [
+          { id: 'edit', type: 'toolCall', status: 'completed', payload: tool },
+          { id: 'result', type: 'toolResult', status: 'completed',
+            payload: { ...tool, structuredResult: { kind: 'fileChange', changes: [change] } } }
+        ]
+      }]
+    })
+    const row = () => useSubAgentTranscriptStore.getState().transcripts.get('child')!.turnDiffs.get('turn')!.files[0]
+    async function open() {
+      const close = store.watchTranscript('child')
+      await settle()
+      apply(snapshot)
+      resolve(snapshot)
+      return close
+    }
+    function evict(close: () => void) {
+      close()
+      for (const id of ['a', 'b', 'c', 'd']) store.watchTranscript(id)()
+      expect(useSubAgentTranscriptStore.getState().transcripts.has('child')).toBe(false)
+    }
+
+    const close = await open()
+    if (source === 'live') notify({ method: 'turn/diff/updated', params: { threadId: 'child', turnId: 'turn', diff } })
+    store.setTurnFileStatus('child', 'turn', row().key, 'reverted')
+    evict(close)
+    const reopen = await open()
+    expect(row().diff.status).toBe('reverted')
+    store.setTurnFileStatus('child', 'turn', row().key, 'written')
+    evict(reopen)
+    const again = await open()
+    expect(row().diff.status).toBe('written')
+    store.setTurnFileStatus('child', 'turn', row().key, 'reverted')
+    evict(again)
+    store.releaseTranscript('child')
+    const finish = await open()
+    expect(row().diff.status).toBe('written')
+    finish()
+  })
+
+  it('releases only the unloaded family, deferring open details and ignoring late restores', async () => {
+    const { setChildren, clearParent } = useSubAgentStore.getState()
+    const { watchTranscript } = useSubAgentTranscriptStore.getState()
+    setChildren('parent', ['child', 'open'].map(childThreadId => makeSubAgent({ parentThreadId: 'parent', childThreadId })))
+    setChildren('child', [makeSubAgent({ parentThreadId: 'child', childThreadId: 'nested' })])
+    watchTranscript('unrelated')()
+    watchTranscript('nested')()
+    const close = watchTranscript('open')
+    await settle()
+    const stop = watchTranscript('child')
+    await settle()
+    stop()
+    clearParent('parent')
+    const snapshot = summarySnapshot(2)
+    apply(snapshot)
+    resolve(snapshot)
+    await settle()
+
+    expect(new Set(useSubAgentTranscriptStore.getState().transcripts.keys())).toEqual(new Set(['unrelated', 'open']))
+    close()
+    expect([...useSubAgentTranscriptStore.getState().transcripts.keys()]).toEqual(['unrelated'])
+  })
+
   it('keeps cached hydrated content visible during reopen and after a failed refresh', async () => {
     const store = useSubAgentTranscriptStore.getState()
     const stop = store.watchTranscript('child')

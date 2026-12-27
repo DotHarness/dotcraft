@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.2 |
+| **Version** | 0.26.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-22 |
+| **Date** | 2026-12-27 |
 | **Parent Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Session Core](../architecture/session-core.md), [Prompt Cache](../architecture/prompt-cache.md) |
 | **Related Specs** | [AppServer Protocol](../protocols/appserver-protocol.md), [Shell Command Safety](../architecture/shell-command-safety.md) |
 
@@ -368,6 +368,8 @@ execution attempt. Code mode uses one long-lived worker per AppServer process.
 
 The worker starts on the first `CodeMode` call and serves cells from every thread in that AppServer. Each
 cell runs in its own Jint `Engine` on its own thread, so cells share no JavaScript state.
+The host's worker I/O loops, memory monitor and idle timer must not retain the execution context of
+the turn that started or last used the worker. Nested calls still run in the requesting cell's turn.
 
 | Direction | Messages |
 |-----------|----------|

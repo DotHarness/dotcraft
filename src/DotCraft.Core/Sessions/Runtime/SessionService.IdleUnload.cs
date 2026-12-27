@@ -56,6 +56,7 @@ public sealed partial class SessionService
                             return Task.FromResult(false);
                         runtime.LastPromptRequest = null;
                         runtime.ResidentModelHistory = null;
+                        persistence.ReleaseResidentHistory(runtime.Thread.Id);
                         return Task.FromResult(true);
                     }).ConfigureAwait(false);
                 }
@@ -66,7 +67,6 @@ public sealed partial class SessionService
 
                 if (!didTrim)
                     continue;
-                persistence.ReleaseResidentHistory(runtime.Thread.Id);
                 await persistence.CloseRolloutWriterAsync(runtime.Thread.Id).ConfigureAwait(false);
                 released = true;
             }
@@ -79,7 +79,9 @@ public sealed partial class SessionService
 
     private bool CanTrimSubscribedIdle(ThreadRuntime runtime, DateTimeOffset now) =>
         runtime.Broker.HasSubscribers
-        && (runtime.LastPromptRequest is not null || runtime.ResidentModelHistory is not null)
+        && (runtime.LastPromptRequest is not null
+            || runtime.ResidentModelHistory is not null
+            || persistence.HasResidentHistory(runtime.Thread.Id))
         && runtime.Precomputer?.HasPendingOrIdle != true
         && IsIdleFor(runtime, now, SubscribedIdleTrimDelay);
 

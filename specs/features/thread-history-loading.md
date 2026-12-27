@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.12.0 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-11-14 |
+| **Date** | 2026-12-27 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) (Section 4.4) |
 | **Related Specs** | [Session Core](../architecture/session-core.md) |
 
@@ -84,7 +84,7 @@ Both clients follow these rules for conversation transcripts:
 8. Hydrating changing content in the observed current Turn uses the ordered current-view response boundary without acquiring another observation. Apply the selected Item base before its later deltas; do not infer overlap from text prefixes. Older committed history retains independent paged reads.
 9. File changes, citations and other summary-derived content use available summary Items. Mobile offline history preserves partial/summary state and unread cursors, not an invented fully-loaded state.
 
-Above 1,000 loaded Items (at least one per Turn), Desktop may return completed Turns above the mounted window to their original summaries, aiming for 500 Items. Only paged details recoverable on the same connection are eligible. Protect ongoing work, interactions and pending reveals. Mark released Turns partial and reload details on demand through Item paging.
+Above 1,000 loaded Items (at least one per Turn), Desktop may return completed Turns above the mounted window to their original summaries, aiming for 500 Items. Only paged details recoverable on the same connection are eligible. When restoration retains paged details, a matching completed Turn summary with the same Item count and summary Item IDs preserves eligibility. Protect ongoing work, interactions and pending reveals. Mark released Turns partial and reload details on demand through Item paging.
 
 Pending approvals/questions and plan implementation choices use current interaction state and the matching entities; they do not wait for full history or process expansion. Waiting flags continue gating submission until the corresponding request arrives. Archived transcripts use header/pages only, without resume or Agent activation.
 
