@@ -477,6 +477,7 @@ class TabHandle {
     this.api = browser.api
     this.info = normalizeTabInfo(info)
     this.numericId = this.info.id
+    this.api.recordTabUrl(this.numericId, this.info.url)
     this.id = String(this.info.id)
     this.tabId = String(this.info.id)
     this.playwright = new PlaywrightApi(this)
@@ -527,6 +528,7 @@ class TabHandle {
   async refresh() {
     const found = (await this.api.getTabs()).map(normalizeTabInfo).find((tab) => tab.id === this.numericId)
     if (found) this.info = found
+    this.api.recordTabUrl(this.numericId, this.info.url)
     return this.info
   }
 

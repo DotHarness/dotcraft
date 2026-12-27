@@ -366,4 +366,52 @@ describe('NodeReplMcpServer', () => {
     expect(rejected.isError).toBe(true)
     expect(JSON.stringify(rejected.content)).toContain('another workspace or window')
   })
+
+  it('forwards browser backend, family, and succeeded pageUrl in structuredContent', async () => {
+    const { server, replManager } = createFixture()
+    const reg = await server.registerWorkspace(makeBinding())
+    const client = await connectClient(reg.url, reg.token)
+
+    replManager.evaluate.mockResolvedValueOnce({
+      resultText: 'ok',
+      logs: [],
+      images: [],
+      surface: 'browser',
+      browserBackend: 'extension',
+      browserFamily: 'edge',
+      pageUrl: 'https://docs.example.com/dashboard'
+    })
+    const ok = await client.callTool({
+      name: 'NodeReplJs',
+      arguments: { code: '1' },
+      _meta: { 'dotcraft/callContext': { threadId: 't-meta', turnId: 'turn-1', callId: 'c1' } }
+    })
+    expect(ok.structuredContent).toEqual({
+      surface: 'browser',
+      browserBackend: 'extension',
+      browserFamily: 'edge',
+      pageUrl: 'https://docs.example.com/dashboard'
+    })
+
+    replManager.evaluate.mockResolvedValueOnce({
+      error: 'NavigationFailed',
+      logs: [],
+      images: [],
+      surface: 'browser',
+      browserBackend: 'extension',
+      browserFamily: 'edge',
+      pageUrl: 'https://store.example.com/'
+    })
+    const failed = await client.callTool({
+      name: 'NodeReplJs',
+      arguments: { code: '2' },
+      _meta: { 'dotcraft/callContext': { threadId: 't-meta', turnId: 'turn-1', callId: 'c2' } }
+    })
+    expect(failed.isError).toBe(true)
+    expect(failed.structuredContent).toEqual({
+      surface: 'browser',
+      browserBackend: 'extension',
+      browserFamily: 'edge'
+    })
+  })
 })

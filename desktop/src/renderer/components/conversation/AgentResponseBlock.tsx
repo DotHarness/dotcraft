@@ -51,9 +51,8 @@ import { isSideChatMainMessage } from './SideChatMainMessageRow'
 import { useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
 import { ToolDisclosure } from './ToolDisclosure'
 import { ToolIconHandoff } from './ToolIconHandoff'
-import { ToolRowPluginIcon } from './ToolRowPluginIcon'
+import { ToolRowPluginIcon, useToolRowImageIconKey } from './ToolRowPluginIcon'
 import { ToolLabelHandoff } from './ToolLabelHandoff'
-import { useToolPluginIconUrl } from '../../utils/mcpPluginIcon'
 import { useToolCallRevealTarget } from '../../stores/toolCallRevealStore'
 import { useTranscriptItemDiffs, useTranscriptTurnHasFileChanges } from './transcriptDiffs'
 import { isMidTurnTaskNotice } from '../../utils/visibleUserMessage'
@@ -691,11 +690,11 @@ function ToolActivityRow(props: ToolActivityRowProps): JSX.Element {
   }, active)
 
   const headerKey = `${heldIconItem?.id ?? ''}:${heldWorking ? 'live' : 'rest'}`
-  const pluginIconUrl = useToolPluginIconUrl(heldIconItem)
+  const imageIconKey = useToolRowImageIconKey(heldIconItem, heldWorking)
   const iconKey = !heldIconItem || !icon
     ? 'none'
-    : pluginIconUrl
-      ? `plugin:${pluginIconUrl}`
+    : imageIconKey
+      ? imageIconKey
       : heldWorking && icon.motion
         ? `motion:${icon.motion}`
         : `static:${getIconComponentId(icon.icon)}:${icon.tone ?? ''}`

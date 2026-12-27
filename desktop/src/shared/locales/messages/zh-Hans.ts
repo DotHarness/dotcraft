@@ -3095,6 +3095,7 @@ export const MESSAGES_ZH_HANS = {
   'toolCall.activity.viewedImages.one': '已查看图片',
   'toolCall.activity.viewedImages.other': '已查看 {{count}} 张图片',
   'toolCall.nodeRepl.usedBrowser': '使用了浏览器',
+  'toolCall.nodeRepl.usedNamedBrowser': '使用了 {{browser}}',
   'toolCall.nodeRepl.usedComputer': '使用了电脑',
   'toolCall.nodeRepl.ranJavaScript': '运行了 JavaScript',
   'toolCall.activity.separator': '，',

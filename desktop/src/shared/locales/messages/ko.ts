@@ -3898,6 +3898,7 @@ export const MESSAGES_KO = {
   'toolCall.activity.viewedImages.one': '이미지 확인함',
   'toolCall.activity.viewedImages.other': '이미지 {{count}}개 확인함',
   'toolCall.nodeRepl.usedBrowser': '브라우저 사용함',
+  'toolCall.nodeRepl.usedNamedBrowser': '{{browser}} 사용함',
   'toolCall.nodeRepl.usedComputer': '컴퓨터 사용함',
   'toolCall.nodeRepl.ranJavaScript': 'JavaScript 실행함',
   'toolCall.activity.separator': ', ',

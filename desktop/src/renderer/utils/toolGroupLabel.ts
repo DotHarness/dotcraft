@@ -13,7 +13,13 @@ import {
   resolveDesktopToolOperation,
   type DesktopToolOperation
 } from './desktopToolDisplay'
-import { formatNodeReplSurfaceLabel, getNodeReplSurface, isNodeReplToolCall } from './nodeReplToolDisplay'
+import {
+  formatNodeReplSurfaceLabel,
+  getNodeReplBrowserMetadata,
+  getNodeReplSurface,
+  isNodeReplToolCall,
+  resolveNodeReplGroupBrowserFamily
+} from './nodeReplToolDisplay'
 import { formatWebSearchLabel } from './webSearchDisplay'
 import { isToolExecutionFailure } from './toolCallDisplay'
 
@@ -125,8 +131,8 @@ function formatActivityPart(
 ): string {
   const count = items.length
   switch (part) {
-    case 'browser':
-    case 'computer': return formatNodeReplSurfaceLabel(part, locale)
+    case 'browser': return formatNodeReplSurfaceLabel('browser', locale, resolveNodeReplGroupBrowserFamily(items))
+    case 'computer': return formatNodeReplSurfaceLabel('computer', locale)
     case 'skill': return formatSkillActivity(items, locale)
     case 'toolSearch': return translate(locale, 'toolCall.searchTools.loaded')
     case 'tool': return translate(locale, plural(count, 'toolCall.activity.calledTool.one', 'toolCall.activity.calledTool.other'))
@@ -171,8 +177,14 @@ export function formatToolGroupLabel(
 }
 
 export function getToolGroupIconItem(items: readonly ConversationItem[]): ConversationItem | undefined {
-  const firstPart = groupByPart(items).values().next().value
-  if (firstPart) {
+  const firstEntry = groupByPart(items).entries().next().value
+  if (firstEntry) {
+    const [part, firstPart] = firstEntry
+    if (part === 'browser') {
+      return firstPart.find((item) => !isToolExecutionFailure(item) && getNodeReplBrowserMetadata(item)?.pageUrl != null)
+        ?? firstPart.find((item) => getNodeReplBrowserMetadata(item)?.browserFamily != null)
+        ?? firstPart[0]
+    }
     return firstPart.find((item) => item.type === 'mcpToolCall' || item.source?.pluginId != null) ?? firstPart[0]
   }
   return items.find((item) => item.type !== 'reasoningContent')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AppWindow, MessageSquare, MessageSquareText, Search } from 'lucide-react'
+import { BrowserCursorGlyph } from '../components/ui/BrowserCursorGlyph'
 import { TerminalGlyph } from '../components/ui/TerminalGlyph'
 import type { ConversationItem } from '../types/conversation'
 import type { FileDiff } from '../types/toolCall'
@@ -71,15 +72,22 @@ describe('formatToolGroupLabel', () => {
 })
 
 describe('Node REPL labels', () => {
-  const repl = (id: string, surface?: string, title?: string): ConversationItem => ({
+  const repl = (
+    id: string,
+    surface?: string,
+    title?: string,
+    extra: Record<string, unknown> = {},
+    itemOverrides: Partial<ConversationItem> = {}
+  ): ConversationItem => ({
     id,
     type: 'mcpToolCall',
     status: 'completed',
     toolName: 'NodeReplJs',
     source: { kind: 'Mcp', sourceId: 'node_repl', sourceToolId: 'NodeReplJs' },
     arguments: { code: 'await tab.goto(url)', ...(title ? { title } : {}) },
-    ...(surface ? { structuredResult: { surface } } : {}),
-    createdAt: new Date().toISOString()
+    ...(surface ? { structuredResult: { surface, ...extra } } : {}),
+    createdAt: new Date().toISOString(),
+    ...itemOverrides
   })
 
   it('shows the run title, or what the run used, and names the surface in a group', () => {
@@ -96,6 +104,40 @@ describe('Node REPL labels', () => {
 
     expect(formatCollapsedToolLabel(computer, computer.arguments, 'en')).toBe('Used the computer')
     expect(formatToolGroupLabel([computer, repl('2', 'browser')], 'en', new Map())).toBe('Used the browser, used the computer')
+  })
+
+  it('names the external browser family when consistent and uses BrowserCursorGlyph as the browser fallback icon', () => {
+    const edgeList = repl('1', 'browser', undefined, { browserBackend: 'extension', browserFamily: 'edge' })
+    const edgePage = repl('2', 'browser', undefined, {
+      browserBackend: 'extension',
+      browserFamily: 'edge',
+      pageUrl: 'https://docs.example.com/dashboard'
+    })
+    const chromePage = repl('3', 'browser', undefined, {
+      browserBackend: 'extension',
+      browserFamily: 'chrome',
+      pageUrl: 'https://example.com/'
+    })
+    const iabCall = repl('4', 'browser', undefined, { browserBackend: 'iab' })
+    const edgeFailed = repl('5', 'browser', undefined, {
+      browserBackend: 'extension',
+      browserFamily: 'edge',
+      pageUrl: 'https://store.example.com/'
+    }, { success: false })
+
+    expect(formatCollapsedToolLabel(edgeList, edgeList.arguments, 'en')).toBe('Used Edge')
+    expect(formatCollapsedToolLabel(edgeList, edgeList.arguments, 'zh-Hans')).toBe('使用了 Edge')
+    expect(formatToolGroupLabel([edgeList, makeCall('s1', CORE_TOOL_PRESENTATION_IDS.readFile, { operation: 'read' })], 'en', new Map()))
+      .toBe('Used Edge, explored a file')
+    expect(formatToolGroupLabel([edgeList, chromePage], 'en', new Map())).toBe('Used the browser')
+    expect(formatToolGroupLabel([edgeList, iabCall], 'en', new Map())).toBe('Used the browser')
+
+    expect(getToolRowIcon(edgeList).icon).toBe(BrowserCursorGlyph)
+    expect(getToolRowIcon(iabCall).icon).toBe(BrowserCursorGlyph)
+
+    expect(getToolGroupIconItem([edgeList, edgePage])).toBe(edgePage)
+    expect(getToolGroupIconItem([edgeFailed, edgeList])).toBe(edgeFailed)
+    expect(getToolGroupIconItem([iabCall, edgeList])).toBe(edgeList)
   })
 })
 

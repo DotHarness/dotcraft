@@ -176,3 +176,69 @@ it('selects a backend by family', async () => {
   expect(result.error).toBeUndefined()
   expect(JSON.parse(result.resultText!)).toEqual(['Edge tab'])
 })
+
+it('records browserBackend, browserFamily, and pageUrl for tab operations and omits pageUrl on errors', async () => {
+  const browserManager = createFakeBrowserManager()
+  const manager = new NodeReplManager(browserManager as never, workerFixture.fork)
+  cleanups.push(() => browserManager.closeBackendForTests(), () => manager.disposeAll())
+  const owner = { isDestroyed: () => false, webContents: { id: 1 } } as Electron.BrowserWindow
+  const testFamily = 'edge-test'
+  const ext = await startFakeExtension('Example Page', testFamily)
+  cleanups.push(() => ext.close())
+
+  const listed = await manager.evaluate(owner, {
+    threadId: 'activity-thread',
+    code: `
+      const { setupBrowserRuntime } = await import(dotcraft.browserClientPath)
+      const agent = await setupBrowserRuntime()
+      const browser = await agent.browsers.get(${JSON.stringify(testFamily)})
+      JSON.stringify((await browser.tabs.list()).map((tab) => tab.title))
+    `
+  })
+  expect(listed.error).toBeUndefined()
+  expect(listed.surface).toBe('browser')
+  expect(listed.browserBackend).toBe('extension')
+  expect(listed.browserFamily).toBe(testFamily)
+  expect(listed.pageUrl).toBeUndefined()
+
+  const visited = await manager.evaluate(owner, {
+    threadId: 'activity-thread',
+    code: `
+      const browser = await agent.browsers.get(${JSON.stringify(testFamily)})
+      const tab = await browser.tabs.selected()
+      JSON.stringify(tab.info.url)
+    `
+  })
+  expect(visited.error).toBeUndefined()
+  expect(visited.surface).toBe('browser')
+  expect(visited.browserBackend).toBe('extension')
+  expect(visited.browserFamily).toBe(testFamily)
+  expect(visited.pageUrl).toBe('https://example.test/')
+
+  const failed = await manager.evaluate(owner, {
+    threadId: 'activity-thread',
+    code: `
+      const browser = await agent.browsers.get(${JSON.stringify(testFamily)})
+      await browser.tabs.selected()
+      throw new Error('NavigationFailed: blocked')
+    `
+  })
+  expect(failed.error).toContain('NavigationFailed')
+  expect(failed.surface).toBe('browser')
+  expect(failed.browserBackend).toBe('extension')
+  expect(failed.browserFamily).toBe(testFamily)
+  expect(failed.pageUrl).toBeUndefined()
+
+  const iab = await manager.evaluate(owner, {
+    threadId: 'activity-thread',
+    code: `
+      await agent.browser.tabs.list()
+      JSON.stringify('ok')
+    `
+  })
+  expect(iab.error).toBeUndefined()
+  expect(iab.surface).toBe('browser')
+  expect(iab.browserBackend).toBe('iab')
+  expect(iab.browserFamily).toBeUndefined()
+  expect(iab.pageUrl).toBeUndefined()
+})

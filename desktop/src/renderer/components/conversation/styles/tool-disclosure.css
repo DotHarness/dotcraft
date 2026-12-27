@@ -100,6 +100,26 @@
   object-fit: contain;
 }
 
+.dc-tool-row-favicon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.dc-tool-row-favicon-img {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.dc-tool-row-favicon-img[data-loaded="true"] {
+  opacity: 1;
+}
+
 .dc-tool-row-icon[data-tone="warning"] {
   color: var(--warning);
 }

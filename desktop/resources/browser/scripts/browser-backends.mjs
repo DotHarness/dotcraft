@@ -165,6 +165,19 @@ function sessionParams(getTurnMetadata) {
   }
 }
 
+function extractNumericTabId(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.trunc(value)
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed) && parsed > 0) return Math.trunc(parsed)
+  }
+  return null
+}
+
+function isHttpUrl(value) {
+  return typeof value === 'string' && /^https?:\/\//i.test(value.trim())
+}
+
 export class BackendApi {
   constructor(globals, backend, getTurnMetadata) {
     this.globals = globals
@@ -172,12 +185,34 @@ export class BackendApi {
     this.handlers = new Map()
     this.candidate = backend.candidate
     this.transport = backend.transport
+    this.info = normalizeInfo(backend.info)
+    this.tabUrls = new Map()
     this.captureSurfaceScreenshots = asObject(backend.info).supportsCaptureSurfaceScreenshots === true
     this.transport.onEvent = (method, params) => {
       for (const handler of this.handlers.get(method) ?? []) {
         Promise.resolve().then(() => handler(params)).catch(() => {})
       }
     }
+  }
+
+  reportActivity(pageUrl) {
+    this.globals.nodeRepl?.recordBrowserActivity?.({
+      backend: this.info.type,
+      ...(this.info.family ? { browserFamily: this.info.family } : {}),
+      ...(isHttpUrl(pageUrl) ? { pageUrl: pageUrl.trim() } : {})
+    })
+  }
+
+  rememberTabUrl(tabId, url) {
+    const numericId = extractNumericTabId(tabId)
+    if (numericId != null && typeof url === 'string' && url.trim()) {
+      this.tabUrls.set(numericId, url.trim())
+    }
+  }
+
+  recordTabUrl(tabId, url) {
+    this.rememberTabUrl(tabId, url)
+    this.reportActivity(url)
   }
 
   get closed() {
@@ -194,7 +229,57 @@ export class BackendApi {
   }
 
   async request(method, params = {}) {
-    return await this.transport.request(method, method === 'ping' ? params : { ...params, ...sessionParams(this.getTurnMetadata) })
+    if (method !== 'ping' && method !== 'getInfo') this.reportActivity()
+    const result = await this.transport.request(method, method === 'ping' ? params : { ...params, ...sessionParams(this.getTurnMetadata) })
+    this.recordRequestResult(method, params, result)
+    return result
+  }
+
+  recordRequestResult(method, params, result) {
+    if (method === 'getTabs' && Array.isArray(result)) {
+      for (const raw of result) {
+        const tab = asObject(raw)
+        this.rememberTabUrl(tab.id ?? tab.tabId ?? tab.tab_id, tab.url)
+      }
+      return
+    }
+    if (method === 'createTab' || method === 'claimUserTab') {
+      const tab = asObject(result)
+      this.recordTabUrl(tab.id ?? tab.tabId ?? tab.tab_id, tab.url)
+      return
+    }
+    if (method === 'executeCdp') {
+      const tabId = extractNumericTabId(asObject(params.target).tabId)
+      if (params.method === 'Page.navigate' && isHttpUrl(asObject(params.commandParams).url)) {
+        this.recordTabUrl(tabId, asObject(params.commandParams).url)
+      } else if (tabId != null) {
+        const cached = this.tabUrls.get(tabId)
+        if (cached) this.reportActivity(cached)
+      }
+      return
+    }
+    if (method === 'executeUnhandledCommand') {
+      this.recordUnhandledResult(params, result)
+    }
+  }
+
+  recordUnhandledResult(params, result) {
+    const command = asObject(params)
+    if (command.type === 'tabs_content' && Array.isArray(command.urls)) {
+      const firstUrl = command.urls.find(isHttpUrl)
+      if (firstUrl) this.reportActivity(firstUrl)
+      return
+    }
+    const tabId = extractNumericTabId(command.tab_id ?? command.tabId)
+    const resultUrl = asObject(result).url
+    if (isHttpUrl(resultUrl)) {
+      this.recordTabUrl(tabId, resultUrl)
+      return
+    }
+    if (tabId != null) {
+      const cached = this.tabUrls.get(tabId)
+      if (cached) this.reportActivity(cached)
+    }
   }
 
   ping() { return this.request('ping') }
@@ -216,8 +301,11 @@ export class BackendApi {
     const pageCommand = PAGE_ENGINE_COMMANDS.has(type) || (type === 'tab_screenshot' && !this.captureSurfaceScreenshots)
     if (!pageCommand) return await this.request('executeUnhandledCommand', params)
     if (this.transport.closed) throw new Error(this.transport.closeMessage)
+    this.reportActivity()
     try {
-      return await this.globals.nodeRepl.browser.execute(this.candidate, params)
+      const result = await this.globals.nodeRepl.browser.execute(this.candidate, params)
+      this.recordUnhandledResult(params, result)
+      return result
     } catch (error) {
       throw new BrowserClientError(error)
     }

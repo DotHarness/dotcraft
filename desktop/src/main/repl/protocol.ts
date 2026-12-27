@@ -6,7 +6,17 @@ export interface ReplContext {
   dotcraft: Record<string, unknown>
   browserSession: Record<string, unknown>
 }
-export interface ReplResult { resultText?: string; error?: string; logs: string[] }
+export interface ReplBrowserActivity {
+  backend: 'iab' | 'extension'
+  browserFamily?: string
+  pageUrl?: string
+}
+export interface ReplResult {
+  resultText?: string
+  error?: string
+  logs: string[]
+  browserActivity?: ReplBrowserActivity
+}
 export type ReplRequest =
   | { type: 'evaluate'; context: ReplContext; code: string }
   | { type: 'hostResult'; context: ReplContext; id: string; value?: unknown; error?: string }

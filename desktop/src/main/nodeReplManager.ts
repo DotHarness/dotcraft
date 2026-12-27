@@ -46,7 +46,10 @@ export interface NodeReplEvaluateResult {
   images: BrowserUseImageResult[]
   logs: string[]
   error?: string
-  surface?: 'computer'
+  surface?: 'browser' | 'computer'
+  browserBackend?: 'iab' | 'extension'
+  browserFamily?: string
+  pageUrl?: string
 }
 
 interface NodeReplThreadRuntime {
@@ -245,7 +248,20 @@ export class NodeReplManager {
         })
       })(), timer, timeoutMs, abortController.signal, () => runtime.phase)
       const collected = browserRuntime?.collect()
-      return { ...result, images: collected?.images ?? [], logs: [...result.logs, ...(collected?.logs ?? [])], surface }
+      const browserActivity = surface !== 'computer' ? result.browserActivity : undefined
+      const effectiveSurface = surface ?? (browserActivity ? 'browser' : undefined)
+      return {
+        resultText: result.resultText,
+        error: result.error,
+        images: collected?.images ?? [],
+        logs: [...result.logs, ...(collected?.logs ?? [])],
+        surface: effectiveSurface,
+        ...(browserActivity ? {
+          browserBackend: browserActivity.backend,
+          ...(browserActivity.browserFamily ? { browserFamily: browserActivity.browserFamily } : {}),
+          ...(!result.error && browserActivity.pageUrl ? { pageUrl: browserActivity.pageUrl } : {})
+        } : {})
+      }
     } catch (error: unknown) {
       const outer = error instanceof NodeReplEvaluationTimeoutError || abortController.signal.aborted
       if (outer) {

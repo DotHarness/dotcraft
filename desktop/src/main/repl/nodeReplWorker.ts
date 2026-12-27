@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { isAllowedBrowserUsePipePath } from '../browserUseBackendServer'
 import { BrowserPageEngine, type BrowserEngineLease } from '../browserEngine/browserEngine'
 import { COMPUTER_API_METHODS } from '../computerUse/methods'
-import type { ReplContext, ReplTransport } from './protocol'
+import type { ReplBrowserActivity, ReplContext, ReplTransport } from './protocol'
 
 export interface ReplBrowserEngine {
   execute(path: string, params: Record<string, unknown>, lease: BrowserEngineLease): Promise<unknown>
@@ -22,6 +22,7 @@ export function startReplWorker(transport: ReplTransport, browserEngine: ReplBro
   const scope = new AsyncLocalStorage<ReplContext>()
   let active: ReplContext | undefined
   let logs: string[] = []
+  let browserActivity: ReplBrowserActivity | undefined
   const pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>()
   const globals = globalThis as unknown as Record<string, unknown>
   const current = (): ReplContext => {
@@ -42,6 +43,34 @@ export function startReplWorker(transport: ReplTransport, browserEngine: ReplBro
       const text = values.map(describe).join(' ')
       logs.push(text)
       transport.send({ type: 'output', context: active, text })
+    }
+  }
+  const normalizeHttpUrl = (value: unknown): string | undefined => {
+    if (typeof value !== 'string') return undefined
+    const trimmed = value.trim()
+    if (!trimmed) return undefined
+    try {
+      const parsed = new URL(trimmed)
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? trimmed : undefined
+    } catch {
+      return undefined
+    }
+  }
+  const recordBrowserActivity = (value: unknown): void => {
+    if (scope.getStore() !== active || !active || !value || typeof value !== 'object') return
+    const record = value as Record<string, unknown>
+    const backend = record.backend === 'iab' || record.backend === 'extension' ? record.backend : undefined
+    if (!backend) return
+    const pageUrl = normalizeHttpUrl(record.pageUrl)
+    const browserFamily = backend === 'extension' && typeof record.browserFamily === 'string' && record.browserFamily.trim()
+      ? record.browserFamily.trim().toLowerCase()
+      : undefined
+    const sameTarget = browserActivity?.backend === backend && browserActivity.browserFamily === browserFamily
+    const nextUrl = pageUrl ?? (sameTarget ? browserActivity?.pageUrl : undefined)
+    browserActivity = {
+      backend,
+      ...(browserFamily ? { browserFamily } : {}),
+      ...(nextUrl ? { pageUrl: nextUrl } : {})
     }
   }
   const chrome = Object.freeze({
@@ -85,6 +114,7 @@ export function startReplWorker(transport: ReplTransport, browserEngine: ReplBro
   globals.nodeRepl = Object.freeze({
     write, emitImage: (value: unknown) => host('emitImage', value),
     createElicitation: (value: unknown) => host('createElicitation', value),
+    recordBrowserActivity,
     nativePipe, browser, env, fetch, tmpDir: tmpdir(), homeDir: homedir(),
     get cwd() { return current().workspacePath },
     get requestMeta() {
@@ -118,14 +148,27 @@ export function startReplWorker(transport: ReplTransport, browserEngine: ReplBro
     const context = message.context
     active = context
     logs = []
+    browserActivity = undefined
     scope.run(context, () => {
       void (async () => {
         try {
           process.chdir(context.workspacePath)
           const result = await evaluator.evaluate(message.code, context.workspacePath, context.evaluationId)
-          if (active === context) transport.send({ type: 'result', context, result: { ...result, logs } })
+          if (active === context) {
+            transport.send({
+              type: 'result',
+              context,
+              result: { ...result, logs, ...(browserActivity ? { browserActivity } : {}) }
+            })
+          }
         } catch (error) {
-          if (active === context) transport.send({ type: 'result', context, result: { error: String(error), logs } })
+          if (active === context) {
+            transport.send({
+              type: 'result',
+              context,
+              result: { error: String(error), logs, ...(browserActivity ? { browserActivity } : {}) }
+            })
+          }
         } finally {
           if (active === context) { active = undefined; pending.clear() }
         }

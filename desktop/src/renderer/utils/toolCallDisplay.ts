@@ -18,6 +18,7 @@ import {
   Wrench,
   type LucideIcon
 } from 'lucide-react'
+import { BrowserCursorGlyph } from '../components/ui/BrowserCursorGlyph'
 import { TerminalGlyph } from '../components/ui/TerminalGlyph'
 import { translate, type AppLocale } from '../../shared/locales'
 import type { ConversationItem } from '../types/conversation'
@@ -324,7 +325,7 @@ export interface ToolRowIcon {
 
 export function getToolRowIcon(
   item: Pick<ConversationItem, 'type' | 'toolName' | 'presentation' | 'source' | 'errorCode' | 'executionStatus'>
-    & Partial<Pick<ConversationItem, 'pluginNamespace' | 'arguments' | 'mcpAppResourceUri'>>
+    & Partial<Pick<ConversationItem, 'pluginNamespace' | 'arguments' | 'mcpAppResourceUri' | 'structuredResult'>>
 ): ToolRowIcon {
   if (item.type === 'webSearch') return { icon: Globe, motion: 'web' }
   const desktopOperation = resolveDesktopToolOperation(item, item.arguments)
@@ -353,7 +354,7 @@ export function getToolRowIcon(
   if (kind === 'webSearch' || kind === 'webFetch') return { icon: Globe, motion: 'web' }
   if (kind === 'nodeRepl') {
     const surface = getNodeReplSurface(item)
-    return { icon: surface === 'computer' ? Monitor : surface ? Globe : TerminalGlyph }
+    return { icon: surface === 'computer' ? Monitor : surface === 'browser' ? BrowserCursorGlyph : TerminalGlyph }
   }
   if (item.type === 'mcpToolCall' && /^ui:\/\//i.test(item.mcpAppResourceUri ?? '')) return { icon: AppWindow }
   return { icon: Wrench }

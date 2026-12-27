@@ -3141,6 +3141,7 @@ export const MESSAGES_EN = {
   'toolCall.activity.viewedImages.one': 'Viewed an image',
   'toolCall.activity.viewedImages.other': 'Viewed {{count}} images',
   'toolCall.nodeRepl.usedBrowser': 'Used the browser',
+  'toolCall.nodeRepl.usedNamedBrowser': 'Used {{browser}}',
   'toolCall.nodeRepl.usedComputer': 'Used the computer',
   'toolCall.nodeRepl.ranJavaScript': 'Ran JavaScript',
   'toolCall.activity.separator': ', ',

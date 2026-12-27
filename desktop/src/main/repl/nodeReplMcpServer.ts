@@ -570,9 +570,15 @@ function formatEvaluateResult(
     content.push({ type: 'text', text: '' })
   }
   const surface = result.surface ?? defaultSurface
+  const structuredContent = surface ? {
+    surface,
+    ...(surface === 'browser' && result.browserBackend ? { browserBackend: result.browserBackend } : {}),
+    ...(surface === 'browser' && result.browserFamily ? { browserFamily: result.browserFamily } : {}),
+    ...(surface === 'browser' && !result.error && result.pageUrl ? { pageUrl: result.pageUrl } : {})
+  } : undefined
   return {
     content,
-    ...(surface ? { structuredContent: { surface } } : {}),
+    ...(structuredContent ? { structuredContent } : {}),
     ...(result.error ? { isError: true } : {})
   }
 }

@@ -3898,6 +3898,7 @@ export const MESSAGES_JA = {
   'toolCall.activity.viewedImages.one': '画像を表示しました',
   'toolCall.activity.viewedImages.other': '{{count}} 枚の画像を表示しました',
   'toolCall.nodeRepl.usedBrowser': 'ブラウザを使用しました',
+  'toolCall.nodeRepl.usedNamedBrowser': '{{browser}} を使用しました',
   'toolCall.nodeRepl.usedComputer': 'コンピューターを使用しました',
   'toolCall.nodeRepl.ranJavaScript': 'JavaScript を実行しました',
   'toolCall.activity.separator': '、',
