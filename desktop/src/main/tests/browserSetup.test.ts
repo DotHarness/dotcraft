@@ -118,13 +118,15 @@ describe('browser setup checks', () => {
     await openBrowserWindow(undefined, { browser: 'edge', page: 'install' })
     await openBrowserWindow(undefined, { browser: 'chrome', page: 'install' })
     await openBrowserWindow(undefined, { browser: 'edge', page: 'extensions' })
+    await openBrowserWindow(undefined, { browser: 'chrome', page: 'extensions' })
     await openBrowserWindow(undefined, { browser: 'chrome', url: 'file:///C:/secret.txt' })
     await installBrowserNativeHost(undefined, { browser: 'edge' })
 
     expect(scriptCalls()).toEqual([
       { script: 'open-chrome-window.js', args: ['--browser', 'edge', '--json', 'https://microsoftedge.microsoft.com/addons/detail/njejhfhkjnepjkcimonbhfoknmgodhmd'] },
-      { script: 'open-chrome-window.js', args: ['--browser', 'chrome', '--json', 'chrome://extensions'] },
+      { script: 'open-chrome-window.js', args: ['--browser', 'chrome', '--json', 'https://chromewebstore.google.com/detail/bkolplilialbkfeljjmlglnahabmhcge'] },
       { script: 'open-chrome-window.js', args: ['--browser', 'edge', '--json', 'edge://extensions/?id=njejhfhkjnepjkcimonbhfoknmgodhmd'] },
+      { script: 'open-chrome-window.js', args: ['--browser', 'chrome', '--json', 'chrome://extensions/?id=bkolplilialbkfeljjmlglnahabmhcge'] },
       { script: 'open-chrome-window.js', args: ['--browser', 'chrome', '--json', 'about:blank'] },
       { script: 'installManifest.mjs', args: ['--browser', 'edge'] }
     ])

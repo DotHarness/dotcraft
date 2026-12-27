@@ -116,28 +116,32 @@ describe('native host manifest install and check', () => {
     })
   })
 
-  it('includes both store and development origins and flags a manifest missing the Edge store origin', () => {
+  it('includes Chrome, Edge, and development origins and flags manifests missing a store origin', () => {
     const registry = new Map<string, string>()
     const dir = makeTempDir()
     const context = windowsContext(dir, registry)
-    installNativeHostManifest({ families: ['edge'], context })
+    installNativeHostManifest({ families: ['chrome', 'edge'], context })
 
-    const manifestPath = registry.get('HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.dotcraft.chromeextension')!
+    const manifestPath = registry.get('HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.dotcraft.chromeextension')!
     const written = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { allowed_origins: string[] }
     expect(written.allowed_origins).toEqual([
+      'chrome-extension://bkolplilialbkfeljjmlglnahabmhcge/',
       'chrome-extension://njejhfhkjnepjkcimonbhfoknmgodhmd/',
       'chrome-extension://pekajfcokkicggfjmickmkngmmoojlda/'
     ])
 
     fs.writeFileSync(manifestPath, JSON.stringify({
       ...written,
-      allowed_origins: ['chrome-extension://pekajfcokkicggfjmickmkngmmoojlda/']
+      allowed_origins: [
+        'chrome-extension://njejhfhkjnepjkcimonbhfoknmgodhmd/',
+        'chrome-extension://pekajfcokkicggfjmickmkngmmoojlda/'
+      ]
     }))
 
-    expect(checkNativeHostManifest({ families: ['edge'], context })).toMatchObject({
+    expect(checkNativeHostManifest({ families: ['chrome'], context })).toMatchObject({
       ok: false,
       code: 'nativeHostNeedsRepair',
-      browsers: { edge: { exists: true, allowedOriginMatches: false } }
+      browsers: { chrome: { exists: true, allowedOriginMatches: false } }
     })
   })
 })

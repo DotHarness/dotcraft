@@ -7,9 +7,10 @@ import path from 'node:path'
 const scriptsRoot = path.resolve(process.cwd(), 'resources/plugins/dotcraft-bundled/plugins/browser/scripts')
 const extensionMetadata = JSON.parse(fs.readFileSync(path.join(scriptsRoot, 'extension-id.json'), 'utf8')) as {
   extensionId: string
-  stores?: { edge?: { extensionId?: string } }
+  stores?: { chrome?: { extensionId?: string }; edge?: { extensionId?: string } }
 }
 const extensionId = extensionMetadata.extensionId
+const chromeStoreExtensionId = extensionMetadata.stores!.chrome!.extensionId!
 const edgeStoreExtensionId = extensionMetadata.stores!.edge!.extensionId!
 const SCRIPT_TIMEOUT_MS = 20_000
 
@@ -44,13 +45,15 @@ function runScript(script: string, args: string[], env: Record<string, string> =
 }
 
 describe('browser setup scripts', () => {
-  it('checks both the store and development DotCraft extension ids in the selected Edge profile', () => {
+  it('checks store and development DotCraft extension ids in Chrome and Edge profiles', () => {
+    const chromeStoreEnabled = runScript('check-extension-installed.js', ['--browser', 'chrome'], { DOTCRAFT_CHROME_USER_DATA_DIR: userDataDir({ state: 1 }, chromeStoreExtensionId) })
     const storeEnabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }, edgeStoreExtensionId) })
     const enabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }) })
     const disabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 0 }) })
     const disabledByReason = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ disable_reasons: [1] }) })
     const missing = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir(null) })
 
+    expect(chromeStoreEnabled).toMatchObject({ status: 0, result: { ok: true, browser: 'chrome', installed: true, enabled: true, extensionId: chromeStoreExtensionId, profile: 'Profile 2' } })
     expect(storeEnabled).toMatchObject({ status: 0, result: { ok: true, browser: 'edge', installed: true, enabled: true, extensionId: edgeStoreExtensionId, profile: 'Profile 2' } })
     expect(enabled).toMatchObject({ status: 0, result: { ok: true, browser: 'edge', installed: true, enabled: true, extensionId, profile: 'Profile 2' } })
     expect(disabled).toMatchObject({ status: 1, result: { ok: false, installed: true, enabled: false } })
