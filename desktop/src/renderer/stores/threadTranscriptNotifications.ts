@@ -15,6 +15,7 @@ import type { ContextUsageSnapshotWire } from '../types/thread'
 import type { SubAgentEntry } from '../types/toolCall'
 import type { ApprovalDecision } from '../types/conversation'
 import type { ThreadNotificationContext } from './threadNotificationContext'
+import { modelSettingsFromConfiguration } from '../utils/turnModelSettings'
 
 function normalizeApprovalDecision(value: unknown): ApprovalDecision | null {
   return value === 'accept' ||
@@ -58,7 +59,12 @@ export function applyThreadTranscriptNotification(
       const startedThreadId = (rawTurn.threadId as string | undefined) ?? (p.threadId as string | undefined)
       const conversation = conversationFor(startedThreadId)
       if (conversation) {
-        conversation.onTurnStarted(rawTurn)
+        const activeThread = useThreadStore.getState().activeThread
+        const fallbackReasoningEffort =
+          startedThreadId && activeThread?.id === startedThreadId && activeThread.configuration != null
+            ? (modelSettingsFromConfiguration(activeThread.configuration).reasoning?.effort ?? null)
+            : undefined
+        conversation.onTurnStarted(rawTurn, fallbackReasoningEffort)
       }
       applyThreadTurnRuntime(startedThreadId, rawTurn, true)
 

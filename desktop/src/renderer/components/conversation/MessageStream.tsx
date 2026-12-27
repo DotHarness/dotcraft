@@ -197,13 +197,23 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
   }, [cancelReveal, scrollToBottom])
   useScrollToLatestOnSend(sendScrollRequest, followSend)
   const persistentWorkingStartedAt = useMemo(() => {
-    if (chat || !persistentWorking || turnStatus !== 'running') return null
+    if (chat || turnStatus !== 'running') return null
     const active = activeTurnId ? turns.find((turn) => turn.id === activeTurnId) : undefined
-    if (active?.startedAt) return active.startedAt
-    for (let i = turns.length - 1; i >= 0; i--) {
-      if (turns[i].status === 'running' && turns[i].startedAt) return turns[i].startedAt
+    let runningTurn = active?.startedAt ? active : undefined
+    if (!runningTurn) {
+      for (let i = turns.length - 1; i >= 0; i--) {
+        if (turns[i].status === 'running' && turns[i].startedAt) {
+          runningTurn = turns[i]
+          break
+        }
+      }
     }
-    return turns[turns.length - 1]?.startedAt ?? null
+    runningTurn ??= turns[turns.length - 1]
+    if (!runningTurn?.startedAt) return null
+    const isPersistent = runningTurn.reasoningEffort !== undefined
+      ? runningTurn.reasoningEffort === 'persistent'
+      : persistentWorking
+    return isPersistent ? runningTurn.startedAt : null
   }, [activeTurnId, chat, persistentWorking, turnStatus, turns])
   const { bottomClearancePx, scrollButtonBottomOffsetPx, floatingPillBottomPx } = transcriptDockLayout(
     queuedInputCount, changesPillVisible || persistentWorkingStartedAt !== null

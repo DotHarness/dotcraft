@@ -77,6 +77,9 @@ export function mergeRestoredTurns(
         providerError: previous.providerError,
         cancelReason: previous.cancelReason
       } : {}),
+      ...(turn.reasoningEffort === undefined && previous.reasoningEffort !== undefined
+        ? { reasoningEffort: previous.reasoningEffort }
+        : {}),
       items,
       summary: turn.summary && items.length < turn.summary.itemCount ? { ...turn.summary } : undefined
     }

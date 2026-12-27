@@ -110,7 +110,8 @@ export function echoOptimisticTurn({
     threadId,
     status: 'running',
     items: [createOptimisticUserMessage(inputParts, visibleText, clientUserMessageId, sentAsGoal)],
-    startedAt: new Date().toISOString()
+    startedAt: new Date().toISOString(),
+    reasoningEffort: capturedSettings.reasoning?.effort ?? null
   }
   if (onScreen) {
     useConversationStore.getState().addOptimisticTurn(optimisticTurn)

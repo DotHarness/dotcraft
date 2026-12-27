@@ -12,6 +12,8 @@ import { useConnectionStore } from '../stores/connectionStore'
 import { useModelCatalogStore, type ModelCatalogItem, type ModelCatalogState } from '../stores/modelCatalogStore'
 import { useProvidersStore } from '../stores/providersStore'
 import { DEFAULT_VISIBLE_REASONING_EFFORTS } from '../../shared/reasoningVisibility'
+import { echoOptimisticTurn } from '../utils/startTurn'
+import { mergeRestoredTurns } from '../stores/turnItemsHydration'
 import { installDesktopApiMock } from './desktopApiMock'
 
 const ASTRA_MODEL: ModelCatalogItem = {
@@ -56,7 +58,7 @@ beforeEach(() => {
   installDesktopApiMock({
     initialLocale: 'en',
     settings: { get: async () => ({ locale: 'en' }), set: async () => undefined },
-    appServer: { sendRequest: vi.fn().mockResolvedValue({}), onNotification: () => () => {} },
+    appServer: { sendRequest: vi.fn().mockResolvedValue({}), sendRequestRaw: vi.fn().mockResolvedValue({}), onNotification: () => () => {} },
     voice: undefined
   })
   useComposerPreferencesStore.setState({
@@ -114,14 +116,42 @@ describe('Persistent reasoning UI', () => {
     expect(onReasoningChange).toHaveBeenCalledWith('persistent')
   })
 
-  it('shows the Working timer pill in the floating composer zone while a Persistent turn runs', () => {
+  it('opens the model menu when clicking the effort label inside the combined header button', () => {
+    useComposerPreferencesStore.setState({
+      visibleReasoningEfforts: [...DEFAULT_VISIBLE_REASONING_EFFORTS, 'persistent']
+    })
+    render(
+      <LocaleProvider loadSettings={false}>
+        <ModelPicker
+          modelName="gpt-6.3-astra"
+          modelOptions={['gpt-6.3-astra']}
+          modelCatalog={[ASTRA_MODEL]}
+          reasoningValue="persistent"
+          allowDefaultModel={false}
+          triggerStyle={{}}
+        />
+      </LocaleProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select model' }))
+    const dialog = screen.getByRole('dialog')
+    const effortLabel = dialog.querySelector('.model-picker-effort')
+    expect(effortLabel).toBeTruthy()
+    fireEvent.click(effortLabel!)
+    expect(within(dialog).getByRole('menu')).toBeTruthy()
+  })
+
+  it('keeps the Working timer visible while a Persistent turn runs even after switching composer effort', () => {
+    const startedAt = new Date(Date.now() - 65_000).toISOString()
     useConversationStore.setState({
       turnStatus: 'running',
       activeTurnId: 'turn-1',
       turns: [{
         id: 'turn-1',
+        threadId: 'thread-1',
         status: 'running',
-        startedAt: new Date(Date.now() - 65_000).toISOString(),
+        startedAt,
+        reasoningEffort: 'persistent',
         items: []
       }]
     })
@@ -138,7 +168,82 @@ describe('Persistent reasoning UI', () => {
         <MessageStream persistentWorking={false} />
       </LocaleProvider>
     )
+    expect(screen.getByRole('timer').textContent).toMatch(/Working 1m 0[5-9]s/)
+
+    act(() => {
+      useConversationStore.setState({
+        turnStatus: 'idle',
+        activeTurnId: null,
+        turns: [{
+          id: 'turn-1',
+          threadId: 'thread-1',
+          status: 'completed',
+          startedAt,
+          reasoningEffort: 'persistent',
+          items: []
+        }]
+      })
+    })
     expect(screen.queryByRole('timer')).toBeNull()
+  })
+
+  it('does not show the Working timer when switching to Persistent while a non-Persistent turn runs', () => {
+    useConversationStore.setState({
+      turnStatus: 'running',
+      activeTurnId: 'turn-2',
+      turns: [{
+        id: 'turn-2',
+        threadId: 'thread-1',
+        status: 'running',
+        startedAt: new Date(Date.now() - 15_000).toISOString(),
+        reasoningEffort: 'medium',
+        items: []
+      }]
+    })
+
+    render(
+      <LocaleProvider loadSettings={false}>
+        <MessageStream persistentWorking />
+      </LocaleProvider>
+    )
+    expect(screen.queryByRole('timer')).toBeNull()
+  })
+
+  it('preserves a turn reasoning effort across optimistic echo, promotion, turn/started, and thread restoration', () => {
+    const echo = echoOptimisticTurn({
+      clientUserMessageId: 'msg-1',
+      threadId: 'thread-1',
+      workspacePath: 'X:\\repo',
+      text: 'Run long task',
+      renameThreadFromText: false,
+      modelSettings: {
+        model: 'gpt-6.3-astra',
+        reasoning: { enabled: true, effort: 'persistent', output: 'full' }
+      }
+    })
+    expect(echo).not.toBeNull()
+    expect(useConversationStore.getState().turns[0]?.reasoningEffort).toBe('persistent')
+
+    useConversationStore.getState().promoteOptimisticTurn(echo!.optimisticTurnId, 'server-turn-1')
+    expect(useConversationStore.getState().turns[0]?.reasoningEffort).toBe('persistent')
+
+    useConversationStore.getState().onTurnStarted({
+      id: 'server-turn-1',
+      threadId: 'thread-1',
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      items: []
+    }, 'high')
+    expect(useConversationStore.getState().turns[0]?.reasoningEffort).toBe('persistent')
+
+    const restored = mergeRestoredTurns(useConversationStore.getState().turns, [{
+      id: 'server-turn-1',
+      threadId: 'thread-1',
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      items: []
+    }])
+    expect(restored[0]?.reasoningEffort).toBe('persistent')
   })
 
   it('switches to Persistent directly on /persistent for a supporting model, and opens the model submenu otherwise', () => {

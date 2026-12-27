@@ -775,7 +775,13 @@ export function ModelPicker({
                 ) : (
                   <span className="model-picker-slot" />
                 )}
-                <div className={`model-picker-title${capability ? '' : ' model-picker-title--model'}`}>
+                <button
+                  type="button"
+                  className={`model-picker-title${capability ? '' : ' model-picker-title--model'}`}
+                  data-panel-model
+                  aria-haspopup="menu"
+                  onClick={showMenu}
+                >
                   {capability && (
                     <span
                       className="model-picker-effort"
@@ -785,11 +791,11 @@ export function ModelPicker({
                       {reasoningDisplayLabel}
                     </span>
                   )}
-                  <button type="button" className="model-picker-model" data-panel-model aria-haspopup="menu" onClick={showMenu}>
+                  <span className="model-picker-model">
                     <span>{modelLabel}</span>
                     <ChevronRight aria-hidden size={14} strokeWidth={1.8} />
-                  </button>
-                </div>
+                  </span>
+                </button>
                 {differsFromDefaults ? (
                   <IconButton
                     size={32}

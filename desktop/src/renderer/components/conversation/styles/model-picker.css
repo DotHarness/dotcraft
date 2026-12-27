@@ -26,28 +26,55 @@ html[data-theme="dark"] {
 .model-picker-head {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) 32px;
-  align-items: center;
-  min-height: 52px;
+  align-items: start;
+  gap: 4px;
+  min-height: 32px;
 }
 
 .model-picker-title {
-  display: flex;
+  display: inline-flex;
+  justify-self: center;
+  align-self: start;
+  max-width: 100%;
   min-width: 0;
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  padding: 4px 6px 5px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
   text-align: center;
+  cursor: var(--cursor-interaction);
+  transition: background-color var(--transition-fast);
+}
+
+.model-picker-title:hover,
+.model-picker-title:focus-visible {
+  background: var(--bg-hover);
+}
+
+.model-picker-title:focus-visible {
+  outline: none;
+}
+
+.model-picker-title--model {
+  min-height: 32px;
+  justify-content: center;
+  padding: 4px 6px;
 }
 
 .model-picker-effort {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding-inline: 4px;
   color: var(--accent);
   font-size: 17px;
   font-weight: 640;
   letter-spacing: -0.01em;
-  line-height: 1.2;
+  line-height: 22px;
 }
 
 .model-picker-effort[data-persistent] {
@@ -127,21 +154,19 @@ html[data-theme="dark"] {
 }
 
 .model-picker-model {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 16px minmax(0, auto) 16px;
   max-width: 100%;
   align-items: center;
-  gap: 2px;
-  padding: 2px 4px 2px 8px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 540;
-  cursor: var(--cursor-interaction);
+  line-height: 16px;
+  transition: color var(--transition-fast);
 }
 
 .model-picker-model > span {
+  grid-column: 2;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -149,12 +174,15 @@ html[data-theme="dark"] {
 }
 
 .model-picker-model > svg {
+  grid-column: 3;
+  justify-self: start;
+  margin-left: 2px;
   flex-shrink: 0;
   color: var(--text-dimmed);
 }
 
-.model-picker-model:hover {
-  background: var(--bg-hover);
+.model-picker-title:hover .model-picker-model,
+.model-picker-title:focus-visible .model-picker-model {
   color: var(--text-primary);
 }
 
@@ -162,6 +190,7 @@ html[data-theme="dark"] {
   color: var(--text-primary);
   font-size: 15px;
   font-weight: 640;
+  line-height: 20px;
 }
 
 .model-picker-fast[aria-pressed='true'],

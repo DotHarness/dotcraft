@@ -284,6 +284,8 @@ export interface ConversationTurn {
   /** Why the Turn started, and the thread it works for. */
   turnTrigger?: string
   parentThreadId?: string
+  /** Reasoning effort captured when this turn started, independent of later composer changes. */
+  reasoningEffort?: string | null
   /** Retained until every Item page has been loaded on demand. */
   summary?: { itemCount: number; nextCursor?: string }
   detailOrigin?: { itemCount: number; itemIds: ReadonlySet<string> }
@@ -930,6 +932,7 @@ export function wireTurnToConversationTurn(raw: Record<string, unknown>): Conver
     cancelReason: (raw.reason as string | undefined),
     ...(typeof raw.turnTrigger === 'string' ? { turnTrigger: raw.turnTrigger } : {}),
     ...(typeof raw.parentThreadId === 'string' ? { parentThreadId: raw.parentThreadId } : {}),
+    ...(typeof raw.reasoningEffort === 'string' || raw.reasoningEffort === null ? { reasoningEffort: raw.reasoningEffort } : {}),
     ...(raw.itemsView === 'summary' || raw.itemsView === 'none'
       ? { summary: { itemCount: Number(raw.itemCount ?? rawItems.length) } } : {})
   }

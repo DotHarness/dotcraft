@@ -389,9 +389,10 @@ metadata always reports raw capacity independently of this budget.
 The composer Model picker is one shared panel. Its trigger names the model and its reasoning level,
 with a speed indicator when the model uses an accelerated speed it advertises. The panel reads as one decision:
 
-- The headline is the active model's reasoning level, with the model name beneath it leading one
-  level in. A model without reasoning metadata has no level: its name takes the headline's place and
-  the panel has no scale.
+- The headline is the active model's reasoning level with the model name beneath it as one combined
+  clickable block (hovering highlights both lines together and clicking leads one level in). The
+  side speed and reset controls align with the top edge of this header block. A model without
+  reasoning metadata has no level: its name takes the headline's place and the panel has no scale.
 - The scale is a slider with one stop per visible effort the active model advertises, in catalog order, with
   an `Off` stop at the near end only when the model supports disabling reasoning. Moving the thumb
   applies the level at once and leaves the panel open. The top stop, Ultra, and accelerated speeds have distinct visual

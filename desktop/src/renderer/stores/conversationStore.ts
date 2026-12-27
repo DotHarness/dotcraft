@@ -346,7 +346,7 @@ interface ConversationActions {
   setTurns(turns: ConversationTurn[] | Array<Record<string, unknown>>, options?: SetTurnsOptions): void
   /** Gives a summarized Turn all of its Items without touching live state. */
   applyTurnItemsPage(turnId: string, items: ConversationItem[], nextCursor: string | null): void
-  onTurnStarted(rawTurn: Record<string, unknown>): void
+  onTurnStarted(rawTurn: Record<string, unknown>, fallbackReasoningEffort?: string | null): void
   onTurnCompleted(rawTurn: Record<string, unknown>): void
   onTurnFailed(rawTurn: Record<string, unknown>, error: string): void
   onTurnCancelled(rawTurn: Record<string, unknown>, reason: string): void
@@ -848,6 +848,8 @@ function mergeExistingRealtimeTurn(
   const keepExistingTerminalStatus =
     isTerminalTurnStatus(existing.status) && !isTerminalTurnStatus(incoming.status)
 
+  const reasoningEffort = incoming.reasoningEffort !== undefined ? incoming.reasoningEffort : existing.reasoningEffort
+
   return {
     ...incoming,
     status: keepExistingTerminalStatus ? existing.status : incoming.status,
@@ -855,6 +857,7 @@ function mergeExistingRealtimeTurn(
     tokenUsage: keepExistingTerminalStatus ? existing.tokenUsage : incoming.tokenUsage,
     error: keepExistingTerminalStatus ? existing.error : incoming.error,
     cancelReason: keepExistingTerminalStatus ? existing.cancelReason : incoming.cancelReason,
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
     summary: existing.summary && incoming.summary
       ? { ...incoming.summary, ...existing.summary, itemCount: Math.max(existing.summary.itemCount, incoming.summary.itemCount) }
       : undefined,
@@ -1375,10 +1378,14 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
         })
       },
 
-      onTurnStarted(rawTurn) {
+      onTurnStarted(rawTurn, fallbackReasoningEffort) {
         set({ restoredPlanTurnId: undefined })
         conversationTextDeltaBuffer.reset()
         const turn = wireTurnToConversationTurn(rawTurn)
+        const withReasoning = (candidate: ConversationTurn): ConversationTurn =>
+          candidate.reasoningEffort === undefined && fallbackReasoningEffort !== undefined
+            ? { ...candidate, reasoningEffort: fallbackReasoningEffort }
+            : candidate
         set((state) => {
           // Guard: if this turn ID already exists (was promoted via promoteOptimisticTurn before
           // the notification arrived), update in-place to avoid creating a duplicate key.
@@ -1387,7 +1394,7 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             return {
               ...reconcileCanonicalSubmissions(state.turns.map((t) =>
                 t.id === turn.id
-                  ? { ...mergeExistingRealtimeTurn(turn, t), status: 'running', startedAt: turn.startedAt }
+                  ? withReasoning({ ...mergeExistingRealtimeTurn(turn, t), status: 'running', startedAt: turn.startedAt })
                   : t
               ), state.queuedInputs),
               turnStatus: 'running',
@@ -1415,10 +1422,10 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
           let nextTurns: ConversationTurn[]
           if (lastOptimistic) {
             nextTurns = state.turns.map((t) =>
-              t.id === lastOptimistic.id ? mergeExistingRealtimeTurn(turn, lastOptimistic) : t
+              t.id === lastOptimistic.id ? withReasoning(mergeExistingRealtimeTurn(turn, lastOptimistic)) : t
             )
           } else {
-            nextTurns = [...state.turns, turn]
+            nextTurns = [...state.turns, withReasoning(turn)]
           }
           return {
             turns: nextTurns,

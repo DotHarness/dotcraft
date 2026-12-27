@@ -8,6 +8,7 @@ import { runtimeSnapshotFromThread } from '../utils/threadRuntime'
 import { normalizeRemoteFileTransferProgress } from '../utils/remoteToolHostDisplay'
 import { mergeRestoredTurns } from './turnItemsHydration'
 import { isResumableGoalStatus } from '../utils/threadGoal'
+import { modelSettingsFromConfiguration } from '../utils/turnModelSettings'
 
 export type ThreadResumeResult = ClientRequestMethods['thread/resume']['result']
 
@@ -44,7 +45,19 @@ export function applyThreadRestoration(
     turns = options.reusedPreview!.appliedTurns
   } else {
     const snapshotTurns = rawTurns.map(turn => wireTurnToConversationTurn(turn as unknown as Record<string, unknown>))
-    turns = mergeRestoredTurns(store.getState().turns, snapshotTurns)
+    const mergedTurns = mergeRestoredTurns(store.getState().turns, snapshotTurns)
+    const restoredEffort = thread.configuration != null
+      ? (modelSettingsFromConfiguration(thread.configuration).reasoning?.effort ?? null)
+      : undefined
+    turns = restoredEffort !== undefined
+      ? mergedTurns.map(turn => (
+          turn.id === current.turnId
+          && (turn.status === 'running' || turn.status === 'waitingApproval' || turn.status === 'waitingInput')
+          && turn.reasoningEffort === undefined
+            ? { ...turn, reasoningEffort: restoredEffort }
+            : turn
+        ))
+      : mergedTurns
     const activeTurnForLive = turns.find(turn => turn.id === current.turnId)
     const active = activeTurnForLive?.status === 'running'
       || activeTurnForLive?.status === 'waitingApproval'
