@@ -220,7 +220,7 @@ function ModelSheet({
         {tuning ? <Pressable accessibilityLabel={t('common.close')} onPress={() => setTuning(false)} style={styles.cover} /> : null}
         <View style={styles.options}>
           <Animated.View style={[rest, tuning && styles.inert]}>
-            {models.providers.length > 1 ? (
+            {models.providers.length > (provider ? 1 : 0) ? (
               <ExpandRow label={t('model.provider')} value={provider ? [provider.name, provider.service].filter(Boolean).join(' ') : (viewing ?? '')} expanded={open === 'provider'} onPress={() => toggle('provider')}>
                 {models.providers.map((entry) => (
                   <OptionRow

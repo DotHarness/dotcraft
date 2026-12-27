@@ -354,7 +354,10 @@ export class ProjectConnection {
       void this.loadTranscribers(client).catch(() => undefined)
     })
     on('config/changed', ({ regions }) => {
-      if (regions?.includes('providers')) void this.loadTranscribers(client).catch(() => undefined)
+      if (regions?.includes('providers')) {
+        void this.loadTranscribers(client).catch(() => undefined)
+        this.reloadModels()
+      }
       if (changesWorkspaceApproval(regions)) void this.loadApprovalDefault(client).catch(() => undefined)
     })
   }
@@ -694,6 +697,12 @@ export class ProjectConnection {
     })
     this.catalogs.set(slot, loading)
     return loading
+  }
+
+  private reloadModels(): void {
+    const loaded = [...this.catalogs.keys()]
+    this.catalogs.clear()
+    for (const slot of loaded) void this.loadModels(slot || null).catch(() => undefined)
   }
 
   private async fetchModels(client: DotCraftWireClient, providerId: string | null): Promise<void> {
