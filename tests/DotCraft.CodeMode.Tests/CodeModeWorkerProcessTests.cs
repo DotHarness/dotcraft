@@ -207,6 +207,17 @@ public sealed class CodeModeWorkerProcessTests
     }
 
     [Fact]
+    public async Task WorkerHost_KeepsWorkerRunningAfterCellCompletionAndRelease()
+    {
+        _ = typeof(CommandLineArgs).Assembly;
+        await using var host = new CodeModeWorkerHost(new ManagedChildProcessFactory(), Path.GetTempPath(), new CodeModeLimits());
+
+        var session = await host.StartCellAsync(StartPayload("text('done');"), CancellationToken.None);
+        Assert.Equal("done", await ReadTextAndFinishAsync(session));
+        Assert.True(host.HasRunningWorker);
+    }
+
+    [Fact]
     public async Task WorkerHost_ReclaimsIdleWorkerAndRestartsOnNextCell()
     {
         _ = typeof(CommandLineArgs).Assembly;
@@ -231,21 +242,21 @@ public sealed class CodeModeWorkerProcessTests
         {
             Directory.Delete(tempDir, recursive: true);
         }
+    }
 
-        static async Task<string> ReadTextAndFinishAsync(CodeModeCellSession session)
+    private static async Task<string> ReadTextAndFinishAsync(CodeModeCellSession session)
+    {
+        string? text = null;
+        await foreach (var evt in session.Events.ReadAllAsync())
         {
-            string? text = null;
-            await foreach (var evt in session.Events.ReadAllAsync())
-            {
-                var frame = Assert.IsType<CodeModeCellEvent.Frame>(evt).Value;
-                if (frame.Type == "cell.output")
-                    text = frame.Payload?["text"]?.GetValue<string>();
-                if (frame.Type == "cell.done")
-                    break;
-            }
-            session.Release();
-            return text ?? string.Empty;
+            var frame = Assert.IsType<CodeModeCellEvent.Frame>(evt).Value;
+            if (frame.Type == "cell.output")
+                text = frame.Payload?["text"]?.GetValue<string>();
+            if (frame.Type == "cell.done")
+                break;
         }
+        session.Release();
+        return text ?? string.Empty;
     }
 
     private static JsonObject StartPayload(string source, JsonObject? store = null) => new()
