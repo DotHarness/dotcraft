@@ -196,8 +196,24 @@ public sealed class CodeModeWorkerProcessTests
             return reference;
         });
 
-        GC.Collect();
+        // The test continuation can run inline before the worker startup stack unwinds.
+        for (var attempt = 0; attempt < 5 && caller.IsAlive; attempt++)
+        {
+            await Task.Delay(20);
+            GC.Collect();
+        }
         Assert.False(caller.IsAlive);
+        Assert.True(host.HasRunningWorker);
+    }
+
+    [Fact]
+    public async Task WorkerHost_KeepsWorkerRunningAfterCellCompletionAndRelease()
+    {
+        _ = typeof(CommandLineArgs).Assembly;
+        await using var host = new CodeModeWorkerHost(new ManagedChildProcessFactory(), Path.GetTempPath(), new CodeModeLimits());
+
+        var session = await host.StartCellAsync(StartPayload("text('done');"), CancellationToken.None);
+        Assert.Equal("done", await ReadTextAndFinishAsync(session));
         Assert.True(host.HasRunningWorker);
     }
 
@@ -213,7 +229,6 @@ public sealed class CodeModeWorkerProcessTests
 
             var first = await host.StartCellAsync(StartPayload("text('one');"), CancellationToken.None);
             Assert.Equal("one", await ReadTextAndFinishAsync(first));
-            Assert.True(host.HasRunningWorker);
 
             var deadline = DateTime.UtcNow.AddSeconds(5);
             while (host.HasRunningWorker && DateTime.UtcNow < deadline)
@@ -222,27 +237,26 @@ public sealed class CodeModeWorkerProcessTests
 
             var second = await host.StartCellAsync(StartPayload("text('two');"), CancellationToken.None);
             Assert.Equal("two", await ReadTextAndFinishAsync(second));
-            Assert.True(host.HasRunningWorker);
         }
         finally
         {
             Directory.Delete(tempDir, recursive: true);
         }
+    }
 
-        static async Task<string> ReadTextAndFinishAsync(CodeModeCellSession session)
+    private static async Task<string> ReadTextAndFinishAsync(CodeModeCellSession session)
+    {
+        string? text = null;
+        await foreach (var evt in session.Events.ReadAllAsync())
         {
-            string? text = null;
-            await foreach (var evt in session.Events.ReadAllAsync())
-            {
-                var frame = Assert.IsType<CodeModeCellEvent.Frame>(evt).Value;
-                if (frame.Type == "cell.output")
-                    text = frame.Payload?["text"]?.GetValue<string>();
-                if (frame.Type == "cell.done")
-                    break;
-            }
-            session.Release();
-            return text ?? string.Empty;
+            var frame = Assert.IsType<CodeModeCellEvent.Frame>(evt).Value;
+            if (frame.Type == "cell.output")
+                text = frame.Payload?["text"]?.GetValue<string>();
+            if (frame.Type == "cell.done")
+                break;
         }
+        session.Release();
+        return text ?? string.Empty;
     }
 
     private static JsonObject StartPayload(string source, JsonObject? store = null) => new()

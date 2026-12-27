@@ -18,10 +18,17 @@ public static class ProviderMessageProjection
     }
 
     public static ProviderMessageOrigin? ReadOrigin(ChatMessage message) =>
+        GetOriginElement(message)?.Deserialize<ProviderMessageOrigin>();
+
+    private static JsonElement? GetOriginElement(ChatMessage message) =>
         message.AdditionalProperties?.TryGetValue(OriginKey, out var value) == true
-            && value is JsonElement { ValueKind: JsonValueKind.Object } element
-                ? element.Deserialize<ProviderMessageOrigin>()
-                : null;
+            && value is JsonElement { ValueKind: JsonValueKind.Object } element ? element : null;
+
+    private static bool MatchesOrigin(ChatMessage message, ProviderMessageOrigin target) =>
+        GetOriginElement(message) is { } origin
+        && origin.TryGetProperty(nameof(target.ProviderId), out var provider) && provider.ValueEquals(target.ProviderId)
+        && origin.TryGetProperty(nameof(target.Protocol), out var protocol) && protocol.ValueEquals(target.Protocol)
+        && origin.TryGetProperty(nameof(target.Model), out var model) && model.ValueEquals(target.Model);
 
     public static IReadOnlyList<ChatMessage> Project(
         IReadOnlyList<ChatMessage> messages,
@@ -35,53 +42,20 @@ public static class ProviderMessageProjection
             ChatMessage? message = original;
             if (original.Role == ChatRole.Assistant)
             {
-                var sameOrigin = ReadOrigin(original) == target;
-                var contents = new List<AIContent>();
-                foreach (var content in original.Contents)
+                if (!MatchesOrigin(original, target))
+                    message = ProjectAssistant(original, callIds);
+                else if (callIds.Count > 0)
                 {
-                    if (content is FunctionCallContent call)
+                    foreach (var content in original.Contents)
                     {
-                        var callId = sameOrigin ? call.CallId : NormalizeCallId(call.CallId);
-                        if (sameOrigin)
-                        {
+                        if (content is FunctionCallContent call)
                             callIds.Remove(call.CallId);
-                            contents.Add(call);
-                            continue;
-                        }
-                        callIds[call.CallId] = callId;
-                        var mappedCall = new FunctionCallContent(callId, call.Name, call.Arguments)
-                        {
-                            InformationalOnly = call.InformationalOnly
-                        };
-                        if (ProviderFunctionCallMetadata.TryGetNamespace(call, out var toolNamespace))
-                            mappedCall.AdditionalProperties = new() { [ProviderFunctionCallMetadata.NamespaceKey] = toolNamespace };
-                        if (call.AdditionalProperties?.TryGetValue("dotcraft.tool.provider_flat_name", out var flatName) == true)
-                        {
-                            mappedCall.AdditionalProperties ??= new();
-                            mappedCall.AdditionalProperties["dotcraft.tool.provider_flat_name"] = flatName;
-                        }
-                        if (ProviderFunctionCallMetadata.IsCustomToolCall(call))
-                            ProviderFunctionCallMetadata.MarkCustomToolCall(mappedCall);
-                        contents.Add(mappedCall);
                     }
-                    else if (sameOrigin)
-                        contents.Add(content);
-                    else if (content is TextContent text)
-                        contents.Add(new TextContent(text.Text));
-                    else if (content is FunctionResultContent result)
-                        contents.Add(ProjectResult(result, callIds));
-                    else if (content is DataContent or UriContent)
-                        contents.Add(content);
                 }
-                if (!sameOrigin)
-                    message = contents.Count == 0 ? null : CopyMessage(original, contents);
             }
-            else if (original.Contents.OfType<FunctionResultContent>()
-                .Any(result => callIds.ContainsKey(result.CallId)))
+            else if (callIds.Count > 0)
             {
-                message = CopyMessage(original,
-                    original.Contents.Select(content => content is FunctionResultContent result
-                        ? ProjectResult(result, callIds) : content).ToList());
+                message = ProjectResults(original, callIds);
             }
 
             if (!ReferenceEquals(message, original))
@@ -90,6 +64,56 @@ public static class ProviderMessageProjection
                 projected?.Add(message);
         }
         return projected ?? messages;
+    }
+
+    private static ChatMessage? ProjectAssistant(ChatMessage original, Dictionary<string, string> callIds)
+    {
+        var contents = new List<AIContent>(original.Contents.Count);
+        foreach (var content in original.Contents)
+        {
+            if (content is FunctionCallContent call)
+            {
+                var callId = NormalizeCallId(call.CallId);
+                callIds[call.CallId] = callId;
+                var mappedCall = new FunctionCallContent(callId, call.Name, call.Arguments)
+                {
+                    InformationalOnly = call.InformationalOnly
+                };
+                if (ProviderFunctionCallMetadata.TryGetNamespace(call, out var toolNamespace))
+                    mappedCall.AdditionalProperties = new() { [ProviderFunctionCallMetadata.NamespaceKey] = toolNamespace };
+                if (call.AdditionalProperties?.TryGetValue("dotcraft.tool.provider_flat_name", out var flatName) == true)
+                {
+                    mappedCall.AdditionalProperties ??= new();
+                    mappedCall.AdditionalProperties["dotcraft.tool.provider_flat_name"] = flatName;
+                }
+                if (ProviderFunctionCallMetadata.IsCustomToolCall(call))
+                    ProviderFunctionCallMetadata.MarkCustomToolCall(mappedCall);
+                contents.Add(mappedCall);
+            }
+            else if (content is TextContent text)
+                contents.Add(new TextContent(text.Text));
+            else if (content is FunctionResultContent result)
+                contents.Add(ProjectResult(result, callIds));
+            else if (content is DataContent or UriContent)
+                contents.Add(content);
+        }
+        return contents.Count == 0 ? null : CopyMessage(original, contents);
+    }
+
+    private static ChatMessage ProjectResults(ChatMessage original, Dictionary<string, string> callIds)
+    {
+        var contents = original.Contents;
+        for (var i = 0; i < contents.Count; i++)
+        {
+            if (contents[i] is not FunctionResultContent result || !callIds.ContainsKey(result.CallId))
+                continue;
+
+            var mapped = new List<AIContent>(contents.Count);
+            foreach (var content in contents)
+                mapped.Add(content is FunctionResultContent item ? ProjectResult(item, callIds) : content);
+            return CopyMessage(original, mapped);
+        }
+        return original;
     }
 
     private static FunctionResultContent ProjectResult(

@@ -451,12 +451,13 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
         out long tokens)
     {
         ArgumentNullException.ThrowIfNull(messages);
-        var samplingMessages = GetSamplingProjection(messages);
-        if (!_isNativeCompacted || _coveredSamplingMessageCount > samplingMessages.Count)
-        {
-            tokens = 0;
+        tokens = 0;
+        if (!_isNativeCompacted)
             return false;
-        }
+
+        var samplingMessages = GetSamplingProjection(messages);
+        if (_coveredSamplingMessageCount > samplingMessages.Count)
+            return false;
 
         var snapshot = CaptureSnapshot();
         tokens = EstimateContextTokens(

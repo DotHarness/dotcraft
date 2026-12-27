@@ -75,6 +75,24 @@ public sealed class ProviderMessageProjectionTests
     }
 
     [Fact]
+    public void Same_origin_call_reusing_a_foreign_id_keeps_its_own_result()
+    {
+        const string id = "shared|id";
+        var foreign = new ChatMessage(ChatRole.Assistant, [new FunctionCallContent(id, "lookup")]);
+        var local = new ChatMessage(ChatRole.Assistant, [new FunctionCallContent(id, "lookup")]);
+        ProviderMessageProjection.Stamp(foreign, Source with { Model = "other" });
+        ProviderMessageProjection.Stamp(local, Source);
+        var localResult = new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, "local")]);
+
+        var projected = ProviderMessageProjection.Project(
+            [foreign, new(ChatRole.Tool, [new FunctionResultContent(id, "foreign")]), local, localResult], Source);
+
+        Assert.NotEqual(id, Assert.IsType<FunctionResultContent>(projected[1].Contents[0]).CallId);
+        Assert.Same(local, projected[2]);
+        Assert.Same(localResult, projected[3]);
+    }
+
+    [Fact]
     public void Foreign_call_ids_and_results_are_remapped_together()
     {
         var longId = new string('x', 90) + "|native";

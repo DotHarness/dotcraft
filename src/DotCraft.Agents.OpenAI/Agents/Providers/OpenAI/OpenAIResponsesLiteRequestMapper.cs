@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.Tools;
 using Microsoft.Extensions.AI;
@@ -38,7 +37,7 @@ internal static class OpenAIResponsesLiteRequestMapper
         var mappedInputCount = mapped.Input.Count;
         var routes = ResponsesToolSearchMapper.CollectLiteToolCallRoutes(options);
         var (body, tools) = BuildWireObject(mapped.SdkBody, installationId, options, routes, mapped.Input);
-        var wireBody = EncodeWireBody(body);
+        var wireBody = OpenAIResponsesLiteBodyWriter.Encode(body);
         var input = body["input"]!.AsArray();
         return new OpenAIResponsesLiteRequest(
             mapped.Options,
@@ -55,10 +54,7 @@ internal static class OpenAIResponsesLiteRequestMapper
     }
 
     internal static BinaryData BuildWireBody(BinaryData standardBody, string? installationId, ChatOptions? options = null) =>
-        EncodeWireBody(BuildWireObject(standardBody, installationId, options, null).Body);
-
-    private static BinaryData EncodeWireBody(JsonObject body) =>
-        BinaryData.FromBytes(JsonSerializer.SerializeToUtf8Bytes(body, ResponsesToolSearchMapper.WireJsonOptions));
+        OpenAIResponsesLiteBodyWriter.Encode(BuildWireObject(standardBody, installationId, options, null).Body);
 
     private static (JsonObject Body, JsonArray Tools) BuildWireObject(
         BinaryData standardBody,

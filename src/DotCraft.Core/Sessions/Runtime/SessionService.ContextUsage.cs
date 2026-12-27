@@ -466,18 +466,12 @@ public sealed partial class SessionService
             preparedHistory,
             latestContextTokens,
             preparedSnapshot);
-        var providerOptions = preparedSnapshot is null
-            ? null
-            : MaintenanceForkRunner.BuildOptions(preparedSnapshot);
-        if (ProviderRequestContextScope.Current?.History is { } providerHistory
+        if (estimate.Source is not ("memory_anchor" or "persisted_anchor" or "prefix_adjusted_anchor")
+            && ProviderRequestContextScope.Current?.History is { IsNativeCompacted: true } providerHistory
             && providerHistory.TryEstimateActiveContextTokens(
                 preparedHistory,
-                providerOptions,
-                out var providerNativeTokens)
-            && estimate.Source is not (
-                "memory_anchor" or
-                "persisted_anchor" or
-                "prefix_adjusted_anchor"))
+                preparedSnapshot is null ? null : MaintenanceForkRunner.BuildOptions(preparedSnapshot),
+                out var providerNativeTokens))
         {
             return new PreparedContextTokenEstimate(
                 preparedHistory,
