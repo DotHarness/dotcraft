@@ -15,6 +15,7 @@ export interface NodeReplMcpWorkspaceBinding {
   projectId: string
   getOwnerWindow: () => BrowserWindow | null
   isActive: () => boolean
+  isBrowserEnabled: () => boolean
   isComputerEnabled: () => boolean
   defaultSurface: () => NodeReplMcpSurface | undefined
   retainBrowserTurn: (threadId: string, turnId: string) => Promise<boolean>
@@ -62,7 +63,6 @@ const MAX_ELICITATION_TIMEOUT_MS = 2_147_483_000
 
 const NODE_REPL_TOOL_DEFINITION = {
   name: 'NodeReplJs',
-  description: 'Execute JavaScript in a persistent thread-scoped Node.js REPL for browser automation and Windows computer use.',
   inputSchema: {
     type: 'object' as const,
     properties: {
@@ -89,6 +89,14 @@ const NODE_REPL_TOOL_DEFINITION = {
     destructiveHint: false,
     openWorldHint: false
   }
+}
+
+function describeNodeRepl(binding: NodeReplMcpWorkspaceBinding): string {
+  const uses = [
+    ...(binding.isBrowserEnabled() ? ['browser automation'] : []),
+    ...(binding.isComputerEnabled() ? ['Windows computer use'] : [])
+  ].join(' and ')
+  return `Execute JavaScript in a persistent thread-scoped Node.js REPL${uses ? ` for ${uses}` : ''}.`
 }
 
 const TURN_ENDED_TOOL_DEFINITION = {
@@ -197,6 +205,12 @@ export class NodeReplMcpServer {
       this.computerManager.clearThreadApprovals(threadId)
       this.threads.delete(threadId)
       this.replManager.reset(threadId, { preserveBrowserTabs: !thread.isSubagent })
+    }
+  }
+
+  notifyToolsChanged(routeId: string): void {
+    for (const session of this.sessions.values()) {
+      if (session.routeId === routeId) void session.server.sendToolListChanged().catch(() => {})
     }
   }
 
@@ -318,11 +332,11 @@ export class NodeReplMcpServer {
   private createMcpServer(route: ActiveWorkspaceRoute): Server {
     const server = new Server(
       { name: 'dotcraft-node-repl', version: '1.0.0' },
-      { capabilities: { tools: {} } }
+      { capabilities: { tools: { listChanged: true } } }
     )
 
     server.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: [NODE_REPL_TOOL_DEFINITION, TURN_ENDED_TOOL_DEFINITION]
+      tools: [{ ...NODE_REPL_TOOL_DEFINITION, description: describeNodeRepl(route.binding) }, TURN_ENDED_TOOL_DEFINITION]
     }))
 
     server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
@@ -430,6 +444,7 @@ export class NodeReplMcpServer {
         timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined,
         workspacePath: callContext.workspacePath || route.binding.workspacePath,
         projectKey: route.binding.projectId,
+        allowBrowser: route.binding.isBrowserEnabled(),
         allowComputerUse: route.binding.isComputerEnabled(),
         requestApproval: (approval) => this.requestComputerApproval(route, server, threadId, approval, extra)
       })

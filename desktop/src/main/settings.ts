@@ -189,6 +189,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   linkPreferences?: LinkPreferences
   computerUse?: ComputerUseSettings
   browserMentions?: BrowserMentionSettings
+  browserPluginUninstalled?: boolean
   notifications?: NotificationSettings
   pullRequestAutoFix?: PullRequestAutoFixSettings
   profile?: ProfileSettings

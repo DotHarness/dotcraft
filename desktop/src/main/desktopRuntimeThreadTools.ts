@@ -2,6 +2,7 @@ import { WRAP_UP_FUNCTION } from '@dotcraft/sdk/wrap-up'
 import { handleDesktopThreadHistoryTool, threadHistoryToolDefinitions, threadHistoryToolNames } from './desktopThreadHistoryTools'
 import { DesktopThreadBindings, type DesktopBindingClient } from './desktopThreadBindings'
 import {
+  clientHasBrowserControl,
   getClientAdditionalMcpRevision,
   getClientAdditionalMcpServers,
   prepareClientAdditionalMcpServers
@@ -13,6 +14,7 @@ import {
 } from './threadTasks/ownedChannelBindings'
 import { devServerToolDefinitions, devServerToolNames, handleDevServerToolCall } from './devServers/devServerTools'
 import devServerGuidance from './prompts/devServers.md?raw'
+import devServerGuidanceWithoutBrowser from './prompts/devServersWithoutBrowser.md?raw'
 import cdpDebuggingGuidance from './prompts/cdpDebugging.md?raw'
 import { creatorAdditionalContext, isCreatorThread } from './creatorMode'
 import { linkedChatsAdditionalContext, linkedChatsContextFingerprint } from './threadTasks/linkedChatsContext'
@@ -225,7 +227,8 @@ const bindings = new DesktopThreadBindings({
       isCreatorThread(threadId),
       linkedChatsContextFingerprint(threadId),
       pullRequestAutoFixContextFingerprint(threadId),
-      conductorSpaceContextFingerprint(threadId)
+      conductorSpaceContextFingerprint(threadId),
+      local && clientHasBrowserControl(client)
     ].join('\0'),
     mcp: local
       ? [isOwnedChannelThreadId(threadId), getClientAdditionalMcpRevision(client), getOwnedChannelMcpRevision(threadId)].join('\0')
@@ -544,13 +547,16 @@ export function buildDesktopThreadDynamicTools(local = true, conductor = false, 
   ]
 }
 
-export function buildDesktopThreadAdditionalContext(local: boolean, threadId: string | null): Record<string, RuntimeAdditionalContextEntry> {
+export function buildDesktopThreadAdditionalContext(
+  local: boolean, threadId: string | null, hasBrowser: boolean
+): Record<string, RuntimeAdditionalContextEntry> {
+  const serverGuidance = hasBrowser ? devServerGuidance : devServerGuidanceWithoutBrowser
   return {
     [DESKTOP_THREAD_COORDINATION_CONTEXT_KEY]: {
       kind: 'application',
       value: isOwnedThreadId(threadId) ? OWNED_THREAD_COORDINATION_GUIDANCE : THREAD_COORDINATION_GUIDANCE
     },
-    ...(local ? { [DEV_SERVERS_CONTEXT_KEY]: { kind: 'application', value: devServerGuidance.trimEnd() } } : {}),
+    ...(local ? { [DEV_SERVERS_CONTEXT_KEY]: { kind: 'application', value: serverGuidance.trimEnd() } } : {}),
     ...(local && cdpEndpoint
       ? { [CDP_CONTEXT_KEY]: { kind: 'application', value: cdpDebuggingGuidance.trimEnd().replace('{{endpoint}}', cdpEndpoint) } }
       : {})
@@ -736,7 +742,7 @@ function withDesktopThreadDynamicTools(
       : {}),
     additionalContext: {
       ...existingAdditionalContext,
-      ...buildDesktopThreadAdditionalContext(local, threadId),
+      ...buildDesktopThreadAdditionalContext(local, threadId, clientHasBrowserControl(client)),
       ...creatorAdditionalContext(threadId),
       ...linkedChatsAdditionalContext(threadId),
       ...conductorSpaceAdditionalContext(threadId),

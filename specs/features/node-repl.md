@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.18.4 |
+| Version | 0.26.0 |
 | Status | Living |
-| Date | 2026-12-12 |
+| Date | 2026-12-27 |
 
 The Desktop exposes `NodeReplJs` through a local, in-process MCP server (`node_repl`) backed by one lazily created Electron utility process per task. This execution contract is shared by the in-app browser and Chrome clients and by Windows computer use. Evaluation runs as a standard MCP `tools/call` carrying `_meta["dotcraft/callContext"]`, returning text, base64 image blocks, structured surface metadata, and MCP error results.
 
@@ -21,7 +21,9 @@ Assignment to `const` is an error. Existing closures observe a redeclared bindin
 
 `nodeRepl.cwd` exposes the active workspace directory and `nodeRepl.homeDir` exposes the host user's home directory. Host-specific paths remain available through `dotcraft`.
 
-Desktop attaches the `node_repl` MCP server to local threads via runtime-only `additionalMcpServers` whenever at least one of the bundled `browser`, `chrome`, or (on Windows) `computer` plugins is enabled for the workspace. Remote workspace connections never receive it. SubAgent child threads inherit their parent's runtime `additionalMcpServers` in memory.
+Desktop attaches the `node_repl` MCP server to local threads via runtime-only `additionalMcpServers` whenever at least one of the bundled `browser` or (on Windows) `computer` plugins is enabled for the workspace. Remote workspace connections never receive it. SubAgent child threads inherit their parent's runtime `additionalMcpServers` in memory.
+
+Each capability follows its own plugin. While only one of the two is enabled, the other stays unavailable inside the REPL: browser client setup, browser commands, and Chrome and Edge setup checks fail with `browser_use_unavailable`, and `dotcraft.computer` calls fail with `computer_use_unavailable`. After Browser is turned off, a task that had browser control gets a new process at its next evaluation, which closes the browser connections it held. The `NodeReplJs` description names only the enabled capabilities, and the server sends `notifications/tools/list_changed` when they change.
 
 The `node_repl` MCP server exposes two tools:
 

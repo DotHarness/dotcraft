@@ -193,6 +193,7 @@ describe('Desktop connection-local thread bindings', () => {
     registerClientAdditionalMcpProvider(connection, {
       prepare: () => undefined,
       getServers: () => (enabled ? [{ name: 'node_repl', enabled: true, transport: 'streamableHttp', url: 'http://127.0.0.1:9999/mcp/r' }] : []),
+      hasBrowser: () => true,
       getRevision: () => (enabled ? '1:r:browser' : '0::')
     })
     try {

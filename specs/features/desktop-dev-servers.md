@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.23.1 |
+| Version | 0.26.0 |
 | Status | Draft |
-| Date | 2026-12-24 |
+| Date | 2026-12-27 |
 | Parent specs | [Desktop Client](../clients/desktop-client.md), [In-App Browser](desktop-inapp-browser.md) |
 
 A dev server is a long-running local process, declared by the project in a launch file, that serves a web page on a known port. Desktop starts, watches, and stops dev servers itself, so a server has a stable identity (name, port, address) that the conversation Summary, the browser, and the agent all share. This spec owns the launch file, the server lifecycle, the Summary's Servers section, the conversation's preview card, the browser's server controls, and the agent's server tools. Shell commands the agent runs in the background stay [background tasks](../architecture/background-tasks.md), even when they serve a page: only a declared server is a dev server, because only a declared server has an identity Desktop can trust.
@@ -188,8 +188,8 @@ Failures carry the reasons of §3, written so the agent can act on them. A missi
 
 ### 7.2 Guidance
 
-When the tools are declared, runtime context tells the agent where to discover them and to use `StartServer` instead of a background shell to run a web preview. The agent checks `ListServers` for the relevant launch folder and creates `.craft/launch.json` there if needed. It verifies the page in the in-app browser at the address `StartServer` returns.
+When the tools are declared, runtime context tells the agent where to discover them and to use `StartServer` instead of a background shell to run a web preview. The agent checks `ListServers` for the relevant launch folder and creates `.craft/launch.json` there if needed. It verifies the page in the in-app browser at the address `StartServer` returns. While the Browser plugin is missing or off in the workspace, the agent has no browser, so the guidance omits browser verification and `autoVerify`.
 
 ### 7.3 Auto verify
 
-After a browser-visible change, the agent checks the relevant launch file's `autoVerify` from `ListServers`. When enabled, the agent starts or reuses the server, checks the page, and shares what it saw before ending the turn. Turning off automatic verification does not prevent an explicitly requested preview or browser check.
+With the Browser plugin on, after a browser-visible change the agent checks the relevant launch file's `autoVerify` from `ListServers`. When enabled, the agent starts or reuses the server, checks the page, and shares what it saw before ending the turn. Turning off automatic verification does not prevent an explicitly requested preview or browser check.

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { isAllowedBrowserUsePipePath } from '../browserUseBackendServer'
 import { BrowserPageEngine, type BrowserEngineLease } from '../browserEngine/browserEngine'
 import { COMPUTER_API_METHODS } from '../computerUse/methods'
-import type { ReplBrowserActivity, ReplContext, ReplTransport } from './protocol'
+import { BROWSER_USE_UNAVAILABLE, type ReplBrowserActivity, type ReplContext, type ReplTransport } from './protocol'
 
 export interface ReplBrowserEngine {
   execute(path: string, params: Record<string, unknown>, lease: BrowserEngineLease): Promise<unknown>
@@ -28,6 +28,11 @@ export function startReplWorker(transport: ReplTransport, browserEngine: ReplBro
   const current = (): ReplContext => {
     const context = scope.getStore()
     if (!context || context !== active) throw new Error('NodeReplJs evaluation is no longer active.')
+    return context
+  }
+  const browserContext = (): ReplContext => {
+    const context = current()
+    if (context.browserUnavailable) throw new Error(BROWSER_USE_UNAVAILABLE)
     return context
   }
   const host = (method: string, value: unknown): Promise<unknown> => {
@@ -84,7 +89,7 @@ export function startReplWorker(transport: ReplTransport, browserEngine: ReplBro
     : undefined
   const nativePipe = Object.freeze({
     createConnection: async (path: string) => {
-      current()
+      browserContext()
       if (!isAllowedBrowserUsePipePath(path)) throw new Error('Refusing to connect to a non-DotCraft browser-use native pipe.')
       return await new Promise((resolve, reject) => {
         const socket = createConnection(path)
@@ -95,7 +100,7 @@ export function startReplWorker(transport: ReplTransport, browserEngine: ReplBro
   })
   const browser = Object.freeze({
     execute: async (path: string, command: unknown) => {
-      const context = current()
+      const context = browserContext()
       const session = context.browserSession
       const lease: BrowserEngineLease = {
         session: { session_id: session.sessionId as string, turn_id: session.turnId as string, evaluation_id: context.evaluationId },
@@ -129,7 +134,14 @@ export function startReplWorker(transport: ReplTransport, browserEngine: ReplBro
   })
   Object.defineProperty(globals, 'dotcraft', {
     configurable: true,
-    get: () => Object.freeze({ ...current().dotcraft, chrome, ...(computer ? { computer } : {}) })
+    get: () => {
+      const context = current()
+      const dotcraft: Record<string, unknown> = { ...context.dotcraft, chrome, ...(computer ? { computer } : {}) }
+      if (context.browserUnavailable) {
+        Object.defineProperty(dotcraft, 'browserClientPath', { enumerable: false, get: () => browserContext() })
+      }
+      return Object.freeze(dotcraft)
+    }
   })
   globals.console = Object.freeze({ log: write, warn: write, error: write, info: write, debug: write })
   globals.display = (value: unknown) => host('emitImage', value)

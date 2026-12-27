@@ -3,6 +3,7 @@ import type { BrowserUseImageResult, BrowserUseManager } from './browserUseManag
 import { browserUseManagers } from './browserUseManagers'
 import { NodeReplWorkerClient, defaultForkReplWorker, type ForkReplWorker } from './repl/NodeReplWorkerClient'
 import { createReplHostContext, handleChromeHostCall } from './repl/nodeReplHost'
+import { BROWSER_USE_UNAVAILABLE } from './repl/protocol'
 import { computerUseManager } from './computerUse/runtime'
 import type { ComputerUseManager } from './computerUse/ComputerUseManager'
 
@@ -24,6 +25,7 @@ export interface NodeReplEvaluateParams {
   timeoutMs?: number
   workspacePath?: string
   projectKey?: string
+  allowBrowser?: boolean
   allowComputerUse?: boolean
   requestApproval?: (request: NodeReplApprovalRequest) => Promise<boolean>
 }
@@ -54,6 +56,7 @@ export interface NodeReplEvaluateResult {
 
 interface NodeReplThreadRuntime {
   worker: NodeReplWorkerClient
+  servedBrowser?: boolean
   activeEvaluationId?: string
   activeAbortController?: AbortController
   phase?: string
@@ -196,7 +199,9 @@ export class NodeReplManager {
     params: NodeReplEvaluateParams,
     evaluationId: string
   ): Promise<NodeReplEvaluateResult> {
+    if (params.allowBrowser === false) this.dropBrowserRuntime(params.threadId)
     const runtime = this.getOrCreateRuntime(params.threadId)
+    if (params.allowBrowser !== false) runtime.servedBrowser = true
     this.runtimeOwners.set(runtime, owner.webContents.id)
     const browserSession = normalizeBrowserSession(params, evaluationId)
     const abortController = new AbortController()
@@ -218,7 +223,8 @@ export class NodeReplManager {
         runtime.phase = 'js-runtime'
         return await runtime.worker.evaluate({
           threadId: params.threadId, evaluationId, workspacePath,
-          dotcraft: createReplHostContext(workspacePath, { ...browserSession }), browserSession: { ...browserSession }
+          dotcraft: createReplHostContext(workspacePath, { ...browserSession }), browserSession: { ...browserSession },
+          browserUnavailable: params.allowBrowser === false
         }, params.code, async (method, value) => {
           if (abortController.signal.aborted) throw new NodeReplEvaluationCancelledError(runtime.phase)
           if (method === 'emitImage') return await browserRuntime!.display(value)
@@ -244,6 +250,7 @@ export class NodeReplManager {
               emitImage: async (image) => { await browserRuntime!.display(image) }
             })
           }
+          if (params.allowBrowser === false) throw new Error(BROWSER_USE_UNAVAILABLE)
           return await handleChromeHostCall(method, value, workspacePath)
         })
       })(), timer, timeoutMs, abortController.signal, () => runtime.phase)
@@ -412,6 +419,12 @@ export class NodeReplManager {
     const runtime: NodeReplThreadRuntime = { worker: new NodeReplWorkerClient(this.forkWorker), phase: 'idle' }
     this.runtimes.set(threadId, runtime)
     return runtime
+  }
+
+  // Browser handles hold open backend connections, so losing browser control needs a new process.
+  private dropBrowserRuntime(threadId: string): void {
+    const runtime = this.runtimes.get(threadId)
+    if (runtime?.servedBrowser) this.disposeReplRuntime(threadId, runtime)
   }
 
   private disposeReplRuntime(threadId: string, runtime: NodeReplThreadRuntime): void {

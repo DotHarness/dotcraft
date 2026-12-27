@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.25.0 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-12-26 |
+| **Date** | 2026-12-27 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -999,6 +999,17 @@ Installed and enabled plugins may contribute trusted Desktop modules through the
 - In a remote workspace with an enabled plugin that brings an interface, Manage leads with one switch that shows or hides plugin interfaces on this computer for the whole workspace. It is absent when no such plugin is enabled, and disabled with the reason when the server must be updated. The Plugins top band carries no control or status for remote interfaces.
 - When a remote plugin's interface is not allowed, failed to load, or needs a server update, its detail page says so in one quiet notice with Allow or Retry where that helps. A plugin whose interface failed also says so in its Manage row.
 - A failed plugin load shows an error state for that contribution without breaking core conversation workflows.
+
+#### 6.1.3 Default Browser Plugin
+
+Desktop installs the bundled Browser plugin without asking, so the agent can use the in-app browser from the first chat. No other plugin installs by default. The Computer plugin waits for the user, because it reaches every app on the machine.
+
+- When a local workspace connects and Browser is missing, Desktop sends `plugin/install` for the bundled entry before the first chat there starts. It shows no dialog, toast, or feature guide.
+- Uninstalling Browser from Desktop is a lasting choice for this Desktop installation, recorded before the uninstall is sent so that no other open workspace reinstalls it. Installing Browser again from Plugins or Settings clears the choice.
+- A workspace whose configuration turns Browser off never triggers the install, because installing turns a plugin on in the requesting workspace.
+- A failed install leaves the chat usable without browser control. Desktop tries again on the next connection.
+- Remote workspaces never receive the install, and uninstalling Browser there does not record the choice.
+- The plugin alone does not touch Chrome or Edge. The extension and its connection component are still set up from Settings › Computer use.
 
 ### 6.2 Automations
 

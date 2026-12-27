@@ -37,6 +37,7 @@ vi.mock('../viewerTerminal', () => ({ viewerTerminalManager: {} }))
 vi.mock('../windowAttentionNotifier', () => ({ NEW_TASK_OFFER_ATTENTION: 'offer' }))
 
 import {
+  clientHasBrowserControl,
   getClientAdditionalMcpRevision,
   getClientAdditionalMcpServers,
   prepareClientAdditionalMcpServers
@@ -56,7 +57,9 @@ import {
 const clients: EventEmitter[] = []
 const mcpClients: Client[] = []
 
-function entry(key: string, kind: 'local' | 'remote' | 'chat' = 'local', enabledPlugins: string[] = ['browser']): WorkspaceConnectionEntry {
+function entry(
+  key: string, kind: 'local' | 'remote' | 'chat' = 'local', enabledPlugins: string[] = ['browser'], installFails = false
+): WorkspaceConnectionEntry {
   let plugins = [...enabledPlugins]
   const client = Object.assign(new EventEmitter(), {
     connectionId: `connection-${key}`,
@@ -65,7 +68,18 @@ function entry(key: string, kind: 'local' | 'remote' | 'chat' = 'local', enabled
     releaseBrowserTurn: vi.fn(async () => {}),
     sendRequest: vi.fn(async (method: string) => {
       if (method === 'plugin/list') {
-        return { plugins: plugins.map(id => ({ id, installed: true, enabled: true })) }
+        return {
+          plugins: [
+            ...plugins.map(id => ({ id, key: `${id}@dotcraft-bundled`, installed: true, enabled: true })),
+            ...(plugins.includes('browser')
+              ? []
+              : [{ id: 'browser', key: 'browser@dotcraft-bundled', installed: false, installable: true, enabled: false }])
+          ]
+        }
+      }
+      if (method === 'plugin/install') {
+        if (installFails) throw new Error('disk full')
+        plugins.push('browser')
       }
       return {}
     }),
@@ -84,7 +98,7 @@ function fixture(windowId = 1) {
   const b = entry('b')
   const owner = { id: windowId, webContents: { id: 100 + windowId }, isDestroyed: () => false } as Electron.BrowserWindow
   const ctx = {
-    runtimeIsStopping: () => false, mainWindow: owner, wireClient: a.client, activeRemoteProject: null,
+    runtimeIsStopping: () => false, settings: {}, mainWindow: owner, wireClient: a.client, activeRemoteProject: null,
     app: { windows: new Map(), focusedWindow: () => undefined },
     userInputAutoResolution: { isViewing: () => false },
     currentWorkspacePath: '/local/a', workspaceConnections: new Map([[a.key, a], [b.key, b]]),
@@ -145,12 +159,59 @@ describe('workspace NodeRepl MCP mounting and source-bound routing', () => {
     expect(getClientAdditionalMcpServers(remote.client)).toBeUndefined()
 
     const revBefore = getClientAdditionalMcpRevision(a.client)
+    ctx.settings.browserPluginUninstalled = true
     ;(a.client as unknown as { setEnabledPlugins(next: string[]): void }).setEnabledPlugins([])
     handleWorkspaceNodeReplNotification(ctx, a, 'plugin/snapshot/updated', {})
     await prepareClientAdditionalMcpServers(a.client)
 
     expect(getClientAdditionalMcpServers(a.client)).toEqual([])
     expect(getClientAdditionalMcpRevision(a.client)).not.toBe(revBefore)
+  })
+
+  const installs = (source: WorkspaceConnectionEntry) =>
+    vi.mocked(source.client.sendRequest).mock.calls.filter(([method]) => method === 'plugin/install')
+
+  it('installs a missing Browser plugin before the first local chat, and never on a remote workspace', async () => {
+    const { ctx } = fixture()
+    const local = entry('fresh', 'local', [])
+    const remote = entry('r', 'remote', [])
+    for (const source of [local, remote]) {
+      ctx.workspaceConnections.set(source.key, source)
+      registerWorkspaceNodeReplClient(ctx, source)
+      await prepareClientAdditionalMcpServers(source.client)
+    }
+
+    expect(installs(local)).toEqual([['plugin/install', { id: 'browser', marketplaceName: 'dotcraft-bundled' }]])
+    expect(getClientAdditionalMcpServers(local.client)).toHaveLength(1)
+    expect(clientHasBrowserControl(local.client)).toBe(true)
+    expect(installs(remote)).toEqual([])
+  })
+
+  it('does not bring back a Browser plugin the user uninstalled', async () => {
+    const { ctx } = fixture()
+    const local = entry('opted-out', 'local', ['computer'])
+    ctx.settings.browserPluginUninstalled = true
+    ctx.workspaceConnections.set(local.key, local)
+    registerWorkspaceNodeReplClient(ctx, local)
+    await prepareClientAdditionalMcpServers(local.client)
+
+    expect(installs(local)).toEqual([])
+    expect(clientHasBrowserControl(local.client)).toBe(false)
+  })
+
+  it('keeps chats usable when the default install fails, without retrying on every plugin change', async () => {
+    const { ctx } = fixture()
+    const local = entry('failing', 'local', [], true)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    ctx.workspaceConnections.set(local.key, local)
+    registerWorkspaceNodeReplClient(ctx, local)
+    await prepareClientAdditionalMcpServers(local.client)
+    handleWorkspaceNodeReplNotification(ctx, local, 'plugin/snapshot/updated', {})
+    await prepareClientAdditionalMcpServers(local.client)
+
+    expect(getClientAdditionalMcpServers(local.client)).toEqual([])
+    expect(installs(local)).toHaveLength(1)
+    warn.mockRestore()
   })
 
   it('restores the node_repl MCP provider after a transient close and reconnect on the same client', async () => {

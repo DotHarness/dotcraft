@@ -8,6 +8,11 @@ import {
   unregisterClientAdditionalMcpProvider,
   type AdditionalMcpServerConfig
 } from '../repl/nodeReplMcpBindings'
+import {
+  installDefaultBrowserPlugin,
+  shouldInstallDefaultBrowserPlugin,
+  type PluginListEntry
+} from '../plugins/defaultBrowserPlugin'
 import type { DesktopWindowRuntime } from './windowRuntime'
 import type { WorkspaceConnectionEntry } from './windowTypes'
 
@@ -17,6 +22,7 @@ interface WorkspaceNodeReplState {
   revision: number
   syncPromise: Promise<void> | null
   hasSynced: boolean
+  browserInstallTried: boolean
   disposed: boolean
 }
 
@@ -53,6 +59,7 @@ export function registerWorkspaceNodeReplClient(
     revision: 0,
     syncPromise: null,
     hasSynced: false,
+    browserInstallTried: false,
     disposed: false
   }
   states.set(entry.client, state)
@@ -77,6 +84,7 @@ export function registerWorkspaceNodeReplClient(
         headers: { Authorization: `Bearer ${state.registration.token}` }
       }]
     },
+    hasBrowser: () => !state.disposed && state.enabledPlugins.has('browser'),
     getRevision: () => {
       if (state.disposed || !state.hasSynced) return ''
       const route = state.registration?.routeId ?? ''
@@ -154,13 +162,13 @@ async function syncWorkspaceNodeReplPlugins(
   if (state.disposed || entry.kind === 'remote') return
   const task = (async () => {
     try {
-      const response = await entry.client.sendRequest<{
-        plugins?: Array<{ id?: string; enabled?: boolean; installed?: boolean }>
-      }>('plugin/list', { includeDisabled: true })
+      let plugins = await listPlugins(entry)
+      if (state.disposed) return
+      if (await installMissingBrowserPlugin(ctx, entry, state, plugins)) plugins = await listPlugins(entry)
       if (state.disposed) return
 
       const nextEnabled = new Set<NodeReplMcpSurface>()
-      for (const plugin of response?.plugins ?? []) {
+      for (const plugin of plugins) {
         const id = typeof plugin.id === 'string' ? plugin.id.trim().toLowerCase() : ''
         if (!NODE_REPL_PLUGINS.has(id as NodeReplMcpSurface)) continue
         if (id === 'computer' && process.platform !== 'win32') continue
@@ -178,6 +186,7 @@ async function syncWorkspaceNodeReplPlugins(
           projectId: entry.projectId,
           getOwnerWindow: () => ctx.mainWindow,
           isActive: () => !state.disposed && isCurrentWorkspaceRequestSource(ctx, entry),
+          isBrowserEnabled: () => state.enabledPlugins.has('browser'),
           isComputerEnabled: () => process.platform === 'win32' && state.enabledPlugins.has('computer'),
           defaultSurface: () => pickDefaultSurface(state.enabledPlugins),
           retainBrowserTurn: (threadId, turnId) => entry.client.retainBrowserTurn(threadId, turnId),
@@ -191,6 +200,7 @@ async function syncWorkspaceNodeReplPlugins(
         state.revision += 1
       } else if (changed) {
         state.revision += 1
+        if (state.registration) nodeReplMcpServer.notifyToolsChanged(state.registration.routeId)
       }
       state.hasSynced = true
     } catch (error) {
@@ -204,6 +214,30 @@ async function syncWorkspaceNodeReplPlugins(
     await task
   } finally {
     if (state.syncPromise === task) state.syncPromise = null
+  }
+}
+
+async function listPlugins(entry: WorkspaceConnectionEntry): Promise<PluginListEntry[]> {
+  const response = await entry.client.sendRequest<{ plugins?: PluginListEntry[] }>('plugin/list', { includeDisabled: true })
+  return response?.plugins ?? []
+}
+
+async function installMissingBrowserPlugin(
+  ctx: DesktopWindowRuntime,
+  entry: WorkspaceConnectionEntry,
+  state: WorkspaceNodeReplState,
+  plugins: readonly PluginListEntry[]
+): Promise<boolean> {
+  if (state.browserInstallTried) return false
+  const workspacePath = entry.localWorkspacePath ?? entry.workspacePath
+  if (!await shouldInstallDefaultBrowserPlugin(plugins, () => ctx.settings, workspacePath) || state.disposed) return false
+  state.browserInstallTried = true
+  try {
+    await installDefaultBrowserPlugin(entry.client)
+    return true
+  } catch (error) {
+    if (!state.disposed) console.warn('[desktop] failed to install the Browser plugin', error)
+    return false
   }
 }
 

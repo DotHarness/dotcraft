@@ -52,6 +52,20 @@ describe('NodeReplManager', () => {
     expect((await manager.evaluate(first, { threadId: 'owner-one', code: 'typeof retained' })).resultText).toBe('undefined')
   })
 
+  it('refuses browser control without the Browser plugin and keeps plain JavaScript working', async () => {
+    const { manager } = createManager()
+    const run = (code: string, allowBrowser: boolean) => manager.evaluate(owner, { threadId: 'thread-gate', code, allowBrowser })
+
+    expect((await run(browserSetup, false)).error).toContain('browser_use_unavailable')
+    expect((await run('await dotcraft.chrome.checkSetup()', false)).error).toContain('browser_use_unavailable')
+    expect((await run('1 + 1', false)).resultText).toBe('2')
+
+    expect((await run(`${browserSetup} globalThis.held = await agent.browsers.get("iab")`, true)).error).toBeUndefined()
+    expect((await run('await held.tabs.list()', true)).error).toBeUndefined()
+    expect((await run('await held.tabs.list()', false)).error).toBeDefined()
+    expect((await run(`${browserSetup} await agent.browsers.get("iab")`, true)).error).toBeUndefined()
+  })
+
   it('serializes evaluations for the same thread and cancels queued ones before they start', async () => {
     const { manager, browserManager } = createManager()
 

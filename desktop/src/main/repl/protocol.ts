@@ -1,3 +1,5 @@
+export const BROWSER_USE_UNAVAILABLE = 'browser_use_unavailable: enable the Browser plugin in Settings to control a browser.'
+
 export interface ReplContext {
   threadId: string
   evaluationId: string
@@ -5,6 +7,7 @@ export interface ReplContext {
   workspacePath: string
   dotcraft: Record<string, unknown>
   browserSession: Record<string, unknown>
+  browserUnavailable?: boolean
 }
 export interface ReplBrowserActivity {
   backend: 'iab' | 'extension'

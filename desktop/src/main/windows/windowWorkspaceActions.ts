@@ -7,6 +7,7 @@ import { DesktopAppServerClient } from '../DesktopAppServerClient'
 import { type IpcHandlerCallbacks } from '../ipcBridge'
 import { resolveDotCraftRuntimeTools } from '../ripgrepRuntime'
 import { registerLocalProject } from '../localProjectOperations'
+import { recordBrowserPluginInstall, recordBrowserPluginUninstall } from '../plugins/defaultBrowserPlugin'
 import { forgetLocalProject, getLocalProjectDetails } from '../settings'
 import { discoverThreadPulls } from '../threadPulls/discovery'
 import { viewerBrowserManager } from '../viewerBrowser'
@@ -82,6 +83,7 @@ export async function switchForegroundWorkspace(
 }
 
 export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
+  const browserPluginSettings = () => ({ settings: ctx.settings, persist: ctx.app.persistWindowSettings })
   return {
     onSwitchWorkspace: ctx.switchForegroundWorkspace,
     onOpenDesktopLink: async (url: string) => {
@@ -202,10 +204,14 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     },
     onAppServerRequestStarted: (client, method, params) => {
       const entry = ctx.findWorkspaceConnectionByClient(client)
+      if (entry && entry.kind !== 'remote') recordBrowserPluginUninstall(browserPluginSettings(), method, params)
       return entry ? beginWorkspaceThreadListRequest(entry, method, params) : undefined
     },
     onAppServerRequestCompleted: (client, method, params, result, requestGeneration) => {
       ctx.observeAppServerRequestCompletion(client, method, params, result, requestGeneration)
+      if (ctx.findWorkspaceConnectionByClient(client)?.kind !== 'remote') {
+        recordBrowserPluginInstall(browserPluginSettings(), method, params)
+      }
       const unarchivedIn = method === 'thread/unarchive' ? ctx.findWorkspaceConnectionByClient(client) : undefined
       if (unarchivedIn) observeLinkedChatNotification(ctx, unarchivedIn, 'thread/unarchived', params)
       ctx.getThreadTasks().observeUserRequest(method, params)

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.0 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-27 |
 | **Parent Specs** | [Node REPL](node-repl.md) |
 
 Purpose: define the behavior contract for DotCraft Desktop's browser automation runtime and its embedded in-app browser backend. The runtime is exposed to AppServer as `desktop-iab` and presents a browser-use compatible `iab` backend inside the thread-bound Node REPL. Page semantics run in a page engine inside the Node REPL task process, next to the browser client, and drive every backend through backend primitives. The in-app backend serves those primitives plus in-app commands: capture-surface screenshots, visibility, viewport, virtual cursor, input focus isolation, and domain approval. Extension backends, defined by [Browser Extension Runtime](browser-extension-runtime.md), reuse the same client, page engine, and primitives. This spec owns them for every backend.
@@ -41,7 +41,7 @@ The [Node REPL contract](node-repl.md) owns evaluation, lexical state, imports, 
 
 The runtime has six layers:
 
-1. **Desktop MCP mounting**: Desktop runs an in-process `node_repl` Streamable HTTP MCP server and attaches it to local threads via runtime-only `additionalMcpServers` whenever a local Node REPL plugin (`browser`, `chrome`, or on Windows `computer`) is enabled. AppServer invokes `NodeReplJs` via standard MCP `tools/call` carrying `_meta["dotcraft/callContext"]` (`threadId`, `turnId`, `callId`, `workspacePath`, `isSubagent`, `parentThreadId`).
+1. **Desktop MCP mounting**: Desktop runs an in-process `node_repl` Streamable HTTP MCP server and attaches it to local threads via runtime-only `additionalMcpServers` whenever a local Node REPL plugin (`browser`, or on Windows `computer`) is enabled. Browser control needs the `browser` plugin, which [Desktop installs by default](../clients/desktop-client.md#613-default-browser-plugin). The user can open and browse pages in the in-app browser without it. AppServer invokes `NodeReplJs` via standard MCP `tools/call` carrying `_meta["dotcraft/callContext"]` (`threadId`, `turnId`, `callId`, `workspacePath`, `isSubagent`, `parentThreadId`).
 2. **Desktop Node REPL manager**: routes each bound thread to a lazy persistent utility process while the Desktop connection is active, exposes `nodeRepl` and `dotcraft` (including `dotcraft.browserClientPath` and the active `dotcraft.browserSession`), and preserves REPL state across recoverable browser errors. It never pre-installs `agent`, `agent.browser`, `agent.browsers`, or `browser` globals; the browser client owns those APIs.
 3. **DotCraft browser client**: provides `setupBrowserRuntime()`, discovers backends through `nodeRepl.nativePipe`, and returns an agent exposing `agent.browsers`, browser and tab handles, capabilities, and browser-use helpers. The in-app backend appears as `iab` and an extension backend by its browser family, such as `chrome`. The client sends page commands to the page engine and every other command straight to the backend.
 4. **Page engine**: runs in the Node REPL task process and implements locators, DOM snapshots, frame routing, DOM-CUA node info, focused-frame evaluation, load-state waits, navigation failure reporting during waits, the virtual clipboard, tabs content, and dev logs. It opens its own connection to each backend the client discovered and uses only backend primitives (§7). Its state lasts as long as the task process.
@@ -57,7 +57,7 @@ Rules:
 - Inside Node REPL the in-app backend id is `iab` and an extension backend's id is its browser family.
 - `browserSession.sessionId` is the isolation key and normally equals `threadId` from `_meta["dotcraft/callContext"]`. `turnId` is forwarded when known, and `isSubagent: true` marks SubAgent threads. Backend commands from a SubAgent thread carry `is_subagent: true`.
 - `evaluationId` changes for every Node REPL evaluation and drives command cancellation and late-result suppression.
-- Bundled `browser`, `chrome`, and `computer` plugins declare `Stop`, `Interrupt`, and `SubagentStop` `mcp_tool` hooks invoking the app-only `node_repl` tool `turn_ended` (`skipIfDormant: true`), so turn cleanup and SubAgent disposal run idempotently without custom AppServer RPCs.
+- Bundled `browser` and `computer` plugins declare `Stop`, `Interrupt`, and `SubagentStop` `mcp_tool` hooks invoking the app-only `node_repl` tool `turn_ended` (`skipIfDormant: true`), so turn cleanup and SubAgent disposal run idempotently without custom AppServer RPCs.
 - The in-app backend `getInfo` result includes `metadata.dotcraftSessionId` equal to the active `browserSession.sessionId`, so the browser client selects the current session's backend.
 - Missing `sessionId` or `evaluationId` fails backend commands with `SessionMetadataMissing`.
 

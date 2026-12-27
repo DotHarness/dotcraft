@@ -11,6 +11,7 @@ export interface AdditionalMcpServerConfig {
 export interface ClientAdditionalMcpProvider {
   prepare(): Promise<void> | undefined
   getServers(): AdditionalMcpServerConfig[] | undefined
+  hasBrowser(): boolean
   getRevision(): string
 }
 
@@ -35,6 +36,10 @@ export function getClientAdditionalMcpServers(
   client: DesktopBindingClient
 ): AdditionalMcpServerConfig[] | undefined {
   return providers.get(client)?.getServers()
+}
+
+export function clientHasBrowserControl(client: DesktopBindingClient): boolean {
+  return providers.get(client)?.hasBrowser() ?? false
 }
 
 export function getClientAdditionalMcpRevision(client: DesktopBindingClient): string {

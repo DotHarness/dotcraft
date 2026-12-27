@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.2 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-12-22 |
+| **Date** | 2026-12-27 |
 
 Purpose: define the durable architecture for DotCraft plugins, including plugin-contained skills and
 workflows, local plugin manifests, plugin-bundled MCP servers, client-facing plugin metadata, and the
@@ -408,7 +408,9 @@ snapshots survive container replacement. Registry catalog entries are source pat
 registry snapshot.
 
 Catalog entries are visible before installation but inactive until `plugin/install` copies them
-into `<craft-home>/plugins/<pluginId>`. Registry availability never installs anything. Install
+into `<craft-home>/plugins/<pluginId>`. Registry availability never installs anything. A host may
+request the install of a plugin it bundles, as Desktop does for
+[Browser](../clients/desktop-client.md#613-default-browser-plugin). Install
 validates the marketplace entry and the target manifest id. DotCraft never executes code directly
 from a registry URL.
 

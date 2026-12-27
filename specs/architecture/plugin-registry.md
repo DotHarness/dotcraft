@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.2 |
+| **Version** | 0.26.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-22 |
+| **Date** | 2026-12-27 |
 
 Purpose: define the product and process contract for DotCraft plugin marketplaces. A marketplace lets DotCraft discover installable external integration plugins without bundling every integration in the DotCraft Desktop release package, and lets users and organizations add their own plugin sources.
 
@@ -90,7 +90,7 @@ Rules:
   Any other kind, such as `npm` or `github`, makes that entry unavailable with a diagnostic while the rest of the marketplace still lists.
 - Every `path` is relative, does not contain `..`, and stays inside its marketplace root or repository. A `local` path begins with `./`, except in a `.cursor-plugin/marketplace.json` document. A `url` or `git-subdir` path may omit `./`.
 - `url` accepts the git source syntax in §5.1 and follows the fetch and trust rules of git marketplaces. `sha` pins a commit and takes precedence over `ref`.
-- `policy.installation` controls whether the plugin is shown as installable. An omitted value, `AVAILABLE`, and `INSTALLED_BY_DEFAULT` list it as installable, and `NOT_AVAILABLE` hides it. DotCraft never installs a plugin on its own.
+- `policy.installation` controls whether the plugin is shown as installable. An omitted value, `AVAILABLE`, and `INSTALLED_BY_DEFAULT` list it as installable, and `NOT_AVAILABLE` hides it. DotCraft never installs a marketplace plugin on its own.
 - `policy.authentication` describes when the plugin expects authentication or app connection setup; `ON_INSTALL` is supported.
 - `category` equals the plugin manifest's `interface.category`.
 - When the plugin directory has a recognized manifest, the entry's other fields are ignored and runtime contributions come from the manifest. When it has none, the entry's fields other than `source` and `policy` are read as that plugin's Codex manifest, which is how Claude Code marketplaces declare plugins inline, and installing writes them into the installed copy as `.codex-plugin/plugin.json`.

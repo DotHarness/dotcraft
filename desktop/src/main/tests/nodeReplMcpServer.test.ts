@@ -2,7 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { ElicitRequestSchema, ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js'
 import { NodeReplMcpServer, type NodeReplMcpWorkspaceBinding } from '../repl/nodeReplMcpServer'
 
 function fakeWindow(id = 1): BrowserWindow {
@@ -48,6 +48,7 @@ describe('NodeReplMcpServer', () => {
       projectId: 'proj-a',
       getOwnerWindow: () => win,
       isActive: () => true,
+      isBrowserEnabled: () => true,
       isComputerEnabled: () => true,
       defaultSurface: () => 'browser',
       retainBrowserTurn: vi.fn(async () => true),
@@ -110,6 +111,24 @@ describe('NodeReplMcpServer', () => {
     expect((turnEndedTool as { _meta?: unknown })?._meta).toEqual({
       ui: { visibility: ['app'] }
     })
+  })
+
+  it('tells connected clients to list tools again when the enabled plugins change', async () => {
+    const { server } = createFixture()
+    let browser = false
+    const reg = await server.registerWorkspace(makeBinding({ isBrowserEnabled: () => browser }))
+    const client = await connectClient(reg.url, reg.token)
+    const describeTool = async () => (await client.listTools()).tools.find(t => t.name === 'NodeReplJs')?.description
+    const before = await describeTool()
+    const changed = vi.fn()
+    client.setNotificationHandler(ToolListChangedNotificationSchema, changed)
+
+    browser = true
+    await vi.waitFor(() => {
+      server.notifyToolsChanged(reg.routeId)
+      expect(changed).toHaveBeenCalled()
+    })
+    expect(await describeTool()).not.toBe(before)
   })
 
   it('evaluates NodeReplJs with _meta callContext, images, surface, and cancellation', async () => {
