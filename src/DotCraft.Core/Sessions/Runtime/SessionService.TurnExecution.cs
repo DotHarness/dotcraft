@@ -825,6 +825,12 @@ public sealed partial class SessionService
 
             ProviderFailure? classifiedProviderFailure = null;
 
+            void RecordSourceFailure(ProviderFailure failure)
+            {
+                if (reactiveCompaction.ProviderContext is { History.IsNativeCompacted: true } source)
+                    admittedRuntime.GetHandoffRetry(source.CurrentIdentity.ContextWindowId).RecordSourceFailure(failure);
+            }
+
             async Task FailAndPersistTurnAsync(string errorMsg, string errorCode)
             {
                 itemProjector.FinalizeAgentMessage(AgentMessagePhases.PartialAnswer);
@@ -837,12 +843,8 @@ public sealed partial class SessionService
                 FlushTurnDiff(turnRuntime, eventChannel);
                 await RestoreUndrainedGuidanceAsync(
                     () => SetFailedTurn(thread, turn, errorMsg, classifiedProviderFailure));
-                if (classifiedProviderFailure is not null
-                    && reactiveCompaction.ProviderContext is { History.IsNativeCompacted: true } source)
-                {
-                    admittedRuntime.GetHandoffRetry(source.CurrentIdentity.ContextWindowId)
-                        .RecordSourceFailure(classifiedProviderFailure);
-                }
+                if (classifiedProviderFailure is not null)
+                    RecordSourceFailure(classifiedProviderFailure);
                 await AccountGoalUsageAsync(
                     turnKey,
                     turnUsageAccounting.MainUsage,
@@ -1460,6 +1462,7 @@ public sealed partial class SessionService
                                     messageKey: presentation.MessageKey,
                                     parameters: presentation.Params);
                             },
+                            NotifyRetryDeadline = RecordSourceFailure,
                             NotifyFailureClassified = failure => classifiedProviderFailure = failure,
                             NotifyAttemptCompleted = diagnostic =>
                                 traceCollector?.RecordStreamAttemptDiagnostic(threadId, diagnostic)

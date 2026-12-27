@@ -57,6 +57,58 @@ public sealed partial class SessionServiceNativeCompactionTests
         Assert.Equal(kind == ProviderFailureKind.RateLimitExceeded ? before + 1 : before, _provider.Requests.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelDuringSourceRetry_SwitchSkipsHandoffUntilDeadline(bool transportFallback)
+    {
+        await using var factory = CreateHandoffFactory();
+        factory.RuntimeContext.Config.Providers["openai"].StreamMaxRetries = transportFallback ? 0 : 1;
+        var service = CreateService(factory);
+        var threadId = await RunCompactedThreadAsync(service);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _provider.BeforeNextResponse = _ =>
+        {
+            if (transportFallback)
+            {
+                ModelStreamAttemptRuntimeScope.Current!.SwitchToFallbackTransport = () =>
+                {
+                    waiting.SetResult();
+                    return true;
+                };
+            }
+            var failure = new ProviderFailure(ProviderFailureKind.RateLimitExceeded, 429,
+                ServerRetryAfter: TimeSpan.FromMinutes(1));
+            throw new ProviderFailureException(failure, new InvalidOperationException("throttled"));
+        };
+
+        async Task RunSourceAsync()
+        {
+            await foreach (var evt in service.SubmitInputAsync(threadId, [new TextContent("source-input")]))
+            {
+                if (evt.SystemEventPayload?.Kind == "streamError")
+                {
+                    Assert.False(transportFallback);
+                    waiting.SetResult();
+                }
+            }
+        }
+
+        var run = RunSourceAsync();
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var turn = (await service.GetThreadAsync(threadId)).Turns[^1];
+        await service.CancelTurnAsync(threadId, turn.Id);
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(TurnStatus.Cancelled, (await service.GetThreadAsync(threadId)).Turns[^1].Status);
+
+        var before = _provider.Requests.Count;
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("target-input")]));
+
+        Assert.Equal(before, _provider.Requests.Count);
+        AssertContainsOnce(Transcript(Assert.Single(_neutral.Requests)), "target-input");
+    }
+
     [Fact]
     public async Task ResponsesSwitch_FailedPreTurnCompactionIncludesPendingInputOnceOnRetry()
     {

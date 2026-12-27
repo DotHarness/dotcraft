@@ -421,8 +421,9 @@ checkpoint write failures retain their existing semantics. A failed handoff neve
 
 Do not start a handoff or show progress for a source known to be unavailable. Quota exhaustion
 without a reset time and authentication rejection stop automatic attempts for that source window.
-Honor retry deadlines from ordinary sampling and handoff requests alike. Restrictions belong to
-the source Thread and native window for the running session. Changing the compaction budget,
+Honor retry deadlines from ordinary sampling and handoff requests alike. Cancelling a scheduled
+retry or transport fallback does not shorten the provider's deadline. Restrictions belong to the
+source Thread and native window for the running session. Changing the compaction budget,
 including resetting it to Auto on a provider switch, does not clear them. Neither does a target
 Turn that fails or is cancelled before sampling. Bound transient handoff failures separately from
 the target's compaction budget.

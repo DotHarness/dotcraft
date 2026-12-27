@@ -13,6 +13,8 @@ public sealed class ModelStreamRetryRuntimeContext
     /// </summary>
     public required Action<ModelStreamRetryNotification> NotifyRetry { get; init; }
 
+    public Action<ProviderFailure>? NotifyRetryDeadline { get; init; }
+
     /// <summary>
     /// Reports that stream retry handling is giving up on the current failure.
     /// </summary>

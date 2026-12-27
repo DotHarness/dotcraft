@@ -86,6 +86,10 @@ public sealed class ModelStreamRetryState
 
     public async Task NotifyAndWaitAsync(ProviderFailure failure, Exception exception, int limit, CancellationToken ct)
     {
+        var runtime = ModelStreamRetryRuntimeScope.Current;
+        if (failure.RetryDeadline is not null || failure.ResetsAt is not null)
+            runtime?.NotifyRetryDeadline?.Invoke(failure);
+
         if (FallbackPending)
         {
             if (failure.RetryDeadline is not null)
@@ -94,7 +98,7 @@ public sealed class ModelStreamRetryState
         }
 
         var retry = ++_retries;
-        ModelStreamRetryRuntimeScope.Current?.NotifyRetry(new ModelStreamRetryNotification(retry, limit, exception, failure));
+        runtime?.NotifyRetry(new ModelStreamRetryNotification(retry, limit, exception, failure));
         await ProviderFailureCapture.WaitForRetryAsync(failure, retry, ct).ConfigureAwait(false);
     }
 
