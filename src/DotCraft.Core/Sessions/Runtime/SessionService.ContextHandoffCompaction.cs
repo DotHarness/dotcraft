@@ -13,7 +13,8 @@ public sealed partial class SessionService
         ProviderHistorySnapshot Window,
         EffectiveModelRuntime Source,
         IProviderHistorySessionFactory Factory,
-        CompactionPipeline Pipeline);
+        CompactionPipeline Pipeline,
+        ContextHandoffRetry Retry);
 
     private async Task<ProviderHistorySnapshot?> ResolveContextHandoffWindowAsync(
         SessionThread thread,
@@ -57,8 +58,9 @@ public sealed partial class SessionService
         return pending is null ? null : snapshot;
     }
 
-    private ContextHandoff? PrepareContextHandoff(SessionThread thread, ProviderHistorySnapshot window)
+    private ContextHandoff? PrepareContextHandoff(ThreadRuntime runtime, ProviderHistorySnapshot window)
     {
+        var thread = runtime.Thread;
         var origin = window.Origin!;
         var last = ResolveNewestTerminalTurn(thread);
         var sourceRejected = last?.Status == TurnStatus.Failed
@@ -67,6 +69,10 @@ public sealed partial class SessionService
                 || last.ProviderError == ProviderFailureKinds.ToWireName(ProviderFailureKind.Unauthorized));
 
         var config = _appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config;
+        var retry = runtime.GetHandoffRetry(window.ContextWindowId, sourceRejected);
+        if (!retry.CanAttempt(config.Compaction.MaxConsecutiveFailures))
+            return null;
+
         var registry = agentFactory.RuntimeContext.ChatClientRegistry;
         try
         {
@@ -78,9 +84,7 @@ public sealed partial class SessionService
 
             var pipeline = agentFactory.GetCompactionPipeline(
                 thread.Id, config, previous, thread.Configuration?.AutoCompactWindow);
-            return pipeline.CanSummarizeProviderWindow(thread.Id, window.ContextWindowId, sourceRejected)
-                ? new ContextHandoff(window, previous, factory, pipeline)
-                : null;
+            return new ContextHandoff(window, previous, factory, pipeline, retry);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -140,7 +144,7 @@ public sealed partial class SessionService
         IReadOnlyList<AITool>? tools,
         CancellationToken ct)
     {
-        var (window, previous, factory, pipeline) = handoff;
+        var (window, previous, factory, pipeline, retry) = handoff;
         try
         {
             var identity = ThreadConversationIdentity.Create(
@@ -149,7 +153,10 @@ public sealed partial class SessionService
                 previous, identity, ToOpaqueHistory(previous, identity, window), coveredMessages: [], sink: null);
             using var scope = ProviderRequestContextScope.Push(
                 new ProviderRequestContext(identity, history, Diagnostics: traceCollector));
-            return await pipeline.SummarizeProviderWindowAsync(tools, thread.Id, ct).ConfigureAwait(false);
+            var (summary, reason, failure) = await pipeline.SummarizeProviderWindowAsync(tools, thread.Id, ct)
+                .ConfigureAwait(false);
+            retry.RecordHandoff(summary is not null, failure);
+            return (summary, reason);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

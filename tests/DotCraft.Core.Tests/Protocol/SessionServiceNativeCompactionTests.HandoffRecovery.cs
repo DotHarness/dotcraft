@@ -8,15 +8,26 @@ namespace DotCraft.Tests.Sessions.Protocol;
 public sealed partial class SessionServiceNativeCompactionTests
 {
     [Theory]
-    [InlineData(ProviderFailureKind.UsageLimitExceeded)]
-    [InlineData(ProviderFailureKind.Unauthorized)]
-    [InlineData(ProviderFailureKind.RateLimitExceeded)]
-    public async Task SourceSamplingFailure_BlockedTargetRetriesRespectSourceWindow(ProviderFailureKind kind)
+    [InlineData(ProviderFailureKind.UsageLimitExceeded, null)]
+    [InlineData(ProviderFailureKind.Unauthorized, null)]
+    [InlineData(ProviderFailureKind.RateLimitExceeded, null)]
+    [InlineData(ProviderFailureKind.RateLimitExceeded, 130_000)]
+    public async Task SourceSamplingFailure_BlockedTargetRetriesRespectSourceWindow(
+        ProviderFailureKind kind, int? sourceWindow)
     {
         await using var factory = CreateHandoffFactory();
         factory.RuntimeContext.Config.Providers["openai"].StreamMaxRetries = 0;
         var service = CreateService(factory);
         var threadId = await RunFullWindowAsync(service);
+        if (sourceWindow is not null)
+        {
+            var thread = await service.GetThreadAsync(threadId);
+            var config = ThreadConfigurationCloner.Clone(thread.Configuration ?? new ThreadConfiguration());
+            config.AutoCompactWindow = sourceWindow;
+            await service.UpdateThreadConfigurationAsync(threadId, config);
+            Assert.Equal(sourceWindow, (await service.GetThreadAsync(threadId)).Configuration?.AutoCompactWindow);
+        }
+
         var clock = new DotCraft.Tests.Providers.RetryTestClock();
         var failure = new ProviderFailure(kind, kind == ProviderFailureKind.Unauthorized ? 401 : 429)
         {
@@ -31,6 +42,7 @@ public sealed partial class SessionServiceNativeCompactionTests
 
         var before = _provider.Requests.Count;
         await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+        Assert.Null((await service.GetThreadAsync(threadId)).Configuration?.AutoCompactWindow);
         for (var i = 0; i < 2; i++)
         {
             factory.GetOrCreateTokenTracker(threadId).Update(900_000, 0);

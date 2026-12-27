@@ -33,8 +33,6 @@ public sealed class CompactionFailureTracker
         return _failureCount.AddOrUpdate(threadId, 1, static (_, prev) => prev + 1);
     }
 
-    internal void Trip(string threadId) => _failureCount[threadId] = _maxFailures;
-
     /// <summary>
     /// Resets the counter after a successful compaction.
     /// </summary>

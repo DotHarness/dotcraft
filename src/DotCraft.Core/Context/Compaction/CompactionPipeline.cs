@@ -110,6 +110,12 @@ public sealed partial class CompactionPipeline
         _failures = new CompactionFailureTracker(config.MaxConsecutiveFailures);
     }
 
+    internal Task<(string? Summary, string? Reason, ProviderFailure? Failure)> SummarizeProviderWindowAsync(
+        IReadOnlyList<AITool>? tools,
+        string threadId,
+        CancellationToken cancellationToken) =>
+        _summarizers.Full.SummarizeProviderWindowAsync(tools, threadId, cancellationToken);
+
     /// <summary>
     /// Exposed for unit tests that need to poke the breaker directly.
     /// </summary>

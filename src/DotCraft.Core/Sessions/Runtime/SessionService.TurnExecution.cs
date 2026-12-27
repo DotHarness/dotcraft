@@ -840,8 +840,8 @@ public sealed partial class SessionService
                 if (classifiedProviderFailure is not null
                     && reactiveCompaction.ProviderContext is { History.IsNativeCompacted: true } source)
                 {
-                    admittedCompactionPipeline?.RecordSourceFailure(
-                        threadId, source.CurrentIdentity.ContextWindowId, classifiedProviderFailure);
+                    admittedRuntime.GetHandoffRetry(source.CurrentIdentity.ContextWindowId)
+                        .RecordSourceFailure(classifiedProviderFailure);
                 }
                 await AccountGoalUsageAsync(
                     turnKey,
@@ -1253,7 +1253,7 @@ public sealed partial class SessionService
                     && TrySnapshotInMemoryHistory(session, out var handoffHistory)
                     && handoffHistory.Count > 0)
                 {
-                    var handoff = PrepareContextHandoff(thread, window);
+                    var handoff = PrepareContextHandoff(admittedRuntime, window);
                     handoffFallback = handoff is null || await TryCompactAtPhaseAsync(
                         CompactionPhase.PreTurn,
                         handoffHistory,
