@@ -120,6 +120,17 @@ public sealed class ConfigurationServiceUserReloadTests
         Assert.Equal("team", b.Monitor.Current.ModelService?.Id);
         Assert.Equal("team:shared", b.Monitor.Current.ProviderId);
         await Assert.ThrowsAsync<ConfigWriteException>(() => b.WriteAsync("ProviderId", "\"team:other\""));
+
+        ConfigurationServiceFixture.WriteFile(a.UserPath, """
+            {
+              "ModelService": { "Id": "team", "Endpoint": "https://models.example", "Token": "wider" },
+              "ProviderId": "team:other"
+            }
+            """);
+        await b.Service.ReloadUserLayerAsync();
+
+        Assert.Equal("wider", b.Monitor.Current.ModelService?.Token);
+        Assert.Equal("team:other", b.Monitor.Current.ProviderId);
     }
 
     [Fact]

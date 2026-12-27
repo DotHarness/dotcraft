@@ -27,10 +27,11 @@ public static class ModelServiceConfiguration
         && (string.IsNullOrWhiteSpace(connection.Id)
             || providerId.StartsWith(connection.Id.Trim() + ":", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Whether a provider id can come from a connection this change introduces, whose catalog is not known yet.</summary>
+    /// <summary>Whether a provider id can come from a connection this change adds or gives a new credential, whose catalog is not known yet.</summary>
     internal static bool MayNewlySupply(AppConfig previous, AppConfig candidate, string providerId) =>
         (previous.ModelService?.Id != candidate.ModelService?.Id
-            || previous.ModelService?.Endpoint != candidate.ModelService?.Endpoint)
+            || previous.ModelService?.Endpoint != candidate.ModelService?.Endpoint
+            || previous.ModelService?.Token != candidate.ModelService?.Token)
         && MaySupply(candidate.ModelService, providerId);
 
     public static string? Validate(AppConfig.ModelServiceConfig? connection)
