@@ -181,7 +181,7 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
             var previousWindowId = _contextWindowId;
             var nextWindowId = Guid.CreateVersion7().ToString();
             var entries = CreateEntries(
-                ResponsesCompactionHistory.InstallContext(replacement),
+                ResponsesCompactionHistory.InstallContext(replacement, _useUniqueUserItemIds),
                 ProviderHistoryReasons.RemoteCompaction,
                 attemptId: null);
             var payload = new ProviderHistoryReplacedPayload

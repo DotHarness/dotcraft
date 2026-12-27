@@ -360,7 +360,7 @@ compacted history.
 
 | Phase | Compact input | Coverage after installation |
 |---|---|---|
-| **PreTurn** | Current committed native generation. Excludes the new user message that has not entered provider history. | Retains the prior native message count and covered Turn. The new user tail is appended exactly once by ordinary request preparation. |
+| **PreTurn** | Current committed native generation. Excludes the new user message that has not entered provider history. | Restore any pending input from earlier failed or cancelled Turns after the compacted prefix and cover it with the replacement. Ordinary request preparation appends the new Turn's input exactly once. |
 | **MidTurn** | Current native generation plus a read-only mapping of the active Turn's uncovered tool/guidance tail. | Covers the complete current sampling list and current Turn. |
 | **PostTurn** | Current native generation plus a read-only mapping of the complete current Turn, including the final assistant response. | Covers the complete current sampling list and current Turn. |
 | **Manual** | The current persisted generation after protocol-return alignment, if needed. | Covers the full neutral session and latest terminal Turn represented by that generation. |
@@ -421,8 +421,11 @@ checkpoint write failures retain their existing semantics. A failed handoff neve
 
 Do not start a handoff or show progress for a source known to be unavailable. Quota exhaustion
 without a reset time and authentication rejection stop automatic attempts for that source window.
-Honor provider retry deadlines and bound transient failures separately from the target's compaction
-budget. These retry limits are local to the running session.
+Honor retry deadlines from ordinary sampling and handoff requests alike. A target Turn that fails
+or is cancelled before sampling does not clear the source window's restrictions. Bound transient
+handoff failures separately from the target's compaction budget. These retry limits are local to
+the running session.
+
 Once a surviving Turn beyond the native window has used neutral history, the old window is no
 longer eligible for handoff, including after reload. Apply the same coverage rules as protocol
 return: a pre-sampling cancellation or failure alone does not supersede the window. Rollback

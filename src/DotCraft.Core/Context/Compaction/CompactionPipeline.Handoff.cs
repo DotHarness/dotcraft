@@ -5,20 +5,35 @@ namespace DotCraft.Context.Compaction;
 
 public sealed partial class CompactionPipeline
 {
-    private string? _handoffGeneration;
+    private string? _handoffWindowId;
     private ProviderRetryDeadline? _handoffRetry;
 
-    internal bool CanSummarizeProviderWindow(string threadId, string generationId)
+    private CompactionFailureTracker SelectHandoffWindow(string threadId, string windowId, bool sourceRejected = false)
     {
         var failures = GetBackendFailureTracker(CompactionBackendIds.ContextHandoff);
-        if (_handoffGeneration != generationId)
+        if (_handoffWindowId != windowId)
         {
-            _handoffGeneration = generationId;
+            _handoffWindowId = windowId;
             _handoffRetry = null;
-            failures.Forget(threadId);
+            if (sourceRejected)
+                failures.Trip(threadId);
+            else
+                failures.Forget(threadId);
         }
 
+        return failures;
+    }
+
+    internal bool CanSummarizeProviderWindow(string threadId, string windowId, bool sourceRejected)
+    {
+        var failures = SelectHandoffWindow(threadId, windowId, sourceRejected);
         return !failures.IsTripped(threadId) && (_handoffRetry is null || _handoffRetry.Remaining == TimeSpan.Zero);
+    }
+
+    internal void RecordSourceFailure(string threadId, string windowId, ProviderFailure failure)
+    {
+        var failures = SelectHandoffWindow(threadId, windowId);
+        ApplySourceRestriction(threadId, failures, failure);
     }
 
     internal async Task<(string? Summary, string? Reason)> SummarizeProviderWindowAsync(
@@ -36,20 +51,29 @@ public sealed partial class CompactionPipeline
             return (summary, null);
         }
 
-        _handoffRetry = failure?.RetryDeadline;
-        if (failure?.ResetsAt is { } reset)
+        if (failure is null || !ApplySourceRestriction(threadId, failures, failure))
+            failures.RecordFailure(threadId);
+
+        return (null, reason);
+    }
+
+    private bool ApplySourceRestriction(string threadId, CompactionFailureTracker failures, ProviderFailure failure)
+    {
+        _handoffRetry = failure.RetryDeadline;
+        if (failure.ResetsAt is { } reset)
         {
             var delay = reset - DateTimeOffset.UtcNow;
             if (delay > (_handoffRetry?.Remaining ?? TimeSpan.Zero))
                 _handoffRetry = ProviderRetryDeadline.FromDelay(delay);
         }
 
-        if (failure?.Kind == ProviderFailureKind.Unauthorized
-            || (failure?.Kind == ProviderFailureKind.UsageLimitExceeded && _handoffRetry is null))
+        if (failure.Kind == ProviderFailureKind.Unauthorized
+            || (failure.Kind == ProviderFailureKind.UsageLimitExceeded && _handoffRetry is null))
+        {
             failures.Trip(threadId);
-        else
-            failures.RecordFailure(threadId);
+            return true;
+        }
 
-        return (null, reason);
+        return false;
     }
 }

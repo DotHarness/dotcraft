@@ -167,7 +167,8 @@ public sealed partial class SessionService
                     baselineHistory,
                     options: null,
                     forceReplacementReason ?? (originChanged ? "model_change" : "protocol_return"),
-                    ct)
+                    ct,
+                    coveredThroughTurnIdOverride ?? ResolveNewestTerminalTurn(thread)?.Id)
                 .ConfigureAwait(false);
         }
 

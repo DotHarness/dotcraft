@@ -1,3 +1,4 @@
+using DotCraft.Agents;
 using DotCraft.Sessions;
 using Microsoft.Extensions.AI;
 using Xunit;
@@ -6,6 +7,69 @@ namespace DotCraft.Tests.Sessions.Protocol;
 
 public sealed partial class SessionServiceNativeCompactionTests
 {
+    [Theory]
+    [InlineData(ProviderFailureKind.UsageLimitExceeded)]
+    [InlineData(ProviderFailureKind.Unauthorized)]
+    [InlineData(ProviderFailureKind.RateLimitExceeded)]
+    public async Task SourceSamplingFailure_BlockedTargetRetriesRespectSourceWindow(ProviderFailureKind kind)
+    {
+        await using var factory = CreateHandoffFactory();
+        factory.RuntimeContext.Config.Providers["openai"].StreamMaxRetries = 0;
+        var service = CreateService(factory);
+        var threadId = await RunFullWindowAsync(service);
+        var clock = new DotCraft.Tests.Providers.RetryTestClock();
+        var failure = new ProviderFailure(kind, kind == ProviderFailureKind.Unauthorized ? 401 : 429)
+        {
+            RetryDeadline = kind == ProviderFailureKind.RateLimitExceeded
+                ? ProviderRetryDeadline.FromDelay(TimeSpan.FromMinutes(1), clock)
+                : null
+        };
+        _provider.BeforeNextResponse = _ => Task.FromException(
+            new ProviderFailureException(failure, new InvalidOperationException("source rejected")));
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("source-input")]));
+        Assert.Equal(TurnStatus.Failed, (await service.GetThreadAsync(threadId)).Turns[^1].Status);
+
+        var before = _provider.Requests.Count;
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+        for (var i = 0; i < 2; i++)
+        {
+            factory.GetOrCreateTokenTracker(threadId).Update(900_000, 0);
+            await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent($"blocked-{i}")]));
+            Assert.Equal(before, _provider.Requests.Count);
+            Assert.Equal(TurnStatus.Failed, (await service.GetThreadAsync(threadId)).Turns[^1].Status);
+        }
+        Assert.Empty(_neutral.Requests);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("after-deadline")]));
+        Assert.Equal(kind == ProviderFailureKind.RateLimitExceeded ? before + 1 : before, _provider.Requests.Count);
+    }
+
+    [Fact]
+    public async Task ResponsesSwitch_FailedPreTurnCompactionIncludesPendingInputOnceOnRetry()
+    {
+        await using var factory = CreateFactory(configure: config =>
+            config.Providers["destination"] = config.Providers["openai"].Clone());
+        var service = CreateService(factory);
+        var threadId = await RunFullWindowAsync(service);
+        await SwitchProviderAsync(service, threadId, "destination", "target-model");
+        _provider.BeforeNextResponse = RejectQuota;
+        _provider.FailCompactionForModel = "target-model";
+
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("pending-input")]));
+        Assert.Equal(TurnStatus.Failed, (await service.GetThreadAsync(threadId)).Turns[^1].Status);
+
+        _provider.FailCompactionForModel = null;
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("retry-input")]));
+
+        Assert.Equal(TurnStatus.Completed, (await service.GetThreadAsync(threadId)).Turns[^1].Status);
+        var request = _provider.Requests[^1];
+        AssertContainsOnce(request, "pending-input");
+        AssertContainsOnce(request, "retry-input");
+        Assert.True(request.IndexOf("pending-input", StringComparison.Ordinal)
+            < request.IndexOf("retry-input", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task RejectedHandoff_ColdResumeSkipsSourceAndResponsesRebuildsFromNeutralHistory()
     {

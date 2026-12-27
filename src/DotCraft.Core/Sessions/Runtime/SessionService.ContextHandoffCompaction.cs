@@ -61,11 +61,10 @@ public sealed partial class SessionService
     {
         var origin = window.Origin!;
         var last = ResolveNewestTerminalTurn(thread);
-        if (last?.Status == TurnStatus.Failed
+        var sourceRejected = last?.Status == TurnStatus.Failed
             && string.Equals(last.SampledModel?.Identity.ProviderId, origin.ProviderId, StringComparison.OrdinalIgnoreCase)
             && (last.ProviderError == ProviderFailureKinds.ToWireName(ProviderFailureKind.UsageLimitExceeded)
-                || last.ProviderError == ProviderFailureKinds.ToWireName(ProviderFailureKind.Unauthorized)))
-            return null;
+                || last.ProviderError == ProviderFailureKinds.ToWireName(ProviderFailureKind.Unauthorized));
 
         var config = _appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config;
         var registry = agentFactory.RuntimeContext.ChatClientRegistry;
@@ -77,8 +76,9 @@ public sealed partial class SessionService
                 || registry.GetProviderService<IProviderHistorySessionFactory>(previous) is not { } factory)
                 return null;
 
-            var pipeline = agentFactory.GetCompactionPipeline(thread.Id, config, previous);
-            return pipeline.CanSummarizeProviderWindow(thread.Id, window.GenerationId)
+            var pipeline = agentFactory.GetCompactionPipeline(
+                thread.Id, config, previous, thread.Configuration?.AutoCompactWindow);
+            return pipeline.CanSummarizeProviderWindow(thread.Id, window.ContextWindowId, sourceRejected)
                 ? new ContextHandoff(window, previous, factory, pipeline)
                 : null;
         }

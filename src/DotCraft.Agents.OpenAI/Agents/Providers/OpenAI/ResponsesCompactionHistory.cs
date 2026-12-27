@@ -38,7 +38,8 @@ internal static class ResponsesCompactionHistory
         return retained;
     }
 
-    internal static IReadOnlyList<JsonElement> InstallContext(ProviderNativeCompactionReplacement replacement)
+    internal static IReadOnlyList<JsonElement> InstallContext(
+        ProviderNativeCompactionReplacement replacement, bool useUniqueUserItemIds = false)
     {
         var previous = replacement.PreviousContext.SelectMany(message =>
         {
@@ -61,6 +62,12 @@ internal static class ResponsesCompactionHistory
                 && type.GetString() is "compaction" or "context_compaction");
         }
         history.InsertRange(insertionIndex < 0 ? history.Count : insertionIndex, initialContext);
+        if (replacement.PendingInput.Count > 0)
+        {
+            var pending = ResponsesToolSearchMapper.BuildInputItems(
+                replacement.PendingInput, null, itemOrdinalOffset: history.Count, useUniqueUserItemIds: useUniqueUserItemIds);
+            history.AddRange(pending.Input.Select(static item => JsonSerializer.SerializeToElement(item)));
+        }
         return history;
     }
 

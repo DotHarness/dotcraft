@@ -713,7 +713,8 @@ public sealed partial class SessionService
                                     providerReplacement,
                                     CancellationToken.None,
                                     compactionContext.Items,
-                                    modelVisibleHistory.Where(CompactionHistoryPreparation.IsContext).ToArray());
+                                    modelVisibleHistory.Where(CompactionHistoryPreparation.IsContext).ToArray(),
+                                    phase == CompactionPhase.PreTurn ? (coveredTurnId, compactHistory) : null);
                             }
                             catch (Exception ex)
                             {
@@ -836,6 +837,12 @@ public sealed partial class SessionService
                 FlushTurnDiff(turnRuntime, eventChannel);
                 await RestoreUndrainedGuidanceAsync(
                     () => SetFailedTurn(thread, turn, errorMsg, classifiedProviderFailure));
+                if (classifiedProviderFailure is not null
+                    && reactiveCompaction.ProviderContext is { History.IsNativeCompacted: true } source)
+                {
+                    admittedCompactionPipeline?.RecordSourceFailure(
+                        threadId, source.CurrentIdentity.ContextWindowId, classifiedProviderFailure);
+                }
                 await AccountGoalUsageAsync(
                     turnKey,
                     turnUsageAccounting.MainUsage,
