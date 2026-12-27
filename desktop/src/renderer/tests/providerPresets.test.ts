@@ -103,7 +103,7 @@ describe('provider presets', () => {
 
     const signIn = applyProviderAuthMethod({ ...draft, apiKey: 'sk-or' }, preset('backend:openrouter'), 'openrouterOAuth')
     expect(providerConnectionMode(signIn, BUILT_IN_BACKENDS)).toBe('signIn')
-    expect(providerCreateValue({ ...providerFieldsFromDraft(signIn, null), displayName: identity.displayName })).toEqual({
+    expect(providerCreateValue({ ...providerFieldsFromDraft(signIn), displayName: identity.displayName })).toEqual({
       Protocol: 'auto', DisplayName: 'OpenRouter 2', BackendId: 'openrouter', BackendSettings: {},
       EndPoint: 'https://openrouter.ai/api/v1', AuthMethod: 'openrouterOAuth'
     })
@@ -133,7 +133,14 @@ describe('provider presets', () => {
     }))
     const custom = applyProviderPreset(backend, preset('custom'))
     const edited = withDefaultImageGenerationSupport({ ...custom, endPoint: 'https://chat.example.com/v1' })
-    expect(providerFieldsFromDraft(edited, null).supportsImageGeneration).toBe(false)
+    expect(providerFieldsFromDraft(edited).supportsImageGeneration).toBe(false)
+  })
+
+  it('keeps a saved key while the field is blank, but never carries it to another backend', () => {
+    const draft = providerDraftFromInfo(saved({ hasApiKey: true }))
+    expect(providerFieldsFromDraft(draft).apiKey).toBeNull()
+    expect(providerFieldsFromDraft({ ...draft, apiKey: ' sk-new ' }).apiKey).toBe('sk-new')
+    expect(providerFieldsFromDraft(applyProviderPreset(draft, preset('backend:openrouter'))).apiKey).toBe('')
   })
 
   it('signs plugin backends in even when their method collects a key', () => {

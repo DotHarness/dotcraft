@@ -45,7 +45,7 @@ export function ChannelSecretInput({
         placeholder={configured ? t('channels.plugins.secretSaved') : array ? '[]' : object ? '{}' : undefined}
       />
       {configured && <Button size="sm" variant="secondary" onClick={() => edit('')}>
-        {t('channels.plugins.clearSecret')}
+        {t('common.clearSecret')}
       </Button>}
       {invalid && <span role="alert">{t(array ? 'channels.plugins.secretArray' : 'channels.plugins.secretObject')}</span>}
     </div>

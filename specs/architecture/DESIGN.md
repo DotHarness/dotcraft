@@ -1373,6 +1373,12 @@ deltas. A native control remains only when it is visually hidden and supplies
 semantics, or is an inline editor in a canvas surface that already follows the
 focus rule. Third-party content in sandboxed views is outside this rule.
 
+A secret field in Settings shows only what was typed into it. A saved secret never
+comes back to the client, so the field stays empty and fills its placeholder with
+dots, which change to "Leave blank to keep it" on focus. The eye that shows the
+value is disabled while the field is empty. Where the saved value is optional, a
+clear button beside the eye removes it, and is there only while the field is empty.
+
 Shared number fields hide native spin buttons without replacing them. They keep
 numeric semantics, keyboard stepping, and the range and step set by the caller.
 

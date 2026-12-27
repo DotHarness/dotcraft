@@ -24,7 +24,7 @@ export function McpOAuthFields({
   const t = useT()
   const registration: Registration = value != null ? 'preRegistered' : 'automatic'
   const source: SecretSource = value?.clientSecretEnvVar != null ? 'environment' : 'value'
-  const secretSaved = value?.hasClientSecret === true && value.clientSecret === MASKED_CLIENT_SECRET
+  const secretSaved = value?.hasClientSecret === true
   const update = (patch: Partial<McpOAuthConfigWire>) => onChange({ ...value, ...patch })
 
   return (
@@ -76,7 +76,7 @@ export function McpOAuthFields({
               source === 'environment'
                 ? t('settings.mcp.oauth.secretEnvHint')
                 : secretSaved
-                  ? t('settings.mcp.oauth.secretSavedHint')
+                  ? undefined
                   : t('settings.mcp.oauth.secretHint')
             }
             htmlFor="mcp-oauth-client-secret"
@@ -111,8 +111,12 @@ export function McpOAuthFields({
                 <SecretInput
                   id="mcp-oauth-client-secret"
                   ariaLabel={t('settings.mcp.oauth.secret')}
-                  value={value.clientSecret ?? ''}
-                  onChange={(clientSecret) => update({ clientSecret })}
+                  value={value.clientSecret === MASKED_CLIENT_SECRET ? '' : value.clientSecret ?? ''}
+                  saved={secretSaved}
+                  onChange={(clientSecret) =>
+                    update({ clientSecret: clientSecret || (secretSaved ? MASKED_CLIENT_SECRET : null) })
+                  }
+                  onClear={() => update({ clientSecret: null, hasClientSecret: false })}
                   mono
                 />
               )}

@@ -9,10 +9,10 @@ import { isSettingsResourceScopeCurrent } from '../useSettingsProviderResources'
 import type { ProviderTestResultWire } from './ProviderEditor'
 import {
   createProviderDraft,
-  isStoredApiKey,
   providerConnectionMode,
   providerDraftFromInfo,
   providerFieldsFromDraft,
+  usesStoredApiKey,
   type ProviderDraft,
   type ProviderEditorId
 } from './providerDraft'
@@ -69,7 +69,7 @@ export function useProviderEditing({
 
   async function persist(): Promise<{ id: string; created: boolean } | null> {
     try {
-      const fields = providerFieldsFromDraft(draft, savedProvider)
+      const fields = providerFieldsFromDraft(draft)
       if (savedProvider) {
         await updateProvider(savedProvider, fields)
         return { id: savedProvider.id, created: false }
@@ -108,12 +108,11 @@ export function useProviderEditing({
     setTesting(true)
     setTestResult(null)
     try {
-      const usesDraftKey = providerConnectionMode(draft, backends ?? []) === 'apiKey' &&
-        !(savedProvider?.hasApiKey === true && isStoredApiKey(draft))
+      const usesDraftKey = providerConnectionMode(draft, backends ?? []) === 'apiKey' && !usesStoredApiKey(draft)
       const request: Record<string, unknown> = {
         ...(usesDraftKey
           ? {
-              apiKey: isStoredApiKey(draft) ? null : draft.apiKey.trim(),
+              apiKey: draft.apiKey.trim(),
               networkTimeoutSeconds: savedProvider?.networkTimeoutSeconds ?? null
             }
           : { providerId: savedProvider?.id }),

@@ -420,6 +420,38 @@ describe('SettingsView', () => {
     }, 20_000))
   })
 
+  it('removes a saved provider key only when it is cleared', async () => {
+    enableProviderManagement()
+    renderView()
+    fireEvent.click(await screen.findByRole('button', { name: 'Model providers' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Providers' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit provider Anthropic' }))
+    const key = await screen.findByLabelText('API key')
+    expect(key).toHaveValue('')
+    fireEvent.change(key, { target: { value: 'sk-new' } })
+    fireEvent.change(key, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear saved value' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Update provider' }))
+    await waitFor(() => expect(appServerSendRequest).toHaveBeenCalledWith('config/batchWrite', {
+      edits: [{ keyPath: 'Providers.anthropic-main', value: { ApiKey: null }, mergeStrategy: 'upsert' }]
+    }, 20_000))
+  })
+
+  it('keeps a saved web search key through a blank edit and removes it when cleared', async () => {
+    enableProviderManagement()
+    serverConfig.Tools = { Web: { ExaApiKey: '***' } }
+    renderView()
+    fireEvent.click(await screen.findByRole('button', { name: 'Model providers' }))
+    await screen.findByRole('button', { name: 'Clear saved value' })
+    const key = screen.getByLabelText('Exa API key')
+    fireEvent.change(key, { target: { value: 'typed' } })
+    fireEvent.change(key, { target: { value: '' } })
+    fireEvent.keyDown(key, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear saved value' }))
+    await waitFor(() => expectWrite('Tools.Web.ExaApiKey', null))
+    expect(appServerSendRequest.mock.calls.filter(([, params]) => params?.keyPath === 'Tools.Web.ExaApiKey')).toHaveLength(1)
+  })
+
   describe('provider sign-in', () => {
     let account: Record<string, unknown> | null
     let notify: (payload: unknown) => void

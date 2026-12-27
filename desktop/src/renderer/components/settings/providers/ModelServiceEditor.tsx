@@ -17,8 +17,6 @@ import { MODEL_SERVICE_PRESET, providerPresetOptions } from './ProviderPresetOpt
 import { findProviderPreset, providerPresets, type ProviderPreset, type ProviderPresetId } from './providerPresets'
 import styles from './ProviderEditor.module.css'
 
-const SAVED_CREDENTIAL = '********'
-
 interface ModelServiceEditorProps {
   saved: ModelServiceInfo | null
   backends: readonly ProviderBackendInfo[] | null
@@ -32,7 +30,7 @@ export function ModelServiceEditor({ saved, backends, onSelectPreset, onSave }: 
   const plugins = usePluginStore((state) => state.plugins)
   const presets = providerPresets(backends ?? [], t, plugins)
   const [endpoint, setEndpoint] = useState(saved?.endpoint ?? '')
-  const [token, setToken] = useState(saved ? SAVED_CREDENTIAL : '')
+  const [token, setToken] = useState('')
   const [displayName, setDisplayName] = useState(saved?.displayName ?? '')
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -47,7 +45,7 @@ export function ModelServiceEditor({ saved, backends, onSelectPreset, onSave }: 
     setSaving(true)
     setProblem(null)
     try {
-      const state = await onSave({ endpoint, displayName, token: saved && token === SAVED_CREDENTIAL ? null : token })
+      const state = await onSave({ endpoint, displayName, token: saved && !token.trim() ? null : token })
       if (state !== 'connected') setProblem(t(state === 'unauthorized' ? 'modelService.refused' : 'modelService.unreachable'))
     } catch (error) {
       setProblem(describeAppServerError(locale, error))
@@ -95,15 +93,12 @@ export function ModelServiceEditor({ saved, backends, onSelectPreset, onSave }: 
             onChange={(event) => edit(setEndpoint, event.target.value)}
           />
         </ProviderFieldRow>
-        <ProviderFieldRow
-          id="settings-model-service-credential"
-          label={t('modelService.credential')}
-          hint={saved ? t('settings.llm.service.credentialHint') : undefined}
-        >
+        <ProviderFieldRow id="settings-model-service-credential" label={t('modelService.credential')}>
           <SecretInput
             id="settings-model-service-credential"
             mono
             value={token}
+            saved={saved !== null}
             disabled={saving}
             onChange={(value) => edit(setToken, value)}
           />
@@ -131,7 +126,7 @@ export function ModelServiceEditor({ saved, backends, onSelectPreset, onSave }: 
           <Button
             variant="primary"
             loading={saving}
-            disabled={!validModelServiceAddress(endpoint) || !token.trim()}
+            disabled={!validModelServiceAddress(endpoint) || (!saved && !token.trim())}
             onClick={() => void save()}
           >
             {t(saved ? 'settings.llm.service.save' : 'modelService.connect')}

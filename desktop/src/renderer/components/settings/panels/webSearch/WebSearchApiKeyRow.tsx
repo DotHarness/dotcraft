@@ -3,11 +3,7 @@ import { useT } from '../../../../contexts/LocaleContext'
 import { useConfigSetting } from '../../../../stores/configStore'
 import { SecretInput } from '../../../channels/FormShared'
 import { SettingsRow } from '../../SettingsGroup'
-import {
-  SECRET_KEY_MASK,
-  isSecretStored,
-  resolveSecretKeyCommit
-} from './webSearchModel'
+import { isSecretStored } from './webSearchModel'
 import styles from './WebSearchSettingsGroup.module.css'
 
 interface Props {
@@ -21,13 +17,12 @@ export function WebSearchApiKeyRow({ provider, optional = false }: Props): JSX.E
     t('settings.llm.webSearch.saveFailed', { error })
   )
   const stored = isSecretStored(setting.value)
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
   const id = `settings-web-search-${provider.toLowerCase()}-key`
   const commit = (): void => {
-    const change = resolveSecretKeyCommit(draft, stored)
-    setDraft(null)
-    if (change.kind === 'set') void setting.set(change.value)
-    else if (change.kind === 'clear') void setting.set(null)
+    const key = draft.trim()
+    setDraft('')
+    if (key) void setting.set(key)
   }
   const blur = (event: FocusEvent<HTMLDivElement>): void => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -35,7 +30,7 @@ export function WebSearchApiKeyRow({ provider, optional = false }: Props): JSX.E
   }
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Enter') commit()
-    else if (event.key === 'Escape') setDraft(null)
+    else if (event.key === 'Escape') setDraft('')
   }
   return (
     <SettingsRow
@@ -49,14 +44,16 @@ export function WebSearchApiKeyRow({ provider, optional = false }: Props): JSX.E
           ? t('settings.llm.webSearch.deepSeekKeyHint')
           : optional
             ? t('settings.llm.webSearch.exaKeyAutoHint')
-            : t('settings.llm.webSearch.exaKeyHint')
+            : stored ? undefined : t('settings.llm.webSearch.exaKeyHint')
       }
       htmlFor={id}
       control={
         <div className={styles.control} onBlur={blur} onKeyDown={keyDown}>
           <SecretInput
             id={id}
-            value={draft ?? (stored ? SECRET_KEY_MASK : '')}
+            value={draft}
+            saved={stored}
+            onClear={() => void setting.set(null)}
             placeholder={t('settings.llm.webSearch.exaKeyPlaceholder')}
             disabled={setting.pending}
             onChange={setDraft}

@@ -2,10 +2,8 @@ import type { Dispatch, JSX, SetStateAction } from 'react'
 import { useT } from '../../../contexts/LocaleContext'
 import { SecretInput } from '../../channels/FormShared'
 import { Input } from '../../ui/Input'
-import type { ProviderInfoWire } from '../providerInfo'
 import { ProviderFieldRow } from './ProviderFieldRow'
 import {
-  isStoredApiKey,
   withDefaultImageGenerationSupport,
   type ProviderDraft
 } from './providerDraft'
@@ -16,21 +14,18 @@ interface ProviderFieldProps {
   setDraft: Dispatch<SetStateAction<ProviderDraft>>
 }
 
-export function ProviderKeyRow({
-  draft,
-  setDraft,
-  savedProvider
-}: ProviderFieldProps & { savedProvider: ProviderInfoWire | null }): JSX.Element {
+export function ProviderKeyRow({ draft, setDraft }: ProviderFieldProps): JSX.Element {
   const t = useT()
   return (
     <ProviderFieldRow
       id="settings-provider-api-key"
       label={t(draft.preset === 'custom' ? 'setupWizard.field.apiKeyOptional' : 'settings.llm.field.apiKey')}
-      hint={savedProvider?.hasApiKey === true && isStoredApiKey(draft) ? t('settings.llm.field.apiKeyKeepHint') : undefined}
     >
       <SecretInput
         id="settings-provider-api-key"
         value={draft.apiKey}
+        saved={draft.keepApiKey}
+        onClear={() => setDraft((current) => ({ ...current, keepApiKey: false }))}
         onChange={(apiKey) => setDraft((current) => ({ ...current, apiKey }))}
         mono
       />

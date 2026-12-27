@@ -24,8 +24,6 @@ import {
   type ProviderPresetId
 } from './providerPresets'
 
-const STORED_API_KEY = '********'
-
 export interface ProviderDraft {
   backendSettings?: Record<string, import('@dotcraft/sdk/contracts').JsonValue>
   /** Editor-only: the preset the user chose, so overriding an endpoint does not move the provider to another preset. */
@@ -34,6 +32,7 @@ export interface ProviderDraft {
   protocol: string
   backendId: string | null
   apiKey: string
+  keepApiKey: boolean
   endPoint: string
   authMethod: string
   supportsImageGeneration: boolean
@@ -51,6 +50,7 @@ export function createProviderDraft(): ProviderDraft {
     protocol: OPENAI_RESPONSES_PROTOCOL,
     backendId: null,
     apiKey: '',
+    keepApiKey: false,
     endPoint: DEFAULT_OPENAI_ENDPOINT,
     authMethod: API_KEY_METHOD,
     supportsImageGeneration: false,
@@ -65,7 +65,8 @@ export function providerDraftFromInfo(provider: ProviderInfoWire): ProviderDraft
     displayName: provider.displayName,
     protocol: provider.backendId ? provider.protocol : normalizeProviderProtocol(provider.protocol),
     backendId: provider.backendId ?? null,
-    apiKey: provider.hasApiKey ? STORED_API_KEY : '',
+    apiKey: '',
+    keepApiKey: provider.hasApiKey,
     endPoint: provider.endPoint ?? '',
     authMethod: provider.authMethod ?? API_KEY_METHOD,
     supportsImageGeneration: !provider.backendId && provider.supportsImageGeneration === true,
@@ -76,7 +77,8 @@ export function providerDraftFromInfo(provider: ProviderInfoWire): ProviderDraft
 export function applyProviderPreset(draft: ProviderDraft, preset: ProviderPreset): ProviderDraft {
   const connection = presetConnection(preset)
   const custom = preset.id === 'custom'
-  const wasBuiltInKey = !draft.backendId && draft.authMethod === API_KEY_METHOD
+  const carriesKey = !draft.backendId && draft.authMethod === API_KEY_METHOD &&
+    !preset.backendId && connection.authMethod === API_KEY_METHOD
   return withDefaultImageGenerationSupport({
     ...draft,
     preset: preset.id,
@@ -86,7 +88,8 @@ export function applyProviderPreset(draft: ProviderDraft, preset: ProviderPreset
     endPoint: custom
       ? draft.backendId || isOfficialEndpoint(draft.endPoint) ? '' : draft.endPoint
       : connection.endPoint,
-    apiKey: wasBuiltInKey && !preset.backendId && connection.authMethod === API_KEY_METHOD ? draft.apiKey : '',
+    apiKey: carriesKey ? draft.apiKey : '',
+    keepApiKey: carriesKey && draft.keepApiKey,
     backendSettings: preset.backendId ? {} : draft.backendSettings
   })
 }
@@ -94,7 +97,7 @@ export function applyProviderPreset(draft: ProviderDraft, preset: ProviderPreset
 export function applyProviderAuthMethod(draft: ProviderDraft, preset: ProviderPreset, method: string): ProviderDraft {
   const connection = presetConnection(preset, method)
   if (connection.authMethod === draft.authMethod) return draft
-  return { ...draft, authMethod: connection.authMethod, apiKey: '' }
+  return { ...draft, authMethod: connection.authMethod, apiKey: '', keepApiKey: false }
 }
 
 export function applyProviderApiFormat(draft: ProviderDraft, protocol: DesktopProviderProtocol): ProviderDraft {
@@ -121,24 +124,21 @@ export function withDefaultImageGenerationSupport(draft: ProviderDraft): Provide
   return { ...draft, supportsImageGeneration: defaultImageGenerationSupport(draft) }
 }
 
-export function providerFieldsFromDraft(
-  draft: ProviderDraft,
-  savedProvider: ProviderInfoWire | null
-): ProviderFields {
+export function providerFieldsFromDraft(draft: ProviderDraft): ProviderFields {
   return {
     displayName: draft.displayName.trim(),
     protocol: draft.protocol,
     backendId: draft.backendId,
     backendSettings: draft.backendSettings,
     authMethod: draft.authMethod,
-    apiKey: savedProvider?.hasApiKey === true && draft.apiKey === STORED_API_KEY ? null : draft.apiKey.trim(),
+    apiKey: usesStoredApiKey(draft) ? null : draft.apiKey.trim(),
     endPoint: draft.endPoint.trim(),
     supportsImageGeneration: canConfigureImageGeneration(draft) ? draft.supportsImageGeneration : null
   }
 }
 
-export function isStoredApiKey(draft: Pick<ProviderDraft, 'apiKey'>): boolean {
-  return draft.apiKey === STORED_API_KEY
+export function usesStoredApiKey(draft: Pick<ProviderDraft, 'apiKey' | 'keepApiKey'>): boolean {
+  return draft.keepApiKey && draft.apiKey.trim() === ''
 }
 
 export function providerHasUnsupportedProtocol(provider: Pick<ProviderInfoWire, 'backendId' | 'protocol'>): boolean {

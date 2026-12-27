@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  SECRET_KEY_MASK,
   canProviderSearchDeepSeek,
-  isSearchProviderAuthenticated,
-  isSecretStored,
-  resolveSecretKeyCommit
+  isSearchProviderAuthenticated
 } from '../components/settings/panels/webSearch/webSearchModel'
 import { normalizeProviderList } from '../components/settings/providerInfo'
 
@@ -32,18 +29,5 @@ describe('search provider metadata', () => {
     expect(canProviderSearchDeepSeek(supported)).toBe(true)
     expect(isSearchProviderAuthenticated(supported)).toBe(true)
     expect(isSearchProviderAuthenticated(unauthenticated)).toBe(false)
-  })
-})
-
-describe('secret key fields', () => {
-  it('treats the mask as stored and commits only edited values', () => {
-    expect(isSecretStored('***')).toBe(true)
-    expect(isSecretStored('')).toBe(false)
-    expect(isSecretStored(undefined)).toBe(false)
-    expect(resolveSecretKeyCommit(null, true)).toEqual({ kind: 'none' })
-    expect(resolveSecretKeyCommit(SECRET_KEY_MASK, true)).toEqual({ kind: 'none' })
-    expect(resolveSecretKeyCommit('  ', true)).toEqual({ kind: 'clear' })
-    expect(resolveSecretKeyCommit('', false)).toEqual({ kind: 'none' })
-    expect(resolveSecretKeyCommit(' exa-key ', true)).toEqual({ kind: 'set', value: 'exa-key' })
   })
 })

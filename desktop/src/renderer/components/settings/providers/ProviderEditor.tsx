@@ -209,7 +209,7 @@ export function ProviderEditor({
           />
         )}
         {connectionMode === 'apiKey' && (
-          <ProviderKeyRow draft={draft} setDraft={setDraft} savedProvider={savedProvider} />
+          <ProviderKeyRow draft={draft} setDraft={setDraft} />
         )}
         {needsSignIn && savedProvider && (
           <ProviderAccountRow
