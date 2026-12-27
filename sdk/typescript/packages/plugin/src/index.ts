@@ -1,3 +1,4 @@
+export type * from "./modelService.js";
 export type * from "./satellite.js";
 export type {
   DesktopPluginRunOnContext,

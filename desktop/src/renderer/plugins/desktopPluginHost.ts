@@ -1,6 +1,7 @@
 import { externalProjectId, validateExternalAppServerEndpoint } from '../../shared/externalProjects'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { settingsTabForSection } from '../components/settings/coreSettingsSections'
+import { createDesktopPluginModelService } from './desktopPluginModelService'
 import { createDesktopPluginSatellites, createDesktopPluginRemoteToolHost } from './desktopPluginSatellites'
 import { createDesktopPluginScreenView } from './desktopPluginScreenView'
 import type {
@@ -587,6 +588,7 @@ export function createDesktopPluginHost(
     network: {
       fetch: (request) => window.api.desktopPlugins.fetch(request)
     },
+    modelService: createDesktopPluginModelService(scope),
     satellites: createDesktopPluginSatellites(scope),
     remoteToolHost: createDesktopPluginRemoteToolHost(scope),
     screenView: createDesktopPluginScreenView(scope),

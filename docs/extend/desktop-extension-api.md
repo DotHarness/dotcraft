@@ -433,11 +433,35 @@ Beyond the four primitives, `DesktopPluginHost` groups stable product operations
 | `settings` | Reading, mutating, and following this plugin's schema-backed settings. |
 | `workspaces` | Reading local workspace information. |
 | `oratorio` | Team runs and events. |
+| `modelService` | This computer's model service connection. |
 | `satellites` | The local Hub's devices, invitations, events, activity, and read-only local sharing status. |
 | `remoteToolHost` | Thread execution routes, welcome and next-idle choices, and route snapshots. |
 | `screenView` | Generation-owned screen sessions and viewer layout preferences. |
 
 The Host API is a compatibility contract, not an access-control boundary. Main-process URL, route, bearer, size, and timeout checks remain service invariants rather than plugin permissions.
+
+### Connect a model service
+
+`modelService.connect({ id, displayName, endpoint, token })` connects the computer Desktop runs on to a [model service](../self-hosting/model-service.md), whichever project is open. Its providers then appear beside the user's own. Calling it again with the same `id` updates the connection.
+
+```ts
+try {
+  await host.modelService.connect({ id: 'acme-team', displayName: 'Acme', endpoint, token })
+} catch (error) {
+  if ((error as { code?: string }).code === 'unauthorized') askToSignInAgain()
+}
+```
+
+The service is checked before anything is saved. A rejection carries one of these codes:
+
+| Code | Meaning |
+|---|---|
+| `unauthorized` | The service refused the token. |
+| `unavailable` | The service did not answer. |
+| `anotherConnection` | A connection with another `id` exists. Ask the user, then pass `replace: true`. |
+| `invalidConnection` | The id or the endpoint is not valid. |
+
+`get()` returns the connection's id, display name, endpoint, and state without the token, or `null`. `disconnect(id)` removes it and rejects with `notConnected` when no connection has that id.
 
 ### Work with satellites and screen sessions
 

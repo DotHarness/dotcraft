@@ -3,6 +3,7 @@ import type {
   ServerNotificationMethods,
 } from "@dotcraft/sdk/contracts";
 import type { ComponentType, CSSProperties, ExoticComponent, ReactNode } from "react";
+import type { DesktopPluginModelService } from "./modelService.js";
 import type { DesktopPluginSatellites, DesktopPluginRemoteToolHost, DesktopPluginScreenView, DesktopPluginRemoteTransferProgress } from "./satellite.js";
 import type { MenuEntry } from "./ui.js";
 
@@ -757,6 +758,7 @@ export interface DesktopPluginHost {
   readonly workspaces: DesktopPluginWorkspaceReader;
   readonly network: DesktopPluginNetwork;
   readonly oratorio: DesktopPluginOratorio;
+  readonly modelService: DesktopPluginModelService;
   readonly satellites: DesktopPluginSatellites;
   readonly remoteToolHost: DesktopPluginRemoteToolHost;
   readonly screenView: DesktopPluginScreenView;
