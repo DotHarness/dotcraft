@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DotCraft.Agents;
 using DotCraft.Configuration;
 using DotCraft.Memory;
@@ -15,6 +16,7 @@ using SessionThread = DotCraft.Sessions.SessionThread;
 using SessionTurn = DotCraft.Sessions.SessionTurn;
 using AgentMessagePayload = DotCraft.Sessions.AgentMessagePayload;
 using SystemNoticePayload = DotCraft.Sessions.SystemNoticePayload;
+using ToolCallPayload = DotCraft.Sessions.ToolCallPayload;
 using UserMessagePayload = DotCraft.Sessions.UserMessagePayload;
 using Xunit;
 using DotCraft.Tools;
@@ -294,6 +296,60 @@ public sealed partial class SessionServiceForkTests : IDisposable
         Assert.True(ThreadVisibility.IsInternal(fork));
         Assert.Equal(source.Configuration?.Model, fork.Configuration?.Model);
         Assert.Equal(source.Configuration?.ProviderId, fork.Configuration?.ProviderId);
+    }
+
+    [Fact]
+    public void CloningLongHistory_DoesNotAllocateASecondFullCopyOfTheText()
+    {
+        var source = new SessionThread { Id = "thread_source" };
+        var text = new string('x', 48 * 1024);
+        for (var i = 1; i <= 24; i++)
+            AddCompletedTurn(source, $"turn_{i:000}", "question", text);
+
+        ForkTurnCloner.Clone([source.Turns[0]]);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var copies = ForkTurnCloner.Clone(source.Turns);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        var textBytes = (long)text.Length * sizeof(char) * source.Turns.Count;
+        Assert.True(allocated < 2 * textBytes, $"Allocated {allocated} bytes for {textBytes} bytes of text");
+        Assert.Equal(source.Turns.Count, copies.Count);
+        Assert.All(copies, turn => Assert.Equal(text, turn.Items[1].AsAgentMessage!.Text));
+    }
+
+    [Fact]
+    public async Task ForkThreadAsync_PromptSuggestionIsolatesPayloadsAcrossDifferentTurnSizes()
+    {
+        await using var factory = CreateAgentFactory();
+        var service = CreateService(factory);
+        var source = await service.CreateThreadAsync(MakeIdentity());
+        var arguments = new JsonObject { ["path"] = "original" };
+        AddCompletedTurn(source, "turn_001", "first", "done");
+        source.Turns[0].Items.Insert(1, new SessionItem
+        {
+            Id = "item_002", TurnId = "turn_001", Type = ItemType.ToolCall, Status = ItemStatus.Completed,
+            Payload = new ToolCallPayload
+            {
+                CallId = "call_1", ToolName = "Read", ProviderFlatName = "Read", Arguments = arguments
+            }
+        });
+        var text = new string('x', 128 * 1024) + "\r\n中文";
+        AddCompletedTurn(source, "turn_002", "second", text);
+        AddCompletedTurn(source, "turn_003", "third", "end");
+
+        var fork = await service.ForkThreadAsync(source.Id, new ThreadForkOptions
+        {
+            Ephemeral = true,
+            Purpose = ThreadForkPurpose.PromptSuggestion,
+            ForkPoint = new ThreadForkPoint { TurnId = "turn_003", Position = "after" }
+        });
+
+        var copied = fork.Turns[0].Items[1].AsToolCall!.Arguments!;
+        Assert.Equal("original", copied["path"]!.GetValue<string>());
+        copied["path"] = "changed";
+        Assert.Equal("original", arguments["path"]!.GetValue<string>());
+        Assert.Equal(text, fork.Turns[1].Items[1].AsAgentMessage!.Text);
+        Assert.Equal("end", fork.Turns[2].Items[1].AsAgentMessage!.Text);
     }
 
     [Theory]

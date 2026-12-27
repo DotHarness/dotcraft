@@ -331,7 +331,11 @@ public sealed partial class SessionService
             string sourceThreadId,
             DateTimeOffset now)
         {
-            var cloned = DeepCloneTurns(source.Turns);
+            var cloned = ForkTurnCloner.Clone(source.Turns);
+            // A running source Turn can be mid-append, which serializes its newest item slot as null.
+            foreach (var turn in cloned)
+                turn.Items.RemoveAll(static item => item is null);
+
             var activeTurnId = cloned.LastOrDefault(IsActiveTurn)?.Id;
             var selected = forkPoint is null ? cloned : SelectForkTurnPrefix(cloned, forkPoint, now);
             var completedActiveItems = selected.LastOrDefault(IsActiveTurn)?.Items
@@ -436,16 +440,6 @@ public sealed partial class SessionService
                     SourceThreadId = sourceThreadId
                 }
             };
-        }
-
-        private static List<SessionTurn> DeepCloneTurns(IReadOnlyList<SessionTurn> turns)
-        {
-            var json = JsonSerializer.Serialize(turns, SessionJsonOptions.Default);
-            var cloned = JsonSerializer.Deserialize<List<SessionTurn>>(json, SessionJsonOptions.Default) ?? [];
-            // A running source Turn can be mid-append, which serializes its newest item slot as null.
-            foreach (var turn in cloned)
-                turn.Items.RemoveAll(static item => item is null);
-            return cloned;
         }
 
         private static List<SessionTurn> SelectForkTurnPrefix(
