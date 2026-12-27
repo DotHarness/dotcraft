@@ -127,6 +127,23 @@ public sealed class ModelRequestHistorySanitizerTests
     }
 
     [Fact]
+    public void Sanitize_ReordersResultsWithinEachCallGroupWithoutReusingEarlierResults()
+    {
+        static ChatMessage Calls() => new(ChatRole.Assistant,
+            [new FunctionCallContent("a", "lookup"), new FunctionCallContent("b", "lookup")]);
+
+        var paired = new ChatMessage(ChatRole.Tool,
+            [new FunctionResultContent("a", "first"), new FunctionResultContent("b", "second")]);
+        var reversed = new ChatMessage(ChatRole.Tool,
+            [new FunctionResultContent("b", "fourth"), new FunctionResultContent("a", "third")]);
+
+        var repaired = ModelRequestHistorySanitizer.Sanitize([Calls(), paired, Calls(), reversed]);
+
+        Assert.Same(paired, repaired[1]);
+        Assert.Equal(["third", "fourth"], repaired[3].Contents.Cast<FunctionResultContent>().Select(r => r.Result));
+    }
+
+    [Fact]
     public void Sanitize_WhenHistoryAlreadyPaired_ReturnsOriginalList()
     {
         var messages = new List<ChatMessage>

@@ -20,49 +20,50 @@ public static class ModelRequestHistorySanitizer
     {
         if (target is not null)
             messages = ProviderMessageProjection.Project(messages, target);
-        if (messages.Count == 0)
-            return messages;
 
         List<ChatMessage>? repaired = null;
-        List<FunctionCallContent>? pendingCalls = null;
-
+        List<FunctionCallContent>? calls = null;
+        Dictionary<string, FunctionResultContent>? results = null;
         for (var i = 0; i < messages.Count; i++)
         {
             var message = messages[i];
-            if (pendingCalls is { Count: > 0 })
+            repaired?.Add(message);
+            if (message.Role != ChatRole.Assistant)
+                continue;
+
+            calls?.Clear();
+            var contents = message.Contents;
+            for (var j = 0; j < contents.Count; j++)
             {
-                if (message.Role == ChatRole.Tool)
-                {
-                    var toolMessages = new List<ChatMessage>();
-                    var blockStart = i;
-                    while (i < messages.Count && messages[i].Role == ChatRole.Tool)
-                    {
-                        toolMessages.Add(messages[i]);
-                        i++;
-                    }
+                if (contents[j] is FunctionCallContent { CallId.Length: > 0 } call)
+                    (calls ??= []).Add(call);
+            }
+            if (calls is not { Count: > 0 })
+                continue;
 
-                    i--;
-                    var repairedTool = RepairToolMessages(toolMessages, pendingCalls, out var changedTool);
-                    if (changedTool)
-                        repaired ??= CopyPrefix(messages, blockStart);
-                    repaired?.Add(repairedTool);
-                    pendingCalls = null;
-                    continue;
-                }
+            var start = i + 1;
+            while (i + 1 < messages.Count && messages[i + 1].Role == ChatRole.Tool)
+                i++;
 
-                repaired ??= CopyPrefix(messages, i);
-                repaired.Add(CreateSyntheticToolMessage(pendingCalls));
-                pendingCalls = null;
+            if (i < start)
+            {
+                repaired ??= CopyPrefix(messages, start);
+                repaired.Add(CreateSyntheticToolMessage(calls));
+                continue;
             }
 
-            repaired?.Add(message);
-            pendingCalls = CollectFunctionCalls(message);
-        }
+            var first = messages[start];
+            if (i == start && calls.Count == 1
+                && first.Contents is [FunctionResultContent result] && result.CallId == calls[0].CallId)
+            {
+                repaired?.Add(first);
+                continue;
+            }
 
-        if (pendingCalls is { Count: > 0 })
-        {
-            repaired ??= CopyPrefix(messages, messages.Count);
-            repaired.Add(CreateSyntheticToolMessage(pendingCalls));
+            var tool = RepairToolMessages(messages, start, i, calls, results ??= new(StringComparer.Ordinal));
+            if (!ReferenceEquals(tool, first))
+                repaired ??= CopyPrefix(messages, start);
+            repaired?.Add(tool);
         }
 
         return repaired ?? messages;
@@ -76,87 +77,35 @@ public static class ModelRequestHistorySanitizer
         return result;
     }
 
-    private static List<FunctionCallContent>? CollectFunctionCalls(ChatMessage message)
-    {
-        if (message.Role != ChatRole.Assistant)
-            return null;
-
-        List<FunctionCallContent>? calls = null;
-        foreach (var content in message.Contents)
-        {
-            if (content is FunctionCallContent { CallId: { Length: > 0 } } call)
-                (calls ??= []).Add(call);
-        }
-
-        return calls;
-    }
-
     private static ChatMessage RepairToolMessages(
         IReadOnlyList<ChatMessage> messages,
-        IReadOnlyList<FunctionCallContent> pendingCalls,
-        out bool changed)
+        int start,
+        int end,
+        List<FunctionCallContent> calls,
+        Dictionary<string, FunctionResultContent> results)
     {
-        changed = messages.Count != 1;
-        var existingResults = new Dictionary<string, FunctionResultContent>(StringComparer.Ordinal);
-        var originalResults = new List<FunctionResultContent>();
-        var pendingCallIds = pendingCalls
-            .Select(static call => call.CallId)
-            .ToHashSet(StringComparer.Ordinal);
-
-        foreach (var message in messages)
+        results.Clear();
+        var first = messages[start];
+        var paired = start == end && first.Contents.Count == calls.Count;
+        for (var i = start; i <= end; i++)
         {
-            foreach (var content in message.Contents)
+            var contents = messages[i].Contents;
+            for (var j = 0; j < contents.Count; j++)
             {
-                if (content is FunctionResultContent { CallId: { Length: > 0 } } result)
-                {
-                    originalResults.Add(result);
-                    if (pendingCallIds.Contains(result.CallId) && !existingResults.ContainsKey(result.CallId))
-                    {
-                        existingResults.Add(result.CallId, result);
-                        continue;
-                    }
-                }
-
-                changed = true;
+                if (contents[j] is not FunctionResultContent { CallId.Length: > 0 } result
+                    || !results.TryAdd(result.CallId, result)
+                    || (paired && result.CallId != calls[j].CallId))
+                    paired = false;
             }
         }
 
-        var contents = new List<AIContent>(pendingCalls.Count);
-        foreach (var call in pendingCalls)
-        {
-            if (existingResults.TryGetValue(call.CallId, out var result))
-            {
-                contents.Add(result);
-                continue;
-            }
+        if (paired)
+            return first;
 
-            contents.Add(CreateSyntheticResult(call.CallId));
-            changed = true;
-        }
-
-        if (!changed)
-        {
-            if (originalResults.Count == contents.Count)
-            {
-                for (var i = 0; i < contents.Count; i++)
-                {
-                    if (!ReferenceEquals(originalResults[i], contents[i]))
-                    {
-                        changed = true;
-                        break;
-                    }
-                }
-            }
-            else
-            {
-                changed = true;
-            }
-        }
-
-        if (!changed)
-            return messages[0];
-
-        return CloneWithContents(messages[0], contents);
+        var repaired = new List<AIContent>(calls.Count);
+        foreach (var call in calls)
+            repaired.Add(results.TryGetValue(call.CallId, out var result) ? result : CreateSyntheticResult(call.CallId));
+        return CloneWithContents(first, repaired);
     }
 
     internal static ChatMessage CreateSyntheticToolMessage(IEnumerable<FunctionCallContent> calls) =>

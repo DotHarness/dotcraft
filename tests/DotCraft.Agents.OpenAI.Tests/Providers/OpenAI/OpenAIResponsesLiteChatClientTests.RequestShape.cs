@@ -65,6 +65,32 @@ public sealed partial class OpenAIResponsesLiteChatClientTests
     }
 
     [Fact]
+    public void LiteWireBody_PreservesExactInputBytesAcrossLongStrings()
+    {
+        var text = new string('a', 2047) + "😀\n\"中文\" \\ <&>+/";
+        var image = "data:image/png;base64," + new string('+', 96 * 1024) + "/w==";
+        var content = new JsonArray
+        {
+            new JsonObject { ["type"] = "input_text", ["text"] = text },
+            JsonSerializer.SerializeToNode(new { type = "input_text", text = new string('x', 8191) + "😀\n" }),
+            JsonSerializer.SerializeToNode(new { type = "input_text", text = image + "\n" }),
+            JsonNode.Parse($$"""{"type":"input_image","image_url":"{{image}}"}""")
+        };
+        var input = new JsonArray(new JsonObject
+        {
+            ["id"] = "msg_first", ["type"] = "message", ["role"] = "user", ["content"] = content
+        });
+        var expected = JsonSerializer.SerializeToUtf8Bytes(input, ResponsesToolSearchMapper.WireJsonOptions);
+
+        using var client = new TestChatClient();
+        var request = OpenAIResponsesLiteRequestMapper.CreateResponseRequest(
+            "gpt-test", [], null, input, null, client, "install-1", supportsFreeformTools: true);
+
+        using var document = JsonDocument.Parse(request.WireBody);
+        Assert.Equal(expected, Encoding.UTF8.GetBytes(document.RootElement.GetProperty("input").GetRawText()));
+    }
+
+    [Fact]
     public void LiteWireBody_UsesTheLastDuplicateInput()
     {
         var body = OpenAIResponsesLiteRequestMapper.BuildWireBody(BinaryData.FromString(
