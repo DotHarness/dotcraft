@@ -4851,6 +4851,7 @@ export const MESSAGES_KO = {
   'viewer.browser.reload': '새로고침',
   'viewer.browser.stop': '로딩 중지',
   'viewer.browser.openExternal': '시스템 브라우저에서 열기',
+  'viewer.browser.viewSource': '소스 보기',
   'viewer.browser.urlPlaceholder': 'URL을 입력하세요',
   'viewer.browser.loading': '로드 중...',
   'viewer.browser.crashed': '이 탭이 다운되었습니다.',

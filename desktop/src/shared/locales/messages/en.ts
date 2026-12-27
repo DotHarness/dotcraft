@@ -4519,6 +4519,7 @@ export const MESSAGES_EN = {
   'viewer.browser.reload': 'Reload',
   'viewer.browser.stop': 'Stop loading',
   'viewer.browser.openExternal': 'Open in system browser',
+  'viewer.browser.viewSource': 'View source',
   'viewer.browser.urlPlaceholder': 'Enter URL',
   'viewer.browser.loading': 'Loading...',
   'viewer.browser.crashed': 'This tab crashed.',

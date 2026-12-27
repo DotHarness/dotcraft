@@ -175,7 +175,10 @@ export function registerWorkspaceFileHandlers(context: WindowIpcContext): void {
 
   handleSafe(
     'workspace:viewer:authorize-file',
-    async (_event, params: { absolutePath: string; workspacePath: string }): Promise<{ absolutePath: string }> => {
+    async (
+      _event,
+      params: { absolutePath: string; workspacePath: string; preview?: boolean }
+    ): Promise<{ absolutePath: string }> => {
       const remote = remoteFiles()
       if (remote) return { absolutePath: await remote.requireFile(params.absolutePath) }
       if (!workspacePath) {
@@ -185,7 +188,9 @@ export function registerWorkspaceFileHandlers(context: WindowIpcContext): void {
           !sameWorkspaceProjectKey(params.workspacePath, getViewerWorkspaceRoot(owner.webContents.id))) {
         throw new Error('Viewer workspace changed.')
       }
-      const absolutePath = await authorizeViewerFile(params.absolutePath, owner.webContents.id)
+      const absolutePath = await authorizeViewerFile(params.absolutePath, owner.webContents.id, {
+        grantPreviewDir: params.preview === true
+      })
       return { absolutePath }
     }
   )
@@ -204,10 +209,9 @@ export function registerWorkspaceFileHandlers(context: WindowIpcContext): void {
       if (!workspacePath) {
         throw new Error(translate(mainLocale(callbacks), 'ipc.noWorkspaceOpen'))
       }
-      const { resolved } = assertPathWithinViewerRoots(
+      const resolved = await resolveViewerFileForAccess(
         params.absolutePath,
         workspacePath,
-        mainLocale(callbacks),
         owner.webContents.id
       )
       return { url: buildViewerUrl(resolved) }

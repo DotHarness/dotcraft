@@ -1,7 +1,8 @@
 import { useContext, useMemo, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react'
 import { Copy, Link2, Mail } from 'lucide-react'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
-import { openConversationLink } from '../../utils/conversationDeepLink'
+import { openConversationLink, openFileViewer } from '../../utils/conversationDeepLink'
+import { isHtmlFilePath } from '../../utils/viewerUrlAddress'
 import { basename } from '../../utils/path'
 import { referenceLocation } from '../../utils/referencePaths'
 import { copyLinkText, isWebUrl, linkClickDestination, openWebLink, shortenUrlForDisplay } from '../../utils/webLinks'
@@ -85,6 +86,7 @@ export function InlineReferenceLink({
       threadId: activeThreadId,
       forceNew: event.ctrlKey || event.metaKey || event.button === 1,
       destination: files?.webDestination ?? linkClickDestination(event),
+      remoteWorkspace: remoteWorkspaceActive,
       openFile: files?.open,
       t
     })
@@ -204,6 +206,19 @@ export function InlineReferenceLink({
           position={contextMenu.position}
           targetPath={contextMenu.targetPath}
           location={contextMenu.location}
+          onViewSource={
+            !remoteWorkspaceActive && !files?.open && !contextMenu.location && isHtmlFilePath(contextMenu.targetPath) && activeThreadId && workspacePath
+              ? () => {
+                  void openFileViewer({
+                    threadId: activeThreadId,
+                    workspacePath,
+                    absolutePath: contextMenu.targetPath,
+                    forceNew: false,
+                    t
+                  })
+                }
+              : undefined
+          }
           onClose={() => setContextMenu(null)}
         />
       ))}

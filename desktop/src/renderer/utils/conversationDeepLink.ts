@@ -1,9 +1,13 @@
+import { SYSTEM_DEFAULT_TARGET_ID } from '../../shared/openTargets'
 import { resolveConversationLink, type LinkRejectReason } from '../../shared/viewer/linkResolver'
 import type { FileNavigationHint } from '../../shared/viewer/types'
+import { useConversationStore } from '../stores/conversationStore'
+import { useLinkPreferencesStore } from '../stores/linkPreferencesStore'
 import { useThreadStore } from '../stores/threadStore'
 import { addToast } from '../stores/toastStore'
 import { useDetailPanelStore, type FileReveal } from '../stores/detailPanelStore'
 import { containingRoot, relativeToRoot, viewerRootsFor } from './viewerRoots'
+import { isHtmlFilePath } from './viewerUrlAddress'
 import { openWebLink, type WebLinkDestination } from './webLinks'
 import { prepareFileViewer } from './fileViewer'
 
@@ -90,9 +94,77 @@ interface OpenConversationLinkParams {
   threadId: string
   forceNew?: boolean
   destination?: WebLinkDestination
+  remoteWorkspace?: boolean
   sourceContextDir?: string
   openFile?: (file: { absolutePath: string; hint?: FileNavigationHint }) => void
   t: Translator
+}
+
+function appendHintToViewerUrl(baseUrl: string, hint?: FileNavigationHint): string {
+  if (!hint?.query && !hint?.fragment) return baseUrl
+  const parsed = new URL(baseUrl)
+  if (hint.query) parsed.search = `?${hint.query}`
+  if (hint.fragment) parsed.hash = `#${hint.fragment}`
+  return parsed.toString()
+}
+
+async function openLocalHtmlLink(params: {
+  threadId: string
+  workspacePath: string
+  absolutePath: string
+  hint?: FileNavigationHint
+  destination: WebLinkDestination
+  t: Translator
+}): Promise<boolean> {
+  const preferSystem = params.destination === 'systemBrowser'
+    || (params.destination === 'preferred' && useLinkPreferencesStore.getState().preferences.local === 'systemBrowser')
+  if (preferSystem) {
+    try {
+      await window.api.shell.openInTarget({ targetId: SYSTEM_DEFAULT_TARGET_ID, path: params.absolutePath })
+      return true
+    } catch {
+      addToast(params.t('conversation.deepLink.rejectUnreadable'), 'warning')
+      return false
+    }
+  }
+
+  try {
+    const panel = useDetailPanelStore.getState().getCurrentPanel()
+    const authorizeRoot = panel.browserWorkspacePath || params.workspacePath
+    const authorized = await window.api.workspace.viewer.authorizeFile({
+      absolutePath: params.absolutePath,
+      workspacePath: authorizeRoot,
+      preview: true
+    })
+    const { url: baseUrl } = await window.api.workspace.viewer.toViewerUrl({ absolutePath: authorized.absolutePath })
+    const current = useDetailPanelStore.getState().getCurrentPanel()
+    if (current.scope.projectKey !== panel.scope.projectKey || current.scope.threadId !== panel.scope.threadId) return true
+    const url = appendHintToViewerUrl(baseUrl, params.hint)
+    const { activeThread, threadList } = useThreadStore.getState()
+    const thread = activeThread?.id === params.threadId
+      ? activeThread
+      : threadList.find((candidate) => candidate.id === params.threadId)
+    const worktreeSourcePath = thread?.worktree
+      ? (activeThread?.id === params.threadId ? activeThread.configuration?.cwd : undefined) ?? thread.worktree.sourceWorkspacePath
+      : undefined
+    const label = deriveRelativePathForViewer(
+      authorized.absolutePath, params.workspacePath, thread?.workspacePath, worktreeSourcePath
+    )
+    const viewerStore = useDetailPanelStore.getState()
+    const forceNewTab = params.destination === 'newBrowserTab'
+    const focused = forceNewTab ? null : viewerStore.focusBrowserTabByUrl({ threadId: params.threadId, url })
+    const tabId = focused ?? viewerStore.openBrowser({
+      threadId: params.threadId,
+      initialUrl: url,
+      initialLabel: label
+    })
+    viewerStore.setActiveViewerTab(tabId)
+    viewerStore.setDetailPanelVisible(true)
+    return true
+  } catch {
+    addToast(params.t('conversation.deepLink.rejectUnreadable'), 'warning')
+    return false
+  }
 }
 
 export async function openConversationLink(params: OpenConversationLinkParams): Promise<boolean> {
@@ -122,6 +194,17 @@ export async function openConversationLink(params: OpenConversationLinkParams): 
     if (params.openFile) {
       params.openFile({ absolutePath: resolution.absolutePath, hint: resolution.hint })
       return true
+    }
+    const isRemote = params.remoteWorkspace ?? useConversationStore.getState().remoteWorkspaceActive
+    if (!isRemote && resolution.hint?.line === undefined && isHtmlFilePath(resolution.absolutePath)) {
+      return openLocalHtmlLink({
+        threadId: params.threadId,
+        workspacePath: params.workspacePath,
+        absolutePath: resolution.absolutePath,
+        hint: resolution.hint,
+        destination: params.destination ?? (forceNew ? 'newBrowserTab' : 'preferred'),
+        t: params.t
+      })
     }
     return openFileViewer({
       threadId: params.threadId,

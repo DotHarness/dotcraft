@@ -1,4 +1,5 @@
 import type { ViewerTab, FileViewerTab, TerminalViewerTab, FileNavigationHint, FileRevealRequest } from '../../shared/viewer/types'
+import { viewerUrlToLocalPath } from '../utils/viewerUrlAddress'
 
 export function computeLabels(tabs: ViewerTab[]): ViewerTab[] {
   if (tabs.length === 0) return tabs
@@ -98,6 +99,11 @@ function browserDefaultLabel(tab: ViewerTab): string {
   if (tab.title?.trim()) return tab.title.trim()
   const url = tab.currentUrl.trim()
   if (!url) return 'New Tab'
+  const localPath = viewerUrlToLocalPath(url)
+  if (localPath) {
+    const parts = localPath.replace(/\\/g, '/').split('/').filter(Boolean)
+    return parts[parts.length - 1] || localPath
+  }
   try {
     const parsed = new URL(url)
     return parsed.host || 'New Tab'

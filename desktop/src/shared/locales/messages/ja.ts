@@ -4851,6 +4851,7 @@ export const MESSAGES_JA = {
   'viewer.browser.reload': 'リロード',
   'viewer.browser.stop': 'ロードを停止する',
   'viewer.browser.openExternal': 'システムブラウザで開く',
+  'viewer.browser.viewSource': 'ソースを表示',
   'viewer.browser.urlPlaceholder': 'URLを入力してください',
   'viewer.browser.loading': '読み込み中...',
   'viewer.browser.crashed': 'このタブはクラッシュしました。',

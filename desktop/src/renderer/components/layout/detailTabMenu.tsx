@@ -1,9 +1,11 @@
-import { Copy, CopyPlus, ExternalLink, FolderOpen, Link, Plus, RotateCw, X } from 'lucide-react'
+import { Code2, Copy, CopyPlus, ExternalLink, FolderOpen, Link, Plus, RotateCw, X } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { addToast } from '../../stores/toastStore'
 import type { BrowserViewerTab, FileViewerTab } from '../../../shared/viewer/types'
+import { openFileViewer } from '../../utils/conversationDeepLink'
 import { openBrowserTab } from '../../utils/detailTabActions'
+import { viewerUrlToLocalPath } from '../../utils/viewerUrlAddress'
 import type { ContextMenuEntry } from '../ui/ContextMenu'
 import {
   currentDetailTabOrder,
@@ -28,8 +30,9 @@ async function copyText(text: string, t: Translate): Promise<void> {
   }
 }
 
-function browserItems(tab: BrowserViewerTab, t: Translate): ContextMenuEntry[] {
+function browserItems(tab: BrowserViewerTab, remote: boolean, t: Translate): ContextMenuEntry[] {
   const url = loadedPageUrl(tab)
+  const localPath = url ? null : viewerUrlToLocalPath(tab.currentUrl)
   const items: ContextMenuEntry[] = [
     {
       label: t('detailPanel.tabMenu.newTabRight'),
@@ -51,13 +54,34 @@ function browserItems(tab: BrowserViewerTab, t: Translate): ContextMenuEntry[] {
       })
     }
   ]
-  if (url) {
+  if (localPath) {
+    const store = useDetailPanelStore.getState()
+    const threadId = store.currentThreadId
+    const workspacePath = store.currentWorkspacePath
+    if (threadId && workspacePath) {
+      items.push({
+        label: t('viewer.browser.viewSource'),
+        icon: <Code2 size={14} aria-hidden />,
+        onClick: () => {
+          void openFileViewer({ threadId, workspacePath, absolutePath: localPath, forceNew: false, t })
+        }
+      })
+    }
+    items.push({ label: t('viewer.copyPath'), icon: <Copy size={14} aria-hidden />, onClick: () => { void copyText(localPath, t) } })
+    if (!remote) {
+      items.push({
+        label: t('viewer.browser.openExternal'),
+        icon: <ExternalLink size={14} aria-hidden />,
+        onClick: () => { void window.api.workspace.viewer.browser.openExternal({ tabId: tab.id }) }
+      })
+    }
+  } else if (url) {
     items.push(
       { label: t('detailPanel.tabMenu.copyUrl'), icon: <Link size={14} aria-hidden />, onClick: () => { void copyText(url, t) } },
       {
         label: t('viewer.browser.openExternal'),
         icon: <ExternalLink size={14} aria-hidden />,
-        onClick: () => { void window.api.shell.openExternal(url) }
+        onClick: () => { void window.api.workspace.viewer.browser.openExternal({ tabId: tab.id }) }
       }
     )
   }
@@ -92,7 +116,7 @@ export function useDetailTabMenuItems(
       ? viewer.getThreadState(viewer.currentThreadId ?? '').tabs.find((item) => item.id === ref.id)
       : undefined
     const leading = tab?.kind === 'browser'
-      ? browserItems(tab, t)
+      ? browserItems(tab, remoteWorkspace, t)
       : tab?.kind === 'file'
         ? fileItems(tab, remoteWorkspace, t)
         : []

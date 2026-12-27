@@ -4851,6 +4851,7 @@ export const MESSAGES_DE = {
   'viewer.browser.reload': 'Neu laden',
   'viewer.browser.stop': 'Hören Sie auf zu laden',
   'viewer.browser.openExternal': 'Im Systembrowser öffnen',
+  'viewer.browser.viewSource': 'Quelltext anzeigen',
   'viewer.browser.urlPlaceholder': 'Geben Sie die URL ein',
   'viewer.browser.loading': 'Laden...',
   'viewer.browser.crashed': 'Dieser Tab ist abgestürzt.',

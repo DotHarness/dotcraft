@@ -10,6 +10,7 @@ import { BrowserFeedbackControls, BrowserFindBar } from './BrowserFeedbackContro
 import { BrowserPageFeedback } from './BrowserPageFeedback'
 import { BrowserToolbar } from './BrowserToolbar'
 import { useBrowserFeedback } from './useBrowserFeedback'
+import { formatBrowserAddress } from '../../../utils/viewerUrlAddress'
 import { BrowserServerLogs, BrowserServerState } from './BrowserDevServerPanels'
 import { BrowserServersMenu } from './BrowserServersMenu'
 import { useBrowserDevServer } from './useBrowserDevServer'
@@ -218,7 +219,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
   return (
     <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
       <BrowserToolbar
-        url={isBlank ? '' : currentUrl}
+        url={isBlank ? '' : formatBrowserAddress(currentUrl)}
         loading={loading}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
@@ -226,7 +227,10 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
         onForward={() => window.api.workspace.viewer.browser.forward({ tabId })}
         onReload={() => window.api.workspace.viewer.browser.reload({ tabId })}
         onStop={() => window.api.workspace.viewer.browser.stop({ tabId })}
-        onNavigate={(url) => { void window.api.workspace.viewer.browser.navigate({ tabId, url }) }}
+        onNavigate={(url) => {
+          const target = !isBlank && url.trim() === formatBrowserAddress(currentUrl) ? currentUrl : url
+          void window.api.workspace.viewer.browser.navigate({ tabId, url: target })
+        }}
         onOpenExternal={() => window.api.workspace.viewer.browser.openExternal({ tabId })}
         onAddressDismiss={() => { if (pageVisible) void window.api.workspace.viewer.browser.setActive({ tabId }) }}
         annotate={<BrowserPageFeedback tabId={tabId} threadId={place ? place.draftKey : currentThreadId} body={bodyRef} disabled={isBlank} run={feedback.run} />}

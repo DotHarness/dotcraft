@@ -117,7 +117,9 @@ async function handleViewerFileRequestWithContext(request: Request, context?: Wi
       if (!allowed) return new Response(null, { status: 403 })
     } else {
       const insideWorkspace = await isPathInsideContextRoots(absPath, context)
-      const resolved = insideWorkspace ? absPath : await resolveAuthorizedExternalFile(absPath, context)
+      const resolved = insideWorkspace
+        ? absPath
+        : (await resolveAuthorizedExternalFile(absPath, context) ?? await resolveAuthorizedPreviewFile(absPath, context))
       if (!resolved) return new Response(null, { status: 403 })
       filePath = resolved
     }
@@ -287,7 +289,13 @@ export async function isPathInsideWorkspace(targetPath: string, workspaceRoot: s
   }
 }
 
-export async function authorizeViewerFile(absolutePath: string, ownerId: number): Promise<string> {
+const PREVIEW_HTML_EXT_RE = /.html?$/i
+
+export async function authorizeViewerFile(
+  absolutePath: string,
+  ownerId: number,
+  options?: { grantPreviewDir?: boolean }
+): Promise<string> {
   const context = requireWindowFileAccess(ownerId)
   const root = context.getWorkspaceRoot()
   const epoch = context.authorizationEpoch
@@ -302,6 +310,9 @@ export async function authorizeViewerFile(absolutePath: string, ownerId: number)
   }
   if (!isCurrentWindowFileAccess(context, root, epoch)) throw new Error('Viewer workspace changed.')
   context.authorizedExternalFiles.add(resolved)
+  if (options?.grantPreviewDir && PREVIEW_HTML_EXT_RE.test(resolved)) {
+    context.authorizedPreviewDirs.add(path.dirname(resolved))
+  }
   return resolved
 }
 
@@ -309,6 +320,20 @@ async function resolveAuthorizedExternalFile(absolutePath: string, context: Wind
   try {
     const resolved = await fs.realpath(path.resolve(absolutePath))
     return context.authorizedExternalFiles.has(resolved) ? resolved : null
+  } catch {
+    return null
+  }
+}
+
+async function resolveAuthorizedPreviewFile(absolutePath: string, context: WindowFileAccess): Promise<string | null> {
+  if (context.authorizedPreviewDirs.size === 0) return null
+  try {
+    const resolved = await fs.realpath(path.resolve(absolutePath))
+    for (const dir of context.authorizedPreviewDirs) {
+      const rel = path.relative(dir, resolved)
+      if (rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel))) return resolved
+    }
+    return null
   } catch {
     return null
   }

@@ -14,6 +14,7 @@ export interface WindowFileAccess extends WindowFileAccessOptions {
   getWorkspaceRoots(workspaceIdentity: string): readonly string[]
   readonly ownerId: number
   readonly authorizedExternalFiles: Set<string>
+  readonly authorizedPreviewDirs: Set<string>
   authorizationEpoch: number
 }
 
@@ -23,6 +24,7 @@ interface WindowRegistration {
   foreground?: WindowFileAccess
   scopes: Map<string, WindowFileAccess>
   grants: Map<string, Set<string>>
+  previewDirGrants: Map<string, Set<string>>
   sessions: Set<Electron.Session>
 }
 
@@ -37,7 +39,7 @@ const sessions = new WeakMap<Electron.Session, SessionBinding>()
 export function registerWindowFileAccess(ownerId: number, options: WindowFileAccessOptions): () => void {
   if (windows.has(ownerId)) throw new Error('Window file access is already registered.')
   const registration: WindowRegistration = {
-    ownerId, options, scopes: new Map(), grants: new Map(), sessions: new Set()
+    ownerId, options, scopes: new Map(), grants: new Map(), previewDirGrants: new Map(), sessions: new Set()
   }
   windows.set(ownerId, registration)
   return () => {
@@ -53,6 +55,8 @@ function createContext(registration: WindowRegistration, root: string, scoped: b
   const key = normalizeWorkspaceProjectKey(root)
   let grants = registration.grants.get(key)
   if (!grants) registration.grants.set(key, grants = new Set())
+  let previewDirGrants = registration.previewDirGrants.get(key)
+  if (!previewDirGrants) registration.previewDirGrants.set(key, previewDirGrants = new Set())
   const chatRoots = scoped ? [...registration.options.getChatFolderRoots?.(root) ?? []] : []
   return {
     ownerId: registration.ownerId,
@@ -62,6 +66,7 @@ function createContext(registration: WindowRegistration, root: string, scoped: b
     getRemoteFiles: scoped ? () => null : () => registration.options.getRemoteFiles?.() ?? null,
     getReplyImageConnection: scoped ? undefined : registration.options.getReplyImageConnection,
     authorizedExternalFiles: grants,
+    authorizedPreviewDirs: previewDirGrants,
     authorizationEpoch: 0
   }
 }
@@ -141,6 +146,7 @@ export function revokeWindowFileAccess(ownerId: number): void {
   const context = getWindowFileAccess(ownerId)
   if (!registration || !context) return
   context.authorizedExternalFiles.clear()
+  context.authorizedPreviewDirs.clear()
   context.authorizationEpoch++
   const scoped = registration.scopes.get(normalizeWorkspaceProjectKey(context.getWorkspaceRoot()))
   if (scoped) scoped.authorizationEpoch++
@@ -152,4 +158,5 @@ export function revokeAllWindowFileAccess(ownerId: number): void {
   if (registration.foreground) registration.foreground.authorizationEpoch++
   for (const context of registration.scopes.values()) context.authorizationEpoch++
   for (const grants of registration.grants.values()) grants.clear()
+  for (const dirs of registration.previewDirGrants.values()) dirs.clear()
 }

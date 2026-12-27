@@ -1,5 +1,5 @@
 import { SYSTEM_DEFAULT_TARGET_ID, type OpenTargetLocation } from '../../../shared/openTargets'
-import { Copy, ExternalLink, FolderOpen, MessageSquarePlus } from 'lucide-react'
+import { Code2, Copy, ExternalLink, FolderOpen, MessageSquarePlus } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { addToast } from '../../stores/toastStore'
 import { useComposerFileReferenceStore } from '../../stores/composerFileReferenceStore'
@@ -18,6 +18,7 @@ interface ReferencePathContextMenuProps {
   targetPath: string
   location?: OpenTargetLocation | null
   directory?: boolean
+  onViewSource?: () => void
   onClose: () => void
 }
 
@@ -28,6 +29,7 @@ export function ReferencePathContextMenu({
   targetPath,
   location = null,
   directory = false,
+  onViewSource,
   onClose
 }: ReferencePathContextMenuProps): JSX.Element {
   const t = useT()
@@ -90,7 +92,16 @@ export function ReferencePathContextMenu({
     }
   ]
 
+  const sourceEntries: ContextMenuEntry[] = onViewSource
+    ? [{
+        label: t('viewer.browser.viewSource'),
+        icon: <Code2 size={16} />,
+        onClick: onViewSource
+      }, { type: 'separator' } as const]
+    : []
+
   const items: ContextMenuEntry[] = [
+    ...sourceEntries,
     ...(remote ? [] : [...openEntries, { type: 'separator' } as const]),
     {
       label: t('conversation.reference.copyPath'),

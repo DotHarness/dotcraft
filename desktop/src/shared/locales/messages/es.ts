@@ -4852,6 +4852,7 @@ export const MESSAGES_ES = {
   'viewer.browser.reload': 'recargar',
   'viewer.browser.stop': 'dejar de cargar',
   'viewer.browser.openExternal': 'Abrir en el navegador del sistema',
+  'viewer.browser.viewSource': 'Ver código fuente',
   'viewer.browser.urlPlaceholder': 'Ingrese la URL',
   'viewer.browser.loading': 'Cargando...',
   'viewer.browser.crashed': 'Esta pestaña falló.',

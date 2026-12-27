@@ -4852,6 +4852,7 @@ export const MESSAGES_FR = {
   'viewer.browser.reload': 'Recharger',
   'viewer.browser.stop': 'Arrêter le chargement',
   'viewer.browser.openExternal': 'Ouvrir dans le navigateur système',
+  'viewer.browser.viewSource': 'Afficher le code source',
   'viewer.browser.urlPlaceholder': 'Entrez l\'URL',
   'viewer.browser.loading': 'Chargement...',
   'viewer.browser.crashed': 'Cet onglet est tombé en panne.',

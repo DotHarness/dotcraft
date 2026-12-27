@@ -4389,6 +4389,7 @@ export const MESSAGES_ZH_HANS = {
   'viewer.browser.reload': '重新加载',
   'viewer.browser.stop': '停止加载',
   'viewer.browser.openExternal': '在系统浏览器中打开',
+  'viewer.browser.viewSource': '查看源码',
   'viewer.browser.urlPlaceholder': '输入 URL',
   'viewer.browser.loading': '加载中...',
   'viewer.browser.crashed': '此标签页已崩溃。',

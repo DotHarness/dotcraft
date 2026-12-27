@@ -1280,7 +1280,7 @@ const api = {
         }
       },
 
-      authorizeFile(params: { absolutePath: string; workspacePath: string }): Promise<{ absolutePath: string }> {
+      authorizeFile(params: { absolutePath: string; workspacePath: string; preview?: boolean }): Promise<{ absolutePath: string }> {
         return ipcRenderer.invoke('workspace:viewer:authorize-file', params)
       },
 

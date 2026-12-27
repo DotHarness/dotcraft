@@ -134,6 +134,30 @@ describe('handleViewerFileRequest external authorization', () => {
     expect(await status(file)).toBe(403)
     expect(netFetchMock).toHaveBeenCalledTimes(2)
   })
+
+  it('grants read-only sibling asset preview only when authorizing an external HTML page for preview', async () => {
+    const root = createTempDir()
+    const externalRoot = createTempDir()
+    const html = join(externalRoot, 'report.html')
+    const css = join(externalRoot, 'style.css')
+    const parentSecret = join(createTempDir(), 'secret.txt')
+    writeFileSync(html, '<html></html>')
+    writeFileSync(css, 'body {}')
+    writeFileSync(parentSecret, 'secret')
+    setViewerWorkspaceRoot(root)
+    const status = async (path: string) => (await handleViewerFileRequest(new Request(buildViewerUrl(path)))).status
+
+    await authorizeViewerFile(html, OWNER)
+    expect(await status(html)).toBe(200)
+    expect(await status(css)).toBe(403)
+
+    await authorizeViewerFile(html, OWNER, { grantPreviewDir: true })
+    expect(await status(css)).toBe(200)
+    expect(await status(parentSecret)).toBe(403)
+
+    setViewerWorkspaceRoot(createTempDir())
+    expect(await status(css)).toBe(403)
+  })
 })
 
 describe('inline workspace images', () => {
