@@ -351,7 +351,7 @@ internal sealed class ModelServiceProxy(
     {
         var caller = await access.AuthenticateAsync(context, context.RequestAborted).ConfigureAwait(false);
         if (caller is null)
-            await ErrorAsync(context, 401, "client_unauthorized", "The model service client credential is invalid.");
+            await ErrorAsync(context, 401, ModelServiceErrorCodes.ClientUnauthorized, "The model service client credential is invalid.");
         return caller;
     }
 

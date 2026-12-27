@@ -4,6 +4,7 @@ import { useT } from '../../../../contexts/LocaleContext'
 import { useConfigSetting } from '../../../../stores/configStore'
 import { Button } from '../../../ui/Button'
 import { ProviderMark } from '../../../ui/ProviderMark'
+import { ProviderName } from '../../../ui/ProviderName'
 import type { ProviderInfoWire } from '../../providerInfo'
 import { SettingsGroup, SettingsRow } from '../../SettingsGroup'
 import { SegmentedControl } from '../../ui/SegmentedControl'
@@ -97,7 +98,7 @@ export function WebSearchSettingsGroup({
     },
     ...candidates.map((item) => ({
       value: item.id,
-      label: item.displayName,
+      label: <ProviderName name={item.displayName} serviceName={item.serviceName} />,
       disabled: !isSearchProviderAuthenticated(item),
       description: isSearchProviderAuthenticated(item)
         ? undefined

@@ -3,7 +3,8 @@ using DotCraft.Configuration;
 
 namespace DotCraft.Agents.Remote;
 
-public sealed record ModelServiceConnection(Uri Endpoint, string Token);
+/// <param name="Id">Prefixes the runtime ids of the service's providers. Null keeps the service's own ids.</param>
+public sealed record ModelServiceConnection(Uri Endpoint, string Token, string? Id = null);
 
 public sealed record RemoteModelProvider(
     string Id,
@@ -34,15 +35,34 @@ public sealed record ModelServiceRequestContext(
 public sealed record ModelServiceError(string Code, string Message);
 
 public sealed class ModelServiceException(string code, string message, int status)
-    : HttpRequestException(message, null, (System.Net.HttpStatusCode)status)
+    : HttpRequestException(message, null, (System.Net.HttpStatusCode)status), IProviderFailureSource
 {
     public string Code { get; } = code;
+
+    ProviderFailure IProviderFailureSource.Failure => new(
+        Code == ModelServiceErrorCodes.UsageLimitReached
+            ? ProviderFailureKind.UsageLimitExceeded
+            : DefaultProviderFailureClassifier.FromStatusCode((System.Net.HttpStatusCode)status),
+        status,
+        Code)
+    {
+        Message = Message
+    };
+}
+
+public static class ModelServiceErrorCodes
+{
+    public const string ClientUnauthorized = "client_unauthorized";
+    public const string UsageLimitReached = "usage_limit_reached";
 }
 
 public static class ModelServiceProtocol
 {
     public const string ContextHeader = "X-DotCraft-Model-Context";
     public const string ErrorHeader = "X-DotCraft-Model-Error";
+
+    public static string RuntimeProviderId(string? connectionId, string providerId) =>
+        string.IsNullOrWhiteSpace(connectionId) ? providerId : $"{connectionId.Trim()}:{providerId}";
 
     public static bool IsRequestHeader(string name) =>
         name.Equals("Accept", StringComparison.OrdinalIgnoreCase)

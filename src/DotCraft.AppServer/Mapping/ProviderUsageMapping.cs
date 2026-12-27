@@ -27,7 +27,8 @@ public static class ProviderUsageMapping
     public static IReadOnlyList<Contract.ProviderAuthUsageUpdatedNotification> ToChatGptNotifications(
         AppConfig config, ProviderUsageSnapshot? snapshot) =>
         config.Providers
-            .Where(pair => string.IsNullOrWhiteSpace(pair.Value.BackendId)
+            .Where(pair => !pair.Value.IsRemote
+                && string.IsNullOrWhiteSpace(pair.Value.BackendId)
                 && ModelProviderAuthMethods.IsChatGptOAuth(pair.Value.AuthMethod))
             .Select(pair => ToNotification(pair.Key, snapshot))
             .ToArray();

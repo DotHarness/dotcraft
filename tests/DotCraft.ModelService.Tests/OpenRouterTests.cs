@@ -76,6 +76,16 @@ public sealed class OpenRouterTests
         Assert.Equal("provider-a", requestBody["provider"]!["order"]![0]!.GetValue<string>());
         Assert.False(requestBody["provider"]!["allow_fallbacks"]!.GetValue<bool>());
 
+        seen.Clear();
+        using var connected = new RemoteProviderTransport(new(new Uri("http://localhost/model-service/"), "worker-secret"), new HttpClient(new Unreachable()));
+        var local = new OpenRouterProvider(new(runtime, new Credentials(), default), connected, new HttpClient(new Catalog()));
+        await local.FetchModelsAsync(runtime, default);
+        var localRuntime = local.ResolveRuntime(runtime with { Model = model });
+        using (ProviderPipelineOptionsScope.Push(new(localRuntime, "Medium", "Full", true, "standard", true, "5m")))
+        using (var localClient = local.CreateChatClient(localRuntime))
+            Assert.Equal("ok", (await localClient.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")])).Text);
+        Assert.Equal(path, Assert.Single(seen).Path);
+
         using var rejected = new HttpRequestMessage(HttpMethod.Post, "http://localhost/model-service/providers/router/http/responses/compact")
         { Content = new StringContent(JsonSerializer.Serialize(new { model }), Encoding.UTF8, "application/json") };
         rejected.Headers.Authorization = new("Bearer", "worker-secret");
@@ -83,6 +93,12 @@ public sealed class OpenRouterTests
         using var invalid = await service.GetTestClient().SendAsync(rejected);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Single(seen);
+    }
+
+    private sealed class Unreachable : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new Xunit.Sdk.XunitException("The model service received a local request.");
     }
 
     [Theory]

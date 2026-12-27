@@ -784,7 +784,18 @@ export class FakeComputer {
     const project = this.project(projectId)
     if (!project) return
     project.approvalDefault = policy
-    const params = { source: 'config/value/write', regions: ['Permissions.DefaultApprovalPolicy'], changedAt: this.stamp() }
+    this.configChanged(project, ['Permissions.DefaultApprovalPolicy'])
+  }
+
+  addProvider(projectId: string, provider: FakeProvider): void {
+    const project = this.project(projectId)
+    if (!project) return
+    this.providers.push(provider)
+    this.configChanged(project, ['providers'])
+  }
+
+  private configChanged(project: FakeProject, regions: string[]): void {
+    const params = { source: 'config/value/write', regions, changedAt: this.stamp() }
     for (const connection of this.projectConnections(project)) {
       if (connection.configChange) this.write(connection, { jsonrpc: '2.0', method: 'config/changed', params })
     }

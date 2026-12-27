@@ -7,9 +7,6 @@ public static class ProviderConfiguration
 {
     public const string KeyPath = "Providers";
 
-    internal const string RemoteManagedMessage =
-        "'Providers' is managed by the model service; change providers in its configuration.";
-
     public static string ProviderKeyPath(string providerId, string? field = null) =>
         field == null ? ConfigJsonPath.Join(KeyPath, providerId) : ConfigJsonPath.Join(KeyPath, providerId, field);
 
@@ -32,21 +29,21 @@ public static class ProviderConfiguration
     internal static string? ValidateSelection(AppConfig previous, AppConfig candidate, AppConfig runtime)
     {
         var providerId = candidate.ProviderId?.Trim();
-        var remote = runtime.ModelService != null;
-        if (string.IsNullOrEmpty(providerId) || Find(remote ? runtime.Providers : candidate.Providers, providerId) != null)
+        if (string.IsNullOrEmpty(providerId)
+            || Find(candidate.Providers, providerId) != null
+            || Find(runtime.Providers, providerId) is { IsRemote: true }
+            || ModelServiceConfiguration.MayNewlySupply(previous, candidate, providerId))
             return null;
 
         var unchanged = string.Equals(previous.ProviderId?.Trim(), providerId, StringComparison.OrdinalIgnoreCase);
-        if (unchanged && (remote || Find(previous.Providers, providerId) == null))
-            return null;
-        return remote
-            ? "'ProviderId' must name a provider managed by the model service."
+        return unchanged && Find(previous.Providers, providerId) == null
+            ? null
             : "'ProviderId' must name a defined provider.";
     }
 
     private static string? ValidateEntry(string id, AppConfig.ModelProviderConfig? provider)
     {
-        if (string.IsNullOrWhiteSpace(id) || id.IndexOfAny(['/', '\\', ':']) >= 0)
+        if (!IsValidId(id))
             return "'Providers' ids must be non-empty and must not contain '/', '\\', or ':'.";
         if (provider == null)
             return $"'{ProviderKeyPath(id)}' must be an object.";
@@ -97,6 +94,9 @@ public static class ProviderConfiguration
             ? $"'{ProviderKeyPath(id, "AuthMethod")}' {ModelProviderAuthMethods.ChatGptOAuth} requires an OpenAI protocol."
             : null;
     }
+
+    internal static bool IsValidId(string id) =>
+        !string.IsNullOrWhiteSpace(id) && id.IndexOfAny(['/', '\\', ':']) < 0;
 
     private static AppConfig.ModelProviderConfig? Find(Dictionary<string, AppConfig.ModelProviderConfig> providers, string id) =>
         providers.FirstOrDefault(pair => string.Equals(pair.Key, id, StringComparison.OrdinalIgnoreCase)).Value;

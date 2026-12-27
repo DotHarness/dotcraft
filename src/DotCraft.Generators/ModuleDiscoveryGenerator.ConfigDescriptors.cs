@@ -30,6 +30,10 @@ public sealed partial class ModuleDiscoveryGenerator
             .Select(type => FindAttribute(type, ConfigSectionAttributeFqn))
             .Where(attr => attr != null && GetNamedBool(attr, "UserLayerOnly", false))
             .Select(attr => GetNamedString(attr, "RootKey") ?? GetSectionKey(attr!))
+            .Concat(sectionsByKey.SelectMany(section => section.Value.GetMembers()
+                .OfType<IPropertySymbol>()
+                .Where(property => GetNamedBool(FindAttribute(property, ConfigFieldAttributeFqn), "UserLayerOnly", false))
+                .Select(property => section.Key.Length == 0 ? GetJsonName(property) : $"{section.Key}.{GetJsonName(property)}")))
             .Where(key => !string.IsNullOrWhiteSpace(key))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();

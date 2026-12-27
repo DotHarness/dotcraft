@@ -65,8 +65,10 @@ public sealed class ChatGptProviderAuthTests : IDisposable
         var auth = new FakeOpenAIAuthService();
         var config = Config();
         config.ModelService = new AppConfig.ModelServiceConfig { Endpoint = "https://models.example/model-service", Token = "client-test" };
+        config.Providers["openai"].IsRemote = true;
         config.Providers["openai"].RemoteAuthentication = new ProviderAuthenticationStatus(true, "acct_remote", PlanType: "team");
-        await using var host = Host(auth, config);
+        var personal = new FakeUsageService(new OpenAIUsageSnapshot("pro", null, null, null, null, DateTimeOffset.UtcNow));
+        await using var host = Host(auth, config, personal);
         await host.Harness.InitializeAsync();
 
         var status = await Result(host.Harness, "provider/auth/status", new { providerId = "openai" });
@@ -80,6 +82,7 @@ public sealed class ChatGptProviderAuthTests : IDisposable
             Assert.Equal("ProviderManagedByModelService", error.GetProperty("data").GetProperty("code").GetString());
         }
         Assert.Equal(0, auth.LogoutCount);
+        Assert.Empty(ProviderUsageMapping.ToChatGptNotifications(config, new ProviderUsageSnapshot(DateTimeOffset.UtcNow, new Dictionary<string, double>())));
     }
 
     [Fact]

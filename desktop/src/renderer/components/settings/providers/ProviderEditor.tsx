@@ -12,11 +12,12 @@ import { PillSwitch } from '../../ui/PillSwitch'
 import { StatusIndicator, type StatusTone } from '../../ui/StatusIndicator'
 import { SettingsGroup, SettingsRow } from '../SettingsGroup'
 import { settingsHintStyle, settingsSectionLabelStyle as sectionLabelStyle } from '../settingsTypography'
-import { Select, type SelectOption } from '../../ui/Select'
+import { Select } from '../../ui/Select'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import type { ProviderInfoWire } from '../providerInfo'
 import { ProviderEndpointRow, ProviderKeyFields } from './ProviderKeyFields'
 import { ProviderPresetMark } from './ProviderPresetMark'
+import { MODEL_SERVICE_PRESET, providerPresetOptions } from './ProviderPresetOptions'
 import { ProviderSignIn } from './ProviderSignIn'
 import {
   applyProviderApiFormat,
@@ -60,6 +61,7 @@ interface ProviderEditorProps {
   testResult: ProviderTestResultWire | null
   saving: boolean
   deleting: boolean
+  onSelectModelService?: () => void
   onTest: () => void
   onSave: () => void
   onDelete: (provider: ProviderInfoWire) => void
@@ -80,6 +82,7 @@ export function ProviderEditor({
   testResult,
   saving,
   deleting,
+  onSelectModelService,
   onTest,
   onSave,
   onDelete,
@@ -97,12 +100,7 @@ export function ProviderEditor({
   const connectionMode = providerConnectionMode(draft, knownBackends)
   const backendUnavailable = draft.backendId !== null && backends !== null && preset === null
   const savedProtocolUnsupported = savedProvider !== null && providerHasUnsupportedProtocol(savedProvider)
-  const presetOptions: SelectOption[] = presets.map((item) => ({
-    value: item.id,
-    label: item.label,
-    description: item.hint,
-    icon: <ProviderPresetMark mark={item.mark} iconUrl={item.iconUrl} />
-  }))
+  const presetOptions = providerPresetOptions(presets, t, isNew && onSelectModelService != null)
   if (!preset && draft.backendId) {
     presetOptions.push({
       value: draft.preset,
@@ -116,6 +114,10 @@ export function ProviderEditor({
   const endpointInAdvanced = draft.preset !== 'custom' && Boolean(preset?.endPoint)
 
   function selectPreset(value: string): void {
+    if (value === MODEL_SERVICE_PRESET) {
+      onSelectModelService?.()
+      return
+    }
     const next = findProviderPreset(presets, value as ProviderPresetId)
     if (!next) return
     setDraft((current) => applyProviderPreset(

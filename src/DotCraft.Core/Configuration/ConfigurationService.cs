@@ -235,8 +235,15 @@ public sealed class ConfigurationService
         bool forceThreadAgents,
         CancellationToken cancellationToken)
     {
+        if (_monitor.Current.ModelService is { IsHostSupplied: true })
+            changed = changed.Where(c => c.Field.KeyPath != ModelServiceConfiguration.KeyPath).ToArray();
         foreach (var (field, value) in changed)
-            field.Set(_monitor.Current, value);
+        {
+            if (field.KeyPath == ProviderConfiguration.KeyPath)
+                _monitor.Current.SetLocalProviders((Dictionary<string, AppConfig.ModelProviderConfig>)value!);
+            else
+                field.Set(_monitor.Current, value);
+        }
         var changedKeyPaths = changed.Select(c => c.Field.KeyPath).ToArray();
         try
         {
@@ -261,9 +268,19 @@ public sealed class ConfigurationService
 
         var previousWorkspace = target == ConfigLayerType.User ? other : current;
         var (user, workspace) = target == ConfigLayerType.User ? (edited, other) : (other, edited);
-        var previous = TryBuild(_appliedUser, previousWorkspace) ?? _monitor.Current;
+        var applied = TryBuild(_appliedUser, previousWorkspace);
+        var previous = applied ?? _monitor.Current;
         var next = Build(user, workspace);
         var changed = Diff(previous, next);
+        if (applied == null)
+        {
+            // The running values of these keys include what a model service or the host supplied.
+            changed.RemoveAll(c => c.Field.KeyPath is ProviderConfiguration.KeyPath or ModelServiceConfiguration.KeyPath
+                && JsonNode.DeepEquals(
+                    AtomicConfigDocument.Value(_appliedUser, c.Field.KeyPath),
+                    AtomicConfigDocument.Value(user, c.Field.KeyPath)));
+        }
+
         Validate(previous, next, changed, editedKeyPaths ?? changed.Select(c => c.Field.KeyPath).ToArray());
 
         var version = ConfigJsonPath.Version(current);
@@ -378,12 +395,8 @@ public sealed class ConfigurationService
     private List<(ConfigFieldDescriptor Field, object? Value)> Diff(AppConfig previous, AppConfig next)
     {
         var changed = new List<(ConfigFieldDescriptor, object?)>();
-        var remoteProviders = IsRemoteManaged;
         foreach (var field in _fields)
         {
-            if (remoteProviders && field.KeyPath == ProviderConfiguration.KeyPath)
-                continue;
-
             var before = TrySerialize(field, previous);
             object? value;
             JsonNode? after;
@@ -525,8 +538,6 @@ public sealed class ConfigurationService
         }
     }
 
-    private bool IsRemoteManaged => _monitor.Current.ModelService != null;
-
     private ConfigLayerType ResolveWriteTarget(IReadOnlyList<ConfigEdit> edits, string? filePath)
     {
         var target = ResolveTarget(filePath);
@@ -535,10 +546,8 @@ public sealed class ConfigurationService
         return target;
     }
 
-    private void CheckProviderTarget(ConfigLayerType target)
+    private static void CheckProviderTarget(ConfigLayerType target)
     {
-        if (IsRemoteManaged)
-            throw ValidationError(ProviderConfiguration.RemoteManagedMessage);
         if (target != ConfigLayerType.User)
             throw ValidationError("'Providers' can only be written to the user layer.");
     }

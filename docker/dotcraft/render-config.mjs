@@ -158,18 +158,19 @@ async function renderGlobalConfig(authMethod) {
   const configuredProviderId = trim(env.DOTCRAFT_PROVIDER);
   const providerId = first(configuredProviderId, trim(config.ProviderId));
   const apiKey = first(env.DOTCRAFT_API_KEY, "");
-  if (trim(env.DOTCRAFT_MODEL_MODE) !== "remote") delete config.ModelService;
+  const renderedServiceToken = "$DOTCRAFT_MODEL_SERVICE_TOKEN";
 
   if (trim(env.DOTCRAFT_MODEL_MODE) === "remote") {
     config.ModelService = {
       Endpoint: trim(env.DOTCRAFT_MODEL_SERVICE_URL),
-      Token: "$DOTCRAFT_MODEL_SERVICE_TOKEN",
+      Token: renderedServiceToken,
     };
-    delete config.Providers;
-    if (configuredProviderId) config.ProviderId = configuredProviderId;
-  } else if (configuredProviderId) {
-    config.ProviderId = configuredProviderId;
+  } else if (config.ModelService?.Token === renderedServiceToken) {
+    delete config.ModelService;
+  }
 
+  if (configuredProviderId) config.ProviderId = configuredProviderId;
+  if (configuredProviderId && trim(env.DOTCRAFT_MODEL_MODE) !== "remote") {
     const providers = objectAt(config, "Providers");
     const provider = objectAt(providers, configuredProviderId);
     provider.DisplayName = first(env.DOTCRAFT_PROVIDER_DISPLAY_NAME, configuredProviderId);

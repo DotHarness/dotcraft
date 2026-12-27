@@ -43,7 +43,6 @@ export interface LoopbackEndpoint {
 }
 
 export interface ProviderListLike {
-  managedBy?: unknown
   providers?: unknown
 }
 
@@ -399,7 +398,6 @@ export function resolveEffectiveProviderId(workspaceRaw: string, userRaw: string
 
 export function hasUsableModel(result: ProviderListLike | null | undefined, providerId: string): boolean {
   if (!providerId || !result || !Array.isArray(result.providers)) return false
-  const serviceManaged = result.managedBy === 'modelService'
   const provider = (result.providers as unknown[]).find((entry): entry is Record<string, unknown> =>
     Boolean(entry) &&
     typeof entry === 'object' &&
@@ -407,7 +405,7 @@ export function hasUsableModel(result: ProviderListLike | null | undefined, prov
     ((entry as Record<string, unknown>).id as string).toLowerCase() === providerId.toLowerCase()
   )
   if (!provider) return false
-  if (serviceManaged || provider.managedBy === 'modelService') return provider.isAuthenticated === true
+  if (provider.managedBy === 'modelService') return provider.isAuthenticated === true
   const authMethod = typeof provider.authMethod === 'string' ? provider.authMethod.toLowerCase() : ''
   if (authMethod === 'chatgptoauth') return provider.isAuthenticated === true
   return provider.hasApiKey === true || provider.isAuthenticated === true

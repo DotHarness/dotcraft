@@ -194,7 +194,7 @@ public sealed class AnthropicClientProvider(IProviderHttpTransport? httpTranspor
             {
                 ApiKey = clientKey.IsRemote ? "remote" : clientKey.ApiKey,
                 AuthToken = null,
-                HttpClient = httpTransport is not null ? RemoteHttpClient(clientKey.ProviderId, clientKey.Endpoint) : SharedHttpClient,
+                HttpClient = clientKey.IsRemote || httpTransport is { RemoteOnly: false } ? RemoteHttpClient(clientKey.ProviderId, clientKey.Endpoint) : SharedHttpClient,
                 BaseUrl = clientKey.Endpoint.ToString().TrimEnd('/'),
                 MaxRetries = 0,
                 StreamIdleTimeout = Timeout.InfiniteTimeSpan,

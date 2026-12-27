@@ -41,7 +41,7 @@ public sealed partial class WorkspaceRuntime
                 throw new InvalidOperationException("WorkspaceRuntime has already been started.");
 
             var startupTimer = System.Diagnostics.Stopwatch.StartNew();
-            foreach (var connection in Services.GetServices<IProviderConnectionLifecycle>())
+            if (Services.GetService<IProviderConnectionLifecycle>() is { } connection)
                 await connection.InitializeAsync(ct).ConfigureAwait(false);
 
             LogStartupStage(startupTimer, "provider-connections");
@@ -242,7 +242,8 @@ public sealed partial class WorkspaceRuntime
                     SkillsLoader,
                     LspServerManager,
                     dreamsService,
-                    contextPageManager);
+                    contextPageManager,
+                    Services.GetService<IProviderConnectionLifecycle>());
 
                 LogStartupStage(startupTimer, "session-kernel-and-configuration");
                 Volatile.Write(ref _activatingBackgroundTaskNotifications, sessionService);

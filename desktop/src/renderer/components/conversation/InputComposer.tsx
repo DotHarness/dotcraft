@@ -145,7 +145,7 @@ interface InputComposerProps {
   fileWorkspacePath?: string
   modelName?: string
   providerId?: string
-  providerOptions?: Array<{ id: string; displayName: string }>
+  providerOptions?: Array<{ id: string; displayName: string; serviceName?: string }>
   modelOptions?: string[]
   modelCatalog?: ModelCatalogItem[]
   reasoningValue?: ReasoningQuickValue

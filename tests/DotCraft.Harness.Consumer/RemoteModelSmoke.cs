@@ -1,7 +1,6 @@
 using System.Net;
 using DotCraft.Agents;
 using DotCraft.Agents.Remote;
-using DotCraft.Auth.OpenAI;
 using DotCraft.Configuration;
 using DotCraft.Harness;
 using DotCraft.Tools;
@@ -27,7 +26,6 @@ internal static class RemoteModelSmoke
             options.RefreshModelServiceCatalog = false;
         });
         using var host = builder.Build();
-        Ensure(host.Services.GetService<IOpenAIAuthService>() is null, "Remote Runtime registered local authentication.");
         using var service = new HttpClient(new Service());
         using var transport = new RemoteProviderTransport(new(new Uri("https://models.example/model-service/"), "client-test"), service);
         var provider = new OpenAIClientProvider(httpTransport: transport);

@@ -429,11 +429,35 @@ function ReviewIcon({ size = 16, ...rest }: DesktopPluginIconProps) {
 | `settings` | 读取、修改并跟随本插件由 schema 约束的设置。 |
 | `workspaces` | 读取本地 workspace 信息。 |
 | `oratorio` | Team run 与 event。 |
+| `modelService` | 本机的模型服务连接。 |
 | `satellites` | 本地 Hub 的设备、邀请、事件、活动与只读本机共享状态。 |
 | `remoteToolHost` | Thread 执行路由、欢迎页与空闲时应用的选择，以及路由快照。 |
 | `screenView` | Generation 持有的屏幕会话与查看器布局偏好。 |
 
 Host API 是兼容性契约，不是 access-control boundary。主进程的 URL、route、bearer、size 与 timeout checks 是 service invariants，而不是插件权限。
+
+### 连接模型服务
+
+`modelService.connect({ id, displayName, endpoint, token })` 把运行 Desktop 的电脑连接到[模型服务](../self-hosting/model-service.md)，与当前打开的项目无关。连接后，服务里的提供商会和用户自己的提供商一起出现。使用相同的 `id` 再次调用会更新连接。
+
+```ts
+try {
+  await host.modelService.connect({ id: 'acme-team', displayName: 'Acme', endpoint, token })
+} catch (error) {
+  if ((error as { code?: string }).code === 'unauthorized') askToSignInAgain()
+}
+```
+
+保存之前会先检查服务。被拒绝时，错误带有以下代码之一：
+
+| 代码 | 含义 |
+|---|---|
+| `unauthorized` | 服务拒绝了 token。 |
+| `unavailable` | 服务没有响应。 |
+| `anotherConnection` | 已存在其他 `id` 的连接。先询问用户，再传入 `replace: true`。 |
+| `invalidConnection` | id 或 endpoint 无效。 |
+
+`get()` 返回连接的 id、显示名称、endpoint 和状态，不包含 token，没有连接时返回 `null`。`disconnect(id)` 移除连接，没有对应 id 的连接时以 `notConnected` 拒绝。
 
 ### 使用卫星与屏幕会话
 

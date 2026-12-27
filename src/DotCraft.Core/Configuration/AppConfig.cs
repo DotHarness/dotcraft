@@ -343,8 +343,8 @@ public sealed partial class AppConfig
                 global.Remove(key);
         }
 
-        if (descriptors != null && workspaceNode is JsonObject workspace)
-            workspaceNode = new ConfigLayerPolicy(descriptors.UserLayerOnlySections).FilterWorkspace(workspace);
+        if (workspaceNode is JsonObject workspace)
+            workspaceNode = new ConfigLayerPolicy(descriptors?.UserLayerOnlySections ?? [nameof(ModelService)]).FilterWorkspace(workspace);
 
         var mergedNode = MergeNodes(globalNode ?? new JsonObject(), workspaceNode ?? new JsonObject());
 

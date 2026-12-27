@@ -35,6 +35,12 @@ public sealed class AppConfigChangedEventArgs : EventArgs
     public required DateTimeOffset ChangedAt { get; init; }
 }
 
+public static class ConfigChangeSources
+{
+    public const string ModelService = "model-service";
+    public const string ModelServiceStatus = "model-service/status";
+}
+
 /// <summary>
 /// Region tags for <see cref="IAppConfigMonitor"/> notifications.
 /// </summary>

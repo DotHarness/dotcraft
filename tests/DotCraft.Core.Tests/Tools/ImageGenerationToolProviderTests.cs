@@ -175,6 +175,26 @@ public sealed class ImageGenerationToolProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task Invoke_LocalImageProviderServesAConversationOnAServiceProvider()
+    {
+        var provider = new FakeImageProvider();
+        var config = WithImageProvider(OpenAIConfig(), "openai");
+        config.SetRemoteProviders(new Dictionary<string, AppConfig.ModelProviderConfig>
+        {
+            ["team:openai"] = new() { IsRemote = true, Protocol = ModelProviderProtocols.OpenAIResponses }
+        });
+        config.ProviderId = "team:openai";
+        config.ProviderPreferences["team:openai"] = new ModelPreference { Model = "gpt-5" };
+        var runtime = await CreateRuntimeAsync(config, provider);
+
+        var result = await runtime.InvokeAsync(CreateInvocationContext("call_local"), new JsonObject { ["prompt"] = "x" });
+
+        Assert.True(result.Success, result.Content);
+        var imageRuntime = Assert.Single(provider.Runtimes);
+        Assert.Equal(("openai", "sk-test", false), (imageRuntime.ProviderId, imageRuntime.ApiKey, imageRuntime.IsRemote));
+    }
+
+    [Fact]
     public async Task Invoke_EmptyImageProviderUsesTheConversationProvider()
     {
         var provider = new FakeImageProvider();

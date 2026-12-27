@@ -2265,6 +2265,14 @@ export interface ModelReasoningEffortOption {
   [key: string]: unknown;
 }
 
+export interface ModelServiceInfo {
+  displayName?: string;
+  endpoint?: string;
+  id?: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
 export interface ModelSpeedCapability {
   defaultMode?: string;
   supportedModes?: string[];
@@ -2818,7 +2826,7 @@ export interface ProviderListParams {
 }
 
 export interface ProviderListResult {
-  managedBy?: string;
+  modelService?: ModelServiceInfo;
   providers?: ProviderInfo[];
   [key: string]: unknown;
 }

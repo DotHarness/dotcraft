@@ -44,7 +44,7 @@ describe('speed shown for a chat', () => {
   })
 })
 
-describe('workspace approval default from the computer', () => {
+describe('settings that change on the computer', () => {
   function studio(): FakeComputer {
     const computer = createStudio(new Date())
     computer.streamDelayMs = 1
@@ -65,5 +65,18 @@ describe('workspace approval default from the computer', () => {
     computer.setApprovalDefault(project.id, 'default')
     await waitFor(() => harness.computerState().models[project.id].approvalDefault === 'prompt')
     expect(computer.calls.filter((call) => call.method === 'config/read')).toHaveLength(reads + 1)
+  })
+
+  it('offers a provider that is added after the models were loaded', async () => {
+    const computer = studio()
+    const project = computer.projects.find((entry) => entry.name === 'dotcraft')!
+    const harness = createHarness([computer])
+    harnesses.push(harness)
+    await harness.session.boot()
+    await waitFor(() => harness.computerState().link === 'online' && !harness.computerState().syncing)
+    await harness.link().loadModels(project.id)
+
+    computer.addProvider(project.id, { ...computer.providers[0], id: 'team:shared', displayName: 'Shared' })
+    await waitFor(() => harness.computerState().models[project.id].providers.some((entry) => entry.id === 'team:shared'))
   })
 })

@@ -3,6 +3,7 @@ import { useT } from '../../../../contexts/LocaleContext'
 import { useConfigSetting } from '../../../../stores/configStore'
 import { ActionTooltip } from '../../../ui/ActionTooltip'
 import { PillSwitch } from '../../../ui/PillSwitch'
+import { ProviderName } from '../../../ui/ProviderName'
 import type { ProviderInfoWire } from '../../providerInfo'
 import { SettingsGroup, SettingsRow } from '../../SettingsGroup'
 import { SettingsTroubleNotice } from '../../SettingsTroubleNotice'
@@ -46,13 +47,15 @@ export function ImageGenerationSettingsGroup({
     {
       value: '',
       label: t('settings.llm.imageGeneration.sameAsChat'),
-      description: workspaceProvider?.displayName
+      description: workspaceProvider && (
+        <ProviderName name={workspaceProvider.displayName} serviceName={workspaceProvider.serviceName} dimmed />
+      )
     },
     ...providers.map((provider) => {
       const eligible = canProviderCreateImages(provider)
       return {
         value: provider.id,
-        label: provider.displayName,
+        label: <ProviderName name={provider.displayName} serviceName={provider.serviceName} />,
         icon: <ProviderPresetMark mark={providerPresetMark(provider)} pluginId={provider.pluginId} size={15} />,
         disabled: !eligible,
         description: eligible ? undefined : cantCreate
@@ -66,7 +69,7 @@ export function ImageGenerationSettingsGroup({
   const troubleProvider = trouble?.kind === 'provider' ? trouble.provider : null
   const troubleAction = trouble?.kind === 'none'
     ? onAddProvider && { label: t('settings.llm.imageGeneration.addProvider'), run: onAddProvider }
-    : troubleProvider && onEditProvider
+    : troubleProvider && troubleProvider.managedBy !== 'modelService' && onEditProvider
       ? { label: t('settings.llm.imageGeneration.editProvider'), run: () => onEditProvider(troubleProvider) }
       : undefined
 

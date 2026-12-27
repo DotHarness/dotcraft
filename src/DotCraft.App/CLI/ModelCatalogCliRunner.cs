@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
 using DotCraft.Agents;
+using DotCraft.Agents.Remote;
 using DotCraft.Auth.OpenAI;
+using DotCraft.Harness;
 using DotCraft.Hub;
 using DotCraft.Configuration;
 using DotCraft.AppServer;
@@ -45,10 +47,25 @@ public static class ModelCatalogCliRunner
             if (args.ModelCatalogReadStdin)
                 providerId = ApplyProviderDraft(config, await input.ReadToEndAsync(cancellationToken));
 
+            using var transport = new RemoteProviderTransport();
+            if (providerId is not null && !config.Providers.ContainsKey(providerId)
+                && ModelServiceConfiguration.MaySupply(config.ModelService, providerId))
+            {
+                transport.Connect(new ModelServiceConnection(
+                    new Uri(config.ModelService!.Endpoint), config.ModelService.Token, config.ModelService.Id));
+                var fetched = await RemoteModelConfiguration.FetchAsync(transport, cancellationToken);
+                if (fetched.Catalog is null)
+                {
+                    await writeResult(new { kind = "error", retryable = fetched.Status == ProviderConnectionStatus.Unavailable, errorMessage = fetched.Error });
+                    return 0;
+                }
+                RemoteModelConfiguration.Apply(config, fetched.Catalog);
+            }
+
             var auth = new OpenAIAuthManager(new OpenAITokenStore(paths.CraftHomePath));
             using var resolver = new ModelBackendResolver(new ModelProviderRegistry([
-                new OpenAIClientProvider(auth), new AnthropicClientProvider(), new GoogleClientProvider()]), new AuthCliRunner.NoContributions(),
-                paths.CraftHomePath, [new OpenRouterBackend()]);
+                new OpenAIClientProvider(auth, httpTransport: transport), new AnthropicClientProvider(transport), new GoogleClientProvider(transport)]), new AuthCliRunner.NoContributions(),
+                paths.CraftHomePath, [new OpenRouterBackend(transport)]);
             if (config.Providers.ContainsKey(providerId ?? string.Empty))
             {
                 await using var coordinator = new ProviderAuthenticationCoordinator(resolver);

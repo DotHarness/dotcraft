@@ -53,6 +53,22 @@ describe('getWorkspaceStatus', () => {
     })
   })
 
+  it('stays ready on a connected model service’s provider and needs setup once it is disconnected', () => {
+    const workspace = createTempWorkspace()
+    const userConfigPath = join(createTempWorkspace(), '.craft', 'config.json')
+    writeJson(join(workspace, '.craft', 'config.json'), {})
+    const user = { ProviderId: 'team:openai', ProviderPreferences: { 'team:openai': preference('team-model') } }
+    const ModelService = { Id: 'team', DisplayName: 'Team', Endpoint: 'https://models.example', Token: 'caller-test' }
+
+    writeJson(userConfigPath, { ...user, ModelService })
+    const connected = getWorkspaceStatus(workspace, { userConfigPath })
+    expect(connected).toMatchObject({ status: 'ready', userConfigDefaults: { providerId: 'team:openai' } })
+    expect(JSON.stringify(connected)).not.toContain('caller-test')
+
+    writeJson(userConfigPath, user)
+    expect(getWorkspaceStatus(workspace, { userConfigPath }).status).toBe('needs-setup')
+  })
+
   it('returns ready when empty workspace config inherits a valid user default provider', () => {
     const workspace = createTempWorkspace()
     const userHome = createTempWorkspace()

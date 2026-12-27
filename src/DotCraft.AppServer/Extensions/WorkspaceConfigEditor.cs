@@ -23,10 +23,11 @@ internal sealed class WorkspaceConfigEditor(IAppConfigMonitor? appConfigMonitor,
         if (!string.IsNullOrWhiteSpace(workspaceCraftPath))
         {
             var loaded = AppConfig.LoadWithGlobalFallback(Path.Combine(workspaceCraftPath, "config.json"), EffectiveGlobalConfigPath);
-            if (appConfigMonitor?.Current.ModelService is { } connection)
+            if (appConfigMonitor?.Current is { } current)
             {
-                loaded.ModelService = connection;
-                loaded.Providers = appConfigMonitor.Current.Providers;
+                loaded.ModelService = current.ModelService;
+                loaded.SetRemoteProviders(current.Providers.Where(pair => pair.Value.IsRemote)
+                    .ToDictionary(StringComparer.OrdinalIgnoreCase));
             }
             return loaded;
         }

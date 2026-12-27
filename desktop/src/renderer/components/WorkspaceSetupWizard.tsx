@@ -33,6 +33,8 @@ import {
   type ProviderPresetId
 } from './settings/providers/providerPresets'
 import { SetupModelSection, type SetupModelCatalog } from './setup/SetupModelSection'
+import { SetupModelServiceFields } from './setup/SetupModelServiceFields'
+import { useSetupModelService } from './setup/useSetupModelService'
 import { SetupLanguageSection } from './setup/SetupLanguageSection'
 import { centeredLaunchLogoRect, elementToLaunchLogoRect, type LaunchLogoRect } from './WorkspaceLaunchTransition'
 
@@ -71,10 +73,23 @@ export function WorkspaceSetupWizard({
     if (typeof logoAnchorRef === 'function') logoAnchorRef(node)
     else if (logoAnchorRef) (logoAnchorRef as MutableRefObject<HTMLDivElement | null>).current = node
   }, [logoAnchorRef])
-  const providers = workspaceStatus.providers ?? []
+  const localProviders = useMemo(() => workspaceStatus.providers ?? [], [workspaceStatus.providers])
   const defaults = workspaceStatus.userConfigDefaults
   const [section, setSection] = useState<SectionId>('language')
   const [visited, setVisited] = useState<ReadonlySet<SectionId>>(() => new Set(['language']))
+  const accessTouched = useRef(false)
+  const service = useSetupModelService(workspaceStatus.modelService, (supplied) => {
+    const preferred = supplied.find((provider) => provider.id === defaults?.providerId?.trim())
+      ?? (localProviders.length === 0 ? supplied[0] : undefined)
+    if (accessTouched.current || !preferred) return
+    setAccess(`saved:${preferred.id}`)
+    setShowMore(false)
+  })
+  const [serviceProviderId, setServiceProviderId] = useState<string | null>(null)
+  const providers = useMemo(
+    () => [...localProviders, ...service.savedProviders],
+    [localProviders, service.savedProviders]
+  )
   const defaultSaved = providers.find((provider) => provider.id === defaults?.providerId?.trim()) ?? providers[0]
   const presets = useMemo(() => providerPresets(BUILT_IN_BACKENDS, t), [t])
   const defaultChoice: SetupAccessChoice = defaultSaved ? `saved:${defaultSaved.id}` : 'chatgpt'
@@ -93,20 +108,23 @@ export function WorkspaceSetupWizard({
 
   const savedProvider = isSavedChoice(access) ? providers.find((provider) => `saved:${provider.id}` === access) ?? null : null
   const savedPreset = savedProvider ? findProviderPreset(presets, providerPresetIdFor(savedProvider)) : null
-  const savedNeedsSignIn = savedPreset != null && savedProvider != null &&
+  const savedNeedsSignIn = savedPreset != null && savedProvider != null && !savedProvider.serviceName &&
     providerPresetAuth(savedPreset, savedProvider.authMethod ?? '').mode === 'signIn'
-  const newPreset = savedProvider || isSavedChoice(access) ? null : findProviderPreset(presets, access)
+  const newPreset = savedProvider || isSavedChoice(access) || access === 'modelService' ? null : findProviderPreset(presets, access)
   const newConnection = newPreset ? connections[newPreset.id] ?? null : null
   const signInKey = newPreset && newConnection ? `${newPreset.id}:${newConnection.draft.authMethod ?? ''}` : ''
   const signIn: SetupSignInState = signIns[signInKey] ?? { phase: 'idle' }
   const newNeedsSignIn = newPreset != null && newConnection != null && setupAuthMode(newPreset, newConnection) === 'signIn'
-  const accessValid = savedProvider != null ||
+  const connectedProviders = access === 'modelService' ? service.connected?.providers ?? [] : []
+  const serviceProvider = connectedProviders.find((provider) => provider.id === serviceProviderId) ?? connectedProviders[0] ?? null
+  const accessValid = savedProvider != null || serviceProvider != null ||
     (newPreset != null && newConnection != null && connectionValid(newPreset, newConnection, signIn))
   const listRequest = useMemo<WorkspaceSetupModelListRequest | null>(() => {
     if (savedProvider) return { providerId: savedProvider.id }
+    if (serviceProvider) return { providerId: serviceProvider.id }
     if (newPreset && newConnection && accessValid) return { provider: finalDraft(newPreset, newConnection, providers) }
     return null
-  }, [accessValid, newConnection, newPreset, providers, savedProvider])
+  }, [accessValid, newConnection, newPreset, providers, savedProvider, serviceProvider])
   const listKey = listRequest ? `${JSON.stringify(listRequest)}#${catalogNonce}` : ''
   const modelReady = catalog?.key === listKey && catalog.status !== 'loading'
   const modelValid = preference.model.trim().length > 0 && modelReady
@@ -162,6 +180,17 @@ export function WorkspaceSetupWizard({
     })
   }
 
+  function selectAccess(choice: SetupAccessChoice): void {
+    accessTouched.current = true
+    setAccess(choice)
+  }
+
+  async function connectService(): Promise<void> {
+    if (!(await service.connect())) return
+    setCatalogNonce((value) => value + 1)
+    goTo('model')
+  }
+
   function toggleMore(expanded: boolean): void {
     setShowMore(expanded)
     if (!expanded && !isSavedChoice(access)) setAccess(defaultChoice)
@@ -206,6 +235,7 @@ export function WorkspaceSetupWizard({
       preference: cloneModelPreference(preference)
     }
     if (savedProvider) return { ...base, providerMode: 'existing', providerId: savedProvider.id }
+    if (serviceProvider) return { ...base, providerMode: 'existing', providerId: serviceProvider.id }
     if (!newPreset || !newConnection) throw new Error('Choose how DotCraft reaches a model.')
     return { ...base, providerMode: 'create', provider: finalDraft(newPreset, newConnection, providers) }
   }
@@ -233,6 +263,7 @@ export function WorkspaceSetupWizard({
     goTo(sections[sectionIndex - 1])
   }
 
+  const needsConnect = section === 'access' && access === 'modelService' && !service.connected
   const needsSignIn = section === 'access' && newNeedsSignIn && signIn.phase !== 'signedIn'
   const primary = isLast
     ? {
@@ -241,6 +272,8 @@ export function WorkspaceSetupWizard({
         loading: submit.phase === 'submitting',
         run: () => { void create() }
       }
+    : needsConnect
+      ? { label: t('modelService.connect'), disabled: !service.canConnect, loading: service.pending, run: () => { void connectService() } }
     : needsSignIn
       ? { label: t('setupWizard.action.signIn'), disabled: false, loading: signIn.phase === 'pending', run: () => { void signInNewConnection() } }
       : { label: t('setupWizard.action.continue'), disabled: !validity[section], loading: false, run: () => goTo(sections[sectionIndex + 1]) }
@@ -248,6 +281,7 @@ export function WorkspaceSetupWizard({
   const languageName = SUPPORTED_LOCALES.find((item) => item.value === locale)?.nativeName ?? locale
   const accessValue = savedProvider
     ? savedProvider.displayName
+    : serviceProvider ? service.connected?.host ?? null
     : accessValid && newPreset && newConnection
       ? newPreset.id === 'custom' ? newConnection.draft.displayName.trim() || newPreset.label : newPreset.label
       : null
@@ -328,14 +362,18 @@ export function WorkspaceSetupWizard({
                 showMore={showMore}
                 connections={connections}
                 signIn={signIn}
+                modelServiceFields={service.offered ? <SetupModelServiceFields service={service} /> : undefined}
                 onShowMore={toggleMore}
-                onSelect={setAccess}
+                onSelect={selectAccess}
                 onUpdate={updateConnection}
               />
             )}
             {section === 'model' && (
               <SetupModelSection
-                providerName={savedProvider?.displayName ?? accessValue ?? ''}
+                providerName={savedProvider?.displayName ?? serviceProvider?.displayName ?? accessValue ?? ''}
+                providerChoice={serviceProvider && connectedProviders.length > 1
+                  ? { providers: connectedProviders, value: serviceProvider.id, onChange: setServiceProviderId }
+                  : undefined}
                 catalog={catalog?.key === listKey ? catalog : { key: listKey, status: 'loading', models: [] }}
                 preference={preference}
                 savedNeedsSignIn={savedNeedsSignIn}

@@ -2,6 +2,7 @@ import { dialog } from 'electron'
 import { promises as fs } from 'fs'
 import { DESKTOP_TOOL_CONFIRM_RESPOND_CHANNEL } from '../shared/desktopToolConfirm'
 import type { ExternalProjectRegistration } from '../shared/externalProjects'
+import type { ModelServiceConnectRequest } from '../shared/modelService'
 import type { OpenNewWindowOptions, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
 import type {
   WorkspaceSetupModelListRequest,
@@ -12,6 +13,7 @@ import { registerChatFoldersHandlers } from './chatFoldersIpc'
 import { type WindowIpcContext } from './ipcBridgeContracts'
 import { registerLinkPreviewHandlers } from './linkPreviews'
 import { createNewLocalProjectFolder } from './localProjectOperations'
+import { connectModelService, disconnectModelService, getModelService } from './modelServiceConnection'
 
 export function registerWorkspaceHandlers(context: WindowIpcContext): void {
   const { handleSafe, callbacks, owner } = context
@@ -152,6 +154,11 @@ export function registerWorkspaceHandlers(context: WindowIpcContext): void {
     if (!callbacks.onLoginSetupProvider) return { kind: 'error' } satisfies WorkspaceSetupSignInResult
     return callbacks.onLoginSetupProvider(request)
   })
+
+  handleSafe('model-service:get', () => getModelService(callbacks.getSettings()))
+  handleSafe('model-service:connect', (_event, request: ModelServiceConnectRequest) =>
+    connectModelService(callbacks.getSettings(), request))
+  handleSafe('model-service:disconnect', (_event, id: string) => disconnectModelService(callbacks.getSettings(), id))
 
   handleSafe('workspace:open-new-window', (_event, options?: OpenNewWindowOptions) => {
     callbacks.onOpenNewWindow(options)

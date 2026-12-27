@@ -28,7 +28,7 @@ public sealed partial class OpenAIClientProvider
                 clientKey.NetworkTimeoutSeconds,
                 installationId,
                 provider._logger);
-            if (clientKey.IsRemote || provider._httpTransport is not null)
+            if (clientKey.IsRemote || provider._httpTransport is { RemoteOnly: false })
                 options.Transport = new HttpClientPipelineTransport(provider.RemoteHttpClient(clientKey.ProviderId, clientKey.Endpoint));
             else if (isOAuth && provider.UsesResponsesWebSocket(clientKey.Endpoint))
                 options.Transport = provider.ChatGptResponsesTransport;

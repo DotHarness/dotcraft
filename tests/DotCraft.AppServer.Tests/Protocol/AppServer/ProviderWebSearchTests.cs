@@ -31,6 +31,7 @@ public sealed class ProviderWebSearchTests
         var provider = new AppConfig.ModelProviderConfig
         {
             EndPoint = "https://api.deepseek.com/v1",
+            IsRemote = true,
             RemoteAuthentication = new ProviderAuthenticationStatus(true)
         };
         Assert.False(ProviderContractMapper.BuildProviderInfo("remote", provider).WebSearchBackend.IsSet);

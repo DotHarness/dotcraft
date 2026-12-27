@@ -188,7 +188,7 @@ A protocol can have only one `IModelProvider`. Multiple implementations for the 
 
 ## Connect a model service
 
-Set the connection on Harness options and select the provider ID and model through ordinary configuration. All model operations in this Runtime use this service.
+Set the connection on Harness options and select the provider ID and model through ordinary configuration. The service's providers join the ones in `AppConfig`, and each request goes to the service only when its provider came from there.
 
 ```csharp
 using DotCraft.Agents.Remote;
@@ -200,9 +200,14 @@ builder.Services.AddDotCraftHarness(appConfig, options =>
     options.UserDataPath = userDataPath;
     options.ModelService = new ModelServiceConnection(
         new Uri("https://models.example/model-service/"),
-        Environment.GetEnvironmentVariable("MODEL_SERVICE_TOKEN")!);
+        Environment.GetEnvironmentVariable("MODEL_SERVICE_TOKEN")!,
+        Id: "team");
 });
 ```
+
+With an `Id`, a service provider's ID starts with it, such as `team:openai`. Without one, the provider keeps the ID it has on the service and replaces a local provider of the same name while connected.
+
+Omit `options.ModelService` to use the `ModelService` section of the user configuration instead. `Endpoint` and `Token` are required, and `Id` and `DisplayName` are optional. Workspace configuration cannot set this section. Changes written through `config/batchWrite` apply without a restart. A connection set on the options takes precedence over the configured one.
 
 Harness includes the remote transport. Native history, tools, retries, and session persistence remain in the Runtime. See [Deploy a model service](../../self-hosting/model-service) for provider configuration and client credentials.
 

@@ -251,6 +251,7 @@ public sealed partial class AppServerHost(
                 ChatClientRegistry = _services.GetRequiredService<ChatClientRegistry>(),
                 ModelProviderRegistry = _services.GetRequiredService<ModelProviderRegistry>(),
                 ProviderAuthentication = _services.GetService<ProviderAuthenticationCoordinator>(),
+                ProviderConnection = _services.GetService<IProviderConnectionLifecycle>(),
                 BackgroundTerminalService = _services.GetService<IBackgroundTerminalService>(),
                 ContextPageManager = runtime.ContextPageManager,
                 DreamsService = runtime.DreamsService,

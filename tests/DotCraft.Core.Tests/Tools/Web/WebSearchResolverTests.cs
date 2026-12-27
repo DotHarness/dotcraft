@@ -103,13 +103,29 @@ public sealed class WebSearchResolverTests
     public void RemoteSearchRequiresAdvertisedCapabilityAndAuthentication(string? backend, bool authenticated, string expected)
     {
         var config = Config();
-        config.ModelService = new() { Endpoint = "https://service.example", Token = "caller-secret" };
+        config.Providers["first"].IsRemote = true;
         config.Providers["first"].RemoteAuthentication = new ProviderAuthenticationStatus(authenticated);
         config.Providers["first"].RemoteWebSearchBackend = backend;
         var result = WebSearchResolver.Resolve(config, ModelProviderResolver.ResolveProvider(config));
         Assert.Equal(expected, result.Provider);
         Assert.Null(result.ApiKey);
         if (expected == "DeepSeek") Assert.True(result.Runtime!.IsRemote);
+    }
+
+    [Fact]
+    public void LocalSearchProviderServesAConversationOnAServiceProvider()
+    {
+        var config = Config();
+        config.Tools.Web.SearchProvider = "DeepSeek";
+        config.SetRemoteProviders(new Dictionary<string, AppConfig.ModelProviderConfig>
+        {
+            ["team:models"] = new() { IsRemote = true, RemoteAuthentication = new ProviderAuthenticationStatus(true) }
+        });
+
+        var target = WebSearchResolver.Resolve(config, ModelProviderResolver.ResolveProvider(config, "team:models"));
+
+        Assert.Null(target.Error);
+        Assert.Equal(("first", "first-key", false), (target.Runtime!.ProviderId, target.ApiKey, target.Runtime.IsRemote));
     }
 
     [Fact]

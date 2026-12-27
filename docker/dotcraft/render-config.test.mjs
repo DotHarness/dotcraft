@@ -269,3 +269,23 @@ test("remote mode renders client access and keeps model selection", async (t) =>
   assert.equal(direct.ModelService, undefined);
   assert.equal(direct.Providers.local.ApiKey, "$DOTCRAFT_API_KEY");
 });
+
+test("a restart keeps providers and a model service that a client configured", async (t) => {
+  const fixture = await createFixture(t);
+  const filePath = path.join(fixture.home, ".craft", "config.json");
+  const service = { Id: "team", Endpoint: "https://models.example", Token: "client-test" };
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFile(filePath, JSON.stringify({ ModelService: service, Providers: { own: { ApiKey: "own-test" } } }));
+  runRenderer(fixture, { DOTCRAFT_MODEL_MODE: "direct", DOTCRAFT_PROVIDER: "local", DOTCRAFT_API_KEY: "upstream-test" });
+  const direct = await readConfig(filePath);
+  assert.deepEqual(direct.ModelService, service);
+  assert.equal(direct.Providers.own.ApiKey, "own-test");
+  runRenderer(fixture, {
+    DOTCRAFT_MODEL_MODE: "remote",
+    DOTCRAFT_MODEL_SERVICE_URL: "http://models:8090/model-service",
+    DOTCRAFT_MODEL_SERVICE_TOKEN: "client-test",
+    DOTCRAFT_PROVIDER: "shared",
+    DOTCRAFT_MODEL: "model-test",
+  });
+  assert.equal((await readConfig(filePath)).Providers.own.ApiKey, "own-test");
+});

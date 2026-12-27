@@ -32,7 +32,7 @@ Provider discovery uses `provider/list`. A provider that can transcribe reports
 `supportsTranscription: true`: one signed in through ChatGPT, or one that uses an API key with the
 official OpenAI or Google Gemini endpoint. `isAuthenticated` tells whether a provider with a sign-in can
 transcribe now, and `hasApiKey` tells it for one with an API key. Compatible third-party endpoints, model backends, and
-providers managed by a remote [model service](../architecture/model-service.md) never support
+providers of a connected [model service](../architecture/model-service.md) never support
 transcription. AppServer chooses the speech model
 ([OpenAI](../architecture/model-runtime.md#openai-speech-requests),
 [Gemini](../architecture/model-runtime.md#gemini-speech-requests)).

@@ -1,4 +1,5 @@
 import type { ModelPreference } from './modelPreference'
+import type { ModelServiceConnection } from './modelService'
 import type { DesktopProviderProtocol } from './providerProtocols'
 
 export type WorkspaceSetupState = 'no-workspace' | 'needs-setup' | 'ready'
@@ -11,6 +12,7 @@ export type ProviderAuthMethod = string
 export interface WorkspaceSetupProviderSummary {
   id: string
   displayName: string
+  serviceName?: string
   /** A built-in API format, or the backend's own protocol id when `backendId` is set. */
   protocol: string
   backendId?: string
@@ -48,6 +50,7 @@ export interface WorkspaceStatusPayload {
   hasUserConfig: boolean
   userConfigDefaults?: WorkspaceUserConfigDefaults
   providers: WorkspaceSetupProviderSummary[]
+  modelService?: ModelServiceConnection
   remote?: RemoteWorkspaceStatusPayload
 }
 

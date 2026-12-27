@@ -21,6 +21,7 @@ import { isReasoningEffortVisible } from '../../../shared/reasoningVisibility'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
+import { ProviderName } from '../ui/ProviderName'
 import type { ShortcutSpec } from '../ui/shortcutKeys'
 import {
   composerFooterControlBoxStyle,
@@ -42,7 +43,7 @@ export type ReasoningQuickValue = 'default' | 'off' | ReasoningEffortWire
 export interface ModelPickerProps {
   conductor?: boolean
   providerId?: string
-  providerOptions?: Array<{ id: string; displayName: string }>
+  providerOptions?: Array<{ id: string; displayName: string; serviceName?: string }>
   modelName: string
   modelOptions: string[]
   modelCatalog?: ModelCatalogItem[]
@@ -138,6 +139,7 @@ export function ModelPicker({
   const activeSpeed = effectiveSpeed(speedCapability, speedValue)
   const speedChoices: InferenceSpeedWire[] = ['standard', ...advertisedSpeeds]
   const providerVisible = Boolean(providerId && providerOptions.length > 0 && onProviderChange)
+  const selectedProvider = providerOptions.find((provider) => provider.id === providerId)
   const effectiveReasoning: EffectiveReasoningValue = reasoningValue === 'default'
     ? capability?.defaultEffort ?? 'medium'
     : reasoningValue
@@ -864,7 +866,9 @@ export function ModelPicker({
               {providerVisible && (
                 <MainMenuRow
                   label={t('composer.providerHeading')}
-                  value={providerOptions.find((provider) => provider.id === providerId)?.displayName ?? providerId ?? ''}
+                  value={selectedProvider
+                    ? <ProviderName name={selectedProvider.displayName} serviceName={selectedProvider.serviceName} dimmed />
+                    : providerId ?? ''}
                   highlighted={mainHighlight === PROVIDER_ROW || secondary === 'provider'}
                   submenu="provider"
                   onHover={(event) => handleSecondaryPointer('provider', PROVIDER_ROW, event)}
@@ -890,8 +894,8 @@ export function ModelPicker({
                           key={provider.id}
                           selected={provider.id === providerId}
                           highlighted={submenuHighlight === index}
-                          label={provider.displayName}
-                          description={provider.id === provider.displayName ? undefined : provider.id}
+                          label={<ProviderName name={provider.displayName} serviceName={provider.serviceName} dimmed />}
+                          description={provider.serviceName || provider.id === provider.displayName ? undefined : provider.id}
                           onHover={() => setSubmenuHighlight(index)}
                           onSelect={() => {
                             onProviderChange?.(provider.id)

@@ -1,4 +1,5 @@
 import { tryNormalizeProviderProtocol } from '../../../shared/providerProtocols'
+import { providerServiceName, readModelServiceInfo } from '../../utils/modelServiceInfo'
 
 interface ProviderCapabilitiesWire {
   streamingChat?: boolean
@@ -21,6 +22,7 @@ export interface ProviderInfoWire {
   protocol: string
   apiKey?: string | null
   managedBy?: string
+  serviceName?: string
   isAuthenticated?: boolean
   hasApiKey: boolean
   webSearchBackend?: string
@@ -34,6 +36,7 @@ export interface ProviderInfoWire {
 export function normalizeProviderList(value: unknown): ProviderInfoWire[] {
   const source = value != null && typeof value === 'object' ? value as { providers?: unknown } : {}
   if (!Array.isArray(source.providers)) return []
+  const service = readModelServiceInfo(value)
   return source.providers
     .map((item): ProviderInfoWire | null => {
       if (item == null || typeof item !== 'object') return null
@@ -52,6 +55,7 @@ export function normalizeProviderList(value: unknown): ProviderInfoWire[] {
           : tryNormalizeProviderProtocol(raw.protocol) ?? (typeof raw.protocol === 'string' ? raw.protocol.trim() : ''),
         apiKey: typeof raw.apiKey === 'string' ? raw.apiKey : null,
         managedBy: raw.managedBy,
+        serviceName: providerServiceName(service, raw.managedBy),
         isAuthenticated: raw.isAuthenticated,
         hasApiKey: raw.hasApiKey === true,
         webSearchBackend: typeof raw.webSearchBackend === 'string' ? raw.webSearchBackend : undefined,

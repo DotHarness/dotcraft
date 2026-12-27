@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.19.0 |
+| Version | 0.26.0 |
 | Status | Living |
-| Date | 2026-12-21 |
+| Date | 2026-12-27 |
 | Parent Specs | [Plugin Architecture](plugin-architecture.md), [Tool Architecture](tools-architecture.md) |
 
 ## Overview
@@ -459,6 +459,19 @@ interface DesktopPluginSubAgent {
 A plugin runs a program on the AppServer host through `appServer.request("command/exec", …)`
 ([AppServer protocol §25C](../protocols/appserver-protocol.md#25c-command-execution-methods)). On a
 remote workspace the program runs on the remote machine.
+
+### Model service connection
+
+`modelService` lets a plugin supply this computer's [model service](model-service.md) connection.
+`get()` returns the current connection's id, display name, endpoint, and state, never its credential.
+`connect({ id, displayName, endpoint, token })` creates the connection or updates the one with the
+same id, and `disconnect(id)` removes it. Connecting and disconnecting change the user's own
+configuration on the computer Desktop runs on, whichever project is in front, because `appServer`
+reaches the foreground project's machine and would store the credential there.
+
+`connect` checks the service first, and changes nothing when the service does not answer or refuses
+the credential. It also fails when a connection with another id exists, unless the plugin passes
+`replace: true` after asking the user. A rejection's error carries a stable `code`.
 
 ### MCP tool calls
 

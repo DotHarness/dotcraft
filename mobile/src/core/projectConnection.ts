@@ -102,9 +102,21 @@ function isHidden(thread: SessionThread): boolean {
 
 const now = () => new Date().toISOString()
 
+function serviceHost(endpoint: string): string {
+  return /^https?:\/\/([^/]+)/i.exec(endpoint)?.[1] ?? endpoint
+}
+
 function providerEntries(result: ProviderListResult): ProjectModels['providers'] {
+  const service = result.modelService
+  const serviceName = service?.id ? service.displayName || serviceHost(service.endpoint ?? '') : undefined
   return (result.providers ?? []).flatMap((provider) =>
-    provider.id ? [{ id: provider.id, name: provider.displayName || provider.id }] : [],
+    provider.id
+      ? [{
+          id: provider.id,
+          name: provider.displayName || provider.id,
+          ...(serviceName && provider.managedBy === 'modelService' ? { service: serviceName } : {}),
+        }]
+      : [],
   )
 }
 
@@ -342,7 +354,10 @@ export class ProjectConnection {
       void this.loadTranscribers(client).catch(() => undefined)
     })
     on('config/changed', ({ regions }) => {
-      if (regions?.includes('providers')) void this.loadTranscribers(client).catch(() => undefined)
+      if (regions?.includes('providers')) {
+        void this.loadTranscribers(client).catch(() => undefined)
+        this.reloadModels()
+      }
       if (changesWorkspaceApproval(regions)) void this.loadApprovalDefault(client).catch(() => undefined)
     })
   }
@@ -682,6 +697,12 @@ export class ProjectConnection {
     })
     this.catalogs.set(slot, loading)
     return loading
+  }
+
+  private reloadModels(): void {
+    const loaded = [...this.catalogs.keys()]
+    this.catalogs.clear()
+    for (const slot of loaded) void this.loadModels(slot || null).catch(() => undefined)
   }
 
   private async fetchModels(client: DotCraftWireClient, providerId: string | null): Promise<void> {

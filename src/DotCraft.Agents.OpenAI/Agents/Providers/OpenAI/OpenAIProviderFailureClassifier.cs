@@ -10,8 +10,8 @@ internal sealed class OpenAIProviderFailureClassifier(bool isSubscriptionBackend
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        if (exception is ProviderFailureException carried)
-            return carried.Failure;
+        if (DefaultProviderFailureClassifier.FindCarried(exception) is { } carried)
+            return carried;
 
         if (exception is ChatGptResponsesCompactProviderException compact
             && compact.Code == OpenAIErrorCode.ServerError.Value)

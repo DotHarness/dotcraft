@@ -24,11 +24,15 @@ public static class DotCraftHarnessServiceCollectionExtensions
         var harnessOptions = new DotCraftHarnessOptions();
         configure(harnessOptions);
         if (harnessOptions.ModelService is { } connection)
-            appConfig.ModelService = new AppConfig.ModelServiceConfig { Endpoint = connection.Endpoint.ToString(), Token = connection.Token };
+            appConfig.ModelService = new AppConfig.ModelServiceConfig
+            {
+                Id = connection.Id,
+                Endpoint = connection.Endpoint.ToString(),
+                Token = connection.Token,
+                IsHostSupplied = true
+            };
         if (harnessOptions.InitialModelServiceCatalog is { } catalog)
             RemoteModelConfiguration.Apply(appConfig, catalog);
-        else if (appConfig.ModelService is not null)
-            appConfig.Providers.Clear();
         var runtimeOptions = CreateRuntimeOptions(appConfig, harnessOptions);
         var paths = DotCraftPathResolver.Resolve(runtimeOptions);
         if (harnessOptions.ThreadToolSourceTypes.Count > 0)
@@ -56,20 +60,17 @@ public static class DotCraftHarnessServiceCollectionExtensions
 
         services.TryAddSingleton<IConfigSchemaProvider>(ConfigSchemaRegistrations.CreateSchemaProvider());
         services.TryAddSingleton<IConfigDescriptorRegistry>(ConfigSchemaRegistrations.CreateDescriptorRegistry());
-        if (runtimeOptions.Config.ModelService is { } connection)
+        var connection = refreshModelServiceCatalog ? null : runtimeOptions.Config.ModelService;
+        services.AddSingleton(_ => new RemoteProviderTransport(connection is null
+            ? null
+            : new ModelServiceConnection(new Uri(connection.Endpoint), connection.Token, connection.Id)));
+        services.AddSingleton<IProviderHttpTransport>(sp => sp.GetRequiredService<RemoteProviderTransport>());
+        if (refreshModelServiceCatalog)
         {
-            if (connection.CallerId is null)
-                runtimeOptions.Config.Providers.Clear();
-            services.AddSingleton(new ModelServiceConnection(new Uri(connection.Endpoint), connection.Token));
-            services.AddSingleton<RemoteProviderTransport>();
-            services.AddSingleton<IProviderHttpTransport>(sp => sp.GetRequiredService<RemoteProviderTransport>());
-            if (refreshModelServiceCatalog)
-            {
-                services.AddSingleton<RemoteModelRuntimeConnection>();
-                services.AddSingleton<IProviderConnectionLifecycle>(sp => sp.GetRequiredService<RemoteModelRuntimeConnection>());
-            }
+            services.AddSingleton<RemoteModelRuntimeConnection>();
+            services.AddSingleton<IProviderConnectionLifecycle>(sp => sp.GetRequiredService<RemoteModelRuntimeConnection>());
         }
-        services.AddOpenAIModelProvider(paths.UserData.RootPath, localAuthentication: runtimeOptions.Config.ModelService is null);
+        services.AddOpenAIModelProvider(paths.UserData.RootPath);
         services.AddAnthropicModelProvider();
         services.AddGoogleModelProvider();
         services.AddOpenRouterModelProvider();

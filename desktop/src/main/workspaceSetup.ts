@@ -5,6 +5,7 @@ import { join } from 'path'
 import { resolveBinaryLocation } from './AppServerManager'
 import { parseJsonConfig } from '../shared/jsonConfig'
 import type { AppSettings } from './settings'
+import { suppliedByModelService, type ModelServiceConnection } from '../shared/modelService'
 import { normalizeProviderProtocol } from '../shared/providerProtocols'
 import {
   findProviderPreference,
@@ -188,9 +189,26 @@ function readExplicitProviders(config: Record<string, unknown>): WorkspaceSetupP
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
+function readModelService(config: Record<string, unknown> | null): ModelServiceConnection | null {
+  const raw = config ? getConfigValueCaseInsensitive(config, 'ModelService') : null
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const service = raw as Record<string, unknown>
+  const endpoint = normalizeOptionalString(getConfigValueCaseInsensitive(service, 'Endpoint'))
+  if (!endpoint) return null
+  return {
+    id: normalizeOptionalString(getConfigValueCaseInsensitive(service, 'Id')) ?? '',
+    displayName: normalizeOptionalString(getConfigValueCaseInsensitive(service, 'DisplayName')) ?? '',
+    endpoint
+  }
+}
+
+function maySupplyProvider(service: ModelServiceConnection | null, providerId: string): boolean {
+  return service != null && providerId !== '' && (service.id === '' || suppliedByModelService(service.id, providerId))
+}
+
 function getUserConfigStatusFromParsed(
   parsed: Record<string, unknown> | null
-): Pick<WorkspaceStatusPayload, 'hasUserConfig' | 'userConfigDefaults' | 'providers'> {
+): Pick<WorkspaceStatusPayload, 'hasUserConfig' | 'userConfigDefaults' | 'providers' | 'modelService'> {
   if (!parsed) {
     return {
       hasUserConfig: false,
@@ -201,18 +219,20 @@ function getUserConfigStatusFromParsed(
   const providers = readExplicitProviders(parsed)
   const providerId = normalizeOptionalString(getConfigValueCaseInsensitive(parsed, 'ProviderId'))
   const preference = providerId ? readProviderPreference(parsed, providerId) : null
+  const modelService = readModelService(parsed)
   const explicitProviderIds = new Set(providers.map((provider) => provider.id.toLowerCase()))
   return {
     hasUserConfig: true,
     userConfigDefaults: {
       providerId:
-        providerId && explicitProviderIds.has(providerId.toLowerCase())
+        providerId && (explicitProviderIds.has(providerId.toLowerCase()) || maySupplyProvider(modelService, providerId))
           ? providerId
           : undefined,
       model: preference?.model,
       preference: preference ?? undefined
     },
-    providers
+    providers,
+    ...(modelService ? { modelService } : {})
   }
 }
 
@@ -320,15 +340,15 @@ export async function listSetupModels(
     runBackend?: (args: string[], stdin?: string, timeoutMs?: number) => Promise<WorkspaceSetupModelListResult>
   }
 ): Promise<WorkspaceSetupModelListResult> {
-  const provider = normalizeProviderForModelList(request, options)
-  if (!provider) {
-    return { kind: 'error' }
-  }
-
   const args = ['model-catalog']
-  const stdin = 'provider' in request ? JSON.stringify(provider) : undefined
-  if (stdin) args.push('--stdin')
-  else if ('providerId' in request) args.push('--provider-id', request.providerId)
+  let stdin: string | undefined
+  if ('providerId' in request) args.push('--provider-id', request.providerId)
+  else {
+    const provider = normalizeProviderForModelList(request, options)
+    if (!provider) return { kind: 'error' }
+    args.push('--stdin')
+    stdin = JSON.stringify(provider)
+  }
   const result = options?.runBackend
     ? await options.runBackend(args, stdin, 30_000)
     : await runSetupBackend(resolveDesktopBinary(options?.settings ?? ({} as AppSettings)), args, stdin, 30_000)
@@ -371,13 +391,22 @@ function lastLine(text: string): string {
   return text.trim().split(/\r?\n/).filter((line) => line.trim()).pop()?.trim() ?? ''
 }
 
+export function runDesktopBackend(
+  settings: AppSettings,
+  args: string[],
+  stdin: string | undefined,
+  timeoutMs: number
+): Promise<unknown> {
+  return runSetupBackend(resolveDesktopBinary(settings), args, stdin, timeoutMs)
+}
+
 function runSetupBackend(
   binaryPath: string,
   args: string[],
   stdin: string | undefined,
   timeoutMs: number,
   parseJson = true
-): Promise<WorkspaceSetupModelListResult> {
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const child = spawn(binaryPath, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     let stdout = ''
@@ -399,11 +428,11 @@ function runSetupBackend(
         return
       }
       if (!parseJson) {
-        resolve({ kind: 'success', models: [] })
+        resolve(undefined)
         return
       }
       try {
-        resolve(JSON.parse(stdout.trim()) as WorkspaceSetupModelListResult)
+        resolve(JSON.parse(stdout.trim()))
       } catch {
         reject(new Error(stderr.trim() || 'DotCraft backend returned invalid JSON.'))
       }
@@ -456,7 +485,8 @@ export function getWorkspaceStatus(
   const effectiveProviderId = resolveEffectiveProviderId(workspaceConfig, userConfig)
   const effectivePreference = resolveEffectiveModel(workspaceConfig, userConfig)
   const status: WorkspaceSetupState =
-    hasConfiguredProvider(effectiveProviderId, providers) && Boolean(effectivePreference?.model)
+    (hasConfiguredProvider(effectiveProviderId, providers) ||
+      maySupplyProvider(readModelService(userConfig), effectiveProviderId)) && Boolean(effectivePreference?.model)
       ? 'ready'
       : 'needs-setup'
 

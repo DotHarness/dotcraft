@@ -7,7 +7,7 @@ public static partial class ModelProviderResolver
     private static EffectiveModelRuntime ResolveBackendConfiguration(
         AppConfig config, string providerId, AppConfig.ModelProviderConfig provider)
     {
-        var isRemote = config.ModelService is not null;
+        var isRemote = provider.IsRemote;
         if (isRemote && provider.RemoteModels is null)
             throw new ModelProviderConfigurationException(ModelCatalogErrorCode.UnsupportedProtocol,
                 "The model service did not provide a backend catalog.");
@@ -25,7 +25,7 @@ public static partial class ModelProviderResolver
             SupportsFreeformTools: provider.SupportsFreeformTools ?? false,
             ProviderStateDirectory: config.GlobalConfigPath is null ? null : Path.GetDirectoryName(config.GlobalConfigPath),
             IsRemote: isRemote,
-            CallerNamespace: config.ModelService?.CallerId)
+            CallerNamespace: provider.RemoteCallerId)
         {
             BackendId = provider.BackendId!.Trim(),
             ConfiguredProtocol = provider.Protocol,

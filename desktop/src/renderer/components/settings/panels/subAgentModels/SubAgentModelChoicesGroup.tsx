@@ -7,6 +7,7 @@ import { ActionTooltip } from '../../../ui/ActionTooltip'
 import { Button } from '../../../ui/Button'
 import { IconButton } from '../../../ui/IconButton'
 import { Input } from '../../../ui/Input'
+import { ProviderName } from '../../../ui/ProviderName'
 import { StatusIndicator } from '../../../ui/StatusIndicator'
 import type { ProviderInfoWire } from '../../providerInfo'
 import { ProviderPresetMark } from '../../providers/ProviderPresetMark'
@@ -107,7 +108,9 @@ function ChoiceRow({
           <ProviderPresetMark mark={provider ? providerPresetMark(provider) : null} pluginId={provider?.pluginId} size={16} />
         </span>
         <span className={styles.choiceModel}>{choice.model}</span>
-        <span className={styles.choiceProvider}>{provider?.displayName ?? choice.providerId}</span>
+        <span className={styles.choiceProvider}>
+          <ProviderName name={provider?.displayName ?? choice.providerId} serviceName={provider?.serviceName} dimmed />
+        </span>
         {trouble && (
           <span className={styles.choiceStatus}>
             <StatusIndicator tone="warning" />

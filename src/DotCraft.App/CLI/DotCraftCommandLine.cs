@@ -59,6 +59,7 @@ public static partial class DotCraftCommandLine
         root.Subcommands.Add(CreateStackCommand());
         root.Subcommands.Add(CreateToolHostCommand());
         root.Subcommands.Add(CreateModelCatalogCommand());
+        root.Subcommands.Add(CreateModelConnectionCommand());
         root.Subcommands.Add(CreateModelServiceCommand());
         root.Subcommands.Add(CreateOratorioCommand());
         root.Subcommands.Add(CreateRelayCommand());

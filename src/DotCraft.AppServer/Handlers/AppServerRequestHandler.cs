@@ -1,12 +1,12 @@
 using System.Text.Json;
 using DotCraft.Agents;
 using DotCraft.Commands.Core;
+using DotCraft.Configuration;
 using DotCraft.Protocol;
 using Contract = DotCraft.Protocol.AppServer;
 using DotCraft.Sessions;
 using DotCraft.Sessions.Wire;
 using Microsoft.Extensions.Logging;
-using ConfigSchemaSection = DotCraft.Configuration.ConfigSchemaSection;
 
 namespace DotCraft.AppServer;
 
@@ -206,7 +206,8 @@ public sealed class AppServerRequestHandler(
             services.ModelProviderRegistry,
             services.SupportsUltraReasoning,
             services.ChatClientRegistry?.RuntimeResolver,
-            services.ProviderAuthentication),
+            services.ProviderAuthentication,
+            services.ProviderConnection),
         new ModelBackendRequestHandler(transport, connection, services, WorkspaceConfig),
         TranscriptionHandler,
         new WorkspaceRequestHandler(services.CommitMessageSuggest, _configSchema, services.MemoryStore, services.DreamsService, services.AppConfigMonitor),
@@ -290,6 +291,10 @@ public sealed class AppServerRequestHandler(
         catch (ThreadHistoryUnavailableException ex)
         {
             throw AppServerErrors.ThreadHistoryUnavailable(ex.Message);
+        }
+        catch (ModelProviderConfigurationException ex) when (ex.ErrorCode == ModelCatalogErrorCode.ProviderNotConfigured)
+        {
+            throw AppServerErrors.ProviderNotConfigured(ex.Message);
         }
         catch (InvalidOperationException ex)
         {

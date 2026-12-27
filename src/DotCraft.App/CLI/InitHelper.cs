@@ -283,7 +283,8 @@ public static class InitHelper
         else if (request.ProviderMode == WorkspaceSetupProviderMode.Existing)
         {
             providerId = NormalizeProviderId(request.ProviderId);
-            if (!ProviderExists(globalNode, providerId))
+            if (!ProviderExists(globalNode, providerId)
+                && !ModelServiceConfiguration.MaySupply(ModelServiceConfiguration.ReadStored(globalConfigPath), providerId))
                 throw new ArgumentException($"Provider '{providerId}' is not configured.");
         }
         else
