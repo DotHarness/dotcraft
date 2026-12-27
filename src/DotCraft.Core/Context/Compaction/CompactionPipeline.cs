@@ -110,7 +110,7 @@ public sealed partial class CompactionPipeline
         _failures = new CompactionFailureTracker(config.MaxConsecutiveFailures);
     }
 
-    internal Task<FullCompactAttempt> SummarizeProviderWindowAsync(
+    internal Task<(string? Summary, string? Reason, ProviderFailure? Failure)> SummarizeProviderWindowAsync(
         IReadOnlyList<AITool>? tools,
         string threadId,
         CancellationToken cancellationToken) =>
@@ -244,12 +244,13 @@ public sealed partial class CompactionPipeline
         CancellationToken cancellationToken,
         PromptRequestSnapshot? snapshot = null,
         bool turnEnd = false,
-        Func<long, CompactionThreshold>? evaluateThreshold = null)
+        Func<long, CompactionThreshold>? evaluateThreshold = null,
+        bool carryRequestOverhead = true)
     {
         var before = inputTokenHint > 0
             ? (int)Math.Min(int.MaxValue, inputTokenHint)
             : MessageTokenEstimator.Estimate(history);
-        var requestOverheadTokens = EstimateRequestOverheadTokens(history, inputTokenHint);
+        var requestOverheadTokens = carryRequestOverhead ? EstimateRequestOverheadTokens(history, inputTokenHint) : 0;
         var beforeThreshold = (evaluateThreshold ?? EvaluateThreshold)(before);
 
         if (!_config.AutoCompactEnabled)

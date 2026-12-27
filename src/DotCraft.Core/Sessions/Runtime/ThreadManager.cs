@@ -347,6 +347,15 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
 
     public OpaqueProviderHistorySnapshot? ResponsesProviderHistorySnapshot { get; set; }
 
+    private ContextHandoffRetry? _handoffRetry;
+
+    public ContextHandoffRetry GetHandoffRetry(string windowId, bool sourceRejected = false)
+    {
+        if (_handoffRetry?.WindowId != windowId)
+            _handoffRetry = new ContextHandoffRetry(windowId, sourceRejected);
+        return _handoffRetry;
+    }
+
     public bool Materialized { get; set; }
 
     public ConcurrentDictionary<string, TurnExecutionState> Turns { get; } = new(StringComparer.Ordinal);

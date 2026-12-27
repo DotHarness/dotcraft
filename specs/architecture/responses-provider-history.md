@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.11.0 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-12-15 |
+| **Date** | 2026-12-27 |
 | **Parent Specs** | [Session Core](session-core.md), [Model Runtime](model-runtime.md) |
 
 Microsoft.Extensions.AI (MEAI) `ChatMessage` history is DotCraft's provider-neutral agent
@@ -183,9 +183,12 @@ because a provider accepts its own items across its models. New entries record t
 A provider change, including between two Responses-compatible providers, creates a replacement
 before sampling and advances the context window. The replacement is built from neutral history
 projected for the target provider/protocol/model: foreign reasoning and native metadata never enter
-the new generation. When the generation being left was natively compacted, a context handoff
-([Context Compaction](context-compaction.md)) first bounds that neutral history. A generation
-without attributable ownership cannot replay private provider state.
+the new generation. When leaving a natively compacted generation, the
+[context handoff policy](context-compaction.md#provider-or-protocol-change) determines whether
+the target starts from a new summary or the surviving neutral history. A replacement built from
+the pre-Turn baseline covers only the last Turn in that baseline. If sampling never starts, the
+next request or compaction includes the pending input exactly once. A generation without
+attributable ownership cannot replay private provider state.
 
 Canonical replacement is an explicit lifecycle transition. Successful compaction, provider
 change, protocol return, and fork materialization may create `provider_history_replaced`; request-local sanitization,

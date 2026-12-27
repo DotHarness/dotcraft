@@ -9,6 +9,7 @@ namespace DotCraft.Tests.Sessions.Protocol;
 
 public sealed partial class SessionServiceNativeCompactionTests
 {
+    private const string NeutralModel = "neutral-test";
     private readonly NeutralProvider _neutral = new();
 
     [Fact]
@@ -20,7 +21,7 @@ public sealed partial class SessionServiceNativeCompactionTests
         _provider.ResponseText = "handoff-summary";
         var nativeRequests = _provider.Requests.Count;
 
-        await SwitchProviderAsync(service, threadId, "other", "claude-test");
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
         await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("on-other")]));
 
         var summaryRequest = Assert.Single(_provider.Requests.Skip(nativeRequests));
@@ -43,18 +44,62 @@ public sealed partial class SessionServiceNativeCompactionTests
     {
         await using var factory = CreateHandoffFactory();
         var service = CreateService(factory);
-        var threadId = await RunCompactedThreadAsync(service);
-        _provider.OverflowNextRequest = true;
+        var threadId = await RunNeutralTurnAfterRejectedHandoffAsync(service);
 
-        await SwitchProviderAsync(service, threadId, "other", "claude-test");
-        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("on-other")]));
-
-        var sent = Transcript(_neutral.Requests[0]);
-        AssertContainsOnce(sent, "on-other");
+        var sent = Transcript(Assert.Single(_neutral.Requests));
+        AssertContainsOnce(sent, "first-neutral-input");
         Assert.Contains("first-turn", sent);
         Assert.DoesNotContain(await ReadRecordsAsync(threadId), record => record.ContextCompacted != null);
         Assert.Equal(TurnStatus.Completed, (await service.GetThreadAsync(threadId)).Turns[^1].Status);
     }
+
+    [Fact]
+    public async Task ExhaustedSource_IsNotCalledAgainAfterNeutralSampling()
+    {
+        await using var factory = CreateHandoffFactory();
+        var service = CreateService(factory);
+        var threadId = await RunCompactedThreadAsync(service);
+        var before = _provider.Requests.Count;
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+
+        const int turns = 12;
+        for (var i = 1; i <= turns; i++)
+        {
+            _provider.BeforeNextResponse = RejectQuota;
+            await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent($"target-{i}.")]));
+        }
+
+        Assert.Equal(before + 1, _provider.Requests.Count);
+        Assert.Equal(turns, _neutral.Requests.Count);
+        var transcript = Transcript(_neutral.Requests[^1]);
+        Assert.Contains("first-turn", transcript);
+        Assert.DoesNotContain("encrypted-test", transcript);
+        for (var i = 1; i <= turns; i++)
+            AssertContainsOnce(transcript, $"target-{i}.");
+        Assert.DoesNotContain(await ReadRecordsAsync(threadId), record => record.ContextCompacted != null);
+    }
+
+    [Fact]
+    public async Task KnownSourceQuotaFailure_SkipsHandoff()
+    {
+        await using var factory = CreateHandoffFactory();
+        var service = CreateService(factory);
+        var threadId = await RunCompactedThreadAsync(service);
+        _provider.BeforeNextResponse = RejectQuota;
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("over quota")]));
+        var before = _provider.Requests.Count;
+
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+        await foreach (var evt in service.SubmitInputAsync(threadId, [new TextContent("new input")]))
+            Assert.NotEqual("compacting", evt.SystemEventPayload?.Kind);
+
+        Assert.Equal(before, _provider.Requests.Count);
+        AssertContainsOnce(Transcript(Assert.Single(_neutral.Requests)), "new input");
+    }
+
+    private static Task RejectQuota(CancellationToken _) => Task.FromException(new ProviderFailureException(
+        new ProviderFailure(ProviderFailureKind.UsageLimitExceeded, 429, "usage_limit_reached"),
+        new InvalidOperationException("Quota exhausted")));
 
     [Fact]
     public async Task ReturnToResponsesAfterHandoff_RebuildsFromTheHandoffCheckpoint()
@@ -63,7 +108,7 @@ public sealed partial class SessionServiceNativeCompactionTests
         var service = CreateService(factory);
         var threadId = await RunCompactedThreadAsync(service);
         _provider.ResponseText = "handoff-summary";
-        await SwitchProviderAsync(service, threadId, "other", "claude-test");
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
         await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("on-other")]));
         _provider.ResponseText = "ok";
 
@@ -91,12 +136,104 @@ public sealed partial class SessionServiceNativeCompactionTests
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("first-turn")]));
         var nativeRequests = _provider.Requests.Count;
 
-        await SwitchProviderAsync(service, thread.Id, "other", "claude-test");
+        await SwitchProviderAsync(service, thread.Id, "other", NeutralModel);
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("on-other")]));
 
         Assert.Equal(nativeRequests, _provider.Requests.Count);
         Assert.Contains("first-turn", Transcript(_neutral.Requests[0]));
         Assert.DoesNotContain(await ReadRecordsAsync(thread.Id), record => record.ContextCompacted != null);
+    }
+
+    [Fact]
+    public async Task HandoffFailureAboveBlockingLimit_TargetCompactsNeutralHistoryBeforeSampling()
+    {
+        await using var factory = CreateHandoffFactory(smallTail: true);
+        var service = CreateService(factory);
+        var threadId = await RunFullWindowAsync(service);
+        _provider.BeforeNextResponse = RejectQuota;
+
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("target-input")]));
+
+        Assert.Equal(TurnStatus.Completed, (await service.GetThreadAsync(threadId)).Turns[^1].Status);
+        Assert.Single(await ReadRecordsAsync(threadId), record => record.ContextCompacted != null);
+        Assert.Equal(2, _neutral.Requests.Count);
+        Assert.DoesNotContain("target-input", Transcript(_neutral.Requests[0]));
+        AssertContainsOnce(Transcript(_neutral.Requests[^1]), "target-input");
+        Assert.All(_neutral.Requests, messages => Assert.DoesNotContain("encrypted-test", Transcript(messages)));
+    }
+
+    [Fact]
+    public async Task TargetSummaryFailureAboveBlockingLimit_PreservesInputAndStopsBeforeSampling()
+    {
+        await using var factory = CreateHandoffFactory(smallTail: true);
+        var service = CreateService(factory);
+        var threadId = await RunFullWindowAsync(service);
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+        _provider.BeforeNextResponse = RejectQuota;
+        _neutral.RejectSummary = true;
+
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("keep-this-input")]));
+
+        var failed = (await service.GetThreadAsync(threadId)).Turns[^1];
+        Assert.Equal(TurnStatus.Failed, failed.Status);
+        Assert.Equal("keep-this-input", failed.Input!.AsUserMessage!.Text);
+        Assert.DoesNotContain("keep-this-input", Transcript(Assert.Single(_neutral.Requests)));
+        Assert.DoesNotContain(await ReadRecordsAsync(threadId), record => record.ContextCompacted != null);
+    }
+
+    [Fact]
+    public async Task ThrottledHandoff_RetriesAfterProviderDeadlineOnlyWhileTheWindowIsStillCurrent()
+    {
+        await using var factory = CreateHandoffFactory();
+        var service = CreateService(factory);
+        var threadId = await RunFullWindowAsync(service);
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+        var before = _provider.Requests.Count;
+        var clock = new DotCraft.Tests.Providers.RetryTestClock();
+        var failure = new ProviderFailure(ProviderFailureKind.RateLimitExceeded, 429)
+        {
+            RetryDeadline = ProviderRetryDeadline.FromDelay(TimeSpan.FromMinutes(1), clock)
+        };
+        _provider.BeforeNextResponse = _ => Task.FromException(
+            new ProviderFailureException(failure, new InvalidOperationException("throttled")));
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("attempt")]));
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("too early")]));
+        Assert.Equal(before + 1, _provider.Requests.Count);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("retry")]));
+
+        Assert.Equal(before + 2, _provider.Requests.Count);
+        Assert.Single(await ReadRecordsAsync(threadId), record => record.ContextCompacted != null);
+    }
+
+    [Theory]
+    [InlineData(ProviderFailureKind.UsageLimitExceeded, 1)]
+    [InlineData(ProviderFailureKind.Unauthorized, 1)]
+    [InlineData(ProviderFailureKind.InternalServerError, 3)]
+    public async Task BlockedTarget_BoundsAttemptsOnTheSameSourceWindow(ProviderFailureKind kind, int attempts)
+    {
+        await using var factory = CreateHandoffFactory();
+        var service = CreateService(factory);
+        var threadId = await RunFullWindowAsync(service);
+        var before = _provider.Requests.Count;
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+
+        var failure = new ProviderFailure(kind);
+        for (var i = 0; i < 4; i++)
+        {
+            _provider.BeforeNextResponse = _ => Task.FromException(
+                new ProviderFailureException(failure, new InvalidOperationException("source unavailable")));
+            await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("retry")]));
+            var failed = (await service.GetThreadAsync(threadId)).Turns[^1];
+            Assert.Equal(TurnStatus.Failed, failed.Status);
+            Assert.Equal("agent_context_compaction_failed", failed.Items.Single(item => item.Type == ItemType.Error).AsError!.Code);
+        }
+
+        Assert.Empty(_neutral.Requests);
+        Assert.Equal(before + attempts, _provider.Requests.Count);
+        Assert.DoesNotContain(await ReadRecordsAsync(threadId), record => record.ContextCompacted != null);
     }
 
     [Fact]
@@ -106,10 +243,7 @@ public sealed partial class SessionServiceNativeCompactionTests
         await using (var factory = CreateHandoffFactory())
         {
             var service = CreateService(factory);
-            threadId = await RunCompactedThreadAsync(service);
-            _provider.ReportHighUsageNextResponse = true;
-            await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("fill-window")]));
-            _provider.ReportHighUsageNextResponse = false;
+            threadId = await RunFullWindowAsync(service);
         }
 
         await using var resumedFactory = CreateFactory(
@@ -121,11 +255,11 @@ public sealed partial class SessionServiceNativeCompactionTests
                     Protocol = ModelProviderProtocols.AnthropicMessages, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
                 };
                 config.ProviderId = "other";
-                config.ProviderPreferences["other"] = new ModelPreference { Model = "claude-test" };
+                config.ProviderPreferences["other"] = new ModelPreference { Model = NeutralModel };
             },
             otherProvider: _neutral);
         var resumed = CreateService(resumedFactory);
-        await SwitchProviderAsync(resumed, threadId, "other", "claude-test");
+        await SwitchProviderAsync(resumed, threadId, "other", NeutralModel);
         await DrainAsync(resumed.SubmitInputAsync(threadId, [new TextContent("after-removal")]));
 
         Assert.Empty(_neutral.Requests);
@@ -141,13 +275,10 @@ public sealed partial class SessionServiceNativeCompactionTests
         var writer = new FailingCheckpointWriter();
         await using var factory = CreateHandoffFactory();
         var service = CreateService(factory, writer);
-        var threadId = await RunCompactedThreadAsync(service);
-        _provider.ReportHighUsageNextResponse = true;
-        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("fill-window")]));
-        _provider.ReportHighUsageNextResponse = false;
+        var threadId = await RunFullWindowAsync(service);
 
         writer.FailCheckpoints = true;
-        await SwitchProviderAsync(service, threadId, "other", "claude-test");
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
         await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("blocked-handoff")]));
 
         Assert.Empty(_neutral.Requests);
@@ -157,12 +288,33 @@ public sealed partial class SessionServiceNativeCompactionTests
         Assert.Equal("agent_context_compaction_failed", error.Code);
     }
 
-    private AgentFactory CreateHandoffFactory() => CreateFactory(
+    private AgentFactory CreateHandoffFactory(bool smallTail = false) => CreateFactory(
+        smallTail: smallTail,
         configure: config => config.Providers["other"] = new AppConfig.ModelProviderConfig
         {
             Protocol = ModelProviderProtocols.AnthropicMessages, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
         },
         otherProvider: _neutral);
+
+    private async Task<string> RunNeutralTurnAfterRejectedHandoffAsync(SessionService service)
+    {
+        var threadId = await RunCompactedThreadAsync(service);
+        var nativeRequests = _provider.Requests.Count;
+        _provider.OverflowNextRequest = true;
+        await SwitchProviderAsync(service, threadId, "other", NeutralModel);
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("first-neutral-input")]));
+
+        Assert.Single(_provider.Requests.Skip(nativeRequests));
+        return threadId;
+    }
+
+    private async Task<string> RunFullWindowAsync(SessionService service)
+    {
+        var threadId = await RunCompactedThreadAsync(service);
+        _provider.ReportHighUsageNextResponse = true;
+        await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("fill-window")]));
+        return threadId;
+    }
 
     private async Task<string> RunCompactedThreadAsync(SessionService service)
     {
@@ -195,6 +347,7 @@ public sealed partial class SessionServiceNativeCompactionTests
         public List<IReadOnlyList<ChatMessage>> Requests { get; } = [];
         public List<string> RequestModels { get; } = [];
         public long? InputTokensNextResponse { get; set; }
+        public bool RejectSummary { get; set; }
         public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.AnthropicMessages];
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => new Client(this, runtime.Model);
 
@@ -205,6 +358,9 @@ public sealed partial class SessionServiceNativeCompactionTests
             {
                 owner.Requests.Add(messages.ToList());
                 owner.RequestModels.Add(model);
+                if (owner.RejectSummary)
+                    throw new ProviderFailureException(new ProviderFailure(ProviderFailureKind.Unauthorized, 401),
+                        new InvalidOperationException("target unavailable"));
                 return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
             }
 

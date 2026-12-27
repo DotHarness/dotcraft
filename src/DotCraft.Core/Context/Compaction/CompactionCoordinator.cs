@@ -7,6 +7,7 @@ namespace DotCraft.Context.Compaction;
 internal static class CompactionBackendIds
 {
     public const string LocalSummary = "local_summary";
+    public const string ContextHandoff = "context_handoff";
     public const string ChatGptResponsesCompact = "chatgpt_responses_compact";
 }
 
@@ -157,7 +158,8 @@ internal sealed class CompactionCoordinator
         CompactionReplacement.ProviderNative replacement,
         CancellationToken cancellationToken,
         IReadOnlyList<ChatMessage> initialContext,
-        IReadOnlyList<ChatMessage> previousContext)
+        IReadOnlyList<ChatMessage> previousContext,
+        (string TurnId, IReadOnlyList<ChatMessage> History)? preTurnBaseline = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(threadId);
         ArgumentException.ThrowIfNullOrWhiteSpace(backendId);
@@ -167,15 +169,22 @@ internal sealed class CompactionCoordinator
         var failureTracker = _resolveFailureTracker(backendId);
         try
         {
-            await bridge.ReplaceAsync(
-                    replacement.ToProviderReplacement() with
-                    {
-                        CoveredMessageCount = replacement.CoveredMessageCount + initialContext.Count,
-                        InitialContext = initialContext,
-                        PreviousContext = previousContext
-                    },
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var install = replacement.ToProviderReplacement() with
+            {
+                CoveredMessageCount = replacement.CoveredMessageCount + initialContext.Count,
+                InitialContext = initialContext,
+                PreviousContext = previousContext
+            };
+            if (preTurnBaseline is { } baseline && baseline.History.Count > replacement.CoveredMessageCount)
+            {
+                install = install with
+                {
+                    PendingInput = baseline.History.Skip(replacement.CoveredMessageCount).ToArray(),
+                    CoveredMessageCount = baseline.History.Count + initialContext.Count,
+                    CoveredThroughTurnId = baseline.TurnId
+                };
+            }
+            await bridge.ReplaceAsync(install, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

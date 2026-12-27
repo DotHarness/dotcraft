@@ -493,7 +493,8 @@ public sealed partial class SessionService
                 PromptRequestSnapshot? requestSnapshot,
                 ChatOptions? requestOptions,
                 CancellationToken compactionCt,
-                ProviderHistorySnapshot? handoffWindow = null)
+                ContextHandoff? handoffWindow = null,
+                bool handoffFallback = false)
             {
                 if (isExplicit || isPromptSuggestion || session is null || tokenTracker is null || modelVisibleHistory.Count == 0)
                     return null;
@@ -516,27 +517,33 @@ public sealed partial class SessionService
                         CancellationToken.None,
                         admittedCompactionPipeline);
                 }
-                if (handoffWindow is null && !usageEstimate.EligibleForAutoCompact)
-                    return null;
-
                 var tokenHint = usageEstimate.Tokens;
+                if (handoffWindow is null && !usageEstimate.EligibleForAutoCompact)
+                {
+                    if (!handoffFallback)
+                        return null;
+
+                    tokenHint = Math.Max(tokenHint, MessageTokenEstimator.Estimate(compactHistory));
+                }
+
                 var coordinator = GetCompactionCoordinatorForThread(thread, modelRuntime, admittedCompactionPipeline);
                 var threshold = coordinator.EvaluateThreshold(tokenHint);
                 var due = phase == CompactionPhase.PostTurn ? threshold.AbovePostTurn : threshold.AboveAuto;
-                var checkExpiry = handoffWindow is null && phase == CompactionPhase.PreTurn &&
-                    expiredSummary is not null && preparation is not null;
+                var ordinaryPreTurn = handoffWindow is null && !handoffFallback && phase == CompactionPhase.PreTurn;
+                var checkExpiry = ordinaryPreTurn && expiredSummary is not null && preparation is not null;
                 if (handoffWindow is null && !due && !checkExpiry)
                     return null;
 
-                var previousModelCoordinator = handoffWindow is null && phase == CompactionPhase.PreTurn
+                var previousModelCoordinator = ordinaryPreTurn
                     ? await ResolvePreviousModelCompactionCoordinatorAsync(
                         thread, turn, modelRuntime ?? ResolveForkModel(thread), admittedCompactionPipeline, compactionCt)
                     : null;
 
                 var compactionRequest = new CompactionExecutionRequest(
                     CompactionTrigger.Auto, phase, compactHistory, threadId, tokenHint, lastActivityBeforeTurn,
-                    compactSnapshot, Options: requestOptions, ProviderBridge: ProviderRequestContextScope.Current?.Compaction,
-                    Preparation: previousModelCoordinator is null ? preparation : null);
+                    compactSnapshot, CarryRequestOverhead: !handoffFallback, Options: requestOptions,
+                    ProviderBridge: ProviderRequestContextScope.Current?.Compaction,
+                    Preparation: previousModelCoordinator is null && !handoffFallback ? preparation : null);
                 var onExpiry = checkExpiry && previousModelCoordinator is null
                     ? await preparation!.TryConsumeAsync(compactionRequest, coordinator.ResolveBackend(compactionRequest),
                         compactionCt, expiredSummary)
@@ -706,7 +713,8 @@ public sealed partial class SessionService
                                     providerReplacement,
                                     CancellationToken.None,
                                     compactionContext.Items,
-                                    modelVisibleHistory.Where(CompactionHistoryPreparation.IsContext).ToArray());
+                                    modelVisibleHistory.Where(CompactionHistoryPreparation.IsContext).ToArray(),
+                                    phase == CompactionPhase.PreTurn ? (coveredTurnId, compactHistory) : null);
                             }
                             catch (Exception ex)
                             {
@@ -788,22 +796,15 @@ public sealed partial class SessionService
                         return result;
 
                     case CompactionOutcome.Skipped:
-                        eventChannel.EmitSystemEvent(
-                            "compactSkipped",
-                            message: status.FailureReason,
-                            percentLeft: status.ThresholdAfter.PercentLeft,
-                            tokenCount: status.ThresholdAfter.Tokens,
-                            contextUsage: preCompactUsage);
-                        return null;
-
                     case CompactionOutcome.Failed:
+                        var failed = status.Outcome == CompactionOutcome.Failed || (handoffFallback && threshold.AboveBlocking);
                         eventChannel.EmitSystemEvent(
-                            "compactFailed",
+                            failed ? "compactFailed" : "compactSkipped",
                             message: status.FailureReason,
                             percentLeft: status.ThresholdAfter.PercentLeft,
                             tokenCount: status.ThresholdAfter.Tokens,
                             contextUsage: preCompactUsage);
-                        if (threshold.AboveBlocking)
+                        if (failed && handoffWindow is null && threshold.AboveBlocking)
                             throw new ContextCompactionFailedException(BuildContextCompactionFailedMessage(status.FailureReason));
 
                         return null;
@@ -824,6 +825,12 @@ public sealed partial class SessionService
 
             ProviderFailure? classifiedProviderFailure = null;
 
+            void RecordSourceFailure(ProviderFailure failure)
+            {
+                if (reactiveCompaction.ProviderContext is { History.IsNativeCompacted: true } source)
+                    admittedRuntime.GetHandoffRetry(source.CurrentIdentity.ContextWindowId).RecordSourceFailure(failure);
+            }
+
             async Task FailAndPersistTurnAsync(string errorMsg, string errorCode)
             {
                 itemProjector.FinalizeAgentMessage(AgentMessagePhases.PartialAnswer);
@@ -836,6 +843,8 @@ public sealed partial class SessionService
                 FlushTurnDiff(turnRuntime, eventChannel);
                 await RestoreUndrainedGuidanceAsync(
                     () => SetFailedTurn(thread, turn, errorMsg, classifiedProviderFailure));
+                if (classifiedProviderFailure is not null)
+                    RecordSourceFailure(classifiedProviderFailure);
                 await AccountGoalUsageAsync(
                     turnKey,
                     turnUsageAccounting.MainUsage,
@@ -1239,19 +1248,21 @@ public sealed partial class SessionService
                         providerIdentity,
                         Diagnostics: traceCollector,
                         ConversationState: providerConversationState));
+                var handoffFallback = false;
                 if (!isExplicit
                     && await ResolveContextHandoffWindowAsync(
-                        thread, modelRuntime ?? ResolveForkModel(thread), executionCt) is { } handoffWindow
+                        thread, turn, modelRuntime ?? ResolveForkModel(thread), executionCt) is { } window
                     && TrySnapshotInMemoryHistory(session, out var handoffHistory)
                     && handoffHistory.Count > 0)
                 {
-                    await TryCompactAtPhaseAsync(
+                    var handoff = PrepareContextHandoff(admittedRuntime, window);
+                    handoffFallback = handoff is null || await TryCompactAtPhaseAsync(
                         CompactionPhase.PreTurn,
                         handoffHistory,
                         requestSnapshot: null,
                         agent.ChatOptions,
                         executionCt,
-                        handoffWindow);
+                        handoff) is null;
                 }
 
                 var responsesProviderHistoryContext =
@@ -1291,11 +1302,11 @@ public sealed partial class SessionService
 
                 // Keep this Turn's context and input behind the checkpoint so rollback preserves the compacted history.
                 if (!isExplicit && thread.HistoryMode != HistoryMode.Client
-                    && (!inheritsForkContext || admittedRuntime.LastPromptRequest is not null)
+                    && (handoffFallback || !inheritsForkContext || admittedRuntime.LastPromptRequest is not null)
                     && TrySnapshotInMemoryHistory(session, out var preTurnHistory)
                     && preTurnHistory.Count > 0)
                 {
-                    var preTurnSnapshot = TryPrepareManualPromptRequestSnapshot(
+                    var preTurnSnapshot = handoffFallback ? null : TryPrepareManualPromptRequestSnapshot(
                         threadId,
                         preTurnHistory,
                         estimatedInputTokens: null);
@@ -1312,7 +1323,8 @@ public sealed partial class SessionService
                         preTurnHistory,
                         preTurnSnapshot,
                         preTurnOptions,
-                        executionCt);
+                        executionCt,
+                        handoffFallback: handoffFallback);
                 }
 
                 if (!isExplicit)
@@ -1450,6 +1462,7 @@ public sealed partial class SessionService
                                     messageKey: presentation.MessageKey,
                                     parameters: presentation.Params);
                             },
+                            NotifyRetryDeadline = RecordSourceFailure,
                             NotifyFailureClassified = failure => classifiedProviderFailure = failure,
                             NotifyAttemptCompleted = diagnostic =>
                                 traceCollector?.RecordStreamAttemptDiagnostic(threadId, diagnostic)
