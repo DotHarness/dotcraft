@@ -4,24 +4,15 @@
   gap: 14px;
 }
 
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.field {
+  width: 340px;
+  max-width: 100%;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-}
-
-.readOnly {
-  opacity: 0.65;
-}
-
-.hint {
-  margin-top: 6px;
+.fieldError {
+  color: var(--error-text);
+  font-size: var(--type-hint-size);
+  line-height: var(--type-hint-line-height);
 }
 
 .footer {

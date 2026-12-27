@@ -1,208 +1,165 @@
-import { useEffect, useId, useState, type JSX } from 'react'
-import type { ProviderAuthLoginState, ProviderAuthStatusResult } from '@dotcraft/sdk/contracts'
+import { useEffect, useId, useState, type JSX, type ReactNode } from 'react'
+import { ExternalLink } from 'lucide-react'
+import type { ProviderAuthLoginState } from '@dotcraft/sdk/contracts'
 import { useT } from '../../../contexts/LocaleContext'
 import { formatPlanName } from '../../../utils/chatgptPlan'
 import { Button } from '../../ui/Button'
 import { CopyButton } from '../../ui/CopyButton'
 import { Input } from '../../ui/Input'
 import { Select } from '../../ui/Select'
-import { SettingsRow } from '../SettingsGroup'
-import { useProviderSignIn, type ProviderSignInOptions } from './useProviderSignIn'
+import { SettingsGroup, SettingsRow } from '../SettingsGroup'
+import type { ProviderSignIn } from './useProviderSignIn'
+import editorStyles from './ProviderEditor.module.css'
 import styles from './ProviderSignIn.module.css'
 
-interface ProviderSignInProps extends ProviderSignInOptions {
-  title: string
-  hint: string
+export function ProviderAccountRow({ signIn, unavailable = false, disabled = false }: {
+  signIn: ProviderSignIn
   unavailable?: boolean
   disabled?: boolean
-  onPendingChange?: (pending: boolean) => void
-}
-
-export function ProviderSignIn({
-  title,
-  hint,
-  unavailable = false,
-  disabled = false,
-  onPendingChange,
-  ...options
-}: ProviderSignInProps): JSX.Element {
+}): JSX.Element {
   const t = useT()
-  const signIn = useProviderSignIn(options)
-  const { status, checking, login, pending, busy, error } = signIn
-  const signedIn = status?.isAuthenticated === true && !pending
-
-  useEffect(() => {
-    onPendingChange?.(pending)
-  }, [onPendingChange, pending])
-
-  return (
-    <>
-      <SettingsRow
-        label={title}
-        description={
-          <span role="status" aria-live="polite">
-            {statusHint(status, login, pending, error, unavailable, hint, t)}
-          </span>
-        }
-        control={pending ? (
-          <Button onClick={() => void signIn.cancel()} disabled={login == null}>
-            {t('common.cancel')}
-          </Button>
-        ) : signedIn ? (
-          <Button onClick={() => void signIn.signOut()} loading={busy} disabled={disabled}>
-            {t('settings.llm.signIn.signOut')}
-          </Button>
-        ) : (
-          <Button onClick={() => void signIn.signIn()} loading={busy || checking} disabled={disabled || unavailable || checking}>
-            {t('settings.llm.signIn.signIn')}
-          </Button>
-        )}
-      />
-      {login && <AuthorizationRow login={login} busy={busy} onAnswer={signIn.answer} />}
-      {signedIn && error && (
-        <SettingsRow>
-          <span className={styles.message} role="alert">{error}</span>
-        </SettingsRow>
-      )}
-    </>
-  )
-}
-
-function AuthorizationRow({
-  login,
-  busy,
-  onAnswer
-}: {
-  login: ProviderAuthLoginState
-  busy: boolean
-  onAnswer: (value: string) => Promise<boolean>
-}): JSX.Element | null {
-  const t = useT()
-  const event = login.event
-  const url = event?.kind === 'auth_url' || event?.kind === 'device_code' ? event.url : null
-  const userCode = event?.kind === 'device_code' ? event.userCode : null
-  const message = event && event.kind !== 'auth_url' && event.kind !== 'device_code' ? event.message : null
-  const prompt = login.prompt && login.promptId ? login : null
-  if (!url && !userCode && !message && !prompt) return null
-
+  const { status, checking, busy } = signIn
+  const signedIn = status?.isAuthenticated === true
+  const account = status?.email?.trim() || status?.displayName?.trim() || t('settings.llm.signIn.signedIn')
+  const plan = formatPlanName(status?.planType)
   return (
     <SettingsRow
-      orientation="block"
-      label={t('settings.llm.signIn.authorization')}
-      control={
-        <div className={styles.authorization}>
-          {url && (
-            <a
-              className={styles.link}
-              href={url}
-              onClick={(click) => {
-                click.preventDefault()
-                void window.api.shell.openExternal(url).catch(() => undefined)
-              }}
-            >
-              {t('settings.llm.signIn.openAuthorizationPage')}
-            </a>
-          )}
-          {userCode && (
-            <div className={styles.code}>
-              <span className={styles.message}>{t('settings.llm.signIn.code')}</span>
-              <code className={styles.codeValue}>{userCode}</code>
-              <CopyButton
-                getText={() => userCode}
-                label={t('settings.llm.signIn.copyCode')}
-                copiedLabel={t('settings.llm.signIn.codeCopied')}
-              />
-            </div>
-          )}
-          {message && <span className={styles.message}>{message}</span>}
-          {prompt && <PromptField key={prompt.promptId} login={prompt} busy={busy} onAnswer={onAnswer} />}
-        </div>
+      label={t('settings.llm.signIn.account')}
+      description={
+        <span role="status" aria-live="polite" className={styles.account}>
+          {signedIn
+            ? <><span>{account}</span>{plan && <span className={styles.plan}>{plan}</span>}</>
+            : checking ? null : t(unavailable ? 'settings.llm.signIn.hintUnavailable' : 'settings.llm.providerNotSignedIn')}
+        </span>
       }
+      control={signedIn ? (
+        <Button onClick={() => void signIn.signOut()} loading={busy} disabled={disabled}>
+          {t('settings.llm.signIn.signOut')}
+        </Button>
+      ) : (
+        <Button onClick={() => void signIn.signIn()} loading={busy || checking} disabled={disabled || unavailable}>
+          {t('settings.llm.signIn.signIn')}
+        </Button>
+      )}
     />
   )
 }
 
-function PromptField({
-  login,
-  busy,
-  onAnswer
-}: {
-  login: ProviderAuthLoginState
-  busy: boolean
-  onAnswer: (value: string) => Promise<boolean>
+export function ProviderSignInStep({ signIn, name, mark }: {
+  signIn: ProviderSignIn
+  name: string
+  mark: ReactNode
 }): JSX.Element {
   const t = useT()
   const inputId = useId()
-  const prompt = login.prompt!
-  const choices = prompt.choices ?? []
-  const [value, setValue] = useState(prompt.kind === 'select' ? choices[0]?.id ?? '' : '')
+  const { login, page, answered, busy, error } = signIn
+  const prompt = !answered && login?.promptId ? login.prompt ?? null : null
+  const [value, setValue] = useState('')
+  const answer = value || (prompt?.kind === 'select' ? prompt.choices?.[0]?.id ?? '' : '')
+  const message = login?.event?.kind === 'info' || login?.event?.kind === 'progress' ? login.event.message : null
+  const hint = answered || !page
+    ? t('settings.llm.signIn.signingIn')
+    : t(page.userCode
+        ? 'settings.llm.signIn.hintDevice'
+        : prompt?.kind === 'manual_code' ? 'settings.llm.signIn.hintCode' : 'settings.llm.signIn.hintPending')
 
-  useEffect(() => {
-    if (prompt.kind === 'select' && !value && choices[0]) setValue(choices[0].id)
-  }, [choices, prompt.kind, value])
-
-  async function submit(): Promise<void> {
-    if (!value || busy) return
-    if (await onAnswer(value)) setValue('')
-  }
+  useEffect(() => setValue(''), [login?.promptId])
 
   return (
     <form
-      className={styles.prompt}
+      className={editorStyles.editor}
       onSubmit={(event) => {
         event.preventDefault()
-        void submit()
+        if (prompt && answer && !busy) void signIn.answer(answer)
       }}
     >
-      <label className={styles.field} htmlFor={inputId}>
-        <span className={styles.fieldLabel}>{prompt.message}</span>
-        {prompt.kind === 'select' ? (
-          <Select
-            id={inputId}
-            value={value}
-            ariaLabel={prompt.message}
-            options={choices.map((choice) => ({ value: choice.id, label: choice.label }))}
-            onValueChange={setValue}
-          />
-        ) : (
-          <Input
-            id={inputId}
-            type={prompt.kind === 'secret' ? 'password' : 'text'}
-            value={value}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(change) => setValue(change.target.value)}
+      <SettingsGroup>
+        <SettingsRow
+          label={<span className={styles.title}>{mark}{t('settings.llm.signIn.title', { name })}</span>}
+          description={<span role="status" aria-live="polite">{message || hint}</span>}
+          control={page && !answered ? (
+            <Button
+              iconLeft={<ExternalLink size={14} aria-hidden="true" />}
+              onClick={() => void window.api.shell.openExternal(page.url).catch(() => undefined)}
+            >
+              {t('settings.llm.signIn.openPage')}
+            </Button>
+          ) : undefined}
+        />
+        {page?.userCode && !answered && (
+          <SettingsRow
+            label={t('settings.llm.signIn.code')}
+            control={
+              <span className={styles.code}>
+                <code className={styles.codeValue}>{page.userCode}</code>
+                <CopyButton
+                  getText={() => page.userCode ?? ''}
+                  label={t('settings.llm.signIn.copyCode')}
+                  copiedLabel={t('settings.llm.signIn.codeCopied')}
+                />
+              </span>
+            }
           />
         )}
-      </label>
-      <div>
-        <Button type="submit" variant="primary" disabled={!value} loading={busy}>
-          {t('settings.llm.signIn.continue')}
-        </Button>
+        {prompt && (
+          <PromptRow id={inputId} prompt={prompt} value={answer} error={error} onChange={setValue} />
+        )}
+      </SettingsGroup>
+      <div className={editorStyles.footer}>
+        <div className={editorStyles.footerStart} />
+        <div className={editorStyles.footerActions}>
+          <Button onClick={() => void signIn.cancel()} disabled={login == null}>{t('common.cancel')}</Button>
+          {prompt && (
+            <Button type="submit" variant="primary" disabled={!answer} loading={busy}>
+              {t('settings.llm.signIn.continue')}
+            </Button>
+          )}
+        </div>
       </div>
     </form>
   )
 }
 
-function statusHint(
-  status: ProviderAuthStatusResult | null,
-  login: ProviderAuthLoginState | null,
-  pending: boolean,
-  error: string | null,
-  unavailable: boolean,
-  hint: string,
-  t: ReturnType<typeof useT>
-): string {
-  if (pending) {
-    const browser = login?.event?.kind === 'auth_url' && !login.prompt
-    return t(browser ? 'settings.llm.signIn.hintPending' : 'settings.llm.signIn.signingIn')
-  }
-  if (error && !status?.isAuthenticated) return t('settings.llm.signIn.failed', { error })
-  if (unavailable) return t('settings.llm.signIn.hintUnavailable')
-  if (status?.isAuthenticated) {
-    const account = status.email?.trim() || status.displayName?.trim()
-    const parts = [account, formatPlanName(status.planType)].filter(Boolean)
-    return parts.length > 0 ? parts.join(' · ') : t('settings.llm.signIn.signedIn')
-  }
-  return status?.failureMessage?.trim() || hint
+function PromptRow({ id, prompt, value, error, onChange }: {
+  id: string
+  prompt: NonNullable<ProviderAuthLoginState['prompt']>
+  value: string
+  error: string | null
+  onChange: (value: string) => void
+}): JSX.Element {
+  const t = useT()
+  const code = prompt.kind === 'manual_code'
+  return (
+    <SettingsRow
+      orientation="block"
+      label={code ? undefined : prompt.message}
+      htmlFor={id}
+      control={
+        <>
+          {prompt.kind === 'select' ? (
+            <Select
+              id={id}
+              value={value}
+              ariaLabel={prompt.message}
+              options={(prompt.choices ?? []).map((choice) => ({ value: choice.id, label: choice.label }))}
+              onValueChange={onChange}
+            />
+          ) : (
+            <Input
+              id={id}
+              autoFocus
+              type={prompt.kind === 'secret' ? 'password' : 'text'}
+              value={value}
+              mono={code}
+              autoComplete="off"
+              aria-label={code ? t('settings.llm.signIn.codePlaceholder') : undefined}
+              placeholder={code ? t('settings.llm.signIn.codePlaceholder') : undefined}
+              onChange={(change) => onChange(change.target.value)}
+            />
+          )}
+          {error && <span className={editorStyles.fieldError} role="alert">{error}</span>}
+        </>
+      }
+    />
+  )
 }

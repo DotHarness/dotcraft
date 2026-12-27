@@ -15,6 +15,7 @@ import {
 import {
   BUILT_IN_BACKENDS,
   findProviderPreset,
+  newProviderIdentity,
   providerPresetIdFor,
   providerPresetMark,
   providerPresets,
@@ -93,42 +94,50 @@ describe('provider presets', () => {
   })
 
   it('writes the configuration of the chosen preset and method', () => {
-    const providers = [{ id: 'openrouter' }]
-    const draft = applyProviderPreset(createProviderDraft(providers), preset('backend:openrouter'), {
-      previous: preset('openai'), providers
-    })
-    expect(draft).toMatchObject({ id: 'openrouter-2', displayName: 'OpenRouter', backendId: 'openrouter', protocol: 'auto', authMethod: 'apiKey' })
+    const providers = [{ id: 'openrouter', displayName: 'OpenRouter' }]
+    const draft = applyProviderPreset(createProviderDraft(), preset('backend:openrouter'))
+    const identity = newProviderIdentity(preset('backend:openrouter'), draft, providers)
+    expect(identity).toEqual({ id: 'openrouter-2', displayName: 'OpenRouter 2' })
+    expect(draft).toMatchObject({ backendId: 'openrouter', protocol: 'auto', authMethod: 'apiKey' })
     expect(providerConnectionMode(draft, BUILT_IN_BACKENDS)).toBe('apiKey')
 
     const signIn = applyProviderAuthMethod({ ...draft, apiKey: 'sk-or' }, preset('backend:openrouter'), 'openrouterOAuth')
     expect(providerConnectionMode(signIn, BUILT_IN_BACKENDS)).toBe('signIn')
-    expect(providerCreateValue(providerFieldsFromDraft(signIn, null))).toEqual({
-      Protocol: 'auto', DisplayName: 'OpenRouter', BackendId: 'openrouter', BackendSettings: {},
+    expect(providerCreateValue({ ...providerFieldsFromDraft(signIn, null), displayName: identity.displayName })).toEqual({
+      Protocol: 'auto', DisplayName: 'OpenRouter 2', BackendId: 'openrouter', BackendSettings: {},
       EndPoint: 'https://openrouter.ai/api/v1', AuthMethod: 'openrouterOAuth'
     })
   })
 
   it('keeps names the user typed and drops official endpoints for custom services', () => {
-    const named = { ...createProviderDraft(), id: 'work', displayName: 'Work', endPoint: 'https://api.openai.com/v1', apiKey: 'sk' }
-    const custom = applyProviderPreset(named, preset('custom'), { previous: preset('openai'), providers: [] })
-    expect(custom).toMatchObject({ id: 'work', displayName: 'Work', backendId: null, protocol: 'openai-responses', endPoint: '', apiKey: 'sk' })
-    const anthropic = applyProviderPreset(createProviderDraft(), preset('anthropic'), { previous: preset('openai'), providers: [] })
-    expect(anthropic).toMatchObject({ id: 'anthropic', displayName: 'Anthropic', endPoint: 'https://api.anthropic.com' })
-    const deepseek = applyProviderPreset(createProviderDraft(), preset('deepseek'), { previous: preset('openai'), providers: [] })
-    expect(deepseek).toMatchObject({ id: 'deepseek', protocol: 'anthropic-messages', endPoint: 'https://api.deepseek.com/anthropic' })
+    const named = { ...createProviderDraft(), displayName: 'Work', endPoint: 'https://api.openai.com/v1', apiKey: 'sk' }
+    const custom = applyProviderPreset(named, preset('custom'))
+    expect(custom).toMatchObject({ displayName: 'Work', backendId: null, protocol: 'openai-responses', endPoint: '', apiKey: 'sk' })
+    const anthropic = applyProviderPreset(createProviderDraft(), preset('anthropic'))
+    expect(anthropic).toMatchObject({ displayName: '', endPoint: 'https://api.anthropic.com' })
+    const deepseek = applyProviderPreset(createProviderDraft(), preset('deepseek'))
+    expect(deepseek).toMatchObject({ protocol: 'anthropic-messages', endPoint: 'https://api.deepseek.com/anthropic' })
+  })
+
+  it('names custom endpoints after their host until the user names them', () => {
+    const endPoint = 'http://localhost:11434/v1'
+    expect(newProviderIdentity(preset('custom'), { displayName: '', endPoint }, []))
+      .toEqual({ id: 'localhost-11434', displayName: 'localhost:11434' })
+    expect(newProviderIdentity(preset('custom'), { displayName: '本地模型', endPoint }, [{ id: 'provider', displayName: 'P' }]))
+      .toEqual({ id: 'provider-2', displayName: '本地模型' })
   })
 
   it('recomputes image support when an image-capable backend becomes a custom provider', () => {
     const backend = providerDraftFromInfo(saved({
       backendId: 'plugin', protocol: 'plugin-protocol', hasApiKey: false, supportsImageGeneration: true
     }))
-    const custom = applyProviderPreset(backend, preset('custom'), null)
+    const custom = applyProviderPreset(backend, preset('custom'))
     const edited = withDefaultImageGenerationSupport({ ...custom, endPoint: 'https://chat.example.com/v1' })
     expect(providerFieldsFromDraft(edited, null).supportsImageGeneration).toBe(false)
   })
 
   it('signs plugin backends in even when their method collects a key', () => {
-    const draft = applyProviderPreset(createProviderDraft(), preset('backend:plugin'), null)
+    const draft = applyProviderPreset(createProviderDraft(), preset('backend:plugin'))
     expect(providerConnectionMode(draft, [plugin])).toBe('signIn')
   })
 

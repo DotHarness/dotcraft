@@ -1,17 +1,18 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import type {
   WorkspaceSetupProviderDraft,
   WorkspaceSetupProviderSummary
 } from '../../../preload/api.d'
 import type { DesktopProviderProtocol } from '../../../shared/providerProtocols'
 import { useT } from '../../contexts/LocaleContext'
-import { slugProviderId, uniqueProviderId } from '../../utils/providerId'
 import { SecretInput } from '../channels/FormShared'
 import { ProviderPresetMark } from '../settings/providers/ProviderPresetMark'
 import {
   apiFormatOptions,
+  endpointHost,
   findProviderPreset,
+  newProviderIdentity,
   presetConnection,
   providerPresetAuth,
   providerPresetIdFor,
@@ -20,88 +21,55 @@ import {
 } from '../settings/providers/providerPresets'
 import { SegmentedControl } from '../settings/ui/SegmentedControl'
 import { SettingsSelect } from '../settings/ui/SettingsSelect'
-import { DisclosureButton } from '../ui/DisclosureButton'
 import { Input } from '../ui/Input'
 import { SetupField } from './SetupField'
 
 export type SetupAccessChoice = ProviderPresetId | 'modelService' | `saved:${string}`
 export type SetupSignInState = { phase: 'idle' } | { phase: 'pending' } | { phase: 'signedIn' } | { phase: 'failed'; message: string }
-export interface SetupConnection { draft: WorkspaceSetupProviderDraft; timeout: string; idEdited: boolean; advanced: boolean }
-export type SetupConnectionPatch = Partial<Omit<SetupConnection, 'draft'>> & { draft?: Partial<WorkspaceSetupProviderDraft> }
-export type SetupConnections = Partial<Record<ProviderPresetId, SetupConnection>>
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value.trim())
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-
-function timeoutValid(value: string): boolean {
-  if (!value.trim()) return true
-  const parsed = Number(value.trim())
-  return Number.isFinite(parsed) && parsed > 0
-}
-
-function derivedProviderId(connection: SetupConnection, providers: WorkspaceSetupProviderSummary[]): string {
-  return uniqueProviderId(connection.draft.displayName || 'provider', providers)
-}
+export type SetupConnections = Partial<Record<ProviderPresetId, WorkspaceSetupProviderDraft>>
 
 export function isSavedChoice(choice: SetupAccessChoice): choice is `saved:${string}` {
   return choice.startsWith('saved:')
 }
 
 export function initialConnections(
-  presets: readonly ProviderPreset[],
-  providers: WorkspaceSetupProviderSummary[]
+  presets: readonly ProviderPreset[]
 ): SetupConnections {
   return Object.fromEntries(presets.map((preset) => {
     const connection = presetConnection(preset)
     const draft: WorkspaceSetupProviderDraft = {
-      id: preset.defaultId ? uniqueProviderId(preset.defaultId, providers) : '',
-      displayName: preset.defaultDisplayName,
+      id: '',
+      displayName: '',
       protocol: connection.protocol,
       backendId: connection.backendId,
       apiKey: '',
       endPoint: connection.endPoint,
-      networkTimeoutSeconds: null,
       authMethod: connection.authMethod
     }
-    return [preset.id, { draft, timeout: '', idEdited: false, advanced: false }]
+    return [preset.id, draft]
   }))
 }
 
-export function setupAuthMode(preset: ProviderPreset, connection: SetupConnection): ProviderPreset['auth'][number]['mode'] {
-  return providerPresetAuth(preset, connection.draft.authMethod ?? '').mode
+export function setupAuthMode(preset: ProviderPreset, draft: WorkspaceSetupProviderDraft): ProviderPreset['auth'][number]['mode'] {
+  return providerPresetAuth(preset, draft.authMethod ?? '').mode
 }
 
 export function finalDraft(
   preset: ProviderPreset,
-  connection: SetupConnection,
+  draft: WorkspaceSetupProviderDraft,
   providers: WorkspaceSetupProviderSummary[]
 ): WorkspaceSetupProviderDraft {
-  const { draft } = connection
-  const id = preset.id === 'custom' && !connection.idEdited ? derivedProviderId(connection, providers) : draft.id.trim()
   return {
     ...draft,
-    id,
-    displayName: draft.displayName.trim() || id,
+    ...newProviderIdentity(preset, draft, providers),
     apiKey: draft.apiKey.trim(),
-    endPoint: draft.endPoint.trim(),
-    networkTimeoutSeconds: connection.timeout.trim() ? Number(connection.timeout.trim()) : null
+    endPoint: draft.endPoint.trim()
   }
 }
 
-export function connectionValid(preset: ProviderPreset, connection: SetupConnection, signIn: SetupSignInState): boolean {
-  const { draft } = connection
-  if (!timeoutValid(connection.timeout)) return false
-  if (connection.idEdited && !draft.id.trim()) return false
-  if (setupAuthMode(preset, connection) === 'signIn') return signIn.phase === 'signedIn'
-  if (!isHttpUrl(draft.endPoint)) return false
-  if (preset.id === 'custom') return draft.displayName.trim().length > 0
-  return draft.apiKey.trim().length > 0
+export function connectionValid(preset: ProviderPreset, draft: WorkspaceSetupProviderDraft, signIn: SetupSignInState): boolean {
+  if (setupAuthMode(preset, draft) === 'signIn') return signIn.phase === 'signedIn'
+  return endpointHost(draft.endPoint) !== '' && (preset.id === 'custom' || draft.apiKey.trim().length > 0)
 }
 
 export function SetupChoiceRow({
@@ -171,16 +139,23 @@ export function SetupAccessSection({
   connections: SetupConnections
   signIn: SetupSignInState
   modelServiceFields?: ReactNode
-  onShowMore(expanded: boolean): void
+  onShowMore(): void
   onSelect(choice: SetupAccessChoice): void
-  onUpdate(preset: ProviderPresetId, partial: SetupConnectionPatch): void
+  onUpdate(preset: ProviderPresetId, partial: Partial<WorkspaceSetupProviderDraft>): void
 }): JSX.Element {
   const t = useT()
   const hasSaved = providers.length > 0
+  const focusChoices = useRef(false)
+  const choicesRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!showMore || !focusChoices.current) return
+    focusChoices.current = false
+    choicesRef.current?.querySelector('button')?.focus()
+  }, [showMore])
   const choices = (
-    <div className="workspace-setup__group" role="radiogroup" aria-label={t('setupWizard.access.add')}>
+    <div className="workspace-setup__group" role="radiogroup" aria-label={t('setupWizard.access.add')} ref={choicesRef}>
       {presets.map((preset) => {
-        const connection = connections[preset.id]
+        const draft = connections[preset.id]
         return (
           <Fragment key={preset.id}>
             {preset.id === 'custom' && modelServiceFields && (
@@ -201,10 +176,10 @@ export function SetupAccessSection({
               hint={preset.hint}
               onSelect={() => onSelect(preset.id)}
             >
-              {connection && (
+              {draft && (
                 <PresetConnectionBody
                   preset={preset}
-                  connection={connection}
+                  draft={draft}
                   providers={providers}
                   signIn={signIn}
                   onUpdate={(partial) => onUpdate(preset.id, partial)}
@@ -221,56 +196,70 @@ export function SetupAccessSection({
       {hasSaved && (
         <section>
           <h2 className="workspace-setup__group-label">{t('setupWizard.access.saved')}</h2>
-          <div className="workspace-setup__group" role="radiogroup" aria-label={t('setupWizard.access.saved')}>
-            {providers.map((provider) => {
-              const preset = findProviderPreset(presets, providerPresetIdFor(provider))
-              const auth = preset ? providerPresetAuth(preset, provider.authMethod ?? '') : null
-              return (
-                <SetupChoiceRow
-                  key={provider.id}
-                  selected={access === `saved:${provider.id}`}
-                  mark={<PresetMark preset={preset} />}
-                  title={provider.displayName}
-                  hint={provider.serviceName ?? [preset?.label ?? provider.backendId, auth?.label].filter(Boolean).join(' · ')}
-                  aside={provider.id === defaultProviderId
-                    ? <span className="workspace-setup__tag">{t('setupWizard.access.savedDefault')}</span>
-                    : undefined}
-                  onSelect={() => onSelect(`saved:${provider.id}`)}
-                />
-              )
-            })}
+          <div className="workspace-setup__group">
+            <div role="radiogroup" aria-label={t('setupWizard.access.saved')}>
+              {providers.map((provider) => {
+                const preset = findProviderPreset(presets, providerPresetIdFor(provider))
+                const auth = preset ? providerPresetAuth(preset, provider.authMethod ?? '') : null
+                return (
+                  <SetupChoiceRow
+                    key={provider.id}
+                    selected={access === `saved:${provider.id}`}
+                    mark={<PresetMark preset={preset} />}
+                    title={provider.displayName}
+                    hint={provider.serviceName ?? [preset?.label ?? provider.backendId, auth?.label].filter(Boolean).join(' · ')}
+                    aside={provider.id === defaultProviderId
+                      ? <span className="workspace-setup__tag">{t('setupWizard.access.savedDefault')}</span>
+                      : undefined}
+                    onSelect={() => onSelect(`saved:${provider.id}`)}
+                  />
+                )
+              })}
+            </div>
+            {!showMore && (
+              <div className="workspace-setup__choice">
+                <button
+                  type="button"
+                  className="workspace-setup__choice-head"
+                  onClick={() => {
+                    focusChoices.current = true
+                    onShowMore()
+                  }}
+                >
+                  <span className="workspace-setup__mark"><Plus size={16} aria-hidden="true" /></span>
+                  <span className="workspace-setup__row-title">{t('setupWizard.access.add')}</span>
+                </button>
+              </div>
+            )}
           </div>
         </section>
       )}
-      {hasSaved
-        ? (
-            <section className="workspace-setup__disclosure">
-              <DisclosureButton expanded={showMore} onClick={() => onShowMore(!showMore)}>
-                {t('setupWizard.access.add')}
-              </DisclosureButton>
-              {showMore && choices}
-            </section>
-          )
-        : choices}
+      {!hasSaved && choices}
+      {hasSaved && showMore && (
+        <section>
+          <h2 className="workspace-setup__group-label">{t('setupWizard.access.add')}</h2>
+          {choices}
+        </section>
+      )}
     </div>
   )
 }
 
 function PresetConnectionBody({
   preset,
-  connection,
+  draft,
   providers,
   signIn,
   onUpdate
 }: {
   preset: ProviderPreset
-  connection: SetupConnection
+  draft: WorkspaceSetupProviderDraft
   providers: WorkspaceSetupProviderSummary[]
   signIn: SetupSignInState
-  onUpdate(partial: SetupConnectionPatch): void
+  onUpdate(partial: Partial<WorkspaceSetupProviderDraft>): void
 }): JSX.Element {
   const t = useT()
-  const auth = providerPresetAuth(preset, connection.draft.authMethod ?? '')
+  const auth = providerPresetAuth(preset, draft.authMethod ?? '')
   return (
     <div className="workspace-setup__fields">
       {preset.auth.length > 1 && (
@@ -279,13 +268,13 @@ function PresetConnectionBody({
             value={auth.method}
             ariaLabel={t('providerPreset.authMethod')}
             options={preset.auth.map((item) => ({ value: item.method, label: item.label }))}
-            onChange={(authMethod) => onUpdate({ draft: { authMethod, apiKey: '' } })}
+            onChange={(authMethod) => onUpdate({ authMethod, apiKey: '' })}
           />
         </div>
       )}
       {auth.mode === 'signIn'
         ? <SignInStatus signIn={signIn} />
-        : <ConnectionFields preset={preset} connection={connection} providers={providers} onUpdate={onUpdate} />}
+        : <ConnectionFields preset={preset} draft={draft} providers={providers} onUpdate={onUpdate} />}
     </div>
   )
 }
@@ -316,54 +305,40 @@ function SignInStatus({ signIn }: { signIn: SetupSignInState }): JSX.Element {
 
 function ConnectionFields({
   preset,
-  connection,
+  draft,
   providers,
   onUpdate
 }: {
   preset: ProviderPreset
-  connection: SetupConnection
+  draft: WorkspaceSetupProviderDraft
   providers: WorkspaceSetupProviderSummary[]
-  onUpdate(partial: SetupConnectionPatch): void
+  onUpdate(partial: Partial<WorkspaceSetupProviderDraft>): void
 }): JSX.Element {
   const t = useT()
-  const { draft } = connection
   const custom = preset.id === 'custom'
-  const endpointInvalid = draft.endPoint.trim().length > 0 && !isHttpUrl(draft.endPoint)
-  const shownId = custom && !connection.idEdited ? derivedProviderId(connection, providers) : draft.id
-  const endpointField = (
-    <SetupField label={t('setupWizard.field.endpoint')} error={endpointInvalid ? t('setupWizard.validation.endpoint') : null}>
-      <Input
-        value={draft.endPoint}
-        invalid={endpointInvalid}
-        placeholder={custom ? 'https://' : preset.endPoint}
-        onChange={(event) => onUpdate({ draft: { endPoint: event.target.value } })}
-        mono
-      />
-    </SetupField>
-  )
+  const endpointInvalid = draft.endPoint.trim().length > 0 && !endpointHost(draft.endPoint)
   return (
     <>
       {custom && (
         <>
-          <div className="workspace-setup__field-pair">
-            <SetupField label={t('setupWizard.field.name')}>
-              <Input
-                value={draft.displayName}
-                placeholder={t('setupWizard.field.namePlaceholder')}
-                onChange={(event) => onUpdate({ draft: { displayName: event.target.value } })}
-              />
-            </SetupField>
-            <SetupField label={t('providerPreset.apiFormat')}>
-              <SettingsSelect<DesktopProviderProtocol>
-                value={draft.protocol as DesktopProviderProtocol}
-                ariaLabel={t('providerPreset.apiFormat')}
-                style={{ width: '100%' }}
-                onValueChange={(protocol) => onUpdate({ draft: { protocol } })}
-                options={apiFormatOptions(t)}
-              />
-            </SetupField>
-          </div>
-          {endpointField}
+          <SetupField label={t('setupWizard.field.endpoint')} error={endpointInvalid ? t('setupWizard.validation.endpoint') : null}>
+            <Input
+              value={draft.endPoint}
+              invalid={endpointInvalid}
+              placeholder="https://"
+              onChange={(event) => onUpdate({ endPoint: event.target.value })}
+              mono
+            />
+          </SetupField>
+          <SetupField label={t('providerPreset.apiFormat')}>
+            <SettingsSelect<DesktopProviderProtocol>
+              value={draft.protocol as DesktopProviderProtocol}
+              ariaLabel={t('providerPreset.apiFormat')}
+              style={{ width: '100%' }}
+              onValueChange={(protocol) => onUpdate({ protocol })}
+              options={apiFormatOptions(t)}
+            />
+          </SetupField>
         </>
       )}
       <SetupField label={custom ? t('setupWizard.field.apiKeyOptional') : t('setupWizard.field.apiKey')}>
@@ -371,37 +346,18 @@ function ConnectionFields({
           value={draft.apiKey}
           ariaLabel={t('setupWizard.field.apiKey')}
           placeholder={preset.id === 'anthropic' ? 'sk-ant-…' : preset.id === 'google' ? 'AIza…' : 'sk-…'}
-          onChange={(apiKey) => onUpdate({ draft: { apiKey } })}
+          onChange={(apiKey) => onUpdate({ apiKey })}
           mono
         />
       </SetupField>
-      <DisclosureButton expanded={connection.advanced} onClick={() => onUpdate({ advanced: !connection.advanced })}>
-        {t('setupWizard.field.advanced')}
-      </DisclosureButton>
-      {connection.advanced && (
-        <>
-          {!custom && endpointField}
-          <div className="workspace-setup__field-pair">
-            <SetupField label={t('setupWizard.field.timeout')}>
-              <Input
-                type="number"
-                min={1}
-                value={connection.timeout}
-                invalid={!timeoutValid(connection.timeout)}
-                placeholder="600"
-                onChange={(event) => onUpdate({ timeout: event.target.value })}
-              />
-            </SetupField>
-            <SetupField label={t('setupWizard.field.id')}>
-              <Input
-                value={shownId}
-                mono
-                invalid={connection.idEdited && !draft.id.trim()}
-                onChange={(event) => onUpdate({ idEdited: true, draft: { id: slugProviderId(event.target.value) } })}
-              />
-            </SetupField>
-          </div>
-        </>
+      {custom && (
+        <SetupField label={t('settings.llm.field.displayName')}>
+          <Input
+            value={draft.displayName}
+            placeholder={newProviderIdentity(preset, { ...draft, displayName: '' }, providers).displayName}
+            onChange={(event) => onUpdate({ displayName: event.target.value })}
+          />
+        </SetupField>
       )}
     </>
   )

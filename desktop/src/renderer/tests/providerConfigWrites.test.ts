@@ -19,15 +19,14 @@ const unchanged: ProviderFields = {
   authMethod: 'apiKey',
   apiKey: null,
   endPoint: 'https://api.example.com/v1',
-  networkTimeoutSeconds: 60,
   supportsImageGeneration: null
 }
 
 describe('provider update edits', () => {
   it('writes only edited fields, a new key and cleared fields', () => {
     expect(providerUpdateValue(stored, unchanged)).toEqual({})
-    expect(providerUpdateValue(stored, { ...unchanged, apiKey: 'sk-new', networkTimeoutSeconds: null }))
-      .toEqual({ ApiKey: 'sk-new', NetworkTimeoutSeconds: null })
+    expect(providerUpdateValue(stored, { ...unchanged, apiKey: 'sk-new', endPoint: '' }))
+      .toEqual({ ApiKey: 'sk-new', EndPoint: null })
   })
 
   it('clears the stored key when switching to subscription sign-in or a backend', () => {
@@ -58,10 +57,9 @@ describe('provider create value', () => {
       protocol: 'local-chat',
       authMethod: 'device',
       apiKey: 'ignored',
-      endPoint: 'https://ignored.example.com',
-      networkTimeoutSeconds: null
+      endPoint: 'https://ignored.example.com'
     })).toEqual({ BackendId: 'local-llm', Protocol: 'local-chat', AuthMethod: 'device' })
-    expect(providerCreateValue({ ...unchanged, authMethod: 'chatgptOAuth', apiKey: 'ignored', networkTimeoutSeconds: null }))
+    expect(providerCreateValue({ ...unchanged, authMethod: 'chatgptOAuth', apiKey: 'ignored' }))
       .toEqual({ Protocol: 'openai-responses', DisplayName: 'Work', AuthMethod: 'chatgptOAuth', EndPoint: 'https://api.example.com/v1' })
   })
 })

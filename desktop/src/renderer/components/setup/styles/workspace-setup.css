@@ -280,7 +280,8 @@
   border-radius: 12px;
 }
 
-.workspace-setup__group > * + * {
+.workspace-setup__group > * + *,
+.workspace-setup__group > [role='radiogroup'] > * + * {
   border-top: 1px solid var(--border-default);
 }
 
@@ -437,18 +438,6 @@
   color: var(--error-text);
   font-size: var(--type-secondary-size);
   line-height: var(--type-secondary-line-height);
-}
-
-.workspace-setup__field-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-}
-
-.workspace-setup__disclosure {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .workspace-setup__status {

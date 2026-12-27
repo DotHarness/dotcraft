@@ -603,9 +603,11 @@ for content that opens below the control (points down, turns `180deg`). A chevro
 that is its own target sits in an icon button that exposes its expanded state.
 A labelled toggle that reveals more fields below it ("Advanced options") is the
 shared disclosure button: plain secondary text with a reveal chevron, no padding
-or fill, aligned with the field labels. Dropdown, menu, select, and combobox
-triggers are not disclosures: their downward chevron stays pointing down when
-open and signals the open state through surface and ink only.
+or fill, aligned with the field labels. Settings and setup forms do not use it
+for optional fields ([Settings groups](#settings-groups)). Dropdown, menu,
+select, and combobox triggers are not disclosures: their downward chevron stays
+pointing down when open and signals the open state through surface and ink
+only.
 
 ### Rail magnification
 
@@ -2324,6 +2326,19 @@ under the label), control on the right. A group description is reserved for list
 groups whose rows are items (paired PCs, servers, people) and for a group whose
 rows together configure one feature; it defines the feature in one sentence. A row
 never repeats its group's title.
+
+A form that creates an item starts with the choice the other fields depend on,
+then what the item cannot work without, then what has a default. A field with a
+default stays empty and shows that default as its placeholder. Values the product
+can derive, such as ids, are not shown. Short fields of one form share a right-hand
+column so their edges align.
+
+Creating asks only for what the item needs to work. Settings that tune a working
+item appear when it is edited, as ordinary rows or a titled group, never behind an
+Advanced toggle.
+
+A step that waits on something outside the app, such as a browser sign-in, replaces
+the form until it ends, with one primary action at a time.
 
 An empty, loading, or failed list inside a group is one row as tall as a row
 with a label and hint (`66px`), not as tall as its own text: one centred line of

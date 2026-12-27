@@ -12,6 +12,7 @@ import {
   type DesktopProviderProtocol
 } from '../../../../shared/providerProtocols'
 import type { ProviderMarkKind } from '../../ui/ProviderMark'
+import { uniqueProviderId } from '../../../utils/providerId'
 
 export const API_KEY_METHOD = 'apiKey'
 export const CHATGPT_METHOD = 'chatgptOAuth'
@@ -37,7 +38,6 @@ export interface ProviderPreset {
   backendId: string | null
   protocol: string
   endPoint: string
-  defaultId: string
   defaultDisplayName: string
   auth: ProviderPresetAuth[]
 }
@@ -97,7 +97,6 @@ export function providerPresets(
       backendId: null,
       protocol: OPENAI_RESPONSES_PROTOCOL,
       endPoint: '',
-      defaultId: 'chatgpt',
       defaultDisplayName: 'ChatGPT',
       auth: [{ method: CHATGPT_METHOD, label: t('providerPreset.auth.signIn'), mode: 'signIn' }]
     },
@@ -109,7 +108,6 @@ export function providerPresets(
       backendId: null,
       protocol: OPENAI_RESPONSES_PROTOCOL,
       endPoint: DEFAULT_OPENAI_ENDPOINT,
-      defaultId: 'openai',
       defaultDisplayName: 'OpenAI',
       auth: apiKey()
     },
@@ -121,7 +119,6 @@ export function providerPresets(
       backendId: null,
       protocol: ANTHROPIC_MESSAGES_PROTOCOL,
       endPoint: DEFAULT_ANTHROPIC_ENDPOINT,
-      defaultId: 'anthropic',
       defaultDisplayName: 'Anthropic',
       auth: apiKey()
     },
@@ -133,7 +130,6 @@ export function providerPresets(
       backendId: null,
       protocol: GOOGLE_INTERACTIONS_PROTOCOL,
       endPoint: DEFAULT_GOOGLE_ENDPOINT,
-      defaultId: 'google',
       defaultDisplayName: 'Google',
       auth: apiKey()
     },
@@ -145,7 +141,6 @@ export function providerPresets(
       backendId: null,
       protocol: ANTHROPIC_MESSAGES_PROTOCOL,
       endPoint: DEEPSEEK_ENDPOINT,
-      defaultId: 'deepseek',
       defaultDisplayName: 'DeepSeek',
       auth: apiKey()
     },
@@ -158,7 +153,6 @@ export function providerPresets(
       backendId: null,
       protocol: OPENAI_RESPONSES_PROTOCOL,
       endPoint: '',
-      defaultId: '',
       defaultDisplayName: '',
       auth: apiKey()
     }
@@ -189,7 +183,6 @@ function backendPreset(
     backendId: backend.id,
     protocol: backend.defaultProtocol,
     endPoint: openRouter ? OPENROUTER_ENDPOINT : '',
-    defaultId: backend.id,
     defaultDisplayName: backend.displayName,
     auth: methods.map((method) => {
       const mode = backendAuthMode(backend.id, method)
@@ -282,6 +275,35 @@ export function sameEndpoint(endpoint: string, expected: string): boolean {
   } catch {
     return false
   }
+}
+
+export function endpointHost(endpoint: string): string {
+  try {
+    const parsed = new URL(endpoint.trim())
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.host : ''
+  } catch {
+    return ''
+  }
+}
+
+export function newProviderIdentity(
+  preset: Pick<ProviderPreset, 'id' | 'defaultDisplayName'>,
+  fields: { displayName: string; endPoint: string },
+  providers: ReadonlyArray<{ id: string; displayName: string }>
+): { id: string; displayName: string } {
+  const custom = preset.id === 'custom'
+  const displayName = fields.displayName.trim()
+    || unusedName(custom ? endpointHost(fields.endPoint) : preset.defaultDisplayName, providers)
+  const baseId = custom ? displayName : preset.id.replace(/^backend:/, '')
+  return { id: uniqueProviderId(baseId, providers), displayName }
+}
+
+function unusedName(name: string, providers: ReadonlyArray<{ displayName: string }>): string {
+  if (!name) return ''
+  const used = new Set(providers.map((provider) => provider.displayName.trim().toLowerCase()))
+  let candidate = name
+  for (let index = 2; used.has(candidate.toLowerCase()); index++) candidate = `${name} ${index}`
+  return candidate
 }
 
 export function isOfficialEndpoint(endpoint: string): boolean {

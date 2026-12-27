@@ -10,18 +10,12 @@ export interface ProviderFields {
   authMethod: string
   apiKey: string | null
   endPoint: string
-  networkTimeoutSeconds: number | null
   supportsImageGeneration: boolean | null
 }
 
 type ProviderValue = Record<string, JsonValue>
 
 const PROVIDER_WRITE_TIMEOUT_MS = 20_000
-
-export function providerIdExists(providers: readonly ProviderInfoWire[], id: string): boolean {
-  const expected = id.toLowerCase()
-  return providers.some((provider) => provider.id.toLowerCase() === expected)
-}
 
 export function providerCreateValue(fields: ProviderFields): ProviderValue {
   const value: ProviderValue = { Protocol: fields.protocol }
@@ -39,7 +33,6 @@ export function providerCreateValue(fields: ProviderFields): ProviderValue {
     else if (fields.apiKey) value.ApiKey = fields.apiKey
     if (fields.endPoint) value.EndPoint = fields.endPoint
   }
-  if (fields.networkTimeoutSeconds != null) value.NetworkTimeoutSeconds = fields.networkTimeoutSeconds
   if (fields.supportsImageGeneration != null) value.SupportsImageGeneration = fields.supportsImageGeneration
   return value
 }
@@ -55,7 +48,6 @@ export function providerUpdateValue(previous: ProviderInfoWire, fields: Provider
   change('AuthMethod', previous.authMethod ?? 'apiKey', fields.authMethod)
   change('EndPoint', previous.endPoint, fields.backendId && fields.backendId !== 'openrouter' ? '' : fields.endPoint)
   if (JSON.stringify(previous.backendSettings ?? {}) !== JSON.stringify(fields.backendSettings ?? {})) value.BackendSettings = fields.backendSettings ?? {}
-  change('NetworkTimeoutSeconds', previous.networkTimeoutSeconds ?? null, fields.networkTimeoutSeconds)
   const previousImageGeneration = previous.supportsImageGeneration === true
   if (fields.supportsImageGeneration == null) {
     if (previousImageGeneration && !previous.backendId) value.SupportsImageGeneration = null

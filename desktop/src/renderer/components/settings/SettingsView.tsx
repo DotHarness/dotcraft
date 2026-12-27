@@ -1,32 +1,20 @@
-import type { ProviderInfoWire } from './providerInfo'
 import { suppliedByModelService, type ModelServiceState } from '../../../shared/modelService'
 import { describeAppServerError } from '../../utils/appServerErrorText'
 import type { ModelServiceInfo } from '../../utils/modelServiceInfo'
 import { removeModelService, saveModelService, type ModelServiceDraft } from './modelServiceConfigWrites'
 import { useSettingsProviderResources, useSettingsResourceScope, isSettingsResourceScopeCurrent } from './useSettingsProviderResources'
 import { useSettingsModelResources } from './useSettingsModelResources'
-import { createProvider, deleteProvider, ProviderExistsError, providerIdExists, updateProvider } from './providerConfigWrites'
 import { BrowserDownloadsSettings } from './BrowserDownloadsSettings'
 import { BrowserLinkSettings } from './BrowserLinkSettings'
 import { useLinkPreferencesStore } from '../../stores/linkPreferencesStore'
 import { BrowserDownloadHistory } from './BrowserDownloadHistory'
 import { BrowserUseDomainDialog } from './BrowserUseDomainDialog'
-import { ProviderEditor, type ProviderTestResultWire } from './providers/ProviderEditor'
+import { ProviderEditor } from './providers/ProviderEditor'
 import { ModelServiceEditor } from './providers/ModelServiceEditor'
 import { ServiceProviderGroup } from './providers/ServiceProviderGroup'
-import { findProviderPreset } from './providers/providerPresets'
 import { SettingsTroubleNotice } from './SettingsTroubleNotice'
-import {
-  applyProviderPreset,
-  createProviderDraft,
-  isStoredApiKey,
-  providerConnectionMode,
-  providerDraftFromInfo,
-  providerFieldsFromDraft,
-  providerUsable,
-  type ProviderDraft,
-  type ProviderEditorId
-} from './providers/providerDraft'
+import { applyProviderPreset, providerUsable } from './providers/providerDraft'
+import { useProviderEditing } from './providers/useProviderEditing'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type JSX, type ReactNode } from 'react'
 import type { DesktopPluginSettingsSection } from '@dotcraft/plugin'
 import {
@@ -323,21 +311,13 @@ export function SettingsView({
     remoteUrl: string
     remoteToken: string
   } | null>(null)
-  const [providerDraft, setProviderDraft] = useState<ProviderDraft>(() => createProviderDraft())
-  const [providerEditorId, setProviderEditorId] = useState<ProviderEditorId>(null)
   const [editedService, setEditedService] = useState<ModelServiceInfo | null>(null)
-  const providerEditorIdRef = useRef(providerEditorId)
-  providerEditorIdRef.current = providerEditorId
   const [selectedProviderId, setSelectedProviderId] = useState('')
   const [llmSegment, setLlmSegment] = useState<'models' | 'providers'>('models')
   const selectedProviderIdRef = useRef('')
   const [workspacePreference, setWorkspacePreference] = useState<ModelPreference>(
     () => createManualModelPreference('')
   )
-  const [providerTestResult, setProviderTestResult] = useState<ProviderTestResultWire | null>(null)
-  const [testingProvider, setTestingProvider] = useState(false)
-  const [savingProvider, setSavingProvider] = useState(false)
-  const [deletingProvider, setDeletingProvider] = useState(false)
   const [workspaceManualModelDraft, setWorkspaceManualModelDraft] = useState('')
   const [applyingWorkspaceProvider, setApplyingWorkspaceProvider] = useState(false)
   const [applyingWorkspaceModel, setApplyingWorkspaceModel] = useState(false)
@@ -397,11 +377,17 @@ export function SettingsView({
   const browserUsePlugin = findPluginEntry(plugins, 'browser') ?? null
   const browserUsePluginReady = !pluginManagementEnabled || browserUsePlugin?.installed === true
   const selectedProvider = providers.find((provider) => provider.id === selectedProviderId) ?? null
+  const providerEditing = useProviderEditing({
+    providers,
+    backends: providerBackends,
+    selectedProviderId,
+    resourceScope,
+    reloadProviders,
+    onCreated: activateIfDefaultUnusable,
+    onSignedIn: handleProviderSignedIn
+  })
+  const providerEditorId = providerEditing.editorId
   const serviceEditorOpen = providerEditorId === '__service__'
-  const providerEditorProvider =
-    providerEditorId != null && providerEditorId !== '__new__' && !serviceEditorOpen
-      ? providers.find((provider) => provider.id === providerEditorId) ?? null
-      : null
   const providerEditorIsNew = providerEditorId === '__new__'
   const providerEditingEnabled = providerManagementEnabled && configManagementEnabled
   const connectedService = modelService?.id ? modelService : null
@@ -486,25 +472,18 @@ export function SettingsView({
     workspacePreference.model
   ])
 
-  function startCreateProvider(): void {
-    providerEditorIdRef.current = '__new__'
-    setProviderEditorId('__new__')
-    setProviderDraft(createProviderDraft(providers))
-    setProviderTestResult(null)
-  }
-
   function openServiceEditor(saved: ModelServiceInfo | null): void {
     setEditedService(saved)
-    setProviderEditorId('__service__')
+    providerEditing.show('__service__')
   }
 
   async function handleModelServiceSave(draft: ModelServiceDraft): Promise<ModelServiceState> {
     if (!resourceScope) throw new Error(t('settings.llm.unsupported'))
     try {
       const state = await saveModelService(resourceScope, editedService, draft)
-      if (state === 'connected' && providerEditorIdRef.current === '__service__') {
+      if (state === 'connected' && providerEditing.editorIdRef.current === '__service__') {
         setLlmSegment('providers')
-        closeProviderEditor()
+        providerEditing.show(null)
       }
       return state
     } finally {
@@ -527,19 +506,6 @@ export function SettingsView({
     } catch (error) {
       addToast(t('settings.llm.service.disconnectFailed', { error: describeAppServerError(locale, error) }), 'error')
     }
-  }
-
-  function startEditProvider(provider: ProviderInfoWire): void {
-    providerEditorIdRef.current = provider.id
-    setProviderEditorId(provider.id)
-    setProviderDraft(providerDraftFromInfo(provider))
-    setProviderTestResult(null)
-  }
-
-  function closeProviderEditor(): void {
-    providerEditorIdRef.current = null
-    setProviderEditorId(null)
-    setProviderTestResult(null)
   }
 
   function resolveDefaultProviderNotice(): ComponentProps<typeof SettingsTroubleNotice> | null {
@@ -660,106 +626,12 @@ export function SettingsView({
     await persistWorkspacePreference(nextPreference, previousPreference)
   }
 
-  async function handleProviderTest(): Promise<void> {
-    setTestingProvider(true)
-    setProviderTestResult(null)
-    try {
-      const editing = providerEditorProvider
-      const apiKeyUnchanged = editing?.hasApiKey === true && isStoredApiKey(providerDraft)
-      let payload: Record<string, unknown>
-      if (providerConnectionMode(providerDraft, providerBackends ?? []) !== 'apiKey') {
-        payload = { providerId: editing?.id ?? providerDraft.id.trim() }
-      } else if (editing && apiKeyUnchanged) {
-        payload = { providerId: editing.id }
-      } else {
-        payload = {
-          protocol: providerDraft.protocol,
-          backendId: providerDraft.backendId,
-          backendSettings: providerDraft.backendSettings,
-          apiKey: isStoredApiKey(providerDraft) ? null : providerDraft.apiKey.trim(),
-          endPoint: providerDraft.endPoint.trim() || null,
-          networkTimeoutSeconds: providerDraft.networkTimeoutSeconds.trim()
-            ? Number(providerDraft.networkTimeoutSeconds.trim())
-            : null
-        }
-      }
-      payload = { ...payload, protocol: providerDraft.protocol, backendId: providerDraft.backendId,
-        backendSettings: providerDraft.backendSettings, endPoint: providerDraft.endPoint.trim() || null }
-      const result = await window.api.appServer.sendRequest('provider/test', payload, 25_000) as ProviderTestResultWire
-      setProviderTestResult(result)
-    } catch (err) {
-      setProviderTestResult({
-        success: false,
-        protocol: providerDraft.protocol,
-        models: [],
-        errorMessage: err instanceof Error ? err.message : String(err)
-      })
-    } finally {
-      setTestingProvider(false)
-    }
-  }
-
-  async function persistProviderDraft(): Promise<{ id: string; created: boolean } | null> {
-    const id = providerDraft.id.trim()
-    if (!id) {
-      addToast(t('settings.llm.toast.providerIdRequired'), 'warning')
-      return null
-    }
-    const editing = providerEditorProvider
-    if (editing == null && providerIdExists(providers, id)) {
-      addToast(t('settings.llm.toast.providerIdExists', { providerId: id }), 'warning')
-      return null
-    }
-    try {
-      const fields = providerFieldsFromDraft(providerDraft, editing)
-      if (editing != null) await updateProvider(editing, fields)
-      else await createProvider(id, fields)
-      return { id: editing?.id ?? id, created: editing == null }
-    } catch (err) {
-      if (err instanceof ProviderExistsError) {
-        addToast(t('settings.llm.toast.providerIdExists', { providerId: err.providerId }), 'warning')
-      } else {
-        addToast(t('settings.llm.toast.saveProviderFailed', {
-          error: err instanceof Error ? err.message : String(err)
-        }), 'error')
-      }
-      return null
-    }
-  }
-
-  async function handleProviderSave(): Promise<void> {
-    setSavingProvider(true)
-    try {
-      const saved = await persistProviderDraft()
-      if (!saved) return
-      addToast(t(saved.created ? 'settings.llm.toast.providerCreated' : 'settings.llm.toast.providerUpdated'), 'success')
-      if (saved.created && providerConnectionMode(providerDraft, providerBackends ?? []) !== 'signIn') {
-        const previous = providers.find((p) => p.id === selectedProviderId)
-        const shouldActivate = !selectedProviderId || !previous || !providerUsable(previous)
-        if (shouldActivate && selectedProviderId !== saved.id) {
-          await handleWorkspaceProviderChange(saved.id)
-        }
-      }
-      await reloadProviders()
-      closeProviderEditor()
-    } finally {
-      setSavingProvider(false)
-    }
-  }
-
-  async function prepareProviderSignIn(): Promise<string | null> {
-    const editor = providerEditorIdRef.current
-    setSavingProvider(true)
-    try {
-      const saved = await persistProviderDraft()
-      if (!saved || providerEditorIdRef.current !== editor) return null
-      providerEditorIdRef.current = saved.id
-      setProviderEditorId(saved.id)
-      await reloadProviders()
-      return saved.id
-    } finally {
-      setSavingProvider(false)
-    }
+  async function activateIfDefaultUnusable(providerId: string): Promise<boolean> {
+    const selected = selectedProviderIdRef.current
+    const previous = providers.find((provider) => provider.id === selected)
+    if (selected === providerId || (selected && previous && providerUsable(previous))) return false
+    await handleWorkspaceProviderChange(providerId)
+    return true
   }
 
   async function refreshAfterProviderSignIn(providerId: string): Promise<void> {
@@ -773,41 +645,14 @@ export function SettingsView({
   }
 
   async function handleProviderSignedIn(providerId: string): Promise<void> {
-    const selected = selectedProviderIdRef.current
-    const previous = providers.find((provider) => provider.id === selected)
-    const shouldActivate = !selected || selected === providerId || !previous || !providerUsable(previous)
-    if (shouldActivate && selected !== providerId) await handleWorkspaceProviderChange(providerId)
+    const activated = await activateIfDefaultUnusable(providerId)
     const name = providers.find((provider) => provider.id === providerId)?.displayName ?? providerId
     if (selectedProviderIdRef.current === providerId) {
       addToast(t('settings.llm.toast.signInActivated', { name }), 'success')
-    } else if (!shouldActivate) {
+    } else if (!activated) {
       addToast(t('settings.llm.toast.signInActivateSkipped'), 'info')
     }
     await refreshAfterProviderSignIn(providerId)
-  }
-
-  async function handleProviderSignedOut(providerId: string): Promise<void> {
-    await refreshAfterProviderSignIn(providerId)
-  }
-
-  async function handleProviderDelete(provider: ProviderInfoWire): Promise<void> {
-    if (provider.id.toLowerCase() === selectedProviderId.trim().toLowerCase()) {
-      addToast(t('settings.llm.toast.providerInUse'), 'warning')
-      return
-    }
-    setDeletingProvider(true)
-    try {
-      await deleteProvider(provider.id)
-      addToast(t('settings.llm.toast.providerDeleted'), 'success')
-      await reloadProviders()
-      if (providerEditorId === provider.id) closeProviderEditor()
-    } catch (err) {
-      addToast(t('settings.llm.toast.deleteProviderFailed', {
-        error: err instanceof Error ? err.message : String(err)
-      }), 'error')
-    } finally {
-      setDeletingProvider(false)
-    }
   }
 
   const handleResetMemory = useCallback(
@@ -1451,7 +1296,7 @@ export function SettingsView({
     mainPreference: workspacePreference,
     providers,
     disabled: applyingWorkspaceProvider || providerModelLoading,
-    onEditProvider: providerEditingEnabled ? startEditProvider : undefined
+    onEditProvider: providerEditingEnabled ? providerEditing.edit : undefined
   }
   const defaultProviderNotice = resolveDefaultProviderNotice()
   const providerRowsProps = {
@@ -1617,7 +1462,7 @@ export function SettingsView({
                         currentLabel={t(serviceEditorOpen && editedService
                           ? 'settings.llm.service.editTitle'
                           : providerEditorIsNew || serviceEditorOpen ? 'settings.llm.newTitle' : 'settings.llm.editTitle')}
-                        onBack={closeProviderEditor}
+                        onBack={() => providerEditing.show(null)}
                       />
                     )
                   }
@@ -1714,8 +1559,8 @@ export function SettingsView({
                       providers={providers}
                       providersLoading={providersLoading}
                       workspaceProviderId={selectedProviderId}
-                      onEditProvider={providerEditingEnabled ? startEditProvider : undefined}
-                      onAddProvider={providerEditingEnabled ? startCreateProvider : undefined}
+                      onEditProvider={providerEditingEnabled ? providerEditing.edit : undefined}
+                      onAddProvider={providerEditingEnabled ? providerEditing.create : undefined}
                     />
 
                     <WebSearchSettingsGroup providers={providers} providersLoading={providersLoading} />
@@ -1730,8 +1575,8 @@ export function SettingsView({
                       providers={localProviders}
                       providersLoading={providersLoading}
                       editingEnabled={providerEditingEnabled}
-                      onEdit={startEditProvider}
-                      onAdd={startCreateProvider}
+                      onEdit={providerEditing.edit}
+                      onAdd={providerEditing.create}
                     />
                     {connectedService && (
                       <ServiceProviderGroup
@@ -1750,12 +1595,9 @@ export function SettingsView({
                   <ModelServiceEditor
                     saved={editedService}
                     backends={providerBackends}
-                    onSelectPreset={(preset, presets) => {
-                      setProviderEditorId('__new__')
-                      setProviderDraft((draft) => applyProviderPreset(draft, preset, {
-                        previous: findProviderPreset(presets, draft.preset),
-                        providers
-                      }))
+                    onSelectPreset={(preset) => {
+                      providerEditing.show('__new__')
+                      providerEditing.setDraft((draft) => applyProviderPreset(draft, preset))
                     }}
                     onSave={handleModelServiceSave}
                   />
@@ -1763,24 +1605,25 @@ export function SettingsView({
 
                 {providerManagementEnabled && providerEditorId !== null && !serviceEditorOpen && (
                   <ProviderEditor
-                    draft={providerDraft}
-                    setDraft={setProviderDraft}
+                    draft={providerEditing.draft}
+                    setDraft={providerEditing.setDraft}
                     isNew={providerEditorIsNew}
-                    savedProvider={providerEditorProvider}
-                    providers={providers}
+                    savedProvider={providerEditing.savedProvider}
+                    providers={localProviders}
                     backends={providerBackends}
                     managementEnabled={providerManagementEnabled}
-                    testing={testingProvider}
-                    testResult={providerTestResult}
-                    saving={savingProvider}
-                    deleting={deletingProvider}
+                    testing={providerEditing.testing}
+                    testResult={providerEditing.testResult}
+                    saving={providerEditing.saving}
+                    deleting={providerEditing.deleting}
                     onSelectModelService={modelService ? undefined : () => openServiceEditor(null)}
-                    onTest={() => void handleProviderTest()}
-                    onSave={() => void handleProviderSave()}
-                    onDelete={(provider) => void handleProviderDelete(provider)}
-                    prepareSignIn={prepareProviderSignIn}
-                    onSignedIn={handleProviderSignedIn}
-                    onSignedOut={handleProviderSignedOut}
+                    onTest={() => void providerEditing.test()}
+                    onSave={() => void providerEditing.save()}
+                    onDelete={(provider) => void providerEditing.remove(provider)}
+                    prepareSignIn={providerEditing.prepareSignIn}
+                    onSignedIn={providerEditing.finishSignIn}
+                    onSignedOut={refreshAfterProviderSignIn}
+                    onSignInEnded={providerEditing.endSignIn}
                   />
                 )}
               </SettingsPanelShell>

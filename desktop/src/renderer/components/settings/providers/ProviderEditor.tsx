@@ -1,24 +1,25 @@
-import { useState, type Dispatch, type JSX, type SetStateAction } from 'react'
+import { type Dispatch, type JSX, type SetStateAction } from 'react'
 import { ListChecks, TestTube2 } from 'lucide-react'
 import type { ProviderBackendInfo } from '@dotcraft/sdk/contracts'
 import type { DesktopProviderProtocol } from '../../../../shared/providerProtocols'
 import { useT } from '../../../contexts/LocaleContext'
 import { usePluginStore } from '../../../stores/pluginStore'
-import { slugProviderId } from '../../../utils/providerId'
 import { ActionTooltip } from '../../ui/ActionTooltip'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
 import { PillSwitch } from '../../ui/PillSwitch'
 import { StatusIndicator, type StatusTone } from '../../ui/StatusIndicator'
 import { SettingsGroup, SettingsRow } from '../SettingsGroup'
-import { settingsHintStyle, settingsSectionLabelStyle as sectionLabelStyle } from '../settingsTypography'
+import { SettingsTroubleNotice } from '../SettingsTroubleNotice'
 import { Select } from '../../ui/Select'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import type { ProviderInfoWire } from '../providerInfo'
-import { ProviderEndpointRow, ProviderKeyFields } from './ProviderKeyFields'
+import { ProviderFieldRow } from './ProviderFieldRow'
+import { ProviderEndpointRow, ProviderKeyRow } from './ProviderKeyFields'
 import { ProviderPresetMark } from './ProviderPresetMark'
 import { MODEL_SERVICE_PRESET, providerPresetOptions } from './ProviderPresetOptions'
-import { ProviderSignIn } from './ProviderSignIn'
+import { ProviderAccountRow, ProviderSignInStep } from './ProviderSignIn'
+import { useProviderSignIn } from './useProviderSignIn'
 import {
   applyProviderApiFormat,
   applyProviderAuthMethod,
@@ -31,7 +32,9 @@ import {
 } from './providerDraft'
 import {
   apiFormatOptions,
+  endpointHost,
   findProviderPreset,
+  newProviderIdentity,
   OPENROUTER_BACKEND_ID,
   providerPresetAuth,
   providerPresets,
@@ -68,6 +71,7 @@ interface ProviderEditorProps {
   prepareSignIn: () => Promise<string | null>
   onSignedIn: (providerId: string) => void | Promise<void>
   onSignedOut: (providerId: string) => void | Promise<void>
+  onSignInEnded: (providerId: string) => void | Promise<void>
 }
 
 export function ProviderEditor({
@@ -88,10 +92,10 @@ export function ProviderEditor({
   onDelete,
   prepareSignIn,
   onSignedIn,
-  onSignedOut
+  onSignedOut,
+  onSignInEnded
 }: ProviderEditorProps): JSX.Element {
   const t = useT()
-  const [signingIn, setSigningIn] = useState(false)
   const plugins = usePluginStore((state) => state.plugins)
   const knownBackends = backends ?? []
   const presets = providerPresets(knownBackends, t, plugins)
@@ -111,7 +115,20 @@ export function ProviderEditor({
     })
   }
   const authOptions = preset?.auth.map((item) => ({ value: item.method, label: item.label })) ?? []
-  const endpointInAdvanced = draft.preset !== 'custom' && Boolean(preset?.endPoint)
+  const custom = draft.preset === 'custom'
+  const needsSignIn = connectionMode === 'signIn'
+  const showImageGeneration = (custom || savedProvider !== null) && canConfigureImageGeneration(draft)
+  const mark = <ProviderPresetMark mark={preset?.mark ?? null} iconUrl={preset?.iconUrl} />
+  const signIn = useProviderSignIn({
+    providerId: needsSignIn ? savedProvider?.id ?? null : null,
+    backendId: draft.backendId,
+    initialAuthenticated: savedProvider?.isAuthenticated,
+    method: draft.authMethod,
+    prepare: prepareSignIn,
+    onSignedIn,
+    onSignedOut,
+    onSignInEnded
+  })
 
   function selectPreset(value: string): void {
     if (value === MODEL_SERVICE_PRESET) {
@@ -120,61 +137,19 @@ export function ProviderEditor({
     }
     const next = findProviderPreset(presets, value as ProviderPresetId)
     if (!next) return
-    setDraft((current) => applyProviderPreset(
-      current,
-      next,
-      isNew ? { previous: findProviderPreset(presets, current.preset), providers } : null
-    ))
+    setDraft((current) => applyProviderPreset(current, next))
   }
 
   function selectAuthMethod(method: string): void {
     if (preset) setDraft((current) => applyProviderAuthMethod(current, preset, method))
   }
 
+  if (signIn.pending) {
+    return <ProviderSignInStep signIn={signIn} name={preset?.label ?? draft.backendId ?? ''} mark={mark} />
+  }
+
   return (
     <div className={styles.editor}>
-      <SettingsGroup flush>
-        <div className={styles.grid}>
-          <div>
-            <label htmlFor="settings-provider-id" style={sectionLabelStyle()}>
-              {t('settings.llm.field.id')}
-            </label>
-            <Input
-              id="settings-provider-id"
-              className={isNew ? undefined : styles.readOnly}
-              value={draft.id}
-              onChange={(e) => setDraft((current) => ({ ...current, id: slugProviderId(e.target.value) }))}
-              readOnly={!isNew}
-              mono
-              placeholder={preset?.defaultId || 'my-provider'}
-            />
-            <div className={styles.hint} style={settingsHintStyle(false)}>
-              {isNew ? t('settings.llm.field.idNewHint') : t('settings.llm.field.idEditHint')}
-            </div>
-          </div>
-          <div>
-            <label htmlFor="settings-provider-display-name" style={sectionLabelStyle()}>
-              {t('settings.llm.field.displayName')}
-            </label>
-            <Input
-              id="settings-provider-display-name"
-              value={draft.displayName}
-              onChange={(e) => {
-                const displayName = e.target.value
-                setDraft((current) => ({
-                  ...current,
-                  displayName,
-                  id: isNew && (!current.id || current.id === slugProviderId(current.displayName))
-                    ? slugProviderId(displayName)
-                    : current.id
-                }))
-              }}
-              placeholder={preset?.defaultDisplayName || t('setupWizard.field.namePlaceholder')}
-            />
-          </div>
-        </div>
-      </SettingsGroup>
-
       <SettingsGroup>
         <SettingsRow
           label={t('providerPreset.provider')}
@@ -219,7 +194,8 @@ export function ProviderEditor({
             control={<StatusIndicator tone="warning" label={savedProvider.protocol || 'unknown'} />}
           />
         )}
-        {draft.preset === 'custom' && (
+        {custom && <ProviderEndpointRow draft={draft} setDraft={setDraft} />}
+        {custom && (
           <SettingsRow
             label={t('providerPreset.apiFormat')}
             control={
@@ -232,56 +208,29 @@ export function ProviderEditor({
             }
           />
         )}
-      </SettingsGroup>
-
-      {connectionMode === 'signIn' && (
-        <SettingsGroup title={t('settings.llm.connectionTitle')}>
-          <ProviderSignIn
-            providerId={savedProvider?.id ?? null}
-            backendId={draft.backendId}
-            initialAuthenticated={savedProvider?.isAuthenticated}
-            method={draft.authMethod}
-            title={preset ? auth && preset.auth.length > 1 ? `${preset.label} · ${auth.label}` : preset.label : draft.backendId ?? ''}
-            hint={t(draft.backendId ? 'settings.llm.signIn.hintBackend' : 'settings.llm.signIn.hintChatGpt')}
+        {connectionMode === 'apiKey' && (
+          <ProviderKeyRow draft={draft} setDraft={setDraft} savedProvider={savedProvider} />
+        )}
+        {needsSignIn && savedProvider && (
+          <ProviderAccountRow
+            signIn={signIn}
             unavailable={backendUnavailable}
             disabled={!managementEnabled || saving}
-            prepare={prepareSignIn}
-            onSignedIn={onSignedIn}
-            onSignedOut={onSignedOut}
-            onPendingChange={setSigningIn}
           />
-        </SettingsGroup>
-      )}
-      {connectionMode === 'apiKey' && (
-        <ProviderKeyFields
-          draft={draft}
-          setDraft={setDraft}
-          savedProvider={savedProvider}
-          showEndpoint={draft.preset === 'custom'}
-        />
-      )}
-      {draft.backendId === OPENROUTER_BACKEND_ID && <OpenRouterFields draft={draft} setDraft={setDraft} provider={savedProvider} />}
-
-      <SettingsGroup title={t('settings.group.advanced')}>
-        {endpointInAdvanced && <ProviderEndpointRow draft={draft} setDraft={setDraft} />}
-        <SettingsRow
-          label={t('settings.llm.field.timeout')}
-          description={t('settings.llm.field.timeoutHint')}
-          htmlFor="settings-provider-timeout"
-          orientation="block"
-          control={
-            <Input
-              id="settings-provider-timeout"
-              type="number"
-              min={1}
-              value={draft.networkTimeoutSeconds}
-              onChange={(e) => setDraft((current) => ({ ...current, networkTimeoutSeconds: e.target.value }))}
-              mono
-              placeholder={t('settings.llm.field.timeoutPlaceholder')}
-            />
-          }
-        />
-        {canConfigureImageGeneration(draft) && (
+        )}
+        <ProviderFieldRow id="settings-provider-display-name" label={t('settings.llm.field.displayName')}>
+          <Input
+            id="settings-provider-display-name"
+            value={draft.displayName}
+            onChange={(e) => {
+              const displayName = e.target.value
+              setDraft((current) => ({ ...current, displayName }))
+            }}
+            placeholder={savedProvider?.id
+              ?? (preset ? newProviderIdentity(preset, { ...draft, displayName: '' }, providers).displayName : undefined)}
+          />
+        </ProviderFieldRow>
+        {showImageGeneration && (
           <SettingsRow
             label={t('settings.llm.field.imageGeneration')}
             description={t('settings.llm.field.imageGenerationHint')}
@@ -303,6 +252,14 @@ export function ProviderEditor({
         )}
       </SettingsGroup>
 
+      {signIn.error && needsSignIn && (
+        <SettingsTroubleNotice message={t('settings.llm.signIn.failed', { error: signIn.error })} />
+      )}
+
+      {savedProvider && draft.backendId === OPENROUTER_BACKEND_ID && (
+        <OpenRouterFields draft={draft} setDraft={setDraft} provider={savedProvider} />
+      )}
+
       <div className={styles.footer}>
         <div className={styles.footerStart}>
           {savedProvider && (
@@ -317,25 +274,38 @@ export function ProviderEditor({
           <ProviderTestStatus testing={testing} result={testResult} />
         </div>
         <div className={styles.footerActions}>
-          <Button
-            onClick={onTest}
-            disabled={testing || !managementEnabled}
-            iconLeft={<TestTube2 size={14} aria-hidden="true" />}
-          >
-            {testing ? t('settings.llm.testingProvider') : t('settings.llm.testProvider')}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={onSave}
-            disabled={saving || signingIn || !managementEnabled}
-            iconLeft={<ListChecks size={14} aria-hidden="true" />}
-          >
-            {saving
-              ? t('settings.llm.savingProvider')
-              : isNew
-                ? t('settings.llm.createProvider')
-                : t('settings.llm.updateProvider')}
-          </Button>
+          {(savedProvider || connectionMode === 'apiKey') && (
+            <Button
+              onClick={onTest}
+              disabled={testing || !managementEnabled}
+              iconLeft={<TestTube2 size={14} aria-hidden="true" />}
+            >
+              {testing ? t('settings.llm.testingProvider') : t('settings.llm.testProvider')}
+            </Button>
+          )}
+          {isNew && needsSignIn ? (
+            <Button
+              variant="primary"
+              onClick={() => void signIn.signIn()}
+              loading={saving}
+              disabled={!managementEnabled || backendUnavailable}
+            >
+              {t('settings.llm.signIn.signIn')}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              onClick={onSave}
+              disabled={saving || !managementEnabled || (isNew && custom && !endpointHost(draft.endPoint))}
+              iconLeft={<ListChecks size={14} aria-hidden="true" />}
+            >
+              {saving
+                ? t('settings.llm.savingProvider')
+                : isNew
+                  ? t('settings.llm.createProvider')
+                  : t('settings.llm.updateProvider')}
+            </Button>
+          )}
         </div>
       </div>
     </div>

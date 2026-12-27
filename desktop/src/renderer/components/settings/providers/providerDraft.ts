@@ -9,7 +9,6 @@ import {
   DEFAULT_OPENAI_ENDPOINT,
   type DesktopProviderProtocol
 } from '../../../../shared/providerProtocols'
-import { slugProviderId, uniqueProviderId } from '../../../utils/providerId'
 import type { ProviderFields } from '../providerConfigWrites'
 import type { ProviderInfoWire } from '../providerInfo'
 import {
@@ -31,13 +30,11 @@ export interface ProviderDraft {
   backendSettings?: Record<string, import('@dotcraft/sdk/contracts').JsonValue>
   /** Editor-only: the preset the user chose, so overriding an endpoint does not move the provider to another preset. */
   preset: ProviderPresetId
-  id: string
   displayName: string
   protocol: string
   backendId: string | null
   apiKey: string
   endPoint: string
-  networkTimeoutSeconds: string
   authMethod: string
   supportsImageGeneration: boolean
   supportsImageGenerationTouched: boolean
@@ -47,16 +44,14 @@ export type ProviderEditorId = string | '__new__' | '__service__' | null
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
 
-export function createProviderDraft(providers: ReadonlyArray<{ id: string }> = []): ProviderDraft {
+export function createProviderDraft(): ProviderDraft {
   return withDefaultImageGenerationSupport({
     preset: 'openai',
-    id: uniqueProviderId('openai', providers),
-    displayName: 'OpenAI',
+    displayName: '',
     protocol: OPENAI_RESPONSES_PROTOCOL,
     backendId: null,
     apiKey: '',
     endPoint: DEFAULT_OPENAI_ENDPOINT,
-    networkTimeoutSeconds: '',
     authMethod: API_KEY_METHOD,
     supportsImageGeneration: false,
     supportsImageGenerationTouched: false
@@ -66,36 +61,23 @@ export function createProviderDraft(providers: ReadonlyArray<{ id: string }> = [
 export function providerDraftFromInfo(provider: ProviderInfoWire): ProviderDraft {
   return {
     preset: providerPresetIdFor(provider),
-    id: provider.id,
     backendSettings: provider.backendSettings,
     displayName: provider.displayName,
     protocol: provider.backendId ? provider.protocol : normalizeProviderProtocol(provider.protocol),
     backendId: provider.backendId ?? null,
     apiKey: provider.hasApiKey ? STORED_API_KEY : '',
     endPoint: provider.endPoint ?? '',
-    networkTimeoutSeconds:
-      typeof provider.networkTimeoutSeconds === 'number' ? String(provider.networkTimeoutSeconds) : '',
     authMethod: provider.authMethod ?? API_KEY_METHOD,
     supportsImageGeneration: !provider.backendId && provider.supportsImageGeneration === true,
     supportsImageGenerationTouched: !provider.backendId
   }
 }
 
-export interface ProviderPresetNaming {
-  previous: ProviderPreset | null
-  providers: ReadonlyArray<{ id: string }>
-}
-
-/** Switches the draft to a preset; `naming` renames a new provider whose id and name still follow the previous preset. */
-export function applyProviderPreset(
-  draft: ProviderDraft,
-  preset: ProviderPreset,
-  naming: ProviderPresetNaming | null
-): ProviderDraft {
+export function applyProviderPreset(draft: ProviderDraft, preset: ProviderPreset): ProviderDraft {
   const connection = presetConnection(preset)
   const custom = preset.id === 'custom'
   const wasBuiltInKey = !draft.backendId && draft.authMethod === API_KEY_METHOD
-  const next: ProviderDraft = {
+  return withDefaultImageGenerationSupport({
     ...draft,
     preset: preset.id,
     backendId: connection.backendId,
@@ -106,22 +88,7 @@ export function applyProviderPreset(
       : connection.endPoint,
     apiKey: wasBuiltInKey && !preset.backendId && connection.authMethod === API_KEY_METHOD ? draft.apiKey : '',
     backendSettings: preset.backendId ? {} : draft.backendSettings
-  }
-  return withDefaultImageGenerationSupport(naming ? renameForPreset(next, draft, preset, naming) : next)
-}
-
-function renameForPreset(next: ProviderDraft, draft: ProviderDraft, preset: ProviderPreset, naming: ProviderPresetNaming): ProviderDraft {
-  const previous = naming.previous
-  const displayName = draft.displayName.trim()
-  const id = draft.id.trim()
-  const nameFollowsPreset = !displayName || displayName === previous?.defaultDisplayName
-  const idFollowsPreset = !id || (nameFollowsPreset && (id === slugProviderId(displayName) ||
-    (previous?.defaultId ? id === uniqueProviderId(previous.defaultId, naming.providers) : false)))
-  return {
-    ...next,
-    displayName: nameFollowsPreset ? preset.defaultDisplayName : draft.displayName,
-    id: idFollowsPreset ? preset.defaultId ? uniqueProviderId(preset.defaultId, naming.providers) : '' : draft.id
-  }
+  })
 }
 
 export function applyProviderAuthMethod(draft: ProviderDraft, preset: ProviderPreset, method: string): ProviderDraft {
@@ -158,7 +125,6 @@ export function providerFieldsFromDraft(
   draft: ProviderDraft,
   savedProvider: ProviderInfoWire | null
 ): ProviderFields {
-  const timeout = draft.networkTimeoutSeconds.trim()
   return {
     displayName: draft.displayName.trim(),
     protocol: draft.protocol,
@@ -167,7 +133,6 @@ export function providerFieldsFromDraft(
     authMethod: draft.authMethod,
     apiKey: savedProvider?.hasApiKey === true && draft.apiKey === STORED_API_KEY ? null : draft.apiKey.trim(),
     endPoint: draft.endPoint.trim(),
-    networkTimeoutSeconds: timeout ? Number(timeout) : null,
     supportsImageGeneration: canConfigureImageGeneration(draft) ? draft.supportsImageGeneration : null
   }
 }

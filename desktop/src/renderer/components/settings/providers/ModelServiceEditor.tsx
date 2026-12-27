@@ -1,4 +1,4 @@
-import { useState, type JSX, type ReactNode } from 'react'
+import { useState, type JSX } from 'react'
 import type { ProviderBackendInfo } from '@dotcraft/sdk/contracts'
 import { modelServiceHost, validModelServiceAddress, type ModelServiceState } from '../../../../shared/modelService'
 import { useLocale, useT } from '../../../contexts/LocaleContext'
@@ -12,7 +12,7 @@ import { Select } from '../../ui/Select'
 import { StatusIndicator } from '../../ui/StatusIndicator'
 import type { ModelServiceDraft } from '../modelServiceConfigWrites'
 import { SettingsGroup, SettingsRow } from '../SettingsGroup'
-import { settingsHintStyle, settingsSectionLabelStyle } from '../settingsTypography'
+import { ProviderFieldRow } from './ProviderFieldRow'
 import { MODEL_SERVICE_PRESET, providerPresetOptions } from './ProviderPresetOptions'
 import { findProviderPreset, providerPresets, type ProviderPreset, type ProviderPresetId } from './providerPresets'
 import styles from './ProviderEditor.module.css'
@@ -22,7 +22,7 @@ const SAVED_CREDENTIAL = '********'
 interface ModelServiceEditorProps {
   saved: ModelServiceInfo | null
   backends: readonly ProviderBackendInfo[] | null
-  onSelectPreset: (preset: ProviderPreset, presets: readonly ProviderPreset[]) => void
+  onSelectPreset: (preset: ProviderPreset) => void
   onSave: (draft: ModelServiceDraft) => Promise<ModelServiceState>
 }
 
@@ -58,8 +58,8 @@ export function ModelServiceEditor({ saved, backends, onSelectPreset, onSave }: 
 
   return (
     <div className={styles.editor}>
-      {!saved && (
-        <SettingsGroup>
+      <SettingsGroup>
+        {!saved && (
           <SettingsRow
             label={t('providerPreset.provider')}
             description={t('providerPreset.modelServiceHint')}
@@ -73,55 +73,50 @@ export function ModelServiceEditor({ saved, backends, onSelectPreset, onSave }: 
                 menuAlign="end"
                 onValueChange={(value) => {
                   const preset = findProviderPreset(presets, value as ProviderPresetId)
-                  if (preset) onSelectPreset(preset, presets)
+                  if (preset) onSelectPreset(preset)
                 }}
               />
             }
           />
-        </SettingsGroup>
-      )}
-      <SettingsGroup title={t('settings.llm.connectionTitle')} flush>
-        <div className={styles.stack}>
-          <LabelledField
+        )}
+        <ProviderFieldRow
+          id="settings-model-service-address"
+          label={t('modelService.address')}
+          error={addressInvalid ? t('setupWizard.validation.endpoint') : undefined}
+        >
+          <Input
             id="settings-model-service-address"
-            label={t('modelService.address')}
-            error={addressInvalid ? t('setupWizard.validation.endpoint') : undefined}
-          >
-            <Input
-              id="settings-model-service-address"
-              type="url"
-              mono
-              value={endpoint}
-              invalid={addressInvalid}
-              disabled={saving}
-              placeholder="https://"
-              onChange={(event) => edit(setEndpoint, event.target.value)}
-            />
-          </LabelledField>
-          <LabelledField
+            type="url"
+            mono
+            value={endpoint}
+            invalid={addressInvalid}
+            disabled={saving}
+            placeholder="https://"
+            onChange={(event) => edit(setEndpoint, event.target.value)}
+          />
+        </ProviderFieldRow>
+        <ProviderFieldRow
+          id="settings-model-service-credential"
+          label={t('modelService.credential')}
+          hint={saved ? t('settings.llm.service.credentialHint') : undefined}
+        >
+          <SecretInput
             id="settings-model-service-credential"
-            label={t('modelService.credential')}
-            hint={saved ? t('settings.llm.service.credentialHint') : undefined}
-          >
-            <SecretInput
-              id="settings-model-service-credential"
-              ariaLabel={t('modelService.credential')}
-              mono
-              value={token}
-              disabled={saving}
-              onChange={(value) => edit(setToken, value)}
-            />
-          </LabelledField>
-          <LabelledField id="settings-model-service-name" label={t('settings.llm.field.displayName')}>
-            <Input
-              id="settings-model-service-name"
-              value={displayName}
-              disabled={saving}
-              placeholder={modelServiceHost(endpoint) || t('settings.llm.service.namePlaceholder')}
-              onChange={(event) => edit(setDisplayName, event.target.value)}
-            />
-          </LabelledField>
-        </div>
+            mono
+            value={token}
+            disabled={saving}
+            onChange={(value) => edit(setToken, value)}
+          />
+        </ProviderFieldRow>
+        <ProviderFieldRow id="settings-model-service-name" label={t('settings.llm.field.displayName')}>
+          <Input
+            id="settings-model-service-name"
+            value={displayName}
+            disabled={saving}
+            placeholder={modelServiceHost(endpoint) || t('settings.llm.service.namePlaceholder')}
+            onChange={(event) => edit(setDisplayName, event.target.value)}
+          />
+        </ProviderFieldRow>
       </SettingsGroup>
       <div className={styles.footer}>
         <div className={styles.footerStart}>
@@ -143,26 +138,6 @@ export function ModelServiceEditor({ saved, backends, onSelectPreset, onSave }: 
           </Button>
         </div>
       </div>
-    </div>
-  )
-}
-
-function LabelledField({ id, label, hint, error, children }: {
-  id: string
-  label: string
-  hint?: string
-  error?: string
-  children: ReactNode
-}): JSX.Element {
-  return (
-    <div>
-      <label htmlFor={id} style={settingsSectionLabelStyle()}>{label}</label>
-      {children}
-      {(error || hint) && (
-        <div className={styles.hint} style={{ ...settingsHintStyle(false), ...(error ? { color: 'var(--error-text)' } : {}) }}>
-          {error ?? hint}
-        </div>
-      )}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { SUPPORTED_LOCALES, type AppLocale } from '../../shared/locales'
 import { cloneModelPreference, createManualModelPreference, type ModelPreference } from '../../shared/modelPreference'
 import type {
   WorkspaceSetupModelListRequest,
+  WorkspaceSetupProviderDraft,
   WorkspaceSetupRequest,
   WorkspaceStatusPayload
 } from '../../preload/api.d'
@@ -21,7 +22,6 @@ import {
   setupAuthMode,
   type SetupAccessChoice,
   type SetupConnections,
-  type SetupConnectionPatch,
   type SetupSignInState
 } from './setup/SetupAccessSection'
 import {
@@ -95,7 +95,7 @@ export function WorkspaceSetupWizard({
   const defaultChoice: SetupAccessChoice = defaultSaved ? `saved:${defaultSaved.id}` : 'chatgpt'
   const [access, setAccess] = useState<SetupAccessChoice>(defaultChoice)
   const [showMore, setShowMore] = useState(providers.length === 0)
-  const [connections, setConnections] = useState<SetupConnections>(() => initialConnections(presets, providers))
+  const [connections, setConnections] = useState<SetupConnections>(() => initialConnections(presets))
   const [signIns, setSignIns] = useState<Record<string, SetupSignInState>>({})
   const [savedSignIn, setSavedSignIn] = useState<SetupSignInState>({ phase: 'idle' })
   const [catalog, setCatalog] = useState<SetupModelCatalog | null>(null)
@@ -112,7 +112,7 @@ export function WorkspaceSetupWizard({
     providerPresetAuth(savedPreset, savedProvider.authMethod ?? '').mode === 'signIn'
   const newPreset = savedProvider || isSavedChoice(access) || access === 'modelService' ? null : findProviderPreset(presets, access)
   const newConnection = newPreset ? connections[newPreset.id] ?? null : null
-  const signInKey = newPreset && newConnection ? `${newPreset.id}:${newConnection.draft.authMethod ?? ''}` : ''
+  const signInKey = newPreset && newConnection ? `${newPreset.id}:${newConnection.authMethod ?? ''}` : ''
   const signIn: SetupSignInState = signIns[signInKey] ?? { phase: 'idle' }
   const newNeedsSignIn = newPreset != null && newConnection != null && setupAuthMode(newPreset, newConnection) === 'signIn'
   const connectedProviders = access === 'modelService' ? service.connected?.providers ?? [] : []
@@ -169,14 +169,11 @@ export function WorkspaceSetupWizard({
     setVisited((current) => new Set([...current, ...sections.slice(0, sections.indexOf(id) + 1)]))
   }, [])
 
-  function updateConnection(presetId: ProviderPresetId, partial: SetupConnectionPatch): void {
+  function updateConnection(presetId: ProviderPresetId, partial: Partial<WorkspaceSetupProviderDraft>): void {
     setConnections((current) => {
       const existing = current[presetId]
       if (!existing) return current
-      return {
-        ...current,
-        [presetId]: { ...existing, ...partial, draft: { ...existing.draft, ...(partial.draft ?? {}) } }
-      }
+      return { ...current, [presetId]: { ...existing, ...partial } }
     })
   }
 
@@ -189,11 +186,6 @@ export function WorkspaceSetupWizard({
     if (!(await service.connect())) return
     setCatalogNonce((value) => value + 1)
     goTo('model')
-  }
-
-  function toggleMore(expanded: boolean): void {
-    setShowMore(expanded)
-    if (!expanded && !isSavedChoice(access)) setAccess(defaultChoice)
   }
 
   async function loginProvider(request: WorkspaceSetupModelListRequest, setState: (state: SetupSignInState) => void): Promise<boolean> {
@@ -283,7 +275,7 @@ export function WorkspaceSetupWizard({
     ? savedProvider.displayName
     : serviceProvider ? service.connected?.host ?? null
     : accessValid && newPreset && newConnection
-      ? newPreset.id === 'custom' ? newConnection.draft.displayName.trim() || newPreset.label : newPreset.label
+      ? newPreset.id === 'custom' ? finalDraft(newPreset, newConnection, providers).displayName : newPreset.label
       : null
   const selectedModel = catalog?.models.find((item) => item.id === preference.model) ?? null
   const reasoningLabel = selectedModel?.reasoning
@@ -363,7 +355,7 @@ export function WorkspaceSetupWizard({
                 connections={connections}
                 signIn={signIn}
                 modelServiceFields={service.offered ? <SetupModelServiceFields service={service} /> : undefined}
-                onShowMore={toggleMore}
+                onShowMore={() => setShowMore(true)}
                 onSelect={selectAccess}
                 onUpdate={updateConnection}
               />

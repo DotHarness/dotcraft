@@ -5,26 +5,24 @@ import { Select } from '../../ui/Select'
 import { TokenPicker, type TokenPickerOption } from '../../ui/TokenPicker'
 import { SettingsGroup, SettingsRow } from '../SettingsGroup'
 import type { ProviderDraft } from './providerDraft'
+import { ProviderEndpointRow } from './ProviderKeyFields'
 import type { ProviderInfoWire } from '../providerInfo'
 import styles from './OpenRouterFields.module.css'
 
 export function OpenRouterFields({ draft, setDraft, provider }: {
   draft: ProviderDraft
   setDraft: Dispatch<SetStateAction<ProviderDraft>>
-  provider?: ProviderInfoWire | null
+  provider: ProviderInfoWire
 }): JSX.Element {
   const t = useT()
   const settings = draft.backendSettings ?? {}
   const [suppliers, setSuppliers] = useState<TokenPickerOption[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const providerId = provider?.id
-  const endPoint = provider?.endPoint
+  const { id: providerId, endPoint } = provider
   useEffect(() => {
     let active = true
     setStatus('loading')
-    void window.api.appServer.sendRequest('provider/routing/list', {
-      ...(providerId ? { providerId, endPoint } : { backendId: 'openrouter' })
-    }, 20_000).then((result) => {
+    void window.api.appServer.sendRequest('provider/routing/list', { providerId, endPoint }, 20_000).then((result) => {
       if (!active) return
       setSuppliers((result as ProviderRoutingListResult).providers.map((item) => ({ value: item.id, label: item.displayName })))
       setStatus('ready')
@@ -40,6 +38,7 @@ export function OpenRouterFields({ draft, setDraft, provider }: {
     })
   }
   return <SettingsGroup title="OpenRouter">
+    <ProviderEndpointRow draft={draft} setDraft={setDraft} />
     <SettingsRow label={t('settings.llm.openrouter.protocol')} control={<Select
       ariaLabel={t('settings.llm.openrouter.protocol')}
       value={draft.protocol || 'auto'}

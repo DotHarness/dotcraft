@@ -420,6 +420,105 @@ describe('SettingsView', () => {
     }, 20_000))
   })
 
+  describe('provider sign-in', () => {
+    let account: Record<string, unknown> | null
+    let notify: (payload: unknown) => void
+    const login = (status: string) => ({
+      loginId: 'login-1', providerId: 'chatgpt', status, revision: status === 'waiting' ? 1 : 2, event: null, prompt: null, promptId: null
+    })
+    const providerWrites = () => appServerSendRequest.mock.calls
+      .filter(([method]) => method === 'config/batchWrite')
+      .flatMap(([, params]) => params.edits as Array<{ keyPath: string; value: Record<string, unknown> | null }>)
+      .filter((edit) => edit.keyPath.startsWith('Providers.'))
+
+    beforeEach(() => {
+      account = null
+      enableProviderManagement()
+      const request = appServerSendRequest.getMockImplementation()!
+      appServerSendRequest.mockImplementation(async (method: string, params?: Record<string, any>) => {
+        if (method === 'provider/list') return { providers: [...providerListResult.providers, ...(account ? [account] : [])] }
+        if (method === 'provider/auth/status') return { isAuthenticated: false }
+        if (method === 'provider/auth/login') return login('waiting')
+        if (method === 'provider/auth/state') return login('waiting')
+        if (method === 'provider/auth/cancel') {
+          queueMicrotask(() => notify({ method: 'provider/auth/updated', params: login('cancelled') }))
+          return {}
+        }
+        if (method === 'config/batchWrite') {
+          const edit = params!.edits.find((entry: { keyPath: string }) => entry.keyPath === 'Providers.chatgpt')
+          if (edit) {
+            account = edit.value && {
+              id: 'chatgpt', displayName: 'ChatGPT', protocol: 'openai-responses', hasApiKey: false, endPoint: '',
+              authMethod: 'chatgptOAuth', isAuthenticated: false
+            }
+          }
+        }
+        return request(method, params)
+      })
+      const listeners = new Set<(payload: unknown) => void>()
+      notify = (payload) => act(() => listeners.forEach((listener) => listener(payload)))
+      window.api.appServer.onNotification = ((listener: (payload: unknown) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      }) as typeof window.api.appServer.onNotification
+    })
+
+    async function openProviders(): Promise<void> {
+      renderView()
+      fireEvent.click(await screen.findByRole('button', { name: 'Model providers' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Providers' }))
+    }
+
+    async function startNewSignIn(): Promise<void> {
+      await openProviders()
+      fireEvent.click(await screen.findByRole('button', { name: 'New provider' }))
+      await chooseValueIn(await screen.findByRole('combobox', { name: 'Provider' }), 'chatgpt')
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+      await waitFor(() => expect(appServerSendRequest).toHaveBeenCalledWith(
+        'provider/auth/login', expect.objectContaining({ providerId: 'chatgpt' }), expect.any(Number)
+      ))
+    }
+
+    it.each(['cancelled', 'failed'])('removes a new provider once and keeps the default when its sign-in is %s', async (outcome) => {
+      await startNewSignIn()
+      const cancel = await screen.findByRole('button', { name: 'Cancel' })
+      if (outcome === 'cancelled') fireEvent.click(cancel)
+      else notify({ method: 'provider/auth/updated', params: login('failed') })
+
+      await screen.findByRole('button', { name: 'Sign in' })
+      await waitFor(() => expect(account).toBeNull())
+      expect(providerWrites().map(({ keyPath, value }) => [keyPath, value === null])).toEqual([
+        ['Providers.chatgpt', false], ['Providers.chatgpt', true]
+      ])
+      expect(serverConfig.ProviderId).toBe('openai')
+    })
+
+    it('keeps the new provider and returns to the list once signed in', async () => {
+      await startNewSignIn()
+      await screen.findByRole('button', { name: 'Cancel' })
+      account = { ...account, isAuthenticated: true }
+      notify({ method: 'provider/auth/updated', params: { ...login('completed'), authentication: { isAuthenticated: true } } })
+
+      await screen.findByRole('button', { name: 'Edit provider ChatGPT' })
+      expect(providerWrites()).toHaveLength(1)
+      expect(serverConfig.ProviderId).toBe('openai')
+    })
+
+    it('keeps a saved provider when signing in to it again is cancelled', async () => {
+      account = {
+        id: 'chatgpt', displayName: 'ChatGPT', protocol: 'openai-responses', hasApiKey: false, endPoint: '',
+        authMethod: 'chatgptOAuth', isAuthenticated: false
+      }
+      await openProviders()
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit provider ChatGPT' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+      await screen.findByRole('button', { name: 'Update provider' })
+      expect(providerWrites()).toEqual([])
+    })
+  })
+
   it('restores each provider remembered model when switching back and forth', async () => {
     enableProviderManagement()
     renderView()
