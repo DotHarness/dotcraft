@@ -84,11 +84,44 @@ const watches = new Map<string, TranscriptWatch>()
 const idleTranscripts = new Set<string>()
 
 export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, get) => {
+  const pendingReverts = new Map<string, Set<string>>()
+
+  const evict = (childThreadId: string, preserveUndo: boolean): void => {
+    if (!preserveUndo) pendingReverts.delete(childThreadId)
+    if (!idleTranscripts.delete(childThreadId)) return
+    const transcripts = new Map(get().transcripts)
+    if (preserveUndo) {
+      const keys = pendingReverts.get(childThreadId) ?? new Set<string>()
+      for (const { files } of transcripts.get(childThreadId)!.turnDiffs.values()) {
+        for (const row of files) {
+          if (row.diff.status === 'reverted') keys.add(row.key)
+        }
+      }
+      if (keys.size) pendingReverts.set(childThreadId, keys)
+    }
+    transcripts.delete(childThreadId)
+    set({ transcripts })
+  }
+
   const update = (childThreadId: string, change: (transcript: SubAgentTranscript) => SubAgentTranscript): void => {
     set((state) => {
       const current = state.transcripts.get(childThreadId) ?? emptyTranscript('loading')
       const next = change(current)
       if (next === current) return state
+      const keys = pendingReverts.get(childThreadId)
+      if (keys && next.turnDiffs !== current.turnDiffs) {
+        for (const [turnId, turn] of next.turnDiffs) {
+          if (turn === current.turnDiffs.get(turnId)) continue
+          // One live file row can reopen as several history rows keyed by item ID.
+          const reverted = turn.files.filter(row => keys.has(row.key) || keys.has(`${turnId}::${row.diff.filePath}`))
+          for (const row of reverted) {
+            keys.delete(row.key)
+            keys.delete(`${turnId}::${row.diff.filePath}`)
+            next.turnDiffs = setTurnFileStatus(next.turnDiffs, turnId, row.key, 'reverted')
+          }
+        }
+        if (!keys.size) pendingReverts.delete(childThreadId)
+      }
       const transcripts = new Map(state.transcripts)
       transcripts.set(childThreadId, next)
       return { transcripts }
@@ -329,7 +362,7 @@ export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, 
           get().releaseTranscript(childThreadId)
         } else if (idleTranscripts.size > MAX_IDLE_TRANSCRIPTS) {
           const [oldest] = idleTranscripts
-          get().releaseTranscript(oldest)
+          evict(oldest, true)
         }
       }
     },
@@ -340,10 +373,7 @@ export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, 
         watch.discardOnClose = true
         return
       }
-      if (!idleTranscripts.delete(childThreadId)) return
-      const transcripts = new Map(get().transcripts)
-      transcripts.delete(childThreadId)
-      set({ transcripts })
+      evict(childThreadId, false)
     },
 
     async loadEarlier(childThreadId) {
@@ -365,6 +395,7 @@ export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, 
       for (const watch of watches.values()) watch.stop()
       watches.clear()
       idleTranscripts.clear()
+      pendingReverts.clear()
       set({ transcripts: new Map() })
     }
   }

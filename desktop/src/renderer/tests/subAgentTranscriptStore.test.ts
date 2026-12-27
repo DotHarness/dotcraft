@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSubAgentTranscriptStore } from '../stores/subAgentTranscriptStore'
 import { useSubAgentStore } from '../stores/subAgentStore'
 import { makeSubAgent } from './subAgentFixtures'
+import { coreToolFields } from './testToolPresentation'
 import { makeRestoreResult } from './threadRestorationFixtures'
 import type { Thread } from '../types/thread'
 import { useTurnItemsLoadStore } from '../stores/turnItemsLoadStore'
@@ -93,6 +94,53 @@ describe('child transcript observation', () => {
     expect(cached()).toEqual(new Set(['open', 'a', 'c', 'd', 'e']))
     closeLastViewer()
     expect(cached()).toEqual(new Set(['open', 'a', 'd', 'e']))
+  })
+
+  it.each(['history', 'live'])('preserves Undo across eviction of a %s diff until Reapply or parent release', async (source) => {
+    const store = useSubAgentTranscriptStore.getState()
+    const diff = 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n'
+    const change = { path: 'a.txt', kind: 'update', diff, additions: 1, deletions: 1 }
+    const tool = { callId: 'call', toolName: 'EditFile', ...coreToolFields('EditFile') }
+    const snapshot = makeRestoreResult({
+      ...thread(), turns: [{
+        id: 'turn', threadId: 'child', status: 'completed', createdAt: thread().createdAt,
+        items: [
+          { id: 'edit', type: 'toolCall', status: 'completed', payload: tool },
+          { id: 'result', type: 'toolResult', status: 'completed',
+            payload: { ...tool, structuredResult: { kind: 'fileChange', changes: [change] } } }
+        ]
+      }]
+    })
+    const row = () => useSubAgentTranscriptStore.getState().transcripts.get('child')!.turnDiffs.get('turn')!.files[0]
+    async function open() {
+      const close = store.watchTranscript('child')
+      await settle()
+      apply(snapshot)
+      resolve(snapshot)
+      return close
+    }
+    function evict(close: () => void) {
+      close()
+      for (const id of ['a', 'b', 'c', 'd']) store.watchTranscript(id)()
+      expect(useSubAgentTranscriptStore.getState().transcripts.has('child')).toBe(false)
+    }
+
+    const close = await open()
+    if (source === 'live') notify({ method: 'turn/diff/updated', params: { threadId: 'child', turnId: 'turn', diff } })
+    store.setTurnFileStatus('child', 'turn', row().key, 'reverted')
+    evict(close)
+    const reopen = await open()
+    expect(row().diff.status).toBe('reverted')
+    store.setTurnFileStatus('child', 'turn', row().key, 'written')
+    evict(reopen)
+    const again = await open()
+    expect(row().diff.status).toBe('written')
+    store.setTurnFileStatus('child', 'turn', row().key, 'reverted')
+    evict(again)
+    store.releaseTranscript('child')
+    const finish = await open()
+    expect(row().diff.status).toBe('written')
+    finish()
   })
 
   it('releases only the unloaded family, deferring open details and ignoring late restores', async () => {
