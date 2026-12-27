@@ -221,12 +221,12 @@ function ModelSheet({
         <View style={styles.options}>
           <Animated.View style={[rest, tuning && styles.inert]}>
             {models.providers.length > 1 ? (
-              <ExpandRow label={t('model.provider')} value={provider?.name ?? viewing ?? ''} expanded={open === 'provider'} onPress={() => toggle('provider')}>
+              <ExpandRow label={t('model.provider')} value={provider ? [provider.name, provider.service].filter(Boolean).join(' ') : (viewing ?? '')} expanded={open === 'provider'} onPress={() => toggle('provider')}>
                 {models.providers.map((entry) => (
                   <OptionRow
                     key={entry.id}
                     label={entry.name}
-                    description={entry.name === entry.id ? undefined : entry.id}
+                    description={entry.service ?? (entry.name === entry.id ? undefined : entry.id)}
                     selected={entry.id === viewing}
                     onPress={() => {
                       setPicked(entry.id)

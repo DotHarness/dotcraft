@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.25.0 |
+| Version | 0.26.0 |
 | Status | Draft |
-| Date | 2026-12-26 |
+| Date | 2026-12-27 |
 | Parent spec | [Hub Architecture](../architecture/hub-architecture.md) |
 | Related Specs | [Device Gateway](../protocols/device-gateway.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Desktop Client](desktop-client.md), [Transcription](../protocols/transcription.md), [TypeScript SDK](../sdk/typescript.md) |
 
@@ -171,8 +171,9 @@ the keyboard.
   provider selects that provider's `isDefault` model; `thread/start` names provider and model and
   carries reasoning, speed, and approval policy only when the user changed them, so AppServer fills
   the rest from the provider's preference. Models and their options come from `model/list`, never
-  from app rules, and each control is hidden when the server lacks its capability. The phone never
-  changes a chat's Agent Profile.
+  from app rules, and each control is hidden when the server lacks its capability. A provider that a
+  connected [model service](../architecture/model-service.md) supplies names that service. The phone
+  never changes a chat's Agent Profile.
 - In the Model sheet, **Intelligence** is one row with a tick per effort the current model offers,
   the chosen one taller, and it is hidden when the model offers fewer than two. Dragging sideways on
   the row grows it into a slider under the same finger, and tapping it opens the slider and leaves

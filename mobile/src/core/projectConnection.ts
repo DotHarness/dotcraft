@@ -102,9 +102,21 @@ function isHidden(thread: SessionThread): boolean {
 
 const now = () => new Date().toISOString()
 
+function serviceHost(endpoint: string): string {
+  return /^https?:\/\/([^/]+)/i.exec(endpoint)?.[1] ?? endpoint
+}
+
 function providerEntries(result: ProviderListResult): ProjectModels['providers'] {
+  const service = result.modelService
+  const serviceName = service?.id ? service.displayName || serviceHost(service.endpoint ?? '') : undefined
   return (result.providers ?? []).flatMap((provider) =>
-    provider.id ? [{ id: provider.id, name: provider.displayName || provider.id }] : [],
+    provider.id
+      ? [{
+          id: provider.id,
+          name: provider.displayName || provider.id,
+          ...(serviceName && provider.managedBy === 'modelService' ? { service: serviceName } : {}),
+        }]
+      : [],
   )
 }
 

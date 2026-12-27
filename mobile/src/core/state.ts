@@ -101,7 +101,7 @@ export interface ProjectModels {
   canCompact: boolean
   approvalDefault: ApprovalPolicy
   defaultProviderId: string | null
-  providers: { id: string; name: string }[]
+  providers: { id: string; name: string; service?: string }[]
   transcribers: Transcriber[]
   catalogs: Record<string, ModelCatalogItem[]>
   usage: Record<string, ProviderUsage>
