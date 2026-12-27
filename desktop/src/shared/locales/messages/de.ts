@@ -1918,7 +1918,7 @@ export const MESSAGES_DE = {
   'settings.llm.service.refused': 'Zugangsdaten abgelehnt',
   'settings.llm.service.updateCredential': 'Zugangsdaten aktualisieren',
   'settings.llm.service.disconnectTitle': '{{name}} trennen?',
-  'settings.llm.service.disconnectMessage': 'Ihr Standardmodell stammt von diesem Dienst. Wählen Sie ein anderes, um neue Chats zu starten.',
+  'settings.llm.service.disconnectMessage': 'Chats können seine Modelle nicht mehr verwenden.',
   'settings.llm.service.disconnectFailed': 'Trennen fehlgeschlagen: {{error}}',
   'settings.llm.service.defaultMissing': 'Ihr Standardanbieter ist nicht mehr verfügbar.',
   'settings.llm.service.defaultRefused': '{{name}} hat die Zugangsdaten für Ihr Standardmodell abgelehnt.',

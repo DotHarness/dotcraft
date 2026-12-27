@@ -514,7 +514,7 @@ export function SettingsView({
 
   async function handleModelServiceDisconnect(service: ModelServiceInfo): Promise<void> {
     if (!resourceScope) return
-    if (suppliedByModelService(service.id, selectedProviderId) && !(await confirm({
+    if (!(await confirm({
       title: t('settings.llm.service.disconnectTitle', { name: service.name }),
       message: t('settings.llm.service.disconnectMessage'),
       confirmLabel: t('settings.llm.service.disconnect'),

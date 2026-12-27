@@ -186,7 +186,9 @@ export function WorkspaceSetupWizard({
   }
 
   async function connectService(): Promise<void> {
-    if (await service.connect()) goTo('model')
+    if (!(await service.connect())) return
+    setCatalogNonce((value) => value + 1)
+    goTo('model')
   }
 
   function toggleMore(expanded: boolean): void {

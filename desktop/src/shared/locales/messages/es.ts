@@ -1918,7 +1918,7 @@ export const MESSAGES_ES = {
   'settings.llm.service.refused': 'Credencial rechazada',
   'settings.llm.service.updateCredential': 'Actualizar credencial',
   'settings.llm.service.disconnectTitle': '¿Desconectar {{name}}?',
-  'settings.llm.service.disconnectMessage': 'Tu modelo predeterminado proviene de este servicio. Elige otro para iniciar chats nuevos.',
+  'settings.llm.service.disconnectMessage': 'Los chats ya no podrán usar sus modelos.',
   'settings.llm.service.disconnectFailed': 'No se pudo desconectar: {{error}}',
   'settings.llm.service.defaultMissing': 'Tu proveedor predeterminado ya no está disponible.',
   'settings.llm.service.defaultRefused': '{{name}} rechazó la credencial que necesita tu modelo predeterminado.',

@@ -1880,7 +1880,7 @@ export const MESSAGES_ZH_HANS = {
   'settings.llm.service.refused': '凭据被拒绝',
   'settings.llm.service.updateCredential': '更新凭据',
   'settings.llm.service.disconnectTitle': '断开 {{name}}？',
-  'settings.llm.service.disconnectMessage': '默认模型来自此服务。断开后需要另选一个才能开始新对话。',
+  'settings.llm.service.disconnectMessage': '对话将无法再使用它的模型。',
   'settings.llm.service.disconnectFailed': '无法断开连接：{{error}}',
   'settings.llm.service.defaultMissing': '默认提供商已不可用。',
   'settings.llm.service.defaultRefused': '{{name}} 拒绝了默认模型所需的凭据。',

@@ -1920,7 +1920,7 @@ export const MESSAGES_KO = {
   'settings.llm.service.refused': '자격 증명 거부됨',
   'settings.llm.service.updateCredential': '자격 증명 업데이트',
   'settings.llm.service.disconnectTitle': '{{name}} 연결을 해제할까요?',
-  'settings.llm.service.disconnectMessage': '기본 모델이 이 서비스에서 제공됩니다. 새 채팅을 시작하려면 다른 모델을 선택하세요.',
+  'settings.llm.service.disconnectMessage': '채팅에서 이 서비스의 모델을 더 이상 사용할 수 없습니다.',
   'settings.llm.service.disconnectFailed': '연결을 해제하지 못했습니다: {{error}}',
   'settings.llm.service.defaultMissing': '기본 제공자를 더 이상 사용할 수 없습니다.',
   'settings.llm.service.defaultRefused': '{{name}}에서 기본 모델에 필요한 자격 증명을 거부했습니다.',

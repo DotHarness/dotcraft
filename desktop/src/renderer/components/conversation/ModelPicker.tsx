@@ -895,6 +895,7 @@ export function ModelPicker({
                           selected={provider.id === providerId}
                           highlighted={submenuHighlight === index}
                           label={<ProviderName name={provider.displayName} serviceName={provider.serviceName} dimmed />}
+                          description={provider.serviceName || provider.id === provider.displayName ? undefined : provider.id}
                           onHover={() => setSubmenuHighlight(index)}
                           onSelect={() => {
                             onProviderChange?.(provider.id)

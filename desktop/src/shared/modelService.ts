@@ -45,7 +45,8 @@ export function modelServiceLabel({ displayName, endpoint }: Pick<ModelServiceCo
 }
 
 export function modelServiceId(endpoint: string): string {
-  return modelServiceHost(endpoint).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'model-service'
+  const address = endpoint.trim().replace(/^https?:\/\//i, '')
+  return address.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'model-service'
 }
 
 export function suppliedByModelService(serviceId: string | null | undefined, providerId: string | null | undefined): boolean {

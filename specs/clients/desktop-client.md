@@ -1160,7 +1160,7 @@ Like a provider's key, the connection belongs to the computer whose AppServer is
 
 - The service's providers appear with the local ones in the Providers tab and in every provider choice, each naming the service it comes from. The label is the connection's display name, or its host without one, drawn as quieter text after the provider's name.
 - They form their own group in the Providers tab, where the connection is edited and disconnected. They can be selected and their usage read. They offer no edit, delete, or sign-in, because the service manages them.
-- Connecting changes no selected provider or model. Disconnecting is confirmed when the personal default or the open conversation uses one of the service's providers, and those selections then show as missing until the user picks another.
+- Connecting changes no selected provider or model. Disconnecting is confirmed. Selections that use one of the service's providers then show as missing until the user picks another.
 - While the service is unavailable or refuses the credential, its providers stay listed with that state, and local providers work normally. When the personal default depends on it, Settings says so with the action that resolves it.
 - A connection supplied by the host has no id and offers no edit or disconnect.
 

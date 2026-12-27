@@ -34,7 +34,7 @@ it('keeps a new connection only when the service accepts it', async () => {
   }
   status = 'connected'
   expect(await saveModelService(testWorkspaceScope, null, DRAFT)).toBe('connected')
-  expect(stored).toEqual({ Id: 'models-example-8443', Endpoint: ENDPOINT, Token: 'caller-test' })
+  expect(stored).toEqual({ Id: 'models-example-8443-model-service', Endpoint: ENDPOINT, Token: 'caller-test' })
 })
 
 it('keeps an edit and its saved credential even while the service does not answer', async () => {
@@ -42,7 +42,11 @@ it('keeps an edit and its saved credential even while the service does not answe
   status = 'unavailable'
   const saved = readModelServiceInfo(listResult())
   expect(await saveModelService(testWorkspaceScope, saved, { ...DRAFT, token: null, displayName: 'Team' })).toBe('unavailable')
-  expect(stored).toMatchObject({ Id: 'models-example-8443', DisplayName: 'Team', Token: 'caller-test' })
+  expect(stored).toMatchObject({ Id: 'models-example-8443-model-service', DisplayName: 'Team', Token: 'caller-test' })
+
+  stored = { ...stored, Endpoint: 'https://other.example', Token: 'caller-other' }
+  await saveModelService(testWorkspaceScope, saved, { ...DRAFT, token: null, displayName: 'Renamed' })
+  expect(stored).toMatchObject({ Endpoint: 'https://other.example', Token: 'caller-other' })
 
   await removeModelService(testWorkspaceScope)
   expect(stored).toBeNull()

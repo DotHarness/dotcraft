@@ -31,7 +31,7 @@ export async function saveModelService(
   const displayName = draft.displayName.trim()
   if (saved) {
     await write(scope, {
-      Endpoint: endpoint,
+      ...(endpoint === saved.endpoint ? {} : { Endpoint: endpoint }),
       DisplayName: displayName || null,
       ...(draft.token === null ? {} : { Token: draft.token.trim() })
     }, 'upsert')

@@ -1918,7 +1918,7 @@ export const MESSAGES_FR = {
   'settings.llm.service.refused': 'Identifiant refusé',
   'settings.llm.service.updateCredential': 'Mettre à jour l’identifiant',
   'settings.llm.service.disconnectTitle': 'Déconnecter {{name}} ?',
-  'settings.llm.service.disconnectMessage': 'Votre modèle par défaut provient de ce service. Choisissez-en un autre pour démarrer de nouveaux chats.',
+  'settings.llm.service.disconnectMessage': 'Les chats ne pourront plus utiliser ses modèles.',
   'settings.llm.service.disconnectFailed': 'Impossible de déconnecter : {{error}}',
   'settings.llm.service.defaultMissing': 'Votre fournisseur par défaut n’est plus disponible.',
   'settings.llm.service.defaultRefused': '{{name}} a refusé l’identifiant nécessaire à votre modèle par défaut.',

@@ -1732,7 +1732,7 @@ export const MESSAGES_EN = {
   'settings.llm.service.refused': 'Credential refused',
   'settings.llm.service.updateCredential': 'Update credential',
   'settings.llm.service.disconnectTitle': 'Disconnect {{name}}?',
-  'settings.llm.service.disconnectMessage': 'Your default model comes from this service. Choose another one to start new chats.',
+  'settings.llm.service.disconnectMessage': 'Chats can no longer use its models.',
   'settings.llm.service.disconnectFailed': 'Couldn’t disconnect: {{error}}',
   'settings.llm.service.defaultMissing': 'Your default provider is no longer available.',
   'settings.llm.service.defaultRefused': '{{name}} refused the credential your default model needs.',

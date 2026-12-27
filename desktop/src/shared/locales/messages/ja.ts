@@ -1918,7 +1918,7 @@ export const MESSAGES_JA = {
   'settings.llm.service.refused': '認証情報が拒否されました',
   'settings.llm.service.updateCredential': '認証情報を更新',
   'settings.llm.service.disconnectTitle': '{{name}} を切断しますか？',
-  'settings.llm.service.disconnectMessage': '既定のモデルはこのサービスのものです。新しいチャットを始めるには別のモデルを選んでください。',
+  'settings.llm.service.disconnectMessage': 'チャットでこのサービスのモデルを使えなくなります。',
   'settings.llm.service.disconnectFailed': '切断できませんでした: {{error}}',
   'settings.llm.service.defaultMissing': '既定のプロバイダーは利用できなくなりました。',
   'settings.llm.service.defaultRefused': '{{name}} が既定のモデルに必要な認証情報を拒否しました。',
