@@ -69,7 +69,8 @@ import { SettingsDescriptionWithLearnMore } from './SettingsLearnMoreLink'
 import { MemorySettings } from '../memory/MemorySettings'
 import { PersonalizationPanelShell } from './PersonalizationPanelShell'
 import { SettingsPanelShell } from './SettingsPanelShell'
-import { SettingsHeaderSlotContext } from './settingsHeaderSlot'
+import { SettingsHeaderSlotContext, SettingsScrollToTopContext } from './settingsHeaderSlot'
+import { SettingsPageTabs } from './SettingsPageTabs'
 import { WorkspaceResourceNotice } from './WorkspaceResourceNotice'
 import { SettingsBreadcrumb } from './SettingsBreadcrumb'
 import { PluginIcon, pluginSubtitle, pluginTitle } from '../plugins/PluginCatalogItem'
@@ -88,7 +89,6 @@ import { AgentSettingsGroup } from './panels/agent/AgentSettingsGroup'
 import { PromptSuggestionsRow } from './panels/PromptSuggestionsRow'
 import { InstantInterruptRow } from './panels/instantInterrupt/InstantInterruptRow'
 import { SubAgentDefaultModelField } from './panels/subAgentModels/SubAgentDefaultModelField'
-import { SegmentedControl } from './ui/SegmentedControl'
 import { ProviderListGroup } from './providers/ProviderListGroup'
 import { ProviderSelect } from './providers/ProviderSelect'
 import { SubAgentModelChoicesGroup } from './panels/subAgentModels/SubAgentModelChoicesGroup'
@@ -1316,6 +1316,8 @@ export function SettingsView({
   const activeCoreSection = coreSettingsSectionForTab(activeSettingsTab)
   const activeCoreSectionTitle = activeCoreSection ? coreSettingsSectionTitle(activeCoreSection, t) : ''
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLElement>(null)
+  const scrollToTop = useCallback(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0 }, [])
 
   return (
     <div
@@ -1334,11 +1336,12 @@ export function SettingsView({
           style={settingsContentContainerStyle()}
         />
       </div>
-      <main className="dc-scrollbar-stable" style={settingsMainStyle()}>
+      <main ref={scrollRef} className="dc-scrollbar-stable" style={settingsMainStyle()}>
         <div className={SETTINGS_SURFACE_CLASS} style={settingsContentContainerStyle()}>
           <WorkspaceResourceNotice providerError={providerError} onRetryProviders={() => { void reloadProviders() }} />
           {headerSlot && (
           <SettingsHeaderSlotContext.Provider value={headerSlot}>
+          <SettingsScrollToTopContext.Provider value={scrollToTop}>
           <CoreSettingsSectionFrame section={activeCoreSection} title={activeCoreSectionTitle}>
           <Suspense fallback={<SettingsPanelSkeleton />}>
             {activeSettingsTab === 'profile' && (
@@ -1472,17 +1475,8 @@ export function SettingsView({
                       />
                     )
                   }
-                >
-
-                {!providerManagementEnabled && (
-                  <SettingsGroup>
-                    <SettingsEmptyRow>{t('settings.llm.unsupported')}</SettingsEmptyRow>
-                  </SettingsGroup>
-                )}
-
-                {providerManagementEnabled && providerEditorId === null && (
-                  <div>
-                    <SegmentedControl
+                  tabs={providerManagementEnabled && providerEditorId === null ? (
+                    <SettingsPageTabs
                       ariaLabel={t('settings.llm.title')}
                       value={llmSegment}
                       options={[
@@ -1491,7 +1485,13 @@ export function SettingsView({
                       ]}
                       onChange={setLlmSegment}
                     />
-                  </div>
+                  ) : undefined}
+                >
+
+                {!providerManagementEnabled && (
+                  <SettingsGroup>
+                    <SettingsEmptyRow>{t('settings.llm.unsupported')}</SettingsEmptyRow>
+                  </SettingsGroup>
                 )}
 
                 {providerManagementEnabled && providerEditorId === null && defaultProviderNotice && (
@@ -2012,6 +2012,7 @@ export function SettingsView({
           {activeDesktopPluginSettingsPage && (
             <DesktopPluginSettingsPageOutlet contribution={activeDesktopPluginSettingsPage} />
           )}
+          </SettingsScrollToTopContext.Provider>
           </SettingsHeaderSlotContext.Provider>
           )}
         </div>

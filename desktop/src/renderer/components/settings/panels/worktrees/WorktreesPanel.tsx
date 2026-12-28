@@ -9,8 +9,8 @@ import { Button } from '../../../ui/Button'
 import { SettingsEmptyRow, SettingsGroup } from '../../SettingsGroup'
 import { SettingsBreadcrumb } from '../../SettingsBreadcrumb'
 import { SettingsPageHeader } from '../../SettingsPageHeader'
+import { SettingsPageTabs } from '../../SettingsPageTabs'
 import { SettingsPanelSkeleton } from '../../SettingsSkeleton'
-import { SegmentedControl } from '../../ui/SegmentedControl'
 import { EnvironmentEditor } from './EnvironmentEditor'
 import { EnvironmentProjectList } from './EnvironmentProjectList'
 import { projectFolderName } from './environmentPresentation'
@@ -143,18 +143,21 @@ export function WorktreesPanel({ workspacePath }: { workspacePath?: string }): J
   if (page.kind === 'list') {
     return (
       <div className={styles.page}>
-        <SettingsPageHeader title={t('settings.tab.worktrees')} description={t('settings.worktrees.description')} />
-        <div>
-          <SegmentedControl<Segment>
-            ariaLabel={t('settings.tab.worktrees')}
-            value={segment}
-            options={[
-              { value: 'general', label: t('settings.worktrees.tab.general') },
-              { value: 'environments', label: t('settings.worktrees.tab.environments') }
-            ]}
-            onChange={setSegment}
-          />
-        </div>
+        <SettingsPageHeader
+          title={t('settings.tab.worktrees')}
+          description={t('settings.worktrees.description')}
+          tabs={
+            <SettingsPageTabs<Segment>
+              ariaLabel={t('settings.tab.worktrees')}
+              value={segment}
+              options={[
+                { value: 'general', label: t('settings.worktrees.tab.general') },
+                { value: 'environments', label: t('settings.worktrees.tab.environments') }
+              ]}
+              onChange={setSegment}
+            />
+          }
+        />
         {segment === 'general' ? <WorktreeGeneralTab workspacePath={workspacePath} /> : (
           <EnvironmentProjectList
             projects={projects}

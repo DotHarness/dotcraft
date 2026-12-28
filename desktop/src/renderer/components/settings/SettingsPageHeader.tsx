@@ -10,7 +10,7 @@ interface SettingsPageHeaderProps {
   action?: ReactNode
   /** Optional breadcrumb that replaces the title row on sub-pages (used for back-nav). */
   breadcrumb?: ReactNode
-  children?: ReactNode
+  tabs?: ReactNode
 }
 
 export function SettingsPageHeader({
@@ -18,19 +18,21 @@ export function SettingsPageHeader({
   description,
   action,
   breadcrumb,
-  children
+  tabs
 }: SettingsPageHeaderProps): ReactNode {
   const slot = useContext(SettingsHeaderSlotContext)
   const header = (
-    <div style={settingsPageHeaderStyle()}>
-      <div style={settingsPageHeaderTextStyle()}>
-        {/* On sub-pages the breadcrumb's current segment is the heading, so it
-            replaces the title row instead of stacking above a duplicate. */}
-        {breadcrumb ?? <div style={settingsPageTitleStyle()}>{title}</div>}
-        {description && <div style={settingsDescriptionStyle()}>{description}</div>}
-        {children}
+    <div>
+      <div style={settingsPageHeaderStyle()}>
+        <div style={settingsPageHeaderTextStyle()}>
+          {/* On sub-pages the breadcrumb's current segment is the heading, so it
+              replaces the title row instead of stacking above a duplicate. */}
+          {breadcrumb ?? <div style={settingsPageTitleStyle()}>{title}</div>}
+          {description && <div style={settingsDescriptionStyle()}>{description}</div>}
+        </div>
+        {action && <div style={settingsPageHeaderActionStyle()}>{action}</div>}
       </div>
-      {action && <div style={settingsPageHeaderActionStyle()}>{action}</div>}
+      {tabs && <div style={{ marginTop: '20px' }}>{tabs}</div>}
     </div>
   )
   return slot ? createPortal(header, slot) : header

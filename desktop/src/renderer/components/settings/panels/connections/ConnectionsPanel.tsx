@@ -1,7 +1,7 @@
 import { useEffect, useState, type JSX } from 'react'
 
 import { SettingsPageHeader } from '../../SettingsPageHeader'
-import { SegmentedControl } from '../../ui/SegmentedControl'
+import { SettingsPageTabs } from '../../SettingsPageTabs'
 import { useT } from '../../../../contexts/LocaleContext'
 import { usePairedComputersStore } from '../../../../stores/pairedComputersStore'
 import type { MessageKey } from '../../../../../shared/locales'
@@ -46,10 +46,10 @@ export function ConnectionsPanel({ workspace }: ConnectionsPanelProps): JSX.Elem
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {!fullPage && (
-        <>
-          <SettingsPageHeader title={t('settings.tab.connections')} />
-          <div>
-            <SegmentedControl
+        <SettingsPageHeader
+          title={t('settings.tab.connections')}
+          tabs={
+            <SettingsPageTabs
               ariaLabel={t('settings.tab.connections')}
               value={active}
               options={segments.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
@@ -58,8 +58,8 @@ export function ConnectionsPanel({ workspace }: ConnectionsPanelProps): JSX.Elem
                 setSegment(next)
               }}
             />
-          </div>
-        </>
+          }
+        />
       )}
 
       {active === 'workspace' && <WorkspaceSegment {...workspace} onShowSsh={() => setSegment('ssh')} />}

@@ -405,6 +405,16 @@ describe('SettingsView', () => {
     })
   })
 
+  it('shows a page segment from the top after scrolling another one', async () => {
+    enableProviderManagement()
+    renderView()
+    fireEvent.click(await screen.findByRole('button', { name: 'Model providers' }))
+    const page = screen.getByRole('main')
+    page.scrollTop = 300
+    fireEvent.click(await screen.findByRole('button', { name: 'Providers' }))
+    expect(page.scrollTop).toBe(0)
+  })
+
   it('saves the endpoint of the preset a saved provider switches to', async () => {
     enableProviderManagement()
     renderView()

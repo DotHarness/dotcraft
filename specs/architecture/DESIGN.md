@@ -2274,8 +2274,9 @@ with 12px corners, a `1px` `--glass-border` hairline, and
 `--glass-shadow-soft`. Its leading column holds the Settings navigation on the
 opaque chrome tone (`--shell-chrome-tone`), one third of the frame up to
 `260px`, divided from the page by a hairline. The page area is `--bg-primary`
-and keeps the settings content column. The page title and description stay
-fixed at its top while the content below them scrolls. The shared Dialog
+and keeps the settings content column. The page title, its description, and the
+segmented control that switches the whole page stay fixed at its top while the
+content below them scrolls, so the scrollbar starts under the control. The shared Dialog
 close sits at the frame's top trailing corner. The close button, Escape, and a
 scrim click dismiss the dialog. A dialog, menu, or field opened inside Settings
 takes Escape first.
@@ -2310,8 +2311,9 @@ a soft `--warning` wash. Both hold briefly and fade within two seconds. With red
 motion the mark appears without movement for the same time.
 
 A page's title and description describe the whole page, so switching a segmented
-control inside it changes neither. Text about one segment belongs to a group in that
-segment.
+control under them changes neither. The control sits `20px` below the description,
+and choosing a segment shows its content from the top. A subpage hides the control. Text
+about one segment belongs to a group in that segment.
 
 ### Settings groups
 
