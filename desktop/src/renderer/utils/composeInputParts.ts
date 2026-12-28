@@ -10,7 +10,7 @@ import { getThreadConnection } from '../stores/threadConnectionStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { buildThreadReferencesContext, formatThreadMention, threadMentionKey, threadMentionsByKey } from './threadReferences'
 import { buildProjectReferencesContext, formatProjectMention, mentionedProjects, type ProjectReferenceContextItem } from './projectReferences'
-import { BROWSER_MENTION_NAMES, browserMentionPath } from './browserMentions'
+import { browserMentionName, browserMentionPath } from './browserMentions'
 import { pluginMentionPath } from './pluginMentions'
 
 interface BuildComposerInputPartsArgs {
@@ -50,7 +50,8 @@ function segmentsToInputParts(segments: ComposerDraftSegment[]): InputPart[] {
       case 'project':
         return [{ type: 'text', text: formatProjectMention(segment.projectId, segment.name) } satisfies InputPart]
       case 'browser':
-        return [{ type: 'mentionRef', name: BROWSER_MENTION_NAMES[segment.family], path: browserMentionPath(segment.family) } satisfies InputPart]
+      case 'browserTab':
+        return [{ type: 'mentionRef', name: browserMentionName(segment), path: browserMentionPath(segment) } satisfies InputPart]
       case 'plugin':
         return [{ type: 'mentionRef', name: segment.name, path: pluginMentionPath(segment.pluginKey) } satisfies InputPart]
       default:

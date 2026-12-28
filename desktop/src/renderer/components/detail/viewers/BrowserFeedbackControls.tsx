@@ -1,19 +1,21 @@
 export { BrowserFindBar } from './BrowserFindBar'
 import { createPortal } from 'react-dom'
 import { Minus, Plus, RotateCcw } from 'lucide-react'
-import type { BrowserDownloadRecord, BrowserFindState } from '../../../../shared/viewer/browserFeedback'
+import type { BrowserDeviceState, BrowserDownloadRecord, BrowserFindState } from '../../../../shared/viewer/browserFeedback'
 import { useT } from '../../../contexts/LocaleContext'
 import { useLayerPresence } from '../../../contexts/LayerContext'
 import { IconButton } from '../../ui/IconButton'
 import { MoreActionsButton } from '../../ui/MoreActionsButton'
 import { addToast } from '../../../stores/toastStore'
-import { useUIStore } from '../../../stores/uiStore'
+import { useUIStore, type BrowserSettingsPage } from '../../../stores/uiStore'
+import { RESPONSIVE_SIZE } from './browserDevices'
 import { useBrowserPopup } from './useBrowserPopup'
 
 export interface BrowserControlsState {
   downloads: BrowserDownloadRecord[]
   find: BrowserFindState
   zoom: number
+  device: BrowserDeviceState
   error: string
 }
 
@@ -28,10 +30,11 @@ export function BrowserFeedbackControls({ tabId, state, run, pageShown, active =
   const { popup, setPopup, position, more, content } = useBrowserPopup(tabId, active)
   const api = window.api.workspace.viewer.browser
   useLayerPresence(popup !== null)
-  function openSettings(history: boolean) {
+  const deviceShown = state.device.size !== undefined
+  function openSettings(page: BrowserSettingsPage | null) {
     setPopup(null)
     useUIStore.getState().openSettings('browserUse')
-    if (history) useUIStore.setState({ browserDownloadHistoryOpen: true })
+    useUIStore.setState({ browserSettingsPage: page })
   }
   return (
     <div className="dc-browser-controls">
@@ -44,14 +47,6 @@ export function BrowserFeedbackControls({ tabId, state, run, pageShown, active =
             setPopup(null)
             run(() => api.find({ tabId, query: state.find.query }))
           }}>{t('viewer.browser.find')}</button>
-          <button type="button" role="menuitem" className="dc-browser-controls__item" disabled={!pageShown} onClick={() => {
-            setPopup(null)
-            more.current?.focus()
-            run(async () => {
-              await api.copyScreenshot({ tabId })
-              addToast(t('toast.copied'), 'success', 2000)
-            })
-          }}>{t('viewer.browser.copyScreenshot')}</button>
           <button type="button" role="menuitem" className="dc-browser-controls__item" disabled={!pageShown} onClick={() => {
             setPopup(null)
             more.current?.focus()
@@ -71,8 +66,24 @@ export function BrowserFeedbackControls({ tabId, state, run, pageShown, active =
               disabled={state.zoom === 100} onClick={() => run(() => api.zoom({ tabId, action: 'reset' }))} />
           </div>
           <div role="separator" className="dc-browser-controls__separator" />
+          <button type="button" role="menuitem" className="dc-browser-controls__item" disabled={!pageShown && !deviceShown} onClick={() => {
+            setPopup(null)
+            more.current?.focus()
+            run(() => api.setDeviceSize({ tabId, size: deviceShown ? null : RESPONSIVE_SIZE }))
+          }}>{t(deviceShown ? 'viewer.browser.hideDeviceToolbar' : 'viewer.browser.showDeviceToolbar')}</button>
+          <button type="button" role="menuitem" className="dc-browser-controls__item" disabled={!pageShown} onClick={() => {
+            setPopup(null)
+            more.current?.focus()
+            run(async () => {
+              await api.copyScreenshot({ tabId })
+              addToast(t('toast.copied'), 'success', 2000)
+            })
+          }}>{t('viewer.browser.copyScreenshot')}</button>
+          <div role="separator" className="dc-browser-controls__separator" />
           <button type="button" role="menuitem" className="dc-browser-controls__item"
-            onClick={() => openSettings(true)}>{t('viewer.browser.downloads')}</button>
+            onClick={() => openSettings('history')}>{t('viewer.browser.history')}</button>
+          <button type="button" role="menuitem" className="dc-browser-controls__item"
+            onClick={() => openSettings('downloads')}>{t('viewer.browser.downloads')}</button>
           <button type="button" role="menuitem" className="dc-browser-controls__item" onClick={() => {
             setPopup(null)
             more.current?.focus()
@@ -80,7 +91,7 @@ export function BrowserFeedbackControls({ tabId, state, run, pageShown, active =
           }}>{t('viewer.browser.inspect')}</button>
           <div role="separator" className="dc-browser-controls__separator" />
           <button type="button" role="menuitem" className="dc-browser-controls__item"
-            onClick={() => openSettings(false)}>{t('viewer.browser.browserSettings')}</button>
+            onClick={() => openSettings(null)}>{t('viewer.browser.browserSettings')}</button>
         </div>, document.body
       )}
     </div>

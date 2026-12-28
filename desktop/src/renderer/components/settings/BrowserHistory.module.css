@@ -59,3 +59,34 @@
 .file progress::-webkit-progress-value {
   background: var(--text-secondary);
 }
+.open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: var(--cursor-interaction);
+}
+.open:hover strong {
+  text-decoration: underline;
+}
+.agent {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+}
+.time {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-ui-size);
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  border-top: 1px solid var(--border-default);
+}

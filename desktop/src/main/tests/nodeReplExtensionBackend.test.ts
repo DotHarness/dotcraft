@@ -135,15 +135,16 @@ it('lists extension backends that connect or disconnect after setup', async () =
     const agent = await setupBrowserRuntime()
     JSON.stringify(null)
   `)
-  const edge = await startFakeExtension('Edge tab', 'edge')
-  cleanups.push(() => edge.close())
+  const listFamily = 'list-test'
+  const extension = await startFakeExtension('Listed tab', listFamily)
+  cleanups.push(() => extension.close())
   const connected = await run(families)
-  await run(`await agent.browsers.get('edge'); JSON.stringify(null)`)
-  await edge.close()
+  await run(`await agent.browsers.get(${JSON.stringify(listFamily)}); JSON.stringify(null)`)
+  await extension.close()
   const disconnected = await run(`await new Promise((resolve) => setTimeout(resolve, 50)); ${families}`)
 
-  expect(connected).toContain('edge')
-  expect(disconnected).not.toContain('edge')
+  expect(connected).toContain(listFamily)
+  expect(disconnected).not.toContain(listFamily)
 })
 
 it('names a missing browser family in a BridgeDisconnected error', async () => {
@@ -160,21 +161,22 @@ it('selects a backend by family', async () => {
   const manager = new NodeReplManager(browserManager as never, workerFixture.fork)
   cleanups.push(() => browserManager.closeBackendForTests(), () => manager.disposeAll())
   const owner = { isDestroyed: () => false, webContents: { id: 1 } } as Electron.BrowserWindow
-  const edge = await startFakeExtension('Edge tab', 'edge')
-  cleanups.push(() => edge.close())
+  const selectedFamily = 'select-test'
+  const extension = await startFakeExtension('Selected tab', selectedFamily)
+  cleanups.push(() => extension.close())
 
   const result = await manager.evaluate(owner, {
     threadId: 'family-thread',
     code: `
       const { setupBrowserRuntime } = await import(dotcraft.browserClientPath)
       const agent = await setupBrowserRuntime()
-      const edge = await agent.browsers.get('edge')
-      JSON.stringify((await edge.tabs.list()).map((tab) => tab.title))
+      const browser = await agent.browsers.get(${JSON.stringify(selectedFamily)})
+      JSON.stringify((await browser.tabs.list()).map((tab) => tab.title))
     `
   })
 
   expect(result.error).toBeUndefined()
-  expect(JSON.parse(result.resultText!)).toEqual(['Edge tab'])
+  expect(JSON.parse(result.resultText!)).toEqual(['Selected tab'])
 })
 
 it('records browserBackend, browserFamily, and pageUrl for tab operations and omits pageUrl on errors', async () => {

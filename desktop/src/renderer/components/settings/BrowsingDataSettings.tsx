@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type JSX } from 'react'
 import type { BrowsingDataType } from '../../../shared/viewer/types'
 import { useT } from '../../contexts/LocaleContext'
 import { addToast } from '../../stores/toastStore'
+import { useUIStore } from '../../stores/uiStore'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { ModalDialog, ModalFooter } from '../ui/ModalDialog'
@@ -13,7 +14,7 @@ import { SettingsGroup, SettingsRow } from './SettingsGroup'
 const DATA_TYPES = [
   ['siteData', 'settings.browserUse.data.siteData'],
   ['cache', 'settings.browserUse.data.cache'],
-  ['history', 'settings.browserUse.data.history'],
+  ['history', 'browser.history.title'],
   ['downloads', 'browser.downloads.history']
 ] as const satisfies ReadonlyArray<readonly [BrowsingDataType, string]>
 
@@ -22,6 +23,11 @@ export function BrowsingDataSettings(): JSX.Element {
   const [open, setOpen] = useState(false)
   return (
     <SettingsGroup title={t('settings.browserUse.browsingData')}>
+      <SettingsRow
+        label={t('browser.history.title')}
+        description={t('browser.history.hint')}
+        control={<Button onClick={() => useUIStore.setState({ browserSettingsPage: 'history' })}>{t('browser.downloads.manage')}</Button>}
+      />
       <SettingsRow
         label={t('settings.browserUse.clearData')}
         description={t('settings.browserUse.clearDataHint')}

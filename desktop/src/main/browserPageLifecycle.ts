@@ -3,6 +3,7 @@ import type { BrowserWindow, WebContents } from 'electron'
 import { browserPageAuthority, browserSessionKind } from './browserSessionPolicy'
 import { normalizeWorkspaceProjectKey } from '../shared/workspaceProjectKey'
 import { BrowserPageSnapshotStore, currentEntryOnly, sameBrowserPageOwner, type BrowserPageOwner, type BrowserPageSnapshotData } from './browserPageSnapshotStore'
+import type { BrowserPageSize } from '../shared/viewer/browserFeedback'
 import type { BrowserRestoreIntent, BrowserRestoreResult } from '../shared/viewer/types'
 
 export interface BrowserPageParams {
@@ -27,6 +28,7 @@ export interface BrowserPageEntry {
   page?: WebContents
   snapshot?: BrowserPageSnapshotData
   faviconDataUrl?: string
+  deviceSize?: BrowserPageSize
   restoring: boolean
   visible: boolean
   automation: boolean

@@ -428,7 +428,10 @@ class BrowserHandle {
 
   createUserApi() {
     return {
-      openTabs: async () => (await this.api.getUserTabs()).map(plainTabInfo),
+      openTabs: async () => (await this.api.getUserTabs()).map((raw) => {
+        const { mentionId } = asObject(raw)
+        return typeof mentionId === 'string' ? { ...plainTabInfo(raw), mentionId } : plainTabInfo(raw)
+      }),
       claimTab: async (tab) => {
         const claimed = await this.api.claimUserTab(tabIdOf(tab))
         return claimed ? new TabHandle(this, normalizeTabInfo(claimed)) : null

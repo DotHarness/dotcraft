@@ -937,10 +937,12 @@ The welcome, thread and conductor composers share one chat picker. A local compo
 A user can point the agent at an installed, enabled plugin—or a specific browser—by mentioning it with `@` in a workspace composer.
 
 - The `@` menu lists installed, enabled catalog plugins (excluding channel-only plugins and the bundled Browser plugin) under **Plugins**, followed by Chrome and Edge under **Browsers** when the bundled Browser plugin is installed and enabled, the browser is installed, and its mention is turned on in Settings › Computer use. Mentions are on by default. Remote workspace composers offer no browsers.
-- When plugin or browser mentions are present, the `@` menu groups entries under section headers (**Plugins**, **Browsers**, **Chats**, **Files**). A query fuzzy-matches plugins by display name, id, description, or source, and filters browsers by their short name.
+- While the bundled Browser plugin is installed and enabled, the menu also lists the pages open in the chat's in-app browser tabs under **Browser tabs**. A query matches their title and address. Blank tabs are left out.
+- When plugin or browser mentions are present, the `@` menu groups entries under section headers (**Plugins**, **Browsers**, **Browser tabs**, **Chats**, **Files**). A query fuzzy-matches plugins by display name, id, description, or source, and filters browsers by their short name.
 - Choosing a plugin inserts a chip with the plugin's icon that serializes to `[@GitHub](plugin://github@dotcraft-official)` and submits as a `mentionRef` input part with the plugin's display name and `plugin://<key>` path.
 - Choosing a browser inserts a chip with the browser's logo that serializes to `[@Edge](plugin://browser@dotcraft-bundled?browserFamily=edge)`. Submission sends it as a `mentionRef` input part with the browser's short name and that path.
-- Sent messages, queued messages, and drafts restore both plugin and browser chips from the `mentionRef` part or the serialized link.
+- Choosing a browser tab inserts a chip with the page title that serializes to `[@Title](plugin://browser@dotcraft-bundled?browserTab=<tab>&url=<address>)` and submits as a `mentionRef` with that title and path. The title is shortened to 80 characters. The message carries no page content: the agent claims the tab, or opens the address when the tab is gone.
+- Sent messages, queued messages, and drafts restore plugin, browser and browser tab chips from the `mentionRef` part or the serialized link.
 
 ### 5.16 Turn Navigation
 
@@ -1516,7 +1518,7 @@ Surfaces beyond the conversation follow the same rules: protocol-driven behavior
 - The address field opens an address and sends anything else to a web search. Text counts as an address when it has a scheme, names a loopback host, an IP address or a host with a port, or ends its host in a domain suffix, and contains no spaces. A plain file name such as `package.json` is searched. Links, restored tabs and agent navigation never turn into a search.
 - A page that fails to load or crashes shows what went wrong in place of the page, with Reload. The address field keeps the address that failed. The [dev server states](../features/desktop-dev-servers.md) take precedence.
 - When a page asks for confirmation before it is left, Desktop asks whether to leave or stay. A page that is not on screen, or that an agent is operating, is left without asking, so agent work never waits on a dialog. Closing a tab does not ask.
-- Settings › Browser clears browsing data for the shared profile: cookies and site data, cached files, the back and forward history of tabs, and the download list. The user picks which. Clearing keeps open tabs, downloads in progress and downloaded files.
+- Settings › Browser clears browsing data for the shared profile: cookies and site data, cached files, the browsing history together with the back and forward history of tabs, and the download list. The user picks which. Clearing keeps open tabs, downloads in progress and downloaded files.
 - A local HTML preview reads files only from the project that owns the page. In the [conductor's preview dialog](../features/conductor.md#6-desktop-surfaces), that is the followed chat's project, which must be a local project of the window.
 - New-tab links open another viewer tab. Script popups, including authentication popups, open as controlled child windows sharing the opener's profile and preserving `window.opener`, `postMessage`, cookies, and script close; they keep the opener's navigation boundaries and close with it.
 

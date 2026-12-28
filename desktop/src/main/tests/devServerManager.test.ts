@@ -41,7 +41,7 @@ function nodeServer(name: string, port: number, extra: Record<string, unknown> =
   return { name, runtimeExecutable: process.execPath, program: 'server.js', port, ...extra }
 }
 
-async function until(serverId: string, statuses: DevServerStatus[], timeoutMs = 10_000): Promise<DevServerSnapshot> {
+async function until(serverId: string, statuses: DevServerStatus[], timeoutMs = 20_000): Promise<DevServerSnapshot> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
     const server = manager.get(serverId)

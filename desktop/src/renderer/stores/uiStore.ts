@@ -53,7 +53,11 @@ export type SelectedChannelKey = `channel:${string}` | `external:${string}` | nu
 
 export type PluginCatalogSurface = 'plugins' | 'skills' | 'channels'
 
+export type BrowserSettingsPage = 'history' | 'downloads'
+
 export interface ComposerImageAttachmentRequest {
+  /** The draft that receives the image. Without one, the foreground composer takes it. */
+  threadId?: string
   dataUrl: string
   fileName: string
   mimeType: string
@@ -117,7 +121,7 @@ export interface UIState extends ProjectThreadNavigationState {
   activeMainView: ActiveMainView
   settingsOpen: boolean
   pluginCatalogSurface: PluginCatalogSurface
-  browserDownloadHistoryOpen: boolean
+  browserSettingsPage: BrowserSettingsPage | null
   memoryJournalOpen: boolean
   activeSettingsTab: SettingsTab
   environmentSettingsTarget: EnvironmentSettingsTarget | null
@@ -260,7 +264,7 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
   activeMainView: 'conversation',
   settingsOpen: false,
   pluginCatalogSurface: 'plugins',
-  browserDownloadHistoryOpen: false,
+  browserSettingsPage: null,
   memoryJournalOpen: false,
   activeSettingsTab: 'general',
   environmentSettingsTarget: null,
@@ -302,7 +306,7 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
 
   openSettings(tab) {
     set(tab
-      ? { settingsOpen: true, activeSettingsTab: normalizeSettingsTab(tab), browserDownloadHistoryOpen: false, memoryJournalOpen: false }
+      ? { settingsOpen: true, activeSettingsTab: normalizeSettingsTab(tab), browserSettingsPage: null, memoryJournalOpen: false }
       : { settingsOpen: true })
   },
 
@@ -327,14 +331,14 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
   },
 
   setActiveSettingsTab(tab) {
-    set({ activeSettingsTab: normalizeSettingsTab(tab), browserDownloadHistoryOpen: false, memoryJournalOpen: false })
+    set({ activeSettingsTab: normalizeSettingsTab(tab), browserSettingsPage: null, memoryJournalOpen: false })
   },
 
   openEnvironmentSettings(request) {
     set((state) => ({
       environmentSettingsTarget: { ...request, returnsToCaller: !state.settingsOpen },
       activeSettingsTab: 'worktrees',
-      browserDownloadHistoryOpen: false,
+      browserSettingsPage: null,
       memoryJournalOpen: false,
       settingsOpen: true
     }))

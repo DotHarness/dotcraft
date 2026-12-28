@@ -22,7 +22,7 @@ import {
   type ComposerRefCatalog
 } from './richInputSerialization'
 import type { ComposerDraftSegment } from '../../types/composerDraft'
-import type { BrowserFamily } from '../../../shared/chromeSetup'
+import { browserMentionName, browserMentionPath, type BrowserMentionSegment } from '../../utils/browserMentions'
 import { usePetEditorBridge } from '../desktopPet/editorBridge'
 import { useRichInputSelectionReferences } from './useRichInputSelectionReferences'
 import { useSkillRefIcons } from './useSkillRefIcons'
@@ -55,7 +55,7 @@ export interface RichInputAreaHandle extends RichInputDictationHandle {
   insertThreadTag: (threadId: string, title: string, projectId?: string) => void
   insertThreadTagAtSelection: (threadId: string, title: string, projectId?: string) => void
   insertProjectTag: (projectId: string, name: string) => void
-  insertBrowserTag: (family: BrowserFamily) => void
+  insertBrowserTag: (mention: BrowserMentionSegment) => void
   insertPluginTag: (pluginKey: string, name: string) => void
   /** Replace editor content from stored draft data. */
   setContent: (content: RichInputContent) => void
@@ -769,7 +769,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertThreadTag: (id, title, projectId) => insertAtRef('thread', id, title, projectId),
         insertThreadTagAtSelection,
         insertProjectTag: (id, name) => insertAtRef('project', id, name),
-        insertBrowserTag: (family) => insertAtRef('browser', family),
+        insertBrowserTag: (mention) => insertAtRef('browser', browserMentionPath(mention), browserMentionName(mention)),
         insertPluginTag: (key, name) => insertAtRef('plugin', key, name),
         setContent,
         setPlainText,

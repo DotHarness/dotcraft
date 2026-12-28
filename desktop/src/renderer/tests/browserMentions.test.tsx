@@ -5,6 +5,7 @@ import { FileSearchPopover } from '../components/conversation/FileSearchPopover'
 import { segmentsFromNativeInputParts } from '../components/conversation/parseUserMessageSegments'
 import { parseComposerTextWithCatalog, stringifyComposerDraftSegments } from '../components/conversation/richInputSerialization'
 import { buildComposerInputParts } from '../utils/composeInputParts'
+import { browserTabMention } from '../utils/browserMentions'
 import { buildComposerHistory } from '../utils/composerHistory'
 import { createOptimisticUserMessage } from '../utils/inputPresentation'
 import type { ComposerDraftSegment } from '../types/composerDraft'
@@ -24,7 +25,7 @@ describe('browser mentions', () => {
       { type: 'mentionRef', name: 'Edge', path: 'plugin://browser@dotcraft-bundled?browserFamily=edge' },
       { type: 'text', text: ' check the order status' }
     ])
-    expect(segmentsFromNativeInputParts(inputParts)[0]).toEqual({ type: 'browserRef', family: 'edge' })
+    expect(segmentsFromNativeInputParts(inputParts)[0]).toEqual({ type: 'browserRef', mention: { type: 'browser', family: 'edge' } })
   })
 
   it('restores a mention of another plugin as a pluginRef chip', () => {
@@ -61,7 +62,7 @@ describe('browser mentions', () => {
           onSelect={vi.fn()}
           onComplete={vi.fn()}
           onDismiss={vi.fn()}
-          browserMentions={{ browsers: ['chrome', 'edge'], load: vi.fn(), onSelect }}
+          browserMentions={{ browsers: ['chrome', 'edge'], tabs: [], load: vi.fn(), onSelect }}
         />
       </LocaleProvider>
     )
@@ -71,6 +72,16 @@ describe('browser mentions', () => {
     expect(options[0]!.textContent).toContain('Edge')
 
     act(() => { fireEvent.keyDown(window, { key: 'Enter' }) })
-    expect(onSelect).toHaveBeenCalledWith('edge')
+    expect(onSelect).toHaveBeenCalledWith({ type: 'browser', family: 'edge' })
+  })
+
+  it('round-trips a tab whose title and address contain link syntax', () => {
+    const mention = browserTabMention({ id: 'tab-1', title: '[Draft] 订单 (new)\n`v2`', currentUrl: 'https://example.com/a(b)?q=x y&next=1#part' })
+    const draft: ComposerDraftSegment[] = [mention, { type: 'text', value: ' summarize this' }]
+    const { inputParts } = buildComposerInputParts({ text: '', segments: draft })
+
+    expect(inputParts[0]).toMatchObject({ type: 'mentionRef', name: 'Draft 订单 (new) v2' })
+    expect(segmentsFromNativeInputParts(inputParts)[0]).toEqual({ type: 'browserRef', mention })
+    expect(parseComposerTextWithCatalog(stringifyComposerDraftSegments(draft), {})).toEqual(draft)
   })
 })

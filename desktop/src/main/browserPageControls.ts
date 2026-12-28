@@ -1,4 +1,5 @@
 import { clipboard, Menu, shell, type WebContents } from 'electron'
+import { readPageImage } from './browserPageImage'
 import type { BrowserContextLabels, BrowserFeedbackEvent, BrowserFindState } from '../shared/viewer/browserFeedback'
 
 export class BrowserPageControls {
@@ -40,6 +41,13 @@ export class BrowserPageControls {
       const items: Electron.MenuItemConstructorOptions[] = []
       if (params.selectionText?.trim() && labels.quoteSelection && quoteSelection) {
         items.push({ label: labels.quoteSelection, click: quoteSelection }, { type: 'separator' })
+      }
+      if (labels.attachImage && params.mediaType === 'image' && params.hasImageContents && params.srcURL && !params.linkURL) {
+        items.push({ label: labels.attachImage, click: () => {
+          void readPageImage(this.page, params.frame, params.srcURL)
+            .then(image => this.emit({ type: 'image', tabId: this.tabId, image }))
+            .catch(error => this.emit({ type: 'error', tabId: this.tabId, message: String(error instanceof Error ? error.message : error) }))
+        } }, { type: 'separator' })
       }
       if (params.linkURL) {
         items.push({ label: labels.copyLink, click: () => clipboard.writeText(params.linkURL) })

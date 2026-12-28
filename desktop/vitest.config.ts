@@ -11,6 +11,9 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
+          // Worker and child process tests outlast the default under a full parallel run.
+          testTimeout: 20_000,
+          hookTimeout: 20_000,
           include: [
             'src/main/**/*.test.ts',
             'scripts/**/*.test.ts',

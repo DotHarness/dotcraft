@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
+import type { BrowserPageSize } from '../../../../shared/viewer/browserFeedback'
 import { useT } from '../../../contexts/LocaleContext'
 import { raiseBrowserGuest } from '../../../browser/browserGuestHost'
 import { useDetailPanelStore } from '../../../stores/detailPanelStore'
 import { useDetailPanelPresentation } from '../../../stores/detailPanelPresentation'
 import { useTransientOverlayStore } from '../../../stores/transientOverlayStore'
 import { useUIStore } from '../../../stores/uiStore'
+import { openPageTabs } from './browserAddressSuggestions'
+import { BrowserDeviceHandles, BrowserDeviceToolbar } from './BrowserDeviceToolbar'
 import { BrowserFeedbackControls, BrowserFindBar } from './BrowserFeedbackControls'
 import { BrowserPageError } from './BrowserPageError'
 import { BrowserPageFeedback } from './BrowserPageFeedback'
@@ -13,6 +16,7 @@ import { BrowserToolbar } from './BrowserToolbar'
 import { useBrowserFeedback } from './useBrowserFeedback'
 import { resolveAddressInput } from '../../../../shared/viewer/browserAddress'
 import { formatBrowserAddress } from '../../../utils/viewerUrlAddress'
+import { pageImageAttachment } from '../../../utils/pageImage'
 import { BrowserServerLogs, BrowserServerState } from './BrowserDevServerPanels'
 import { BrowserServersMenu } from './BrowserServersMenu'
 import { useBrowserDevServer } from './useBrowserDevServer'
@@ -79,6 +83,11 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
   const serverCoversPage = devServer.state.kind !== 'none'
   const bodyRef = useRef<HTMLDivElement>(null)
 
+  const draftThreadId = place ? place.draftKey : currentThreadId
+  const { device } = feedback.state
+  const viewport = device.agentSize ?? device.size
+  const resizePage = (size: BrowserPageSize | null): void => feedback.run(() => window.api.workspace.viewer.browser.setDeviceSize({ tabId, size }))
+
   const pageError = crashed ? 'crashed' : loadError
   const isBlank = !currentUrl || currentUrl === 'about:blank' || currentUrl.startsWith('data:')
   const isActiveBrowserSurface = existsTab && (place ? place.visible : (
@@ -121,13 +130,22 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
         back: t('viewer.browser.back'), forward: t('viewer.browser.forward'), reload: t('viewer.browser.reload'),
         cut: t('conversation.selection.cut'), copy: t('conversation.selection.copy'), paste: t('conversation.selection.paste'),
         copyLink: t('viewer.browser.copyLink'), newTab: t('viewer.browser.newTab'),
-        external: t('viewer.browser.openExternal'), inspect: t('viewer.browser.inspect'), quoteSelection: t('viewer.browser.annotate')
+        external: t('viewer.browser.openExternal'), inspect: t('viewer.browser.inspect'), quoteSelection: t('viewer.browser.annotate'),
+        attachImage: draftThreadId ? t('viewer.browser.attachImage') : undefined
       } }).then(feedback.initialize)
     }).catch(error => {
       if (!disposed) updateBrowserTab(currentThreadId, tabId, { errorMessage: String(error instanceof Error ? error.message : error) })
     })
     return () => { disposed = true }
-  }, [currentThreadId, existsTab, tabId, updateBrowserTab, workspacePath, projectKey, placeProjectKey, restore, t, feedback.initialize, openAttempt])
+  }, [currentThreadId, existsTab, tabId, updateBrowserTab, workspacePath, projectKey, placeProjectKey, restore, t, feedback.initialize, openAttempt, draftThreadId])
+
+  useEffect(() => window.api.workspace.viewer.browser.onFeedback((event) => {
+    if (event.type !== 'image' || event.tabId !== tabId || !draftThreadId) return
+    feedback.run(async () => {
+      const image = await pageImageAttachment(event.image)
+      useUIStore.getState().requestComposerImageAttachment({ ...image, threadId: draftThreadId })
+    })
+  }), [draftThreadId, feedback.run, tabId])
 
   const raised = place !== undefined
   useEffect(() => raised ? raiseBrowserGuest(tabId) : undefined, [raised, tabId])
@@ -243,9 +261,12 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
           const target = !isBlank && url.trim() === formatBrowserAddress(currentUrl) ? currentUrl : resolveAddressInput(url)
           void window.api.workspace.viewer.browser.navigate({ tabId, url: target })
         }}
+        onSwitchTab={(id) => useDetailPanelStore.getState().setActiveViewerTab(id)}
+        otherTabs={() => place || !currentThreadId ? []
+          : openPageTabs(useDetailPanelStore.getState().getThreadState(currentThreadId).tabs).filter((tab) => tab.id !== tabId)}
         onOpenExternal={() => window.api.workspace.viewer.browser.openExternal({ tabId })}
         onAddressDismiss={() => { if (pageVisible) void window.api.workspace.viewer.browser.setActive({ tabId }) }}
-        annotate={<BrowserPageFeedback tabId={tabId} threadId={place ? place.draftKey : currentThreadId} body={bodyRef} disabled={isBlank} run={feedback.run} />}
+        annotate={<BrowserPageFeedback tabId={tabId} threadId={draftThreadId} body={bodyRef} viewport={viewport} disabled={isBlank} run={feedback.run} />}
         controls={(
           <>
             <BrowserFeedbackControls active={isActiveBrowserSurface} pageShown={pageVisible} tabId={tabId} state={feedback.state} run={feedback.run} />
@@ -261,6 +282,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
           </>
         )}
       />
+      <BrowserDeviceToolbar device={device} onResize={resizePage} onClose={() => resizePage(null)} />
       <BrowserFindBar active={isActiveBrowserSurface} tabId={tabId} state={feedback.state.find} run={feedback.run} />
       {feedback.state.error && <div role="alert">{feedback.state.error}</div>}
 
@@ -285,9 +307,10 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
           position: 'relative',
           flex: 1,
           overflow: 'hidden',
-          background: 'var(--bg-primary)'
+          background: viewport ? 'var(--bg-secondary)' : 'var(--bg-primary)'
         }}
       >
+        {device.size && !device.agentSize && pageVisible && <BrowserDeviceHandles body={bodyRef} size={device.size} onResize={resizePage} />}
         {pageError && !serverCoversPage && <BrowserPageError error={pageError} onReload={reload} />}
         {isBlank && !pageError && (
           <div style={{

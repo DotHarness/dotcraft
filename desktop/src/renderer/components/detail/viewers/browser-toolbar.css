@@ -68,3 +68,201 @@
     opacity: 1;
   }
 }
+
+.dc-browser-suggestions {
+  position: fixed;
+  z-index: 9999;
+  box-sizing: border-box;
+  max-height: 60vh;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--menu-surface);
+  box-shadow: var(--menu-shadow);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--type-ui-size);
+  list-style: none;
+}
+
+.dc-browser-suggestions__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px 0 10px;
+  border-radius: 12px;
+  cursor: var(--cursor-interaction);
+}
+
+.dc-browser-suggestions__row:hover,
+.dc-browser-suggestions__row[aria-selected='true'] {
+  background: var(--bg-hover);
+}
+
+.dc-browser-suggestions__icon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--text-secondary);
+}
+
+.dc-browser-suggestions__title,
+.dc-browser-suggestions__address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-browser-suggestions__title {
+  flex: 0 1 auto;
+}
+
+.dc-browser-suggestions__address {
+  flex: 1 1 0;
+  min-width: 80px;
+  color: var(--text-secondary);
+}
+
+.dc-browser-suggestions__action {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  padding-inline-end: 4px;
+  color: var(--text-secondary);
+}
+
+.dc-browser-suggestions__remove {
+  display: inline-flex;
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.dc-browser-suggestions__row:hover .dc-browser-suggestions__remove,
+.dc-browser-suggestions__row[aria-selected='true'] .dc-browser-suggestions__remove {
+  opacity: 1;
+}
+
+.dc-browser-device {
+  --button-height: var(--toolbar-control-height);
+  --button-radius: var(--toolbar-control-radius);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border-default);
+  font-size: var(--type-ui-size);
+}
+
+.dc-browser-device__preset {
+  flex: 0 1 176px;
+  min-width: 0;
+}
+
+.dc-browser-device__size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.dc-browser-device .dc-browser-device__dimension {
+  width: 56px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-browser-device__close {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+.dc-browser-device-frame {
+  position: absolute;
+  pointer-events: none;
+}
+
+.dc-browser-device-handle {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.dc-browser-device-handle::after {
+  position: absolute;
+  border-radius: 999px;
+  background: var(--text-dimmed);
+  content: '';
+}
+
+.dc-browser-device-handle:hover::after,
+.dc-browser-device-handle:active::after {
+  background: var(--accent);
+}
+
+.dc-browser-device-handle[data-edge='left'],
+.dc-browser-device-handle[data-edge='right'] {
+  top: 0;
+  bottom: 0;
+  width: 16px;
+  cursor: ew-resize;
+}
+
+.dc-browser-device-handle[data-edge='left'] {
+  right: 100%;
+}
+
+.dc-browser-device-handle[data-edge='right'] {
+  left: 100%;
+}
+
+.dc-browser-device-handle[data-edge='left']::after,
+.dc-browser-device-handle[data-edge='right']::after {
+  top: calc(50% - 16px);
+  left: 6px;
+  width: 4px;
+  height: 32px;
+}
+
+.dc-browser-device-handle[data-edge='bottom'] {
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 16px;
+  cursor: ns-resize;
+}
+
+.dc-browser-device-handle[data-edge='bottom']::after {
+  top: 6px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 4px;
+}
+
+.dc-browser-device-handle[data-edge='bottom-left'],
+.dc-browser-device-handle[data-edge='bottom-right'] {
+  top: 100%;
+  width: 16px;
+  height: 16px;
+}
+
+.dc-browser-device-handle[data-edge='bottom-left'] {
+  right: 100%;
+  cursor: nesw-resize;
+}
+
+.dc-browser-device-handle[data-edge='bottom-right'] {
+  left: 100%;
+  cursor: nwse-resize;
+}
+
+.dc-browser-device-handle[data-edge='bottom-left']::after,
+.dc-browser-device-handle[data-edge='bottom-right']::after {
+  top: 3px;
+  left: 4px;
+  width: 7px;
+  height: 7px;
+}

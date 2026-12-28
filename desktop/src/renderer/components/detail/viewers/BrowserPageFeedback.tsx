@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { MessageSquarePlus, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import type { BrowserPageReference } from '../../../../shared/viewer/browserFeedback'
+import type { BrowserPageReference, BrowserPageSize } from '../../../../shared/viewer/browserFeedback'
 import { ANNOTATION_BUBBLE_PATH } from '../../../../shared/viewer/browserSelectionScript'
+import { fitBrowserPage } from '../../../browser/browserGuestLayout'
 import { useLayerPresence } from '../../../contexts/LayerContext'
 import { useT } from '../../../contexts/LocaleContext'
 import { useComposerContextStore } from '../../../stores/composerContextStore'
@@ -23,12 +24,14 @@ export function BrowserPageFeedback({
   tabId,
   threadId,
   body,
+  viewport,
   disabled,
   run,
 }: {
   tabId: string
   threadId: string | null
   body: React.RefObject<HTMLDivElement | null>
+  viewport?: BrowserPageSize
   disabled: boolean
   run: (operation: () => Promise<unknown>) => void
 }): JSX.Element {
@@ -116,9 +119,17 @@ export function BrowserPageFeedback({
       if (send) sendComposer(threadId, t)
     })
   }
-  const bounds = reference?.bounds
   const width = body.current?.clientWidth ?? 0
   const height = body.current?.clientHeight ?? 0
+  const frame = viewport
+    ? fitBrowserPage({ x: 0, y: 0, width, height }, viewport)
+    : { left: 0, top: 0, width, height, scale: 1 }
+  const bounds = reference?.bounds && {
+    x: frame.left + reference.bounds.x * frame.scale,
+    y: frame.top + reference.bounds.y * frame.scale,
+    width: reference.bounds.width * frame.scale,
+    height: reference.bounds.height * frame.scale
+  }
   const placement = placeCommentEditor(
     bounds ?? { x: 8, y: 8, width: 0, height: 0 },
     { width, height },
@@ -148,6 +159,7 @@ export function BrowserPageFeedback({
               <img
                 className="dc-browser-page-feedback__preview"
                 src={reference.previewDataUrl}
+                style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }}
                 alt=""
               />
             )}

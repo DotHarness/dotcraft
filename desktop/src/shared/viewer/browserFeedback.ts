@@ -11,6 +11,29 @@ export interface BrowserDownloadRecord {
   startedAt: number
 }
 
+export interface BrowserVisit {
+  id: string
+  url: string
+  title: string
+  visitedAt: number
+  agent: boolean
+}
+
+export interface BrowserPageSize {
+  width: number
+  height: number
+}
+
+export interface BrowserDeviceState {
+  size?: BrowserPageSize
+  agentSize?: BrowserPageSize
+}
+
+export interface BrowserPageImage {
+  dataUrl: string
+  name: string
+}
+
 export interface BrowserFindState {
   query: string
   current: number
@@ -30,6 +53,7 @@ export interface BrowserContextLabels {
   external: string
   inspect: string
   quoteSelection?: string
+  attachImage?: string
 }
 
 export type BrowserSelectionKind = 'text' | 'element' | 'region'
@@ -58,4 +82,6 @@ export type BrowserFeedbackEvent =
   | { type: 'downloads'; records: BrowserDownloadRecord[] }
   | { type: 'find'; tabId: string; state: BrowserFindState }
   | { type: 'zoom'; tabId: string; percent: number }
+  | { type: 'device'; tabId: string; device: BrowserDeviceState }
+  | { type: 'image'; tabId: string; image: BrowserPageImage }
   | { type: 'selection'; reference: BrowserPageReference }

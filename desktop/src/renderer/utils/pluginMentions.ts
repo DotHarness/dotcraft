@@ -1,6 +1,6 @@
 import type { PluginEntry } from '../stores/pluginStore'
 import { pluginSourceLabel, pluginSubtitle, pluginTitle } from '../components/plugins/PluginCatalogItem'
-import { browserFamilyFromMentionPath } from './browserMentions'
+import { browserMentionFromPath } from './browserMentions'
 import { fuzzyScore } from './fuzzyMatch'
 
 const PLUGIN_MENTION_PREFIX = 'plugin://'
@@ -14,7 +14,7 @@ export function pluginMentionPath(pluginKey: string): string {
 
 export function pluginKeyFromMentionPath(path: string): string | null {
   if (!path.startsWith(PLUGIN_MENTION_PREFIX)) return null
-  if (browserFamilyFromMentionPath(path) !== null) return null
+  if (browserMentionFromPath(path, '') !== null) return null
   const key = path.slice(PLUGIN_MENTION_PREFIX.length).split('?', 2)[0]?.trim() ?? ''
   return key.length > 0 ? key : null
 }

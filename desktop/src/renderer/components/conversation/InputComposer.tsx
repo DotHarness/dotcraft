@@ -917,7 +917,7 @@ function InputComposerCore({
     threadId: targetThreadId, remoteWorkspace, images, setImages, setFiles, t
   })
 
-  useComposerImageAttachmentRequest((image) => {
+  useComposerImageAttachmentRequest(threadId, (image) => {
     void saveDataUrlAsTemp(image.dataUrl, image.fileName, image.mimeType)
     setTimeout(() => richRef.current?.focus(), 0)
   }, !isSideChat)

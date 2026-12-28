@@ -87,9 +87,6 @@
 }
 .dc-browser-page-feedback__preview {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
 }
 .dc-browser-page-feedback__selection {
   position: absolute;

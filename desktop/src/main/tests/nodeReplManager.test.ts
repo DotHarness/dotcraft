@@ -108,7 +108,7 @@ describe('NodeReplManager', () => {
         emitImage(image: { mediaType: string; dataBase64: string }): Promise<void>
       }) => {
         const resume = context.pauseTimeout()
-        await new Promise((resolve) => setTimeout(resolve, 1100))
+        await new Promise((resolve) => setTimeout(resolve, 2700))
         resume()
         const approved = await context.requestApproval({ id: 'C:\\Apps\\App.exe', displayName: 'App' })
         await context.emitImage({ mediaType: 'image/png', dataBase64: 'AQID' })
@@ -122,7 +122,7 @@ describe('NodeReplManager', () => {
       threadId: 'thread-computer',
       turnId: 'turn-computer',
       evaluationId: 'eval-computer',
-      timeoutMs: 1000,
+      timeoutMs: 2500,
       requestApproval,
       code: 'JSON.stringify(await dotcraft.computer.list_windows({ probe: 1 }))'
     })

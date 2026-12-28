@@ -669,7 +669,8 @@ describe('BrowserUseManager IAB backend', () => {
     const manager = new BrowserUseManager(host)
     const owner = createFakeOwner()
     const { call, createTab } = await openSession(manager, owner, 'thread-1', '/workspace/test-root')
-    const [listed] = await call('getUserTabs') as Array<{ id: number }>
+    const [listed] = await call('getUserTabs') as Array<{ id: number; mentionId: string }>
+    expect(listed!.mentionId).toBe('user-browser-tab')
     await call('claimUserTab', { tabId: listed!.id })
     await createTab('localhost:3000')
 

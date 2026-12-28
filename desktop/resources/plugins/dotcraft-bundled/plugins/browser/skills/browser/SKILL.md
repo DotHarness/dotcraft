@@ -18,7 +18,7 @@ Select the browser once per task and keep it for the task:
 
 - `"chrome"` or `"edge"` when the user names Chrome or Edge, or mentions a browser whose path has `browserFamily=chrome` or `browserFamily=edge`. If that browser is unavailable, tell the user it needs the DotCraft extension and point them to **Settings › Computer use**. Do not substitute another browser.
 - `"extension"` when the task needs the user's own browser, such as an existing tab, a signed-in session, or an installed extension, and no browser is named. It selects the first connected Chrome or Edge.
-- `"iab"`, the in-app browser, for everything else, including local previews and pages that need no user profile.
+- `"iab"`, the in-app browser, when the user mentions a tab whose path has `browserTab=`, and for everything else, including local previews and pages that need no user profile.
 
 Do not call `agent.browsers.list()` first.
 

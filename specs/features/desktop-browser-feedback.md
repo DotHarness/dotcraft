@@ -44,7 +44,19 @@ Reply bodies use native context menus. With a selection they offer Search with G
 
 ### Toolbar
 
-The toolbar holds Back, Forward, Reload or Stop, the address field, the annotation toggle, and the options menu. The address field fills the space between the navigation controls and the page tools. Open-in-system-browser stays at the trailing edge of the field and is revealed when the field is hovered or contains keyboard focus. Escape in the address field returns focus to the page. While a page loads, Reload becomes Stop and a decorative progress indicator shows, static under reduced motion.
+The toolbar holds Back, Forward, Reload or Stop, the address field, the annotation toggle, and the options menu. The address field fills the space between the navigation controls and the page tools. Open-in-system-browser stays at the trailing edge of the field and is revealed when the field is hovered or contains keyboard focus. Escape in the address field closes its suggestions, then returns focus to the page. While a page loads, Reload becomes Stop and a decorative progress indicator shows, static under reduced motion.
+
+### Address suggestions
+
+Typing in the address field lists matches below it: the chat's other open browser tabs, then visited pages, then a web search for text that is not an address. An empty field lists recent pages. Tabs and pages match when every typed word occurs in the title or address. Pages rank by host prefix, then visit count, then recency, one row per address.
+
+No row is selected at first, so Enter opens what was typed. Up and Down select a row and Enter opens it. A tab row switches to that tab. A page row has a control that removes the page from the browsing history. Keys that belong to an input method composition neither select nor navigate. The list closes when the field loses focus.
+
+### Browsing history
+
+Main records each `http` or `https` page that a browser tab of any project shows, with its address, title, time, and whether an agent was controlling the tab. Credentials in the address are dropped. Error responses, reloads, restored tabs, temporary automation pages and local previews are not recorded, and a page that replaces its own history entry updates its record. The newest 5,000 visits are kept across restarts.
+
+The options menu's History action and Settings › Browser open the history page. It lists visits newest first, marks agent visits, searches titles and addresses, opens a page, removes one visit, and clears all. Agents have no access to the browsing history.
 
 ### Downloads
 
@@ -58,7 +70,15 @@ The options menu's Downloads action opens download history, which supports searc
 
 Find exposes query, current match, total matches, next/previous, and close. Results belong to the initiating tab and query. Ctrl/Cmd+F, Enter/Shift+Enter, and Escape work while the page has focus. Find floats over the page and never resizes it.
 
-Zoom belongs to the page and supports increase, decrease, and reset to 100%. The options menu groups Find in page, Copy screenshot and Print; zoom; Downloads and Inspect; and Browser settings. Zoom actions keep the menu open, and keyboard dismissal restores focus to the trigger. Copy screenshot puts an image of the visible part of the page on the clipboard, and Print opens the system print dialog. Both are unavailable while no page is showing. Page context actions copy a link, open it in a new browser tab or externally, and inspect the element. Selected text can be copied, and an editable field offers Cut, Copy and Paste. Away from links, selected text, media and form fields, they start with Back, Forward and Reload. Inspect targets the embedded page, not the application.
+Zoom belongs to the page and supports increase, decrease, and reset to 100%. The options menu separates its actions into five groups: Find in page and Print, then zoom, then the device toolbar and Copy screenshot, then History, Downloads and Inspect, then Browser settings. Zoom actions keep the menu open, and keyboard dismissal restores focus to the trigger. Copy screenshot puts an image of the visible part of the page on the clipboard, and Print opens the system print dialog. Both are unavailable while no page is showing. Page context actions attach an image to the chat, copy a link, open it in a new browser tab or externally, and inspect the element. Selected text can be copied, and an editable field offers Cut, Copy and Paste. Away from links, selected text, media and form fields, they start with Back, Forward and Reload. Inspect targets the embedded page, not the application.
+
+Attaching an image is offered for a loaded image outside a link, when the page belongs to a chat that can take a draft. Main reads the image with the page's own session, and the image joins that chat's draft as an ordinary image attachment. An image in a format other than PNG, JPEG, GIF or WebP is converted to PNG.
+
+### Device toolbar
+
+The device toolbar sits under the browser toolbar and gives the page a size of its own: a preset menu, width and height fields, Rotate, and Close. Presets set a size only and never change the user agent, touch input, or pixel ratio. It opens as Responsive at 390 x 844. Any size that matches no preset is Responsive, and handles beside the page resize it by dragging. Sizes follow the limits and fitting of [In-app browser §11](desktop-inapp-browser.md#11-viewport-and-screenshots).
+
+The size belongs to the tab and lasts until the toolbar or the tab closes or DotCraft restarts. While an agent sets its own viewport on the tab, that viewport applies, the open toolbar shows it, and its controls are unavailable. The user's size returns when the agent's viewport ends.
 
 ### Page references
 
@@ -66,7 +86,7 @@ Users select text, an element, or a region. A selection captures a fixed URL and
 
 The annotation toggle is a mode. While active, an interaction layer covers the page: hover and click are blocked, wheel scrolling still reaches the page, and the element under the pointer is outlined in the application accent. Click selects an element; drag selects a region. A native text-selection context action captures selected text. Escape cancels an in-progress drag, otherwise leaves the mode; Escape in the comment editor discards the comment.
 
-The selected element or region stays outlined while the compact comment editor is open beside it. While commenting, a captured image holds the page in place and blocks interaction with it. Only the selected image is stored as a task attachment; any full-page preview is transient.
+The outline and the comment editor follow the page's position and scale when it has a size of its own. The selected element or region stays outlined while the compact comment editor is open beside it. While commenting, a captured image holds the page in place and blocks interaction with it. Only the selected image is stored as a task attachment; any full-page preview is transient.
 
 ## Composer context
 

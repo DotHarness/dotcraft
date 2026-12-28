@@ -9,6 +9,7 @@ import { BrowsingDataSettings } from './BrowsingDataSettings'
 import { BrowserLinkSettings } from './BrowserLinkSettings'
 import { useLinkPreferencesStore } from '../../stores/linkPreferencesStore'
 import { BrowserDownloadHistory } from './BrowserDownloadHistory'
+import { BrowserVisitHistory } from './BrowserVisitHistory'
 import { BrowserUseDomainDialog } from './BrowserUseDomainDialog'
 import { ProviderEditor } from './providers/ProviderEditor'
 import { ModelServiceEditor } from './providers/ModelServiceEditor'
@@ -265,7 +266,7 @@ export function SettingsView({
   const isMac = window.api.platform === 'darwin'
   const setUiLocale = useSetUiLocale()
   const setActiveMainView = useUIStore((s) => s.setActiveMainView)
-  const browserDownloadHistoryOpen = useUIStore(state => state.browserDownloadHistoryOpen)
+  const browserSettingsPage = useUIStore(state => state.browserSettingsPage)
   const activeSettingsTab = useUIStore((s) => s.activeSettingsTab)
   const setActiveSettingsTab = useUIStore((s) => s.setActiveSettingsTab)
   const showThinkingContent = useUIStore((s) => s.showThinkingContent)
@@ -1703,8 +1704,10 @@ export function SettingsView({
               />
             )}
 
-            {activeSettingsTab === 'browserUse' && browserDownloadHistoryOpen && <GeneralPanel><BrowserDownloadHistory /></GeneralPanel>}
-            {activeSettingsTab === 'browserUse' && !browserDownloadHistoryOpen && (
+            {activeSettingsTab === 'browserUse' && browserSettingsPage && (
+              <GeneralPanel>{browserSettingsPage === 'history' ? <BrowserVisitHistory /> : <BrowserDownloadHistory />}</GeneralPanel>
+            )}
+            {activeSettingsTab === 'browserUse' && !browserSettingsPage && (
               <GeneralPanel>
               <SettingsPanelShell
                   title={t('settings.browserUse.pageTitle')}

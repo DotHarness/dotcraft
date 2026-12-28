@@ -6,7 +6,10 @@ import { app, BrowserWindow, shell } from 'electron'
 import { bindBrowserPageEvents, type BrowserTabRuntime } from './browserPageEvents'
 import { join } from 'node:path'
 import { BrowserDownloads } from './browserDownloads'
+import { BrowserHistory } from './browserHistory'
+import { normalizeViewportSize } from './browserUseViewport'
 import { fileURLToPath } from 'url'
+import type { BrowserDeviceState, BrowserPageSize } from '../shared/viewer/browserFeedback'
 import type { BrowserEventPayload, BrowserRestoreResult, BrowsingDataType } from '../shared/viewer/types'
 import { viewerUrlToPath } from './viewerFileProtocol'
 import { BrowserSessionPolicy, bindBrowserPageSession, clearWebsiteData, browserLoadUrl, assertBrowserPageNavigation } from './browserSessionPolicy'
@@ -109,10 +112,12 @@ export class ViewerBrowserManager {
   private readonly byWindowId = new Map<number, Map<string, BrowserTabRuntime>>()
   private readonly creating = new Map<BrowserPageEntry, Promise<BrowserSnapshot>>()
   private snapshotStore?: BrowserPageSnapshotStore
+  private visits?: BrowserHistory
   private readonly pages: BrowserPageLifecycle
 
-  constructor(options: { snapshotStore?: BrowserPageSnapshotStore; now?: () => number; budget?: number } = {}) {
+  constructor(options: { snapshotStore?: BrowserPageSnapshotStore; history?: BrowserHistory; now?: () => number; budget?: number } = {}) {
     this.snapshotStore = options.snapshotStore
+    this.visits = options.history
     this.pages = new BrowserPageLifecycle(
       () => this.snapshotStore ??= new BrowserPageSnapshotStore(join(app.getPath('userData'), 'browser-page-states.json')),
       entry => this.releasePage(entry, true),
@@ -220,6 +225,7 @@ export class ViewerBrowserManager {
       entry.page = page
       bindBrowserPageSession(page, kind, params.allowFileScheme === true)
       this.bindWebContentsEvents(win, tab)
+      this.applyViewport(win, tab)
       let restored = false
       if (entry.snapshot) restored = await this.pages.restore(entry, page)
       if (!restored) {
@@ -395,7 +401,27 @@ export class ViewerBrowserManager {
 
   setViewport(win: BrowserWindow, params: { tabId: string; viewport: { width: number; height: number } | undefined }): void {
     const tab = this.getTab(win, params.tabId)
-    if (tab) this.hosts.update(win, tab.tabId, { viewport: params.viewport })
+    if (!tab) return
+    tab.agentViewport = params.viewport
+    this.applyViewport(win, tab)
+  }
+
+  setDeviceSize(win: BrowserWindow, params: { tabId: string; size: BrowserPageSize | null }): void {
+    const entry = this.pages.get(win, params.tabId)
+    const tab = this.getTab(win, params.tabId)
+    if (!entry || !tab) return
+    entry.deviceSize = params.size ? normalizeViewportSize(params.size.width, params.size.height) : undefined
+    this.applyViewport(win, tab)
+  }
+
+  deviceState(win: BrowserWindow, tabId: string): BrowserDeviceState {
+    return { size: this.pages.get(win, tabId)?.deviceSize, agentSize: this.getTab(win, tabId)?.agentViewport }
+  }
+
+  private applyViewport(win: BrowserWindow, tab: BrowserTabRuntime): void {
+    const device = this.deviceState(win, tab.tabId)
+    this.hosts.update(win, tab.tabId, { viewport: device.agentSize ?? device.size })
+    if (!win.isDestroyed()) win.webContents.send('viewer:browser:feedback', { type: 'device', tabId: tab.tabId, device })
   }
 
   getLayoutSize(win: BrowserWindow, tabId: string): { width: number; height: number } {
@@ -457,6 +483,7 @@ export class ViewerBrowserManager {
     await clearWebsiteData(types)
     if (types.includes('downloads')) this.userDownloads().remove()
     if (!types.includes('history')) return
+    this.history().remove()
     for (const { win, owner } of this.pages.clearHistory()) {
       this.emit(win, { tabId: owner.tabId, threadId: owner.threadId, type: 'update-history-flags', canGoBack: false, canGoForward: false })
     }
@@ -550,6 +577,34 @@ export class ViewerBrowserManager {
     return thumbnail.toDataURL()
   }
 
+  history(): BrowserHistory {
+    if (!this.visits) {
+      const visits = new BrowserHistory(join(app.getPath('userData'), 'browser-history.json'))
+      app.once('will-quit', () => visits.save())
+      this.visits = visits
+    }
+    return this.visits
+  }
+
+  private recordVisit(win: BrowserWindow, tab: BrowserTabRuntime, url: string, inPage: boolean, status = 200): void {
+    const entry = this.pages.get(win, tab.tabId)
+    if (!entry || entry.params.temporary) return
+    const historyIndex = tab.page.navigationHistory.getActiveIndex()
+    const previous = tab.visit
+    if (previous?.url === url) {
+      previous.historyIndex = historyIndex
+      return
+    }
+    if (inPage && previous?.id && previous.historyIndex === historyIndex) {
+      previous.url = url
+      this.history().update(previous.id, { url })
+      return
+    }
+    const recorded = !entry.restoring && status < 400 && /^https?:/i.test(url)
+    const id = recorded ? this.history().record(url, inPage ? tab.title : '', tab.automationActive === true) : undefined
+    tab.visit = { url, historyIndex, id }
+  }
+
   userDownloads(): BrowserDownloads {
     if (!this.downloads) {
       this.downloads = new BrowserDownloads(
@@ -635,6 +690,8 @@ export class ViewerBrowserManager {
       current: () => this.getTab(win, tab.tabId) === tab,
       emit: payload => this.emit(win, payload),
       history: () => this.emitHistoryFlags(win, tab),
+      visited: (url, inPage, status) => this.recordVisit(win, tab, url, inPage, status),
+      retitled: title => { if (tab.visit?.id) this.history().update(tab.visit.id, { title }) },
       checkpoint: () => this.checkpoint(win, tab),
       destroyed: () => {
         this.byWindowId.get(win.id)?.delete(tab.tabId)

@@ -6,7 +6,8 @@ import { compactThreadContext } from '../utils/manualCompaction'
 import { useConversationStore } from '../stores/conversationStore'
 import { useToastStore } from '../stores/toastStore'
 
-vi.mock('../utils/threadHistory', () => ({
+vi.mock('../utils/threadHistory', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../utils/threadHistory')>(),
   readThreadHistoryHead: vi.fn(async () => ({ thread: null }))
 }))
 

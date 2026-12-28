@@ -1,4 +1,4 @@
-import type { BrowserFamily } from '../../shared/chromeSetup'
+import type { BrowserMentionSegment } from '../utils/browserMentions'
 
 export type ComposerDraftSegment =
   | { type: 'text'; value: string }
@@ -6,5 +6,5 @@ export type ComposerDraftSegment =
   | { type: 'skill'; skillName: string }
   | { type: 'thread'; threadId: string; title: string; projectId?: string }
   | { type: 'project'; projectId: string; name: string }
-  | { type: 'browser'; family: BrowserFamily }
+  | BrowserMentionSegment
   | { type: 'plugin'; pluginKey: string; name: string }

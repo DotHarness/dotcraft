@@ -3,7 +3,7 @@ import { SentContextAttachments } from './SentContextAttachments'
 import css from './UserMessageBlock.module.css'
 import { displayAsyncQuestionReply, parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Copy, Image as ImageIcon, Pencil, Plug } from 'lucide-react'
+import { Copy, Globe, Image as ImageIcon, Pencil, Plug } from 'lucide-react'
 import { Textarea } from '../ui/Input'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -31,7 +31,7 @@ import { IconButton } from '../ui/IconButton'
 import { ReferencePathContextMenu } from './ReferencePathContextMenu'
 import { FileRefChip } from './FileRefChip'
 import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
-import { BROWSER_MENTION_NAMES } from '../../utils/browserMentions'
+import { browserMentionName, browserMentionPath } from '../../utils/browserMentions'
 import { usePluginStore } from '../../stores/pluginStore'
 import { pluginIconUrl } from '../plugins/PluginCatalogItem'
 import { SkillRefIcon } from './SkillRefIcon'
@@ -334,9 +334,11 @@ export function UserMessageBlock({
                   @{seg.name}
                 </span>
               ) : seg.type === 'browserRef' ? (
-                <span key={`b-${idx}-${seg.family}`} className="dc-ref dc-ref-plugin dc-message-ref">
-                  <img className="dc-ref-skill-image" src={BROWSER_LOGO_URLS[seg.family]} alt="" />
-                  {BROWSER_MENTION_NAMES[seg.family]}
+                <span key={`b-${idx}-${browserMentionPath(seg.mention)}`} className="dc-ref dc-ref-plugin dc-message-ref">
+                  {seg.mention.type === 'browser'
+                    ? <img className="dc-ref-skill-image" src={BROWSER_LOGO_URLS[seg.mention.family]} alt="" />
+                    : <Globe size={12} aria-hidden />}
+                  {browserMentionName(seg.mention)}
                 </span>
               ) : seg.type === 'pluginRef' ? (
                 <PluginRefChip key={`pl-${idx}-${seg.pluginKey}`} pluginKey={seg.pluginKey} name={seg.name} />

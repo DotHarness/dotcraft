@@ -1,4 +1,5 @@
 import { nativeImage, type BrowserWindow } from 'electron'
+import type { BrowserPageSize } from '../shared/viewer/browserFeedback'
 import type { BrowserEventPayload } from '../shared/viewer/types'
 
 export interface BrowserTabRuntime {
@@ -15,12 +16,16 @@ export interface BrowserTabRuntime {
   automationSessionName?: string
   automationActive?: boolean
   authPopups: Set<BrowserWindow>
+  agentViewport?: BrowserPageSize
+  visit?: { url: string; historyIndex: number; id?: string }
 }
 
 interface PageEventEffects {
   current(): boolean
   emit(payload: BrowserEventPayload): void
   history(): void
+  visited(url: string, inPage: boolean, status?: number): void
+  retitled(title: string): void
   checkpoint(): void
   destroyed(): void
 }
@@ -39,16 +44,18 @@ export function bindBrowserPageEvents(tab: BrowserTabRuntime, effects: PageEvent
     effects.history()
     effects.checkpoint()
   })
-  wc.on('did-navigate', (_event, url) => {
+  wc.on('did-navigate', (_event, url, status) => {
     if (!effects.current()) return
     tab.currentUrl = url
+    effects.visited(url, false, status)
     effects.emit({ tabId: tab.tabId, threadId: tab.threadId, type: 'did-navigate', url })
     effects.history()
     effects.checkpoint()
   })
-  wc.on('did-navigate-in-page', (_event, url) => {
-    if (!effects.current()) return
+  wc.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+    if (!effects.current() || !isMainFrame) return
     tab.currentUrl = url
+    effects.visited(url, true)
     effects.emit({ tabId: tab.tabId, threadId: tab.threadId, type: 'did-navigate', url })
     effects.history()
     effects.checkpoint()
@@ -62,6 +69,7 @@ export function bindBrowserPageEvents(tab: BrowserTabRuntime, effects: PageEvent
     if (!effects.current()) return
     event.preventDefault()
     tab.title = title || 'DotCraft Browser'
+    effects.retitled(title)
     effects.emit({ tabId: tab.tabId, threadId: tab.threadId, type: 'page-title-updated', title: tab.title })
     effects.checkpoint()
   })

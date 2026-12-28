@@ -563,7 +563,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     for (const page of candidates) {
       if (!runtime.tabs.has(page.tabId)) this.registerTab(runtime.owner, runtime, page.tabId, true)
     }
-    const tabs = this.backendTabList(runtime)
+    const tabs = this.modelFacingTabs(runtime).map((tab): Record<string, unknown> => ({ ...this.backendTabSnapshot(runtime, tab), mentionId: tab.id }))
     runtime.recentUserBackendTabIds = new Set(tabs.map((tab) => Number(tab.id)).filter((id) => Number.isInteger(id)))
     return tabs
   }

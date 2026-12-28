@@ -19,7 +19,7 @@ export function BrowserDownloadsSettings(): JSX.Element {
         finally { setBusy(false) }
       }}>{t('browser.downloads.change')}</Button>} />
     <SettingsRow label={t('browser.downloads.history')} description={t('browser.downloads.historyHint')}
-      control={<Button onClick={() => useUIStore.setState({ browserDownloadHistoryOpen: true })}>{t('browser.downloads.manage')}</Button>} />
+      control={<Button onClick={() => useUIStore.setState({ browserSettingsPage: 'downloads' })}>{t('browser.downloads.manage')}</Button>} />
     {error && <SettingsRow><span role="alert">{error}</span></SettingsRow>}
   </SettingsGroup>
 }

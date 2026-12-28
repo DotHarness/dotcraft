@@ -9,7 +9,7 @@ import { IconButton } from '../ui/IconButton'
 import { SettingsPanelShell } from './SettingsPanelShell'
 import { SettingsBreadcrumb } from './SettingsBreadcrumb'
 import { SettingsEmptyRow, SettingsGroup, SettingsRow } from './SettingsGroup'
-import css from './BrowserDownloadHistory.module.css'
+import css from './BrowserHistory.module.css'
 
 export function BrowserDownloadHistory(): JSX.Element {
   const t = useT()
@@ -37,7 +37,7 @@ export function BrowserDownloadHistory(): JSX.Element {
   const filtered = records.filter(record => `${record.filename} ${record.url}`.toLocaleLowerCase().includes(search))
   return <SettingsPanelShell title={t('browser.downloads.history')}
     breadcrumb={<SettingsBreadcrumb parentLabel={t('settings.browserUse.pageTitle')} currentLabel={t('browser.downloads.history')}
-      onBack={() => useUIStore.setState({ browserDownloadHistoryOpen: false })} />}>
+      onBack={() => useUIStore.setState({ browserSettingsPage: null })} />}>
     <h1 className={css.title}>{t('browser.downloads.history')}</h1>
     <div className={css.search}><Search size={16} /><Input bare value={query} aria-label={t('browser.downloads.search')}
       placeholder={t('browser.downloads.search')} onChange={event => setQuery(event.target.value)} /></div>

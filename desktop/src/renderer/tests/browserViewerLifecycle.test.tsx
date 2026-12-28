@@ -56,7 +56,7 @@ function mockBrowserApi(tabId: string, snapshot: Partial<{
           setBounds,
           onFeedback: () => () => {},
           downloads: async () => [],
-          enableFeedback: async () => ({ find: { open: false, query: '', current: 0, total: 0 }, zoomPercent: 100 })
+          enableFeedback: async () => ({ find: { open: false, query: '', current: 0, total: 0 }, zoomPercent: 100, device: {} })
         }
       }
     }

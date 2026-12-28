@@ -92,7 +92,7 @@ export function useComposerMentions(
   }, [canReference, foreground, richRef, sourceProjectId, threadId])
 
   const projectMentions = useComposerProjectMentions(conductor && !remote && canReference, richRef)
-  const browserMentions = useComposerBrowserMentions(richRef)
+  const browserMentions = useComposerBrowserMentions(threadId, sourceProjectId, richRef)
   const pluginMentions = useComposerPluginMentions(richRef)
   const enabled = !remote || canReference
   return {

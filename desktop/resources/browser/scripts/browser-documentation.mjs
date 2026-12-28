@@ -5,6 +5,7 @@ const topics = [
 browser.tabs.new(url?), selected(), list(), get(id), and content({ urls, contentType }) manage this task's tabs. selected() returns undefined when no tab is selected; it does not create one.
 list() and browser.user.openTabs() return tab info records, not live handles. Use tabs.get(info.id) or browser.user.claimTab(info) before calling tab methods.
 When the user refers to the current or an already-open page, find it with browser.user.openTabs() and claim it instead of opening a duplicate. Reuse a matching tab before opening a new one.
+When the user mentions a tab with a path containing browserTab=, claim the open tab whose mentionId equals that value. If none does, open the url from the path.
 For read-only fetches of known URLs, prefer browser.tabs.content({ urls, contentType }); it reads pages in the background and never shows them to the user.
 tab.goto(url), back(), forward(), reload(), close(), title(), and url() navigate. If a tab is already on the intended URL, do not call goto() with it again; that reloads the page and can lose in-progress input. Call reload() only when a reload is intended.
 

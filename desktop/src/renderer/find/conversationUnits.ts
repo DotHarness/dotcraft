@@ -7,7 +7,7 @@ import { parseUserMessageSegments, segmentsFromNativeInputParts } from '../compo
 import { repairStreamingMarkdown } from '../components/conversation/streamingMarkdown'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
 import { parseAsyncQuestionReply } from '../utils/asyncQuestions'
-import { BROWSER_MENTION_NAMES } from '../utils/browserMentions'
+import { browserMentionName } from '../utils/browserMentions'
 import { projectInputParts } from '../utils/inputPresentation'
 import { stripSystemReminderBlocks } from '../utils/systemReminderText'
 import { isBackgroundTaskNotice, isSubAgentMailbox, isVisibleUserMessage } from '../utils/visibleUserMessage'
@@ -35,7 +35,7 @@ function userText(item: ConversationItem): string {
       case 'skillRef': return part.skillName
       case 'threadRef': return '@' + part.title
       case 'projectRef': return '@' + part.name
-      case 'browserRef': return BROWSER_MENTION_NAMES[part.family]
+      case 'browserRef': return browserMentionName(part.mention)
       case 'pluginRef': return part.name
     }
   }).join('')

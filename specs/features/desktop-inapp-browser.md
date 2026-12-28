@@ -128,7 +128,7 @@ The backend implements the primitives the browser-use client expects. Public Jav
 | `ping` | Health check for discovery and reconnect. |
 | `getInfo` | Returns the backend id, type, name, safe capabilities, and backend metadata. The in-app backend returns id `iab`, `metadata.dotcraftSessionId`, and declares capture-surface screenshots. |
 | `getTabs` | Lists tabs owned by the current session. |
-| `getUserTabs` | Lists claimable user tabs with safe title, URL, and recency metadata only. |
+| `getUserTabs` | Lists claimable user tabs with safe title, URL, and recency metadata, and the `mentionId` that a [browser tab mention](../clients/desktop-client.md#5151-plugin-and-browser-mentions) carries. |
 | `getUserHistory` | Always fails with `UnsupportedApi`; Desktop never reads browser history. |
 | `claimUserTab` | Adopts a tab from the latest `getUserTabs` result for the same session. |
 | `createTab` | Creates a viewer browser tab and returns a backend tab id. A `hidden` tab is not listed, presented, or selected. |
@@ -232,8 +232,9 @@ Viewport rules:
 - `viewport.set({ width, height })` applies an explicit viewport (scale factor 1, non-mobile) to the session's selected tab, or its first controlled tab. Width is clamped to 240-4096 and height to 160-4096. `viewport.reset()` returns the tab to its natural size. Both resolve after the emulation is applied.
 - When the session controls no tab, `set` and `reset` are held and applied once to the next tab the session creates or controls; turn end discards a held request.
 - Releasing a tab clears its explicit viewport; deactivation keeps it.
+- The user can give a tab a size with the [device toolbar](desktop-browser-feedback.md#device-toolbar). It is the tab's natural size, visible or hidden, and an explicit viewport takes precedence over it.
 - Emulation updates per tab are serialized, superseded updates are skipped, every CDP command waits for pending updates, and emulation is reapplied when the debugger attaches.
-- A visible tab with an explicit viewport is scaled down, together with its virtual cursor, to fit the panel.
+- A visible tab with an explicit viewport or a user size is scaled down, together with its virtual cursor, to fit the panel.
 - Agent-facing documentation describes the default viewport without fixed dimensions.
 
 Screenshot rules:

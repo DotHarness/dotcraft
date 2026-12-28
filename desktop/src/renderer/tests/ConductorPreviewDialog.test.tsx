@@ -79,7 +79,7 @@ function mockChatBrowser() {
     capture: vi.fn(async () => 'data:image/png;base64,'),
     cancelSelection: vi.fn(async () => undefined),
     downloads: async () => [],
-    enableFeedback: async () => ({ find: { open: false, query: '', current: 0, total: 0 }, zoomPercent: 100 }),
+    enableFeedback: async () => ({ find: { open: false, query: '', current: 0, total: 0 }, zoomPercent: 100, device: {} }),
     onFeedback: () => () => undefined,
     onEvent: () => () => undefined
   }

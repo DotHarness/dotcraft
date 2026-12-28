@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const electronMock = vi.hoisted(() => {
@@ -29,6 +32,7 @@ const electronMock = vi.hoisted(() => {
     navigationHistory: {
       canGoBack: vi.fn(() => false),
       canGoForward: vi.fn(() => false),
+      getActiveIndex: vi.fn(() => 0),
       goBack: vi.fn(),
       goForward: vi.fn()
     }
@@ -70,6 +74,7 @@ vi.mock('electron', () => ({
   shell: { openExternal: vi.fn(), openPath: vi.fn() }
 }))
 
+import { BrowserHistory } from '../browserHistory'
 import {
   classifyBrowserUrl,
   loadOrReport,
@@ -240,6 +245,53 @@ describe('ViewerBrowserManager tab creation', () => {
     setSurface.mockClear()
     await expect(manager.capture(win, 'tab')).rejects.toThrow('busy')
     expect(setSurface).not.toHaveBeenCalled()
+  })
+
+  it('returns to the size chosen by the user when the agent viewport is reset', async () => {
+    const manager = new ViewerBrowserManager()
+    vi.spyOn(manager.hosts, 'request').mockResolvedValue(electronMock.webContents as unknown as Electron.WebContents)
+    vi.spyOn(manager.hosts, 'list').mockReturnValue([{ tabId: 'tab' } as never])
+    const update = vi.spyOn(manager.hosts, 'update')
+    await manager.createTab(win, { tabId: 'tab', workspacePath: '/workspace', initialUrl: 'https://example.com' })
+    const shown = () => update.mock.lastCall?.[2]
+    const size = { width: 390, height: 844 }
+
+    manager.setDeviceSize(win, { tabId: 'tab', size })
+    expect(shown()).toEqual({ viewport: size })
+    manager.setViewport(win, { tabId: 'tab', viewport: { width: 1280, height: 720 } })
+    expect(shown()).toEqual({ viewport: { width: 1280, height: 720 } })
+    manager.setViewport(win, { tabId: 'tab', viewport: undefined })
+    expect(shown()).toEqual({ viewport: size })
+    manager.setDeviceSize(win, { tabId: 'tab', size: null })
+    expect(shown()).toEqual({ viewport: undefined })
+  })
+
+  it('records each page once, skipping reloads, failed responses, and replaced addresses', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'viewer-history-'))
+    const history = new BrowserHistory(join(directory, 'history.json'))
+    const manager = new ViewerBrowserManager({ history })
+    vi.spyOn(manager.hosts, 'request').mockResolvedValue(electronMock.webContents as unknown as Electron.WebContents)
+    vi.spyOn(manager.hosts, 'list').mockReturnValue([{ tabId: 'tab' } as never])
+    await manager.createTab(win, { tabId: 'tab', workspacePath: '/workspace', initialUrl: 'https://example.com' })
+    const listener = (name: string) => electronMock.webContents.on.mock.calls.find(([event]) => event === name)![1]
+    const { getActiveIndex } = electronMock.webContents.navigationHistory
+
+    listener('did-navigate')({}, 'https://example.com/', 200)
+    listener('page-title-updated')({ preventDefault: () => {} }, 'Example')
+    listener('did-navigate')({}, 'https://example.com/', 200)
+    listener('did-navigate-in-page')({}, 'https://example.com/?tab=1', true)
+    listener('did-navigate-in-page')({}, 'https://frame.test/', false)
+    getActiveIndex.mockReturnValue(1)
+    listener('did-navigate-in-page')({}, 'https://example.com/next', true)
+    getActiveIndex.mockReturnValue(2)
+    listener('did-navigate')({}, 'https://example.com/missing', 404)
+
+    expect(history.list().map(({ url, title }) => [url, title])).toEqual([
+      ['https://example.com/next', 'Example'],
+      ['https://example.com/?tab=1', 'Example']
+    ])
+    history.save()
+    rmSync(directory, { recursive: true, force: true })
   })
 
   it('does not attach an old pending creation after close and replacement', async () => {

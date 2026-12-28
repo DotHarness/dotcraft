@@ -967,7 +967,7 @@ function ConversationWelcomeCore({
   useComposerFileReferenceRequest(richRef, workspacePath, busy, welcomeScopeKey(draftProjectKey), draftHydrated)
   useComposerPrefillRequest(richRef, draftHydrated)
 
-  useComposerImageAttachmentRequest((image) => {
+  useComposerImageAttachmentRequest(contextKey, (image) => {
     void saveDataUrlAsTemp(image.dataUrl, image.fileName, image.mimeType)
     setTimeout(() => richRef.current?.focus(), 0)
   })

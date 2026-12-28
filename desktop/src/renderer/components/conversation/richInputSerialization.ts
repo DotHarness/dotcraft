@@ -1,18 +1,17 @@
 import { BROWSER_REF_CLASS, FILE_REF_CLASS, PLUGIN_REF_CLASS, PROJECT_REF_CLASS, SKILL_REF_CLASS, THREAD_REF_CLASS, isRefElement } from './richInputConstants'
-import { CHAT_ICON_SVG, PLUGIN_ICON_SVG, PROJECT_ICON_SVG, REMOVE_ICON_SVG, SKILL_ICON_SVG } from './refIconSvgs'
+import { CHAT_ICON_SVG, GLOBE_ICON_SVG, PLUGIN_ICON_SVG, PROJECT_ICON_SVG, REMOVE_ICON_SVG, SKILL_ICON_SVG } from './refIconSvgs'
 import { paintFileRefIcon, referenceBaseName } from './fileRefIconDom'
 import type { ComposerDraftSegment } from '../../types/composerDraft'
 import { formatProjectMention, splitProjectMentions } from '../../utils/projectReferences'
 import { formatThreadMention, splitThreadMentions } from '../../utils/threadReferences'
-import { BROWSER_MENTION_NAMES, formatBrowserMention, splitBrowserMentions } from '../../utils/browserMentions'
+import { browserMentionFromPath, browserMentionName, browserMentionPath, formatBrowserMention, splitBrowserMentions, type BrowserMentionSegment } from '../../utils/browserMentions'
 import { formatPluginMention, splitPluginMentions } from '../../utils/pluginMentions'
 import { usePluginStore } from '../../stores/pluginStore'
 import { pluginIconUrl } from '../plugins/PluginCatalogItem'
 import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
-import { isBrowserFamily } from '../../../shared/chromeSetup'
 import { getSkillIconUrl } from '../../utils/skillIcon'
 
-type RefType = Exclude<ComposerDraftSegment, { type: 'text' }>['type']
+type RefType = Exclude<ComposerDraftSegment, { type: 'text' | 'browserTab' }>['type']
 type Match = { type: 'file' | 'skill'; start: number; end: number; value: string }
 
 export interface RefCatalogSkill {
@@ -62,16 +61,20 @@ export function createRefSpan(kind: RefType, value: string, title = value, proje
     label.textContent = referenceBaseName(value)
     paintFileRefIcon(icon, value, 14)
     span.title = value
-  } else if (kind === 'browser' && isBrowserFamily(value)) {
+  } else if (kind === 'browser') {
     span.className = `${BROWSER_REF_CLASS} dc-ref dc-ref-plugin`
-    span.setAttribute('data-browser-family', value)
-    label.textContent = BROWSER_MENTION_NAMES[value]
-    const img = document.createElement('img')
-    img.className = 'dc-ref-skill-image'
-    img.src = BROWSER_LOGO_URLS[value]
-    img.alt = ''
-    icon.replaceChildren(img)
-    span.title = `@${BROWSER_MENTION_NAMES[value]}`
+    span.setAttribute('data-browser-path', value)
+    span.setAttribute('data-browser-name', title)
+    label.textContent = title
+    const mention = browserMentionFromPath(value, title)
+    if (mention?.type === 'browser') {
+      const img = document.createElement('img')
+      img.className = 'dc-ref-skill-image'
+      img.src = BROWSER_LOGO_URLS[mention.family]
+      img.alt = ''
+      icon.replaceChildren(img)
+    } else icon.innerHTML = GLOBE_ICON_SVG
+    span.title = `@${title}`
   } else if (kind === 'plugin') {
     span.className = `${PLUGIN_REF_CLASS} dc-ref dc-ref-plugin`
     span.setAttribute('data-plugin-key', value)
@@ -134,6 +137,10 @@ export function paintSkillRefIcon(icon: HTMLElement, skillName: string): void {
   icon.replaceChildren(img)
 }
 
+function browserMentionOf(chip: HTMLElement): BrowserMentionSegment | null {
+  return browserMentionFromPath(chip.getAttribute('data-browser-path') ?? '', chip.getAttribute('data-browser-name') ?? '')
+}
+
 export function collectComposerDraftSegments(root: HTMLElement): ComposerDraftSegment[] {
   const out: ComposerDraftSegment[] = []
   const walk = (node: Node): void => {
@@ -153,8 +160,8 @@ export function collectComposerDraftSegments(root: HTMLElement): ComposerDraftSe
       return
     }
     if (node.classList.contains(BROWSER_REF_CLASS)) {
-      const family = node.getAttribute('data-browser-family')
-      if (isBrowserFamily(family)) out.push({ type: 'browser', family })
+      const mention = browserMentionOf(node)
+      if (mention) out.push(mention)
       return
     }
     if (node.classList.contains(PLUGIN_REF_CLASS)) {
@@ -202,7 +209,7 @@ export function stringifyComposerDraftSegments(segments: ComposerDraftSegment[])
     else if (seg.type === 'file') out += `@${seg.relativePath}`
     else if (seg.type === 'thread') out += formatThreadMention(seg.threadId, seg.title, seg.projectId)
     else if (seg.type === 'project') out += formatProjectMention(seg.projectId, seg.name)
-    else if (seg.type === 'browser') out += formatBrowserMention(seg.family)
+    else if (seg.type === 'browser' || seg.type === 'browserTab') out += formatBrowserMention(seg)
     else if (seg.type === 'plugin') out += formatPluginMention(seg.name, seg.pluginKey)
     else out += serializeSkillMarker(seg.skillName)
   }
@@ -241,8 +248,8 @@ export function buildEditorFragmentFromSegments(
       if (addSpacers) frag.appendChild(document.createTextNode('\u00a0'))
       continue
     }
-    if (seg.type === 'browser') {
-      frag.appendChild(createRefSpan('browser', seg.family))
+    if (seg.type === 'browser' || seg.type === 'browserTab') {
+      frag.appendChild(createRefSpan('browser', browserMentionPath(seg), browserMentionName(seg)))
       if (addSpacers) frag.appendChild(document.createTextNode('\u00a0'))
       continue
     }
@@ -350,7 +357,7 @@ export function parseComposerTextWithCatalog(
         projPiece.type === 'project'
           ? [projPiece]
           : splitBrowserMentions(projPiece.value).flatMap((part) => (
-            part.type === 'browser'
+            part.type !== 'text'
               ? [part]
               : splitPluginMentions(part.value).flatMap((pluginPart) => (
                 pluginPart.type === 'plugin' ? [pluginPart] : parseRefsWithCatalog(pluginPart.value, skills)
@@ -442,8 +449,8 @@ function serializeRef(el: HTMLElement): string {
     return projectId ? formatProjectMention(projectId, el.getAttribute('data-project-name') ?? projectId) : ''
   }
   if (el.classList.contains(BROWSER_REF_CLASS)) {
-    const family = el.getAttribute('data-browser-family')
-    return isBrowserFamily(family) ? formatBrowserMention(family) : ''
+    const mention = browserMentionOf(el)
+    return mention ? formatBrowserMention(mention) : ''
   }
   if (el.classList.contains(PLUGIN_REF_CLASS)) {
     const pluginKey = el.getAttribute('data-plugin-key') ?? ''

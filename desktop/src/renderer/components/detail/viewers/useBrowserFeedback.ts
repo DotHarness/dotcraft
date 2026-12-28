@@ -5,6 +5,7 @@ const initialState: BrowserControlsState = {
   downloads: [],
   find: { open: false, query: '', current: 0, total: 0 },
   zoom: 100,
+  device: {},
   error: '',
 }
 
@@ -31,6 +32,8 @@ export function useBrowserFeedback(tabId: string) {
         setState((value) => ({ ...value, find: event.state }))
       if (event.type === 'zoom' && event.tabId === tabId)
         setState((value) => ({ ...value, zoom: event.percent }))
+      if (event.type === 'device' && event.tabId === tabId)
+        setState((value) => ({ ...value, device: event.device }))
     })
     let current = true
     void api
@@ -47,11 +50,12 @@ export function useBrowserFeedback(tabId: string) {
     }
   }, [tabId])
   const initialize = useCallback(
-    (snapshot: { find: BrowserControlsState['find']; zoomPercent: number }) => {
+    (snapshot: Pick<BrowserControlsState, 'find' | 'device'> & { zoomPercent: number }) => {
       setState((value) => ({
         ...value,
         find: snapshot.find,
         zoom: snapshot.zoomPercent,
+        device: snapshot.device,
       }))
     },
     [],
