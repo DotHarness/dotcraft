@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.26.1 |
 | **Status** | Living |
-| **Date** | 2026-12-28 |
+| **Date** | 2026-12-29 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -1512,7 +1512,11 @@ Surfaces beyond the conversation follow the same rules: protocol-driven behavior
 
 **Embedded browser**
 
-- Embedded browser tabs use a workspace-scoped persistent profile (`persist:dotcraft-viewer:*`) so site data survives restarts without crossing workspaces. Those profiles identify as the bundled Chromium runtime, without Electron or DotCraft product tokens, using the operating system's preferred languages.
+- Website tabs in every workspace and window share one persistent profile, so signing in to a site once covers every project and survives a restart. A cookie the site sets without an expiry is kept for 30 days from when it was last set, and a cookie with its own expiry or deletion is left alone. A cross-site cookie that page script sets without an expiry still ends when the app quits. Packaged builds encrypt the profile's cookies on disk with the operating system's key store, and development builds use a profile of their own. The profile identifies as the bundled Chromium runtime, without Electron or DotCraft product tokens, using the operating system's preferred languages.
+- The address field opens an address and sends anything else to a web search. Text counts as an address when it has a scheme, names a loopback host, an IP address or a host with a port, or ends its host in a domain suffix, and contains no spaces. A plain file name such as `package.json` is searched. Links, restored tabs and agent navigation never turn into a search.
+- A page that fails to load or crashes shows what went wrong in place of the page, with Reload. The address field keeps the address that failed. The [dev server states](../features/desktop-dev-servers.md) take precedence.
+- When a page asks for confirmation before it is left, Desktop asks whether to leave or stay. A page that is not on screen, or that an agent is operating, is left without asking, so agent work never waits on a dialog. Closing a tab does not ask.
+- Settings › Browser clears browsing data for the shared profile: cookies and site data, cached files, the back and forward history of tabs, and the download list. The user picks which. Clearing keeps open tabs, downloads in progress and downloaded files.
 - A local HTML preview reads files only from the project that owns the page. In the [conductor's preview dialog](../features/conductor.md#6-desktop-surfaces), that is the followed chat's project, which must be a local project of the window.
 - New-tab links open another viewer tab. Script popups, including authentication popups, open as controlled child windows sharing the opener's profile and preserving `window.opener`, `postMessage`, cookies, and script close; they keep the opener's navigation boundaries and close with it.
 

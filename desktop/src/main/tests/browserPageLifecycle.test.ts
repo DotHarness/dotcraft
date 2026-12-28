@@ -21,7 +21,7 @@ function fixture(budget = 32, limits?: { maxBytes: number }) {
     const page = {
       close: vi.fn(), isDestroyed: () => false, isLoading: vi.fn(() => false), isCurrentlyAudible: vi.fn(() => false), isBeingCaptured: vi.fn(() => false),
       getURL: () => initialUrl, getTitle: () => tabId,
-      navigationHistory: { getAllEntries: () => history, getActiveIndex: () => 1, restore: vi.fn(async () => {}) }
+      navigationHistory: { getAllEntries: () => history, getActiveIndex: () => 1, clear: vi.fn(), restore: vi.fn(async () => {}) }
     } as unknown as Electron.WebContents
     const entry = lifecycle.prepare(owner, { tabId, threadId, workspacePath: '/workspace/a', projectKey: 'project:a', initialUrl })
     entry.page = page
@@ -194,6 +194,18 @@ describe('browser page lifecycle', () => {
     expect(entry.page!.navigationHistory.restore).toHaveBeenCalledWith({ index: 1, entries: [{ url: 'https://example.com/', title: 'one' }, { url: 'https://example.com/next', title: 'Next', pageState: 'state' }] })
     entry.snapshot!.navigation.entries[0].url = 'javascript:alert(1)'
     await expect(f.lifecycle.restore(entry, entry.page!)).rejects.toThrow('unsupported navigation')
+  })
+
+  it('clears back and forward history of live, suspended and saved pages while keeping their current page', () => {
+    const f = fixture()
+    const live = f.add('live'), asleep = f.add('asleep')
+    f.lifecycle.checkpoint(asleep)
+    asleep.page = undefined
+    f.lifecycle.clearHistory()
+    expect(live.page!.navigationHistory.clear).toHaveBeenCalled()
+    const current = { index: 0, entries: [{ url: 'https://example.com/next', title: 'Next', pageState: 'state' }] }
+    expect(asleep.snapshot!.navigation).toEqual(current)
+    expect(f.store.get(asleep.browserStorageId, asleep.owner)!.navigation).toEqual(current)
   })
 
   it('reports native restore failure without logging page state and permits a validated URL fallback', async () => {

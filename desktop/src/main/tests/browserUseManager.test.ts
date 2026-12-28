@@ -1042,6 +1042,22 @@ describe('BrowserUseManager IAB backend', () => {
     })
   })
 
+  it('refuses CDP commands that return cookies and drops events with raw headers', async () => {
+    const wc = createFakeWebContents()
+    const manager = new BrowserUseManager(createFakeHost(wc))
+    const notifySpy = vi.spyOn(backendServerOf(manager), 'sendNotification')
+    const { call, createTab } = await openSession(manager, createFakeOwner(), 'thread-cookies')
+    const target = { tabId: (await createTab()).id }
+
+    for (const method of ['Network.getCookies', 'Network.getAllCookies', 'Storage.getCookies', 'Target.sendMessageToTarget']) {
+      await expect(call('executeCdp', { target, method })).rejects.toThrow('UnsupportedApi')
+    }
+    await call('executeCdp', { target, method: 'Network.enable' })
+    ;(wc.debugger as unknown as { emit(event: string, ...args: unknown[]): void })
+      .emit('message', {}, 'Network.requestWillBeSentExtraInfo', { headers: { Cookie: 'id=1' } })
+    expect(notifySpy).not.toHaveBeenCalledWith('onCDPEvent', expect.objectContaining({ method: 'Network.requestWillBeSentExtraInfo' }))
+  })
+
   it('dispatches CDP commands through attached target sessions and rejects targets Electron cannot attach', async () => {
     const wc = createFakeWebContents()
     ;(wc.debugger.sendCommand as ReturnType<typeof vi.fn>).mockImplementation(async (

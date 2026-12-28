@@ -292,7 +292,7 @@ const explicitApi = {
         onClose: unsubscribe,
         onApprovalRequest: unsubscribe,
         sendApprovalResponse: async () => {},
-        clearCookies: async () => ({ ok: true })
+        clearData: async () => {}
       },
       terminal: {
         create: async (p: { tabId: string }) => ({ tabId: p.tabId, pid: 0, shell: '', cwd: DEMO_WORKSPACE_PATH }),

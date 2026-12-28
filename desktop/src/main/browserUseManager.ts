@@ -15,6 +15,7 @@ import { BrowserScreenshot, type BrowserScreenshotContext } from './browserScree
 import { BrowserTabLifecycle, readBrowserTurnNotification } from './browserTabLifecycle'
 import { FRAME_AUTO_ATTACH } from './browserEngine/frames'
 import { withAutomationInput } from './browserAutomationInput'
+import { carriesRawHeaders, refusesCdpCommand } from './browserCdpPolicy'
 import { browserFocusIsolation } from './browserFocusIsolation'
 import { BrowserUseViewports, normalizeViewportSize, type ViewportSize } from './browserUseViewport'
 import { IAB_BACKEND_PROFILE } from './browserUseBackendProfile'
@@ -700,7 +701,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     const tab = this.backendTabForTarget(runtime, target ?? params)
     const commandParams = objectParam(params, 'commandParams') ?? objectParam(params, 'params') ?? {}
     const sessionId = this.backendTargetSessionId(tab, target)
-    if (method.startsWith('Input.') && !BROWSER_USE_INPUT_METHODS.has(method)) {
+    if (refusesCdpCommand(method) || (method.startsWith('Input.') && !BROWSER_USE_INPUT_METHODS.has(method))) {
       throw BrowserUseBackendError.unsupportedApi(method)
     }
     if (params.passive !== true) this.markAutomation(tab, method)
@@ -1213,7 +1214,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       if (targetId) tab.targetSessions.delete(targetId)
     }
     const wc = this.webContentsFor(tab.owner, tab.id)
-    if (this.screenshots.consumesEvent(wc, method, params, sessionId)) return
+    if (carriesRawHeaders(method) || this.screenshots.consumesEvent(wc, method, params, sessionId)) return
     this.emitCdpEvent(tab, method, params, sessionId)
   }
 

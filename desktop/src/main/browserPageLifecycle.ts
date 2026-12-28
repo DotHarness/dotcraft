@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { BrowserWindow, WebContents } from 'electron'
 import { browserPageAuthority, browserSessionKind } from './browserSessionPolicy'
 import { normalizeWorkspaceProjectKey } from '../shared/workspaceProjectKey'
-import { BrowserPageSnapshotStore, sameBrowserPageOwner, type BrowserPageOwner, type BrowserPageSnapshotData } from './browserPageSnapshotStore'
+import { BrowserPageSnapshotStore, currentEntryOnly, sameBrowserPageOwner, type BrowserPageOwner, type BrowserPageSnapshotData } from './browserPageSnapshotStore'
 import type { BrowserRestoreIntent, BrowserRestoreResult } from '../shared/viewer/types'
 
 export interface BrowserPageParams {
@@ -170,6 +170,18 @@ export class BrowserPageLifecycle {
     const saved = this.initialOwner !== entry.win.id || this.store().set(snapshot)
     if (saved) entry.snapshot = snapshot
     return saved
+  }
+
+  clearHistory(): BrowserPageEntry[] {
+    this.store().clearHistory()
+    const entries = [...this.windows.values()].flatMap(tabs => [...tabs.values()])
+    for (const entry of entries) {
+      if (entry.snapshot) entry.snapshot = { ...entry.snapshot, navigation: currentEntryOnly(entry.snapshot.navigation) }
+      if (!entry.page || entry.page.isDestroyed()) continue
+      entry.page.navigationHistory.clear()
+      this.checkpoint(entry)
+    }
+    return entries
   }
 
   close(win: BrowserWindow, tabId: string, explicit: boolean): void {

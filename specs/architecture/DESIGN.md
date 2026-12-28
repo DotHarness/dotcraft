@@ -2522,6 +2522,9 @@ Content beside the conversation stays quieter than the conversation itself.
 
 ## Viewers and editors
 
+- A browser page that failed to load, crashed or lost its dev server is replaced by
+  a centred state on `--bg-primary`: a 32px dimmed icon, a title, one sentence with
+  the reason and what to try, the error code in mono, then the actions.
 - An empty detail panel is a new-tab page whose column starts a quarter of the way
   down: a pill search field that finds workspace files or opens an address in a
   browser tab, then an "Open" heading over four tiles. Tiles are icon over label

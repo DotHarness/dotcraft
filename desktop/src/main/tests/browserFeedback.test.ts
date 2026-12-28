@@ -91,10 +91,19 @@ function page() {
   return Object.assign(new EventEmitter(), {
     findInPage: vi.fn().mockReturnValueOnce(1).mockReturnValue(2), stopFindInPage: vi.fn(),
     getZoomFactor: vi.fn(() => 1.5), setZoomFactor: vi.fn(), inspectElement: vi.fn(),
+    navigationHistory: { canGoBack: () => true, canGoForward: () => false, goBack: vi.fn(), goForward: vi.fn() },
+    reload: vi.fn(), print: vi.fn(), copy: vi.fn(), paste: vi.fn(),
     getURL: vi.fn(() => 'https://example.com/a'), getTitle: () => 'Original page',
     executeJavaScript: vi.fn(), isDestroyed: () => false,
     capturePage: vi.fn(async () => ({ toDataURL: () => 'data:image/png;base64,AA==' }))
   })
+}
+
+const CONTEXT_LABELS = { back: 'Back', forward: 'Forward', reload: 'Reload', cut: 'Cut', copy: 'Copy', paste: 'Paste', copyLink: 'Copy link', newTab: 'New', external: 'External', inspect: 'Inspect' }
+
+function openContextMenu(wc: ReturnType<typeof page>, target: object = {}) {
+  wc.emit('context-menu', {}, { x: 15, y: 22, linkURL: '', selectionText: '', isEditable: false, mediaType: 'none', formControlType: 'none', editFlags: { canCut: false, canCopy: true, canPaste: true }, ...target })
+  return menu.buildFromTemplate.mock.calls.at(-1)![0] as unknown as Array<{ label?: string; enabled?: boolean; click(): void }>
 }
 
 describe('page controls', () => {
@@ -120,11 +129,48 @@ describe('page controls', () => {
   it('inspects the embedded page at the context menu point', () => {
     const wc = page()
     const controls = new BrowserPageControls(wc as unknown as WebContents, 'a', vi.fn())
-    controls.enableContextMenu({ copyLink: 'Copy', newTab: 'New', external: 'External', inspect: 'Inspect' }, vi.fn())
-    wc.emit('context-menu', {}, { x: 15, y: 22, linkURL: '' })
-    const entries = menu.buildFromTemplate.mock.calls.at(-1)![0] as unknown as Array<{ click(): void }>
-    entries[0].click()
+    controls.enableContextMenu(CONTEXT_LABELS, vi.fn())
+    openContextMenu(wc).find(entry => entry.label === 'Inspect')!.click()
     expect(wc.inspectElement).toHaveBeenCalledWith(15, 22)
+  })
+
+  it('offers page navigation only away from links, selections, media and form fields', () => {
+    const wc = page()
+    new BrowserPageControls(wc as unknown as WebContents, 'a', vi.fn()).enableContextMenu(CONTEXT_LABELS, vi.fn())
+    const entries = openContextMenu(wc)
+    const entry = (label: string) => entries.find(item => item.label === label)!
+    expect(entry('Back').enabled).toBe(true)
+    expect(entry('Forward').enabled).toBe(false)
+    entry('Back').click()
+    entry('Reload').click()
+    expect(wc.navigationHistory.goBack).toHaveBeenCalledOnce()
+    expect(wc.reload).toHaveBeenCalledOnce()
+    for (const target of [{ linkURL: 'https://example.com/b' }, { selectionText: 'text' }, { mediaType: 'image' }, { isEditable: true }, { formControlType: 'button-button' }]) {
+      expect(openContextMenu(wc, target).map(item => item.label)).not.toContain('Back')
+    }
+  })
+
+  it('copies selected text and edits form fields from the context menu', () => {
+    const wc = page()
+    new BrowserPageControls(wc as unknown as WebContents, 'a', vi.fn()).enableContextMenu(CONTEXT_LABELS, vi.fn())
+    const selection = openContextMenu(wc, { selectionText: 'text' })
+    expect(selection.map(item => item.label)).not.toContain('Paste')
+    selection.find(item => item.label === 'Copy')!.click()
+    expect(wc.copy).toHaveBeenCalledOnce()
+    const field = openContextMenu(wc, { isEditable: true })
+    expect(field.find(item => item.label === 'Cut')!.enabled).toBe(false)
+    field.find(item => item.label === 'Paste')!.click()
+    expect(wc.paste).toHaveBeenCalledOnce()
+    expect(openContextMenu(wc).map(item => item.label)).not.toContain('Copy')
+  })
+
+  it('treats a cancelled print as done and reports a failed one', async () => {
+    const wc = page()
+    const controls = new BrowserPageControls(wc as unknown as WebContents, 'a', vi.fn())
+    wc.print.mockImplementationOnce((_options, done) => done(false, 'Print job canceled'))
+    await expect(controls.print()).resolves.toBeUndefined()
+    wc.print.mockImplementationOnce((_options, done) => done(false, 'Print job failed'))
+    await expect(controls.print()).rejects.toThrow('Print job failed')
   })
 })
 

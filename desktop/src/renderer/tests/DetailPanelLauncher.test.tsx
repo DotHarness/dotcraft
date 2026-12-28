@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { DetailPanelLauncher } from '../components/detail/DetailPanelLauncher'
 import { arrangeShortcuts, rearrangeShortcuts, useAddTabItems, type AddTabItem } from '../components/detail/addTabItems'
-import { addressKind } from '../components/detail/NewTabSearch'
+import { addressKind } from '../../shared/viewer/browserAddress'
 import { LocaleProvider } from '../contexts/LocaleContext'
 
 afterEach(cleanup)

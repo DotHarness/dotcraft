@@ -5,6 +5,7 @@ import { removeModelService, saveModelService, type ModelServiceDraft } from './
 import { useSettingsProviderResources, useSettingsResourceScope, isSettingsResourceScopeCurrent } from './useSettingsProviderResources'
 import { useSettingsModelResources } from './useSettingsModelResources'
 import { BrowserDownloadsSettings } from './BrowserDownloadsSettings'
+import { BrowsingDataSettings } from './BrowsingDataSettings'
 import { BrowserLinkSettings } from './BrowserLinkSettings'
 import { useLinkPreferencesStore } from '../../stores/linkPreferencesStore'
 import { BrowserDownloadHistory } from './BrowserDownloadHistory'
@@ -305,7 +306,6 @@ export function SettingsView({
   const [browserUseDomainDraft, setBrowserUseDomainDraft] = useState('')
   const [browserUseDomainTarget, setBrowserUseDomainTarget] = useState<'blocked' | 'allowed' | null>(null)
   const [browserUseDomainError, setBrowserUseDomainError] = useState('')
-  const [clearingBrowserCookies, setClearingBrowserCookies] = useState(false)
   const [browserUseInstallOpen, setBrowserUseInstallOpen] = useState(false)
   const [browserUseInstalling, setBrowserUseInstalling] = useState(false)
   const [baselineConnection, setBaselineConnection] = useState<{
@@ -1069,18 +1069,6 @@ export function SettingsView({
     }
   }
 
-  async function handleClearBrowserUseCookies(): Promise<void> {
-    setClearingBrowserCookies(true)
-    try {
-      await window.api.workspace.viewer.browserUse.clearCookies()
-      addToast(t('settings.browserUse.cookiesCleared'), 'success')
-    } catch (err) {
-      addToast(t('settings.browserUse.cookiesClearFailed', { error: err instanceof Error ? err.message : String(err) }), 'error')
-    } finally {
-      setClearingBrowserCookies(false)
-    }
-  }
-
   async function handleInstallBrowserUsePlugin(): Promise<void> {
     if (!browserUsePlugin) return
     setBrowserUseInstalling(true)
@@ -1751,20 +1739,7 @@ export function SettingsView({
 
                 <BrowserLinkSettings />
                 <BrowserDownloadsSettings />
-                <SettingsGroup title={t('settings.browserUse.browsingData')}>
-                  <SettingsRow
-                    label={t('settings.browserUse.cookies')}
-                    description={t('settings.browserUse.cookiesHint')}
-                    control={
-                      <Button
-                        onClick={() => void handleClearBrowserUseCookies()}
-                        disabled={clearingBrowserCookies}
-                      >
-                        {clearingBrowserCookies ? t('settings.saving') : t('settings.browserUse.clearCookies')}
-                      </Button>
-                    }
-                  />
-                </SettingsGroup>
+                <BrowsingDataSettings />
 
                 {browserUsePluginReady && (
                   <>

@@ -1,13 +1,5 @@
 import { clipboard, Menu, shell, type WebContents } from 'electron'
-import type { BrowserFeedbackEvent, BrowserFindState } from '../shared/viewer/browserFeedback'
-
-export interface BrowserContextLabels {
-  copyLink: string
-  newTab: string
-  external: string
-  inspect: string
-  quoteSelection?: string
-}
+import type { BrowserContextLabels, BrowserFeedbackEvent, BrowserFindState } from '../shared/viewer/browserFeedback'
 
 export class BrowserPageControls {
   private state: BrowserFindState = { query: '', current: 0, total: 0, open: false }
@@ -57,6 +49,22 @@ export class BrowserPageControls {
         }
         items.push({ type: 'separator' })
       }
+      const { isEditable, editFlags } = params
+      if (isEditable || params.selectionText?.trim()) {
+        if (isEditable) items.push({ label: labels.cut, enabled: editFlags.canCut, click: () => this.page.cut() })
+        items.push({ label: labels.copy, enabled: editFlags.canCopy, click: () => this.page.copy() })
+        if (isEditable) items.push({ label: labels.paste, enabled: editFlags.canPaste, click: () => this.page.paste() })
+        items.push({ type: 'separator' })
+      }
+      if (!params.linkURL && !params.selectionText && !isEditable && params.mediaType === 'none' && params.formControlType === 'none') {
+        const history = this.page.navigationHistory
+        items.push(
+          { label: labels.back, enabled: history.canGoBack(), click: () => history.goBack() },
+          { label: labels.forward, enabled: history.canGoForward(), click: () => history.goForward() },
+          { label: labels.reload, click: () => this.page.reload() },
+          { type: 'separator' }
+        )
+      }
       items.push({ label: labels.inspect, click: () => this.page.inspectElement(params.x, params.y) })
       Menu.buildFromTemplate(items).popup()
     })
@@ -91,6 +99,19 @@ export class BrowserPageControls {
     this.page.setZoomFactor(percent / 100)
     this.emit({ type: 'zoom', tabId: this.tabId, percent })
     return percent
+  }
+
+  async copyScreenshot(): Promise<void> {
+    const image = await this.page.capturePage()
+    if (image.isEmpty()) throw new Error('The page could not be captured.')
+    clipboard.writeImage(image)
+  }
+
+  print(): Promise<void> {
+    return new Promise((resolve, reject) => this.page.print({}, (success, reason) => {
+      if (success || reason === 'Print job canceled') resolve()
+      else reject(new Error(reason))
+    }))
   }
 
   private publish(): void { this.emit({ type: 'find', tabId: this.tabId, state: this.snapshot() }) }

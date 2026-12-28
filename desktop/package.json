@@ -148,6 +148,9 @@
     "directories": {
       "buildResources": "resources"
     },
+    "electronFuses": {
+      "enableCookieEncryption": true
+    },
     "electronLanguages": [
       "en-US",
       "zh-CN",

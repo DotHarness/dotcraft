@@ -79,6 +79,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('hides the page behind a load failure and shows it again once it loads', async () => {
+  const store = useDetailPanelStore.getState()
+  const tabId = store.openBrowser({ threadId: 'thread-a', initialUrl: 'https://example.test/' })
+  store.setActiveViewerTab(tabId)
+  const { setVisible } = mockBrowserApi(tabId)
+  render(<LocaleProvider loadSettings={false}><BrowserViewerTab tabId={tabId} /></LocaleProvider>)
+  await waitFor(() => expect(setVisible).toHaveBeenLastCalledWith({ tabId, visible: true }))
+  const handle = (event: Parameters<typeof handleBrowserEvent>[0]) => act(() => handleBrowserEvent(event, { locale: 'en', workspacePath: '/workspace/a' }))
+  handle({ type: 'did-fail-load', tabId, validatedURL: 'https://example.test/', message: 'ERR_CONNECTION_REFUSED' })
+  expect(setVisible).toHaveBeenLastCalledWith({ tabId, visible: false })
+  handle({ type: 'did-navigate', tabId, url: 'https://example.test/' })
+  expect(setVisible).toHaveBeenLastCalledWith({ tabId, visible: true })
+})
+
 it('passes durable browser identity and its project to the host and only hides on unmount', async () => {
   const store = useDetailPanelStore.getState()
   const tabId = store.openBrowser({ threadId: 'thread-a', browserStorageId: 'saved-page', restore: 'required', initialUrl: 'https://example.test/' })

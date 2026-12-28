@@ -35,7 +35,11 @@
   text-align: start;
   cursor: var(--cursor-interaction);
 }
-.dc-browser-controls__item:hover,
+.dc-browser-controls__item:disabled {
+  color: var(--text-dimmed);
+  cursor: default;
+}
+.dc-browser-controls__item:hover:not(:disabled),
 .dc-browser-controls__item:focus-visible {
   background: var(--bg-hover);
 }

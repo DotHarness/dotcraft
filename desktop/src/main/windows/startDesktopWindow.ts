@@ -1,6 +1,8 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { normalizeLocale } from '../../shared/locales'
+import { confirmLeavePage } from '../browserLeavePrompt'
 import { knownChatsFolderRootsFromSettings } from '../chatFoldersIpc'
 import {
   ensureDefaultChatWorkspace,
@@ -81,6 +83,7 @@ export function startDesktopWindow(
     const absolutePath = url.startsWith('file:') ? fileURLToPath(url) : viewerUrlToPath(url)
     await resolveScopedViewerFileForAccess(absolutePath, scope.workspacePath, owner.webContents.id)
   })
+  viewerBrowserManager.setLeavePrompt(owner => confirmLeavePage(owner, normalizeLocale(ctx.settings.locale)))
   ctx.disposers.push(
     bindViewerWindow(win, {
       getWorkspaceRoot: () => ctx.currentWorkspacePath,

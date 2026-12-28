@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.26.0 |
+| **Version** | 0.26.1 |
 | **Status** | Living |
-| **Date** | 2026-12-27 |
+| **Date** | 2026-12-29 |
 | **Parent Specs** | [Node REPL](node-repl.md) |
 
 Purpose: define the behavior contract for DotCraft Desktop's browser automation runtime and its embedded in-app browser backend. The runtime is exposed to AppServer as `desktop-iab` and presents a browser-use compatible `iab` backend inside the thread-bound Node REPL. Page semantics run in a page engine inside the Node REPL task process, next to the browser client, and drive every backend through backend primitives. The in-app backend serves those primitives plus in-app commands: capture-surface screenshots, visibility, viewport, virtual cursor, input focus isolation, and domain approval. Extension backends, defined by [Browser Extension Runtime](browser-extension-runtime.md), reuse the same client, page engine, and primitives. This spec owns them for every backend.
@@ -143,7 +143,7 @@ The backend implements the primitives the browser-use client expects. Public Jav
 
 The page engine reaches a backend only through these primitives, the CDP events the backend forwards, and the `tab_state` command every backend serves, which reports a tab's URL, title, loading state, and the latest main-frame navigation failure. On its first command for a tab in a task process, the engine attaches the tab, re-arms frame auto-attachment so it learns every out-of-process frame, and enables the page and runtime CDP domains. Its own CDP commands are passive and carry the calling evaluation's session metadata.
 
-Backend tab ids are stable numeric ids scoped to the browser session, independent of viewer tab ids. Website guests use the workspace's persistent profile; local file-preview guests use a window-owned private session. The initial target URL selects the profile even when a tab starts at `about:blank`. Navigating an existing automation handle or CDP target across these categories is rejected with guidance to create a new tab, rather than replacing its identity or granting website guests local-file access. Explicit `file:` navigation is normalized to the local viewer protocol and uses the owning window's existing workspace or external-file grants; it never grants access to an arbitrary filesystem path merely because automation requested it.
+Backend tab ids are stable numeric ids scoped to the browser session, independent of viewer tab ids. Website guests use Desktop's shared persistent profile; local file-preview guests use a window-owned private session. The initial target URL selects the profile even when a tab starts at `about:blank`. Navigating an existing automation handle or CDP target across these categories is rejected with guidance to create a new tab, rather than replacing its identity or granting website guests local-file access. Explicit `file:` navigation is normalized to the local viewer protocol and uses the owning window's existing workspace or external-file grants; it never grants access to an arbitrary filesystem path merely because automation requested it.
 
 Target-scoped CDP sessions exist only when the debugger can attach the target and returns a concrete `sessionId`; otherwise frame or OOPIF targets fail with `UnsupportedApi` rather than silently routing to the top-level page. Out-of-process frames are auto-attached as their own execution targets. A cross-origin frame that shares its parent's process is reached through an isolated world in the parent's session, recreated once if it no longer exists.
 
@@ -314,6 +314,7 @@ Desktop browser policy is authoritative.
 
 - External navigation follows approval, allowed-domain, and blocked-domain settings.
 - Browser automation never exposes cookies, passwords, localStorage, IndexedDB, browser history, cache databases, or hidden profile paths through diagnostics or helper APIs.
+- On the in-app backend, `executeCdp` refuses the commands that return cookies, pause requests with their headers, or relay a raw command to another target, with `UnsupportedApi`. It also drops the network events that carry raw request and response headers. Page script still sees the cookies its own page can read. The extension backend does not apply these limits.
 - URL diagnostics use safe summaries when a URL may contain credentials, tokens, search params, or fragments.
 - Page bodies, DOM text, request and response bodies, and console payloads appear in diagnostics only as an explicitly requested command result within result-size limits.
 - Native pipe paths, process ids with nonces, extension ids, and local profile paths never appear in UI or ordinary logs.

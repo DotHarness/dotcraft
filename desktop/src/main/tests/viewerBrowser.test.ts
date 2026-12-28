@@ -38,7 +38,8 @@ const electronMock = vi.hoisted(() => {
     on: vi.fn(),
     getUserAgent: vi.fn(() => 'Mozilla/5.0 Chrome/148.0.7778.97 Electron/42.0.1 DotCraft/0.7.2 Safari/537.36'),
     setUserAgent: vi.fn(),
-    webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() },
+    webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn(), onHeadersReceived: vi.fn() },
+    cookies: { on: vi.fn() },
     setPermissionCheckHandler: vi.fn(),
     setPermissionRequestHandler: vi.fn()
   }
@@ -73,7 +74,6 @@ import {
   classifyBrowserUrl,
   loadOrReport,
   normalizeBrowserUrl,
-  partitionForWorkspace,
   ViewerBrowserManager
 } from '../viewerBrowser'
 
@@ -100,10 +100,6 @@ describe('browser URL policy', () => {
     expect(classifyBrowserUrl('tel:10086')).toBe('external-handoff')
   })
 
-  it('derives a stable, case-insensitive partition per workspace', () => {
-    const partition = partitionForWorkspace('F:/EXAMPLE/Workspace')
-    expect(partition).toBe(partitionForWorkspace('f:/example/workspace'))
-  })
 })
 
 describe('loadOrReport', () => {

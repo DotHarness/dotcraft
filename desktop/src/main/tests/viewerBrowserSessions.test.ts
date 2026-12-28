@@ -18,7 +18,8 @@ vi.mock('electron', () => ({
 vi.mock('../browserFocusIsolation', () => ({ browserFocusIsolation: { arm: vi.fn(), release: vi.fn() } }))
 
 import { browserFocusIsolation } from '../browserFocusIsolation'
-import { ViewerBrowserManager, partitionForWorkspace } from '../viewerBrowser'
+import { websitePartition } from '../browserSessionPolicy'
+import { ViewerBrowserManager } from '../viewerBrowser'
 import { buildViewerUrl, authorizeViewerFile } from '../viewerFileProtocol'
 import { registerWindowFileAccess } from '../windowFileAccess'
 
@@ -29,7 +30,8 @@ function makeSession() {
     protocol: { handle: vi.fn((scheme: string, handler: (request: Request) => Promise<Response>) => handlers.set(scheme, handler)) },
     on: vi.fn(), getUserAgent: () => 'Mozilla/5.0 Chrome/148 Safari/537.36', setUserAgent: vi.fn(),
     setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(),
-    webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() }
+    webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn(), onHeadersReceived: vi.fn() },
+    cookies: Object.assign(new EventEmitter(), { get: vi.fn(), set: vi.fn(async () => {}) })
   }
 }
 function sessionFor(partition: string): ReturnType<typeof makeSession> {
@@ -71,11 +73,11 @@ beforeEach(() => {
 })
 
 describe('browser window session ownership', () => {
-  it('shares website profiles across windows while denying all local-file request schemes', async () => {
+  it('shares one website profile across windows and workspaces while denying all local-file request schemes', async () => {
     const { manager, pages, a, b } = harness()
     await manager.createTab(a, { tabId: 'a', workspacePath: '/work', initialUrl: 'https://example.com' })
-    await manager.createTab(b, { tabId: 'b', workspacePath: '/work', initialUrl: 'https://example.com' })
-    const profile = sessionFor(partitionForWorkspace('/work'))
+    await manager.createTab(b, { tabId: 'b', workspacePath: '/other', initialUrl: 'https://example.com' })
+    const profile = sessionFor(websitePartition())
     expect(pages.get('a')!.session).toBe(pages.get('b')!.session)
     expect(profile.handlers.size).toBe(0)
     const [, beforeRequest] = profile.webRequest.onBeforeRequest.mock.calls[0]
@@ -85,10 +87,54 @@ describe('browser window session ownership', () => {
     }
   })
 
+  it('gives cookies without an expiry a lifetime and leaves dated and deleted cookies alone', async () => {
+    const { manager, a } = harness()
+    await manager.createTab(a, { tabId: 'a', workspacePath: '/work', initialUrl: 'https://example.com' })
+    const { webRequest, cookies } = sessionFor(websitePartition())
+    const callback = vi.fn()
+    webRequest.onHeadersReceived.mock.calls[0][0]({ responseHeaders: { 'Set-Cookie': ['id=1; HttpOnly', 'theme=2; Max-Age=60', 'old=; expires=Thu, 01 Jan 1970 00:00:00 GMT'] } }, callback)
+    expect(callback).toHaveBeenCalledWith({ responseHeaders: { 'Set-Cookie': ['id=1; HttpOnly; Max-Age=2592000', 'theme=2; Max-Age=60', 'old=; expires=Thu, 01 Jan 1970 00:00:00 GMT'] } })
+
+    const cookie = { name: 'script', value: 'new', domain: 'example.com', hostOnly: true, path: '/', secure: true, session: true, sameSite: 'lax' }
+    cookies.get.mockResolvedValue([cookie])
+    cookies.emit('changed', {}, cookie, 'inserted', true)
+    cookies.emit('changed', {}, { ...cookie, session: false }, 'inserted', false)
+    cookies.emit('changed', {}, { ...cookie, sameSite: 'no_restriction' }, 'inserted', false)
+    cookies.emit('changed', {}, { ...cookie, value: 'replaced meanwhile' }, 'inserted', false)
+    cookies.emit('changed', {}, cookie, 'inserted', false)
+    await vi.waitFor(() => expect(cookies.set).toHaveBeenCalled())
+    expect(cookies.set).toHaveBeenCalledTimes(1)
+    expect(cookies.set).toHaveBeenCalledWith(expect.not.objectContaining({ domain: expect.anything() }))
+    expect(cookies.set).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://example.com/', value: 'new', expirationDate: expect.any(Number) }))
+  })
+
+  it('asks before leaving only for a page on screen that no agent operates', async () => {
+    const { manager, pages, a } = harness()
+    const prompt = vi.fn(() => false)
+    manager.setLeavePrompt(prompt)
+    const shown = vi.spyOn(manager.hosts, 'isVisible').mockReturnValue(true)
+    await manager.createTab(a, { tabId: 'form', workspacePath: '/work', initialUrl: 'https://example.com' })
+    const leave = (): boolean => {
+      const event = { preventDefault: vi.fn() }
+      ;(pages.get('form') as unknown as EventEmitter).emit('will-prevent-unload', event)
+      return event.preventDefault.mock.calls.length > 0
+    }
+    expect(leave()).toBe(false)
+    prompt.mockReturnValue(true)
+    expect(leave()).toBe(true)
+    prompt.mockClear()
+    shown.mockReturnValue(false)
+    expect(leave()).toBe(true)
+    shown.mockReturnValue(true)
+    manager.setAutomationState(a, { tabId: 'form', active: true })
+    expect(leave()).toBe(true)
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
   it('uses the real automation target to select a persistent profile despite starting about:blank', async () => {
     const { manager, pages, a } = harness()
     await manager.createAutomationTab(a, { tabId: 'auto', workspacePath: '/work', initialUrl: 'about:blank', sessionUrl: 'http://localhost:3000', allowFileScheme: true })
-    expect(pages.get('auto')!.session).toBe(sessionFor(partitionForWorkspace('/work')))
+    expect(pages.get('auto')!.session).toBe(sessionFor(websitePartition()))
     await manager.loadAutomationUrl(a, { tabId: 'auto', url: 'http://localhost:3000/' })
     expect(pages.get('auto')!.loadURL).toHaveBeenCalledWith('http://localhost:3000/')
     await expect(manager.loadAutomationUrl(a, { tabId: 'auto', url: 'file:///private/key' })).rejects.toThrow('Create a new tab')

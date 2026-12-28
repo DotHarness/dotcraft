@@ -22,6 +22,10 @@ export function sameBrowserPageOwner(a: BrowserPageOwner, b: BrowserPageOwner): 
   return a.projectKey === b.projectKey && a.threadId === b.threadId && a.tabId === b.tabId
 }
 
+export function currentEntryOnly({ entries, index }: BrowserPageSnapshotData['navigation']): BrowserPageSnapshotData['navigation'] {
+  return { entries: [entries[index]], index: 0 }
+}
+
 function validSnapshot(value: unknown): value is BrowserPageSnapshotData {
   if (!value || typeof value !== 'object') return false
   const data = value as BrowserPageSnapshotData
@@ -103,6 +107,11 @@ export class BrowserPageSnapshotStore {
     const snapshot = this.pages.get(id)
     if (!snapshot || !sameBrowserPageOwner(snapshot.owner, from)) return
     snapshot.owner = { ...to }
+    this.flush()
+  }
+
+  clearHistory(): void {
+    for (const page of this.pages.values()) page.navigation = currentEntryOnly(page.navigation)
     this.flush()
   }
 

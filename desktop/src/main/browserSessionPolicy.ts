@@ -2,8 +2,15 @@ import { app, session, type BrowserWindow } from 'electron'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { buildViewerUrl, installViewerProtocolHandlerForSession } from './viewerFileProtocol'
+import { keepCookiesAcrossRestarts } from './browserCookieLifetime'
 import { configureEmbeddedBrowserIdentity } from './browserIdentity'
+import type { BrowsingDataType } from '../shared/viewer/types'
 import { normalizeWorkspaceProjectKey } from '../shared/workspaceProjectKey'
+
+/** A development build cannot read cookies the packaged app encrypts, so sharing a profile would sign the user out. */
+export function websitePartition(): string {
+  return app.isPackaged ? 'persist:dotcraft-browser' : 'persist:dotcraft-browser-dev'
+}
 
 export type BrowserSessionKind = 'website' | 'local-preview'
 interface PageAuthority { kind: BrowserSessionKind; allowFileScheme: boolean }
@@ -13,10 +20,10 @@ export function browserSessionKind(url: string): BrowserSessionKind {
   return /^(?:file|dotcraft-viewer):/i.test(url) ? 'local-preview' : 'website'
 }
 
-export function partitionForWorkspace(workspacePath: string): string {
-  const normalized = workspacePath.trim().toLowerCase()
-  const hash = createHash('sha1').update(normalized).digest('hex').slice(0, 12)
-  return `persist:dotcraft-viewer:${hash}`
+export async function clearWebsiteData(types: readonly BrowsingDataType[]): Promise<void> {
+  const profile = session.fromPartition(websitePartition())
+  if (types.includes('siteData')) await Promise.all([profile.clearStorageData(), profile.clearAuthCache()])
+  if (types.includes('cache')) await Promise.all([profile.clearCache(), profile.clearCodeCaches({})])
 }
 
 export function bindBrowserPageSession(page: Electron.WebContents, kind: BrowserSessionKind, allowFileScheme: boolean): void {
@@ -56,7 +63,7 @@ export class BrowserSessionPolicy {
   select(win: BrowserWindow, workspacePath: string, initialUrl: string): { partition: string; kind: BrowserSessionKind } {
     const kind = browserSessionKind(initialUrl)
     const scope = createHash('sha256').update(normalizeWorkspaceProjectKey(workspacePath)).digest('hex').slice(0, 24)
-    const partition = kind === 'website' ? partitionForWorkspace(workspacePath) : `dotcraft-preview:${win.webContents.id}:${scope}`
+    const partition = kind === 'website' ? websitePartition() : `dotcraft-preview:${win.webContents.id}:${scope}`
     const target = session.fromPartition(partition)
     if (kind === 'local-preview') installViewerProtocolHandlerForSession(target, win.webContents.id, workspacePath)
     this.configure(target, kind)
@@ -69,6 +76,7 @@ export class BrowserSessionPolicy {
     configureEmbeddedBrowserIdentity(target, {
       appName: app.getName(), preferredLanguages: app.getPreferredSystemLanguages(), fallbackLocale: app.getLocale()
     })
+    if (kind === 'website') keepCookiesAcrossRestarts(target)
     target.on('will-download', this.onDownload)
     target.setPermissionCheckHandler((_page, permission) => permission === 'clipboard-sanitized-write')
     target.setPermissionRequestHandler((_page, permission, callback) => callback(permission === 'clipboard-sanitized-write'))

@@ -29,7 +29,8 @@ export function handleBrowserEvent(
         crashed: false,
         blockedMessage: undefined,
         downloadMessage: undefined,
-        errorMessage: undefined
+        errorMessage: undefined,
+        loadError: undefined
       })
       return
     case 'did-stop-loading':
@@ -43,13 +44,14 @@ export function handleBrowserEvent(
         ...(event.url ? { currentUrl: event.url } : {}),
         blockedMessage: undefined,
         errorMessage: undefined,
+        loadError: undefined,
         loading: false
       })
       return
     case 'did-fail-load':
       state.updateBrowserTab(threadId, event.tabId, {
         loading: false,
-        ...(event.message ? { errorMessage: event.message } : {})
+        loadError: { url: event.validatedURL ?? event.url ?? '', message: event.message ?? '' }
       })
       return
     case 'page-title-updated':

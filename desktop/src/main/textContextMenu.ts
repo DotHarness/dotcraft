@@ -1,5 +1,6 @@
 import { BrowserWindow, Menu, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import { translate, type AppLocale } from '../shared/locales'
+import { webSearchUrl } from '../shared/viewer/browserAddress'
 import { textMenuEntries, type TextContextMenuRequest, type TextMenuCommand } from '../shared/textContextMenu'
 
 export function showTextContextMenu(
@@ -17,9 +18,7 @@ export function showTextContextMenu(
   let actionError: unknown
   const run = (command: TextMenuCommand): void => {
     if (command === 'searchGoogle') {
-      const url = new URL('https://www.google.com/search')
-      url.searchParams.set('q', request.selectionText)
-      action = openExternal(url.toString()).catch((error: unknown) => { actionError = error })
+      action = openExternal(webSearchUrl(request.selectionText)).catch((error: unknown) => { actionError = error })
     } else if (!sender.isDestroyed()) {
       sender[command]()
     }

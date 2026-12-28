@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Globe, Search } from 'lucide-react'
+import { addressKind, resolveAddressInput } from '../../../shared/viewer/browserAddress'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
@@ -15,15 +16,6 @@ const MAX_FILE_SUGGESTIONS = 8
 type Suggestion =
   | { kind: 'url'; key: string; address: string }
   | { kind: 'file'; key: string; name: string; dir: string; relativePath: string }
-
-export function addressKind(input: string): 'strong' | 'weak' | null {
-  const value = input.trim()
-  if (!value || /\s/.test(value)) return null
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value) || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(value) || /^www\./i.test(value)) {
-    return 'strong'
-  }
-  return /^[^/\\]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(value) ? 'weak' : null
-}
 
 export function NewTabSearch({ tabId, draft, onDraftChange, focusNonce = 0, filesEnabled, browserEnabled, autoFocus }: {
   tabId?: string
@@ -69,7 +61,7 @@ export function NewTabSearch({ tabId, draft, onDraftChange, focusNonce = 0, file
   const choose = (suggestion: Suggestion | undefined): void => {
     if (!suggestion) return
     if (suggestion.kind === 'url') {
-      openBrowserTab({ url: suggestion.address, label: t('viewer.newBrowserTab'), replaceTabId: tabId })
+      openBrowserTab({ url: resolveAddressInput(suggestion.address), label: t('viewer.newBrowserTab'), replaceTabId: tabId })
     } else if (workspacePath && threadId) {
       void openWorkspaceFile({ workspacePath, threadId, relativePath: suggestion.relativePath, replaceTabId: tabId }).catch(() => undefined)
     }

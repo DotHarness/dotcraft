@@ -46,7 +46,10 @@ function controlledPopup(details: Electron.HandlerDetails): boolean {
 }
 
 export class BrowserGuestNavigation {
-  constructor(private readonly emit: (win: BrowserWindow, payload: BrowserEventPayload) => void) {}
+  constructor(
+    private readonly emit: (win: BrowserWindow, payload: BrowserEventPayload) => void,
+    private readonly mayLeave: (win: BrowserWindow, tab: NavigableBrowserTab, page: Electron.WebContents) => boolean
+  ) {}
 
   boundary(win: BrowserWindow, tab: NavigableBrowserTab, url: string, openNewTab = true): boolean {
     const decision = classifyTabNavigation(tab, url)
@@ -67,6 +70,7 @@ export class BrowserGuestNavigation {
     page.on('will-frame-navigate', (event) => {
       if (!event.isMainFrame && this.boundary(win, tab, event.url, false)) event.preventDefault()
     })
+    page.on('will-prevent-unload', (event) => { if (this.mayLeave(win, tab, page)) event.preventDefault() })
     page.setWindowOpenHandler((details) => this.open(win, tab, details))
     page.on('did-create-window', popup => this.bindPopup(win, tab, popup))
   }

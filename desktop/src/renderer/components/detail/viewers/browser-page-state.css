@@ -1,0 +1,52 @@
+.dc-browser-page-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  overflow-y: auto;
+  text-align: center;
+  background: var(--bg-primary);
+}
+
+.dc-browser-page-state__icon {
+  display: flex;
+  color: var(--text-dimmed);
+}
+
+.dc-browser-page-state__title {
+  max-width: 420px;
+  color: var(--text-primary);
+  font-size: var(--type-body-size);
+  font-weight: 500;
+  line-height: var(--type-body-line-height);
+}
+
+.dc-browser-page-state__body {
+  max-width: 420px;
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  overflow-wrap: anywhere;
+}
+
+.dc-browser-page-state__detail {
+  max-width: min(420px, 100%);
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-browser-page-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}

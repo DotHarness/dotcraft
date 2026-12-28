@@ -7,12 +7,11 @@ import { bindBrowserPageEvents, type BrowserTabRuntime } from './browserPageEven
 import { join } from 'node:path'
 import { BrowserDownloads } from './browserDownloads'
 import { fileURLToPath } from 'url'
-import type { BrowserEventPayload, BrowserRestoreResult } from '../shared/viewer/types'
+import type { BrowserEventPayload, BrowserRestoreResult, BrowsingDataType } from '../shared/viewer/types'
 import { viewerUrlToPath } from './viewerFileProtocol'
-import { BrowserSessionPolicy, bindBrowserPageSession, browserLoadUrl, assertBrowserPageNavigation } from './browserSessionPolicy'
+import { BrowserSessionPolicy, bindBrowserPageSession, clearWebsiteData, browserLoadUrl, assertBrowserPageNavigation } from './browserSessionPolicy'
 import { BrowserGuestNavigation, classifyTabNavigation, extractScheme, normalizeBrowserUrl } from './browserGuestNavigation'
 export { classifyBrowserUrl, normalizeBrowserUrl } from './browserGuestNavigation'
-export { partitionForWorkspace } from './browserSessionPolicy'
 import { loadOrReport } from './browserPageLoad'
 export { loadOrReport } from './browserPageLoad'
 
@@ -124,6 +123,7 @@ export class ViewerBrowserManager {
 
   registerPersistenceOwner(win: BrowserWindow): void { this.pages.registerPersistenceOwner(win) }
   setRestoreValidator(validator: BrowserRestoreValidator): void { this.pages.setRestoreValidator(validator) }
+  setLeavePrompt(prompt: (win: BrowserWindow) => boolean): void { this.leavePrompt = prompt }
   setForegroundScope(win: BrowserWindow, scope: { projectKey: string; threadId?: string }): void { this.pages.setForeground(win, scope) }
   restoreState(win: BrowserWindow, params: Omit<BrowserPageParams, 'tabId'> & { tabs: Array<{ tabId: string; browserStorageId: string; initialUrl?: string }> }): BrowserRestoreResult[] {
     return this.pages.restoreState(win, params)
@@ -162,7 +162,15 @@ export class ViewerBrowserManager {
       browserStorageId: entry.browserStorageId, type: 'suspended', suspended: true
     })
   }
-  private readonly navigation = new BrowserGuestNavigation((win, payload) => this.emit(win, payload))
+  private leavePrompt: (win: BrowserWindow) => boolean = () => true
+  private readonly navigation = new BrowserGuestNavigation(
+    (win, payload) => this.emit(win, payload),
+    (win, { tabId }, page) => {
+      const tab = this.getTab(win, tabId)
+      const onScreen = tab?.page !== page || this.isVisible(win, tabId)
+      return tab?.automationActive === true || !onScreen || this.leavePrompt(win)
+    }
+  )
   private readonly sessions = new BrowserSessionPolicy((event, item, page) => {
     for (const runtime of this.byWindowId.values()) {
       for (const tab of runtime.values()) {
@@ -443,6 +451,15 @@ export class ViewerBrowserManager {
       return
     }
     await shell.openExternal(current)
+  }
+
+  async clearBrowsingData(types: readonly BrowsingDataType[]): Promise<void> {
+    await clearWebsiteData(types)
+    if (types.includes('downloads')) this.userDownloads().remove()
+    if (!types.includes('history')) return
+    for (const { win, owner } of this.pages.clearHistory()) {
+      this.emit(win, { tabId: owner.tabId, threadId: owner.threadId, type: 'update-history-flags', canGoBack: false, canGoForward: false })
+    }
   }
 
   setCaptureSurface(win: BrowserWindow, tabId: string, size: { width: number; height: number } | null): void {

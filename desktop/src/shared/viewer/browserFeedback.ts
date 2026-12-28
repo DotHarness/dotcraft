@@ -18,6 +18,20 @@ export interface BrowserFindState {
   open: boolean
 }
 
+export interface BrowserContextLabels {
+  back: string
+  forward: string
+  reload: string
+  cut: string
+  copy: string
+  paste: string
+  copyLink: string
+  newTab: string
+  external: string
+  inspect: string
+  quoteSelection?: string
+}
+
 export type BrowserSelectionKind = 'text' | 'element' | 'region'
 
 export interface BrowserSelectRequest {

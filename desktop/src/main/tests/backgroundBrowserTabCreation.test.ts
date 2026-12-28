@@ -4,7 +4,7 @@ import type { WindowIpcContext } from '../ipcBridgeContracts'
 
 const host = vi.hoisted(() => ({ create: vi.fn(), window: null as unknown }))
 vi.mock('electron', () => ({ app: {}, BrowserWindow: { fromWebContents: () => host.window }, session: {} }))
-vi.mock('../viewerBrowser', () => ({ viewerBrowserManager: { createTab: host.create }, partitionForWorkspace: vi.fn() }))
+vi.mock('../viewerBrowser', () => ({ viewerBrowserManager: { createTab: host.create } }))
 vi.mock('../browserUseManager', () => ({ browserUseManager: {} }))
 vi.mock('../browserUseManagers', () => ({ browserUseManagers: {} }))
 vi.mock('../browserFeedbackIpc', () => ({ registerBrowserFeedbackIpc: vi.fn() }))

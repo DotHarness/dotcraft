@@ -1,6 +1,6 @@
-import { app, BrowserWindow, session } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { translate } from '../shared/locales'
-import type { BrowserRestoreIntent, BrowserUseApprovalResponsePayload } from '../shared/viewer/types'
+import type { BrowserRestoreIntent, BrowserUseApprovalResponsePayload, BrowsingDataType } from '../shared/viewer/types'
 import { registerBrowserFeedbackIpc } from './browserFeedbackIpc'
 import { browserUseManager } from './browserUseManager'
 import {
@@ -14,7 +14,7 @@ import {
 import { mainLocale, type WindowIpcContext } from './ipcBridgeContracts'
 import { registerDevServersHandlers } from './devServers/devServersIpc'
 import { registerProjectActionsHandlers } from './projectActions/projectActionsIpc'
-import { partitionForWorkspace, viewerBrowserManager } from './viewerBrowser'
+import { viewerBrowserManager } from './viewerBrowser'
 import { registerViewerTerminalHandlers } from './viewerTerminalIpc'
 import { assertBrowserScope } from './browserScope'
 
@@ -137,14 +137,7 @@ export function registerViewerBrowserHandlers(context: WindowIpcContext): () => 
   handleSafe('viewer:browser:approval-response', async (_event, payload: BrowserUseApprovalResponsePayload) => {
     browserUseManager.handleApprovalResponse(payload, owner.webContents.id)
   })
-  handleSafe('viewer:browser:clear-cookies', async () => {
-    if (!workspacePath) {
-      throw new Error(translate(mainLocale(callbacks), 'ipc.noWorkspaceOpen'))
-    }
-    const partition = partitionForWorkspace(workspacePath)
-    await session.fromPartition(partition).clearStorageData({ storages: ['cookies'] })
-    return { ok: true }
-  })
+  handleSafe('viewer:browser:clear-data', (_event, types: BrowsingDataType[]) => viewerBrowserManager.clearBrowsingData(types))
 
   registerViewerTerminalHandlers({
     handleSafe,

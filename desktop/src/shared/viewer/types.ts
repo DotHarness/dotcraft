@@ -53,6 +53,11 @@ export interface FileViewerTab extends ViewerTabBase {
 
 export type BrowserRestoreIntent = 'none' | 'required'
 
+export interface BrowserLoadError {
+  url: string
+  message: string
+}
+
 export interface BrowserViewerTab extends ViewerTabBase {
   kind: 'browser'
   target: string
@@ -63,6 +68,7 @@ export interface BrowserViewerTab extends ViewerTabBase {
   canGoBack: boolean
   canGoForward: boolean
   crashed?: boolean
+  loadError?: BrowserLoadError
   blockedMessage?: string
   downloadMessage?: string
   automationActive?: boolean
@@ -274,6 +280,8 @@ export interface TerminalCreateResult {
   shell: string
   cwd: string
 }
+
+export type BrowsingDataType = 'siteData' | 'cache' | 'history' | 'downloads'
 
 export type BrowserEventType =
   | 'did-start-loading'

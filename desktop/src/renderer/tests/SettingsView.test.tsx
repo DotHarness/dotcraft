@@ -246,7 +246,7 @@ describe('SettingsView', () => {
       },
       workspace: {
         pickFolder: vi.fn(),
-        viewer: { browserUse: { clearCookies: vi.fn() } }
+        viewer: { browserUse: { clearData: vi.fn() } }
       },
       shell: { openExternal: vi.fn() },
       updates: { getState: vi.fn().mockResolvedValue({ status: 'unsupported', currentVersion: '0.0.0' }) }

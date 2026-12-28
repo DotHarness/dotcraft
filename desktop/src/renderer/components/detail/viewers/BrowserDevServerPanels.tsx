@@ -6,6 +6,7 @@ import { runDevServer } from '../../../utils/devServers'
 import { Button } from '../../ui/Button'
 import { CopyButton } from '../../ui/CopyButton'
 import { Spinner } from '../../ui/Spinner'
+import { BrowserPageState } from './BrowserPageState'
 import type { BoundServerState } from './useBrowserDevServer'
 import './browser-dev-servers.css'
 
@@ -35,7 +36,7 @@ export function BrowserServerState({ state, scope, configurationName, logsOpen, 
 
   let icon = <Server size={32} strokeWidth={1.25} aria-hidden />
   let title = ''
-  let body: string | null = null
+  let lastLine: string | undefined
   let actions = restartButton
   switch (state.kind) {
     case 'starting':
@@ -49,7 +50,7 @@ export function BrowserServerState({ state, scope, configurationName, logsOpen, 
     case 'failed':
       icon = <CircleAlert size={32} strokeWidth={1.25} aria-hidden />
       title = t('devServers.state.failed')
-      body = state.lastLine || null
+      lastLine = state.lastLine
       actions = (
         <>
           {restartButton}
@@ -66,12 +67,7 @@ export function BrowserServerState({ state, scope, configurationName, logsOpen, 
       break
   }
   return (
-    <div className="dc-browser-server-state" role="status">
-      <span className="dc-browser-server-state__icon">{icon}</span>
-      <span className="dc-browser-server-state__title">{title}</span>
-      {body ? <code className="dc-browser-server-state__body">{body}</code> : null}
-      {actions ? <span className="dc-browser-server-state__actions">{actions}</span> : null}
-    </div>
+    <BrowserPageState icon={icon} title={title} detail={lastLine} actions={actions} />
   )
 }
 

@@ -55,7 +55,7 @@ Restore outcomes are `already-live`, `snapshot-ready`, `missing`, and `owned-by-
 
 Every window may create fresh browser pages, including pages whose storage identities were allocated by the renderer. Fresh creation never consumes an existing durable snapshot. The initial primary window owns browser snapshot persistence/restoration for that application run. It is not automatically elected again or stolen by another window. Existing live ownership is respected; a subsequent application run establishes a new initial owner.
 
-Snapshots are atomically written beneath userData and bounded to 100 pages / 64 MiB. Evicting a snapshot does not close its durable tab. Website profiles retain the existing workspace partition. Local-preview sessions and exact-file grants stay attached to their owning scope, not whichever project is now foreground; project roots are never merged into a single authority. Grants are not restored from disk. Every restored URL and history entry must satisfy scheme, profile and current access rules.
+Snapshots are atomically written beneath userData and bounded to 100 pages / 64 MiB. Evicting a snapshot does not close its durable tab. Website pages use the shared persistent profile. Local-preview sessions and exact-file grants stay attached to their owning scope, not whichever project is now foreground; project roots are never merged into a single authority. Grants are not restored from disk. Every restored URL and history entry must satisfy scheme, profile and current access rules.
 
 ## 5. Page Budget
 

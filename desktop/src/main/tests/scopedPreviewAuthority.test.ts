@@ -30,7 +30,8 @@ function sessionFixture() {
     protocol: { handle: (scheme: string, handler: (request: Request) => Promise<Response>) => handlers.set(scheme, handler) },
     getUserAgent: () => 'Mozilla/5.0 Chrome/148 Safari/537.36', setUserAgent: vi.fn(),
     on: vi.fn(), setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(),
-    webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn() }
+    webRequest: { onBeforeSendHeaders: vi.fn(), onBeforeRequest: vi.fn(), onHeadersReceived: vi.fn() },
+    cookies: { on: vi.fn() }
   }
 }
 

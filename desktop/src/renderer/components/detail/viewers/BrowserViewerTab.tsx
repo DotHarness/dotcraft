@@ -7,9 +7,11 @@ import { useDetailPanelPresentation } from '../../../stores/detailPanelPresentat
 import { useTransientOverlayStore } from '../../../stores/transientOverlayStore'
 import { useUIStore } from '../../../stores/uiStore'
 import { BrowserFeedbackControls, BrowserFindBar } from './BrowserFeedbackControls'
+import { BrowserPageError } from './BrowserPageError'
 import { BrowserPageFeedback } from './BrowserPageFeedback'
 import { BrowserToolbar } from './BrowserToolbar'
 import { useBrowserFeedback } from './useBrowserFeedback'
+import { resolveAddressInput } from '../../../../shared/viewer/browserAddress'
 import { formatBrowserAddress } from '../../../utils/viewerUrlAddress'
 import { BrowserServerLogs, BrowserServerState } from './BrowserDevServerPanels'
 import { BrowserServersMenu } from './BrowserServersMenu'
@@ -59,6 +61,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
   const blockedMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.blockedMessage ?? '')
   const downloadMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.downloadMessage ?? '')
   const errorMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.errorMessage ?? '')
+  const loadError = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.loadError)
   const panelWorkspacePath = useDetailPanelStore((s) => s.currentWorkspacePath)
   const workspacePath = place?.workspacePath ?? panelWorkspacePath
   const panelProjectKey = useDetailPanelStore((s) => s.getCurrentScope()?.projectKey)
@@ -70,11 +73,13 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
   const { activeDetailTab, detailPanelVisible } = useDetailPanelPresentation()
 
   const [readyTab, setReadyTab] = useState<string | null>(null)
+  const [openAttempt, setOpenAttempt] = useState(0)
   const [logsOpen, setLogsOpen] = useState(false)
   const devServer = useBrowserDevServer({ threadId: currentThreadId, tabId, currentUrl, folder: place?.folder })
   const serverCoversPage = devServer.state.kind !== 'none'
   const bodyRef = useRef<HTMLDivElement>(null)
 
+  const pageError = crashed ? 'crashed' : loadError
   const isBlank = !currentUrl || currentUrl === 'about:blank' || currentUrl.startsWith('data:')
   const isActiveBrowserSurface = existsTab && (place ? place.visible : (
     activeMainView === 'conversation' &&
@@ -83,7 +88,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
     !blocked &&
     activeDetailTab.kind === 'viewer' &&
     activeDetailTab.id === tabId))
-  const pageVisible = isActiveBrowserSurface && !isBlank && !serverCoversPage && readyTab === tabId
+  const pageVisible = isActiveBrowserSurface && !isBlank && !pageError && !serverCoversPage && readyTab === tabId
 
   useEffect(() => {
     if (!currentThreadId || !workspacePath || !existsTab) return
@@ -113,6 +118,8 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
         loading: snapshot.loading
       })
       return window.api.workspace.viewer.browser.enableFeedback({ tabId, labels: {
+        back: t('viewer.browser.back'), forward: t('viewer.browser.forward'), reload: t('viewer.browser.reload'),
+        cut: t('conversation.selection.cut'), copy: t('conversation.selection.copy'), paste: t('conversation.selection.paste'),
         copyLink: t('viewer.browser.copyLink'), newTab: t('viewer.browser.newTab'),
         external: t('viewer.browser.openExternal'), inspect: t('viewer.browser.inspect'), quoteSelection: t('viewer.browser.annotate')
       } }).then(feedback.initialize)
@@ -120,7 +127,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
       if (!disposed) updateBrowserTab(currentThreadId, tabId, { errorMessage: String(error instanceof Error ? error.message : error) })
     })
     return () => { disposed = true }
-  }, [currentThreadId, existsTab, tabId, updateBrowserTab, workspacePath, projectKey, placeProjectKey, restore, t, feedback.initialize])
+  }, [currentThreadId, existsTab, tabId, updateBrowserTab, workspacePath, projectKey, placeProjectKey, restore, t, feedback.initialize, openAttempt])
 
   const raised = place !== undefined
   useEffect(() => raised ? raiseBrowserGuest(tabId) : undefined, [raised, tabId])
@@ -201,6 +208,11 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
     }
   }, [existsTab, pageVisible, scheduleBounds])
 
+  const reload = (): void => {
+    if (readyTab === tabId) void window.api.workspace.viewer.browser.reload({ tabId })
+    else setOpenAttempt((attempt) => attempt + 1)
+  }
+
   if (!existsTab) {
     return (
       <div style={{
@@ -225,10 +237,10 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
         canGoForward={canGoForward}
         onBack={() => window.api.workspace.viewer.browser.back({ tabId })}
         onForward={() => window.api.workspace.viewer.browser.forward({ tabId })}
-        onReload={() => window.api.workspace.viewer.browser.reload({ tabId })}
+        onReload={reload}
         onStop={() => window.api.workspace.viewer.browser.stop({ tabId })}
         onNavigate={(url) => {
-          const target = !isBlank && url.trim() === formatBrowserAddress(currentUrl) ? currentUrl : url
+          const target = !isBlank && url.trim() === formatBrowserAddress(currentUrl) ? currentUrl : resolveAddressInput(url)
           void window.api.workspace.viewer.browser.navigate({ tabId, url: target })
         }}
         onOpenExternal={() => window.api.workspace.viewer.browser.openExternal({ tabId })}
@@ -236,7 +248,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
         annotate={<BrowserPageFeedback tabId={tabId} threadId={place ? place.draftKey : currentThreadId} body={bodyRef} disabled={isBlank} run={feedback.run} />}
         controls={(
           <>
-            <BrowserFeedbackControls active={isActiveBrowserSurface} tabId={tabId} state={feedback.state} run={feedback.run} />
+            <BrowserFeedbackControls active={isActiveBrowserSurface} pageShown={pageVisible} tabId={tabId} state={feedback.state} run={feedback.run} />
             {devServer.scope ? (
               <BrowserServersMenu
                 scope={devServer.scope}
@@ -252,7 +264,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
       <BrowserFindBar active={isActiveBrowserSurface} tabId={tabId} state={feedback.state.find} run={feedback.run} />
       {feedback.state.error && <div role="alert">{feedback.state.error}</div>}
 
-      {(blockedMessage || downloadMessage || crashed || errorMessage) && (
+      {!pageError && (blockedMessage || downloadMessage || errorMessage) && (
         <div
           role="status"
           style={{
@@ -263,25 +275,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
             backgroundColor: 'var(--warning-bg)'
           }}
         >
-          {crashed && (
-            <span>
-              {t('viewer.browser.crashed')}
-              {' '}
-              <button
-                type="button"
-                onClick={() => window.api.workspace.viewer.browser.reload({ tabId })}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--accent)',
-                  padding: 0
-                }}
-              >
-                {t('viewer.browser.reloadTab')}
-              </button>
-            </span>
-          )}
-          {!crashed && (blockedMessage || downloadMessage || errorMessage)}
+          {blockedMessage || downloadMessage || errorMessage}
         </div>
       )}
 
@@ -294,7 +288,8 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
           background: 'var(--bg-primary)'
         }}
       >
-        {isBlank && (
+        {pageError && !serverCoversPage && <BrowserPageError error={pageError} onReload={reload} />}
+        {isBlank && !pageError && (
           <div style={{
             position: 'absolute',
             inset: 0,

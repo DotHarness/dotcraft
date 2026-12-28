@@ -34,7 +34,7 @@ export function ServerPreviewCard({ previewKey, threadId, server, turnRunning }:
   const tab = scope.threadId === threadId
     ? tabs.find((entry) => entry.kind === 'browser' && matchesPreviewUrl(entry.currentUrl, url))
     : undefined
-  const page = tab?.kind === 'browser' && !tab.errorMessage && !tab.crashed && !tab.suspended ? tab : undefined
+  const page = tab?.kind === 'browser' && !tab.errorMessage && !tab.loadError && !tab.crashed && !tab.suspended ? tab : undefined
   const showPicture = !!snapshot || (page !== undefined && !stopped)
   const due = !snapshot || (!snapshot.final && !turnRunning)
   const pageId = due && onConversation && page !== undefined && !page.loading && (!serverId || live?.status === 'running') ? page.id : undefined

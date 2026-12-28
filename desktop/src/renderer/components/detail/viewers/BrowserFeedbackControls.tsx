@@ -6,6 +6,7 @@ import { useT } from '../../../contexts/LocaleContext'
 import { useLayerPresence } from '../../../contexts/LayerContext'
 import { IconButton } from '../../ui/IconButton'
 import { MoreActionsButton } from '../../ui/MoreActionsButton'
+import { addToast } from '../../../stores/toastStore'
 import { useUIStore } from '../../../stores/uiStore'
 import { useBrowserPopup } from './useBrowserPopup'
 
@@ -16,9 +17,10 @@ export interface BrowserControlsState {
   error: string
 }
 
-export function BrowserFeedbackControls({ tabId, state, run, active = true }: {
+export function BrowserFeedbackControls({ tabId, state, run, pageShown, active = true }: {
   tabId: string
   active?: boolean
+  pageShown: boolean
   state: BrowserControlsState
   run: (operation: () => Promise<unknown>) => void
 }): JSX.Element {
@@ -42,6 +44,19 @@ export function BrowserFeedbackControls({ tabId, state, run, active = true }: {
             setPopup(null)
             run(() => api.find({ tabId, query: state.find.query }))
           }}>{t('viewer.browser.find')}</button>
+          <button type="button" role="menuitem" className="dc-browser-controls__item" disabled={!pageShown} onClick={() => {
+            setPopup(null)
+            more.current?.focus()
+            run(async () => {
+              await api.copyScreenshot({ tabId })
+              addToast(t('toast.copied'), 'success', 2000)
+            })
+          }}>{t('viewer.browser.copyScreenshot')}</button>
+          <button type="button" role="menuitem" className="dc-browser-controls__item" disabled={!pageShown} onClick={() => {
+            setPopup(null)
+            more.current?.focus()
+            run(() => api.print({ tabId }))
+          }}>{t('viewer.browser.print')}</button>
           <div role="separator" className="dc-browser-controls__separator" />
           <div role="group" aria-label={t('viewer.browser.zoom')} className="dc-browser-controls__zoom">
             <span>{t('viewer.browser.zoom')}</span>

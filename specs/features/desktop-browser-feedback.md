@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.16.2 |
+| Version | 0.26.1 |
 | Status | Living |
-| Date | 2026-12-06 |
+| Date | 2026-12-29 |
 | Parent Specs | [In-app browser](desktop-inapp-browser.md) |
 
 ## Purpose and scope
@@ -58,7 +58,7 @@ The options menu's Downloads action opens download history, which supports searc
 
 Find exposes query, current match, total matches, next/previous, and close. Results belong to the initiating tab and query. Ctrl/Cmd+F, Enter/Shift+Enter, and Escape work while the page has focus. Find floats over the page and never resizes it.
 
-Zoom belongs to the page and supports increase, decrease, and reset to 100%. The options menu groups Find in page; zoom; Downloads and Inspect; and Browser settings. Zoom actions keep the menu open, and keyboard dismissal restores focus to the trigger. Page context actions copy a link, open it in a new browser tab or externally, and inspect the element. Inspect targets the embedded page, not the application.
+Zoom belongs to the page and supports increase, decrease, and reset to 100%. The options menu groups Find in page, Copy screenshot and Print; zoom; Downloads and Inspect; and Browser settings. Zoom actions keep the menu open, and keyboard dismissal restores focus to the trigger. Copy screenshot puts an image of the visible part of the page on the clipboard, and Print opens the system print dialog. Both are unavailable while no page is showing. Page context actions copy a link, open it in a new browser tab or externally, and inspect the element. Selected text can be copied, and an editable field offers Cut, Copy and Paste. Away from links, selected text, media and form fields, they start with Back, Forward and Reload. Inspect targets the embedded page, not the application.
 
 ### Page references
 

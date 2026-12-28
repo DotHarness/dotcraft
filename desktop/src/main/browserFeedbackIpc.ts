@@ -1,15 +1,16 @@
 import { BrowserWindow, dialog, type WebContents } from 'electron'
 import type { WindowIpcMain } from './windowIpc'
 import type { ViewerBrowserManager } from './viewerBrowser'
-import { BrowserPageControls, type BrowserContextLabels } from './browserPageControls'
+import { BrowserPageControls } from './browserPageControls'
 import { capturePageReference } from './browserPageSelection'
-import type { BrowserFeedbackEvent, BrowserSelectRequest } from '../shared/viewer/browserFeedback'
+import type { BrowserContextLabels, BrowserFeedbackEvent, BrowserSelectRequest } from '../shared/viewer/browserFeedback'
 
 export const BROWSER_FEEDBACK_CHANNELS = [
   'viewer:browser:feedback-enable', 'viewer:browser:downloads', 'viewer:browser:download-cancel',
   'viewer:browser:download-remove', 'viewer:browser:download-location', 'viewer:browser:download-location-change',
   'viewer:browser:download-open', 'viewer:browser:find', 'viewer:browser:find-close',
-  'viewer:browser:zoom', 'viewer:browser:select', 'viewer:browser:selection-cancel', 'viewer:browser:inspect'
+  'viewer:browser:zoom', 'viewer:browser:select', 'viewer:browser:selection-cancel', 'viewer:browser:inspect',
+  'viewer:browser:screenshot', 'viewer:browser:print'
 ] as const
 
 export function registerBrowserFeedbackIpc(manager: ViewerBrowserManager, ipc: WindowIpcMain): void {
@@ -71,6 +72,8 @@ export function registerBrowserFeedbackIpc(manager: ViewerBrowserManager, ipc: W
   })
   ipc.handle('viewer:browser:zoom', (event, params: { tabId: string; action: 'in' | 'out' | 'reset' }) =>
     control(event.sender, params.tabId).zoom(params.action))
+  ipc.handle('viewer:browser:screenshot', (event, params: { tabId: string }) => control(event.sender, params.tabId).copyScreenshot())
+  ipc.handle('viewer:browser:print', (event, params: { tabId: string }) => control(event.sender, params.tabId).print())
   ipc.handle('viewer:browser:select', async (event, params: BrowserSelectRequest) => {
     const origin = target(event.sender, params.tabId)
     const reference = await capturePageReference(origin.page, { tabId: origin.tabId, threadId: origin.threadId }, params.kind, params.accent)

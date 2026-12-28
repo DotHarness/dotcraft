@@ -27,7 +27,7 @@ import type { ReadSpreadsheetParams, ReadSpreadsheetResult } from '../shared/vie
 import type { ReadPresentationParams, ReadPresentationResult } from '../shared/viewer/presentation'
 import type { PastedTextContext } from '../shared/composerContext'
 import type { ChatsFolderInfo } from '../shared/chatFolders'
-import type { BrowserDownloadRecord, BrowserFeedbackEvent, BrowserFindState, BrowserPageReference, BrowserSelectRequest } from '../shared/viewer/browserFeedback'
+import type { BrowserContextLabels, BrowserDownloadRecord, BrowserFeedbackEvent, BrowserFindState, BrowserPageReference, BrowserSelectRequest } from '../shared/viewer/browserFeedback'
 import { contextBridge, ipcRenderer, shell, webFrame, webUtils } from 'electron'
 import { desktopPet } from './desktopPet'
 import { desktopToolConfirmPreload } from './desktopToolConfirm'
@@ -136,6 +136,7 @@ import type {
   BrowserUseClosePayload,
   BrowserUseOpenPayload,
   BrowserEventPayload,
+  BrowsingDataType,
   TerminalDataEventPayload,
   TerminalExitEventPayload,
   ClassifyResult,
@@ -1302,10 +1303,12 @@ const api = {
             return () => ipcRenderer.removeListener('viewer:browser:host-event', listener)
           }
         } satisfies BrowserHostApi,
-        enableFeedback(params: { tabId: string; labels: { copyLink: string; newTab: string; external: string; inspect: string; quoteSelection?: string } }): Promise<{ find: BrowserFindState; zoomPercent: number }> {
+        enableFeedback(params: { tabId: string; labels: BrowserContextLabels }): Promise<{ find: BrowserFindState; zoomPercent: number }> {
           return ipcRenderer.invoke('viewer:browser:feedback-enable', params)
         },
         inspect(params: { tabId: string }): Promise<void> { return ipcRenderer.invoke('viewer:browser:inspect', params) },
+        copyScreenshot(params: { tabId: string }): Promise<void> { return ipcRenderer.invoke('viewer:browser:screenshot', params) },
+        print(params: { tabId: string }): Promise<void> { return ipcRenderer.invoke('viewer:browser:print', params) },
         downloads(): Promise<BrowserDownloadRecord[]> { return ipcRenderer.invoke('viewer:browser:downloads') },
         removeDownload(params: { id?: string }): Promise<void> { return ipcRenderer.invoke('viewer:browser:download-remove', params) },
         downloadLocation(): Promise<string> { return ipcRenderer.invoke('viewer:browser:download-location') },
@@ -1408,8 +1411,8 @@ const api = {
           }): Promise<void> {
             return ipcRenderer.invoke('viewer:browser:approval-response', params)
           },
-          clearCookies(): Promise<{ ok: boolean }> {
-            return ipcRenderer.invoke('viewer:browser:clear-cookies')
+          clearData(types: BrowsingDataType[]): Promise<void> {
+            return ipcRenderer.invoke('viewer:browser:clear-data', types)
           }
         },
           terminal: {

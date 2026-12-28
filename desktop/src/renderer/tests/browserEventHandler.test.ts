@@ -186,19 +186,19 @@ describe('handleBrowserEvent', () => {
     expect(createBrowser).not.toHaveBeenCalled()
   })
 
-  it('clears browser load errorMessage on subsequent load start or navigation', () => {
+  it('clears the load error on subsequent load start or navigation', () => {
     openBrowserTab(THREAD_A, 'tab-err', 'http://localhost:5173/')
 
-    handle({ type: 'did-fail-load', tabId: 'tab-err', message: 'ERR_CONNECTION_REFUSED' })
-    expect(store().getThreadState(THREAD_A).tabs[0]?.errorMessage).toBe('ERR_CONNECTION_REFUSED')
+    handle({ type: 'did-fail-load', tabId: 'tab-err', validatedURL: 'http://localhost:5173/', message: 'ERR_CONNECTION_REFUSED' })
+    expect(store().getThreadState(THREAD_A).tabs[0]).toMatchObject({ loadError: { url: 'http://localhost:5173/', message: 'ERR_CONNECTION_REFUSED' } })
 
     handle({ type: 'did-start-loading', tabId: 'tab-err' })
-    expect(store().getThreadState(THREAD_A).tabs[0]?.errorMessage).toBeUndefined()
+    expect(store().getThreadState(THREAD_A).tabs[0]).toMatchObject({ loadError: undefined })
 
     handle({ type: 'did-fail-load', tabId: 'tab-err', message: 'ERR_FAILED' })
-    expect(store().getThreadState(THREAD_A).tabs[0]?.errorMessage).toBe('ERR_FAILED')
+    expect(store().getThreadState(THREAD_A).tabs[0]).toMatchObject({ loadError: { message: 'ERR_FAILED' } })
 
     handle({ type: 'did-navigate', tabId: 'tab-err', url: 'http://localhost:5173/ready' })
-    expect(store().getThreadState(THREAD_A).tabs[0]?.errorMessage).toBeUndefined()
+    expect(store().getThreadState(THREAD_A).tabs[0]).toMatchObject({ loadError: undefined })
   })
 })
