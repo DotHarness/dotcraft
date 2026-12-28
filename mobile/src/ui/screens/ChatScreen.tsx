@@ -12,7 +12,7 @@ import { chatKey, computerStatus, isReachable, projectById, stateOf, type Comput
 import { shallowEqual } from '../../core/selection'
 import { workspaceFile } from '../../core/links'
 import { controlsOf, offersPlanMode, type ChatControls } from '../../core/threadConfig'
-import { createChangesProjector } from '../../core/turnChanges'
+import { createChangesProjector, responseChanges } from '../../core/turnChanges'
 import { useI18n } from '../../i18n'
 import { TasksPill, TasksSheet } from '../chat/BackgroundTasks'
 import { ChangesPill, ChangesSheet } from '../chat/Changes'
@@ -69,7 +69,7 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   const [dismissedPlan, setDismissedPlan] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
-  const [changesTurn, setChangesTurn] = useState<string | null>(null)
+  const [changesTurns, openChanges] = useState<string[] | null>(null)
   const [openPath, setOpenPath] = useState<string | null>(null)
   const [tasksOpen, setTasksOpen] = useState(false)
   const [dockHeight, setDockHeight] = useState(0)
@@ -132,12 +132,18 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   const selectChanges = useCallback(
     (computer: ComputerState) => {
       const detail = computer.details[key]
-      return detail && changesTurn ? changesProjector.project(detail.history, changesTurn, detail.effectiveWorkspacePath) : null
+      if (!detail || !changesTurns) return null
+      const turns = changesTurns.flatMap((id) => changesProjector.project(detail.history, id, detail.effectiveWorkspacePath) ?? [])
+      return responseChanges(turns, detail.effectiveWorkspacePath)
     },
-    [key, changesTurn, changesProjector],
+    [key, changesTurns, changesProjector],
   )
   const changes = useComputerSelector(selectChanges)
-  const openChanges = useCallback((turnId: string) => setChangesTurn(turnId), [])
+  const loadChanges = useCallback(() => session.loadChangeDetails(key, changesTurns ?? []), [changesTurns, key, session])
+  const changesUnavailable = status === 'offline' ? t('status.offline')
+    : status === 'access-off' ? t('status.accessOff')
+    : status === 'connecting' || state.phase === 'connecting' || state.phase === 'starting' ? t('status.connecting')
+    : !live || state.phase !== 'ready' ? t('project.notRunning') : null
   const readFile = useCallback((path: string) => session.readFile(projectId, path), [projectId, session])
   const reading = ready && models?.fileSystem === true
   const imageReader = useMemo(
@@ -251,7 +257,7 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
                     style={styles.pillScroll}
                     contentContainerStyle={[styles.pills, styles.pillRow]}
                   >
-                    {runningChanges ? <ChangesPill changes={runningChanges} onPress={() => openChanges(runningChanges.turnId)} /> : null}
+                    {runningChanges ? <ChangesPill changes={runningChanges} onPress={() => openChanges(runningChanges.turnIds)} /> : null}
                     {tasks.running.length > 0 ? <TasksPill count={tasks.running.length} onPress={onTasks} /> : null}
                   </ScrollView>
                 ) : null
@@ -315,8 +321,9 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
       {changes ? (
         <ChangesSheet
           changes={changes}
-          visible
-          onClose={() => setChangesTurn(null)}
+          loadDetails={loadChanges}
+          unavailable={changesUnavailable}
+          onClose={() => openChanges(null)}
           onOpenFile={openFile ? (path) => openFile(workspaceFile(path, workspacePath)) : null}
         />
       ) : null}

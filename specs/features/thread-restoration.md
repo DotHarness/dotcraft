@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.12.0 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-11-14 |
+| **Date** | 2026-12-28 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Thread History Loading](thread-history-loading.md), [Thread Read State](thread-read-state.md), [Desktop Client](../clients/desktop-client.md), [Mobile](../clients/mobile.md), [Protocol Contract Generation](../sdk/protocol-contract-generation.md) |
 
@@ -139,14 +139,14 @@ A revised plan becomes actionable after its own successful planning Turn complet
 ### 6.1 Open or cold-reopen a conversation
 
 1. Reuse a warm attached view when available.
-2. Otherwise stage incoming notifications/requests and show a cached or parallel read-only preview.
+2. Otherwise stage incoming notifications/requests and keep cached content visible. Use the resume response for the initial page, not a parallel history read. Read-only previews remain available for archived threads and when resume fails.
 3. Resume with the five-Turn summary opening page.
 4. Apply the response at the ordered transport/IPC response boundary, reconcile staged requests, then release subsequent events.
 5. Expose the current interaction and continue loading visible history on demand.
 
 Drafts retain their existing loading behavior. Action readiness follows the applied current state, not RPC Promise settlement or completion of all history reads. A selected view's header, transcript, runtime, and interaction requests belong to the same thread; navigation never presents the previous thread's content under the new identity.
 
-A read-only preview only fills an unchanged, empty view. Resume merges matching Turn/Item identities and retains hydrated payloads. History replacement and reconnect invalidate existing cursors. Late results are scoped to their thread, workspace, and connection lifetime.
+A read-only preview only fills an unchanged, empty view. After a failed resume, Desktop shows the error alongside available history and preserves its paging cursor. Sending, answering interactions, and undoing or reapplying file changes require a successful resume, not just reselecting the thread or refreshing its header. Resume merges matching Turn/Item identities and retains hydrated payloads. History replacement and reconnect invalidate existing cursors. Late results are scoped to their thread, workspace, and connection lifetime.
 
 ### 6.2 Warm and background observations
 

@@ -1,4 +1,33 @@
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
+import { isDeferredFileChange } from '../utils/unifiedDiff'
+
+export function retainFileChangeDetails(
+  turn: ConversationTurn,
+  previous: ConversationTurn,
+  originals?: ReadonlyMap<string, ConversationItem>
+): ConversationTurn {
+  const deferred = new Set<string>()
+  for (const item of turn.items) {
+    if (item.type === 'toolResult' && item.toolCallId && isDeferredFileChange(item.structuredResult)) {
+      deferred.add(item.toolCallId)
+    }
+  }
+  if (!deferred.size) return turn
+  const byId = originals ?? new Map(previous.items.map(item => [item.id, item]))
+  const items = turn.items.map(item => {
+    if (!item.toolCallId || !deferred.has(item.toolCallId)) return item
+    const old = byId.get(item.id)
+    if (old?.type !== item.type || old.toolCallId !== item.toolCallId) return item
+    if (item.type === 'toolCall' && old.arguments) {
+      return { ...item, arguments: old.arguments, structuredResult: old.structuredResult }
+    }
+    if (item.type === 'toolResult' && old.structuredResult && !isDeferredFileChange(old.structuredResult)) {
+      return { ...item, structuredResult: old.structuredResult }
+    }
+    return item
+  })
+  return { ...turn, items }
+}
 
 function mergeItem(incoming: ConversationItem, existing: ConversationItem | undefined): ConversationItem {
   if (!existing) return incoming
@@ -60,7 +89,7 @@ export function mergeRestoredTurns(
     const previous = byId.get(turn.id)
     if (!previous || previous.threadId !== turn.threadId) return turn
     const oldItems = new Map(previous.items.map(item => [item.id, item]))
-    const items = turn.items.map(item => mergeItem(item, oldItems.get(item.id)))
+    const items = retainFileChangeDetails(turn, previous, oldItems).items.map(item => mergeItem(item, oldItems.get(item.id)))
     let detailOrigin = turn.detailOrigin
     if (turn.summary && turn.summary.itemCount >= previous.items.length) {
       const known = new Set(items.map(item => item.id))

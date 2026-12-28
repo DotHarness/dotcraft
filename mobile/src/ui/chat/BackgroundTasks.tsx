@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import type { BackgroundTask } from '../../core/backgroundTasks'
+import { taskElapsed, type BackgroundTask } from '../../core/backgroundTasks'
 import { compactCount } from '../../core/contextUsage'
 import { useI18n, type I18n } from '../../i18n'
 import type { MessageId } from '../../i18n/messages/en'
@@ -49,12 +49,6 @@ export function TasksPill({ count, onPress }: { count: number; onPress: () => vo
   )
 }
 
-function elapsed(task: BackgroundTask, now: number): number | null {
-  const start = Date.parse(task.startedAt ?? '')
-  const end = task.status === 'running' ? now : Date.parse(task.endedAt ?? '')
-  return Number.isFinite(start) && Number.isFinite(end) ? end - start : null
-}
-
 function TaskDetail({ task }: { task: BackgroundTask }) {
   const { t } = useI18n()
   const { colors } = useTheme()
@@ -88,7 +82,7 @@ function TaskCard({ task, onStop }: { task: BackgroundTask; onStop: (task: Backg
   const [failed, setFailed] = useState(false)
   const running = task.status === 'running'
   const now = useNow(running)
-  const span = elapsed(task, now)
+  const span = taskElapsed(task, now)
   const time = span !== null ? duration(span, { live: running }) : null
   const kind = task.kind === 'custom' ? task.displayName : t(KIND_LABEL[task.kind])
   const meta = [

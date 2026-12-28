@@ -75,7 +75,7 @@ function clientIdOf(item: HistoryItem): string | undefined {
   return item.type === 'userMessage' ? (item.payload.clientUserMessageId as string | undefined) : undefined
 }
 
-function itemFromWire(item: SessionItem): HistoryItem {
+export function itemFromWire(item: SessionItem): HistoryItem {
   return {
     id: item.id,
     turnId: item.turnId,
@@ -103,6 +103,44 @@ function turnFromWire(turn: SessionTurn): HistoryTurn {
 function pageItem(item: SessionItem): HistoryItem {
   const entry = itemFromWire(item)
   return entry
+}
+
+function fileChange(item: HistoryItem) {
+  if (item.type !== 'toolResult') return null
+  const content = item.payload.structuredContent as { kind?: string; diffDeferred?: boolean } | undefined
+  return content?.kind === 'fileChange' ? content : null
+}
+
+export function deferredChangeCallId(item: HistoryItem): string | null {
+  return fileChange(item)?.diffDeferred && typeof item.payload.callId === 'string' ? item.payload.callId : null
+}
+
+function hasArguments(item: HistoryItem): boolean {
+  const args = item.payload.arguments
+  return typeof args === 'string' ? args.length > 0 : Object.keys(args ?? {}).length > 0
+}
+
+export function withChangeDetails(history: ChatHistory, loaded?: readonly HistoryItem[]): ChatHistory {
+  if (!loaded?.length) return history
+  const callKey = (item: HistoryItem) => JSON.stringify([item.turnId, item.payload.callId])
+  const itemKey = (item: HistoryItem) => JSON.stringify([item.turnId, item.id, item.payload.callId])
+  const edits = new Set(history.items.filter(fileChange).map(callKey))
+  if (!edits.size) return history
+
+  const details = new Map<string, HistoryItem>()
+  for (const item of loaded) {
+    if (item.type === 'toolCall') {
+      if (edits.has(callKey(item)) && hasArguments(item)) details.set(itemKey(item), item)
+    } else {
+      const change = fileChange(item)
+      if (change && !change.diffDeferred) details.set(itemKey(item), item)
+    }
+  }
+  const items = history.items.map((item) => {
+    if (item.type === 'toolCall' ? hasArguments(item) : !deferredChangeCallId(item)) return item
+    return details.get(itemKey(item)) ?? item
+  })
+  return { ...history, items }
 }
 
 /** The newest page of whole Turns, oldest first. */

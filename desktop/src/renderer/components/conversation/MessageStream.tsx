@@ -65,13 +65,14 @@ function getStoreConversationVisualizations(): VisualizationEntry[] {
 }
 
 interface MessageStreamProps {
+  readOnly?: boolean
   sendScrollRequest?: ComposerSendScrollRequest | null
   viewportKey?: string
   captureTurnSettings?: () => Promise<TurnModelSettings>
   persistentWorking?: boolean
 }
 
-export function MessageStream({ sendScrollRequest = null, viewportKey, captureTurnSettings, persistentWorking = false }: MessageStreamProps): JSX.Element {
+export function MessageStream(props: MessageStreamProps): JSX.Element {
   const threadId = useThreadStore(s => s.activeThreadId)
   const workspacePath = useConversationStore(s => s.workspacePath)
   const connectionEpoch = useConnectionStore(s => s.connectionEpoch)
@@ -80,14 +81,14 @@ export function MessageStream({ sendScrollRequest = null, viewportKey, captureTu
     <ImageReadScopeContext.Provider value={scope}>
     <ConversationImagesContext.Provider value={getStoreConversationImages}>
       <ConversationVisualizationsContext.Provider value={getStoreConversationVisualizations}>
-        <MessageStreamContent viewportKey={viewportKey} sendScrollRequest={sendScrollRequest} captureTurnSettings={captureTurnSettings} persistentWorking={persistentWorking} />
+        <MessageStreamContent {...props} />
       </ConversationVisualizationsContext.Provider>
     </ConversationImagesContext.Provider>
     </ImageReadScopeContext.Provider>
   )
 }
 
-function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTurnSettings, persistentWorking = false }: MessageStreamProps): JSX.Element {
+function MessageStreamContent({ readOnly = false, sendScrollRequest = null, viewportKey, captureTurnSettings, persistentWorking = false }: MessageStreamProps): JSX.Element {
   const turns = useConversationStore((s) => s.turns)
   const turnStatus = useConversationStore((s) => s.turnStatus)
   const activeTurnId = useConversationStore((s) => s.activeTurnId)
@@ -264,6 +265,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
           systemLabel={turn === lastVisibleTurn ? systemLabel : null}
           isFirstTurn={turn === firstVisibleTurn && threadStartLoaded}
           threadOrigin={threadOrigin}
+          readOnly={readOnly}
           isIdle={turnStatus === 'idle'}
           editing={editing}
           onStartEdit={(item) => startEdit(turn, item)}
@@ -280,6 +282,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     editing,
     firstVisibleTurn,
     lastVisibleTurn,
+    readOnly,
     startEdit,
     streamingMessage,
     streamingReasoning,
@@ -317,6 +320,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
         <ConversationColumn ref={columnRef} className="dc-conversation-column-stack">
           {chat ? (
             <ChatTranscript
+              readOnly={readOnly}
               turns={turns}
               channelMessages={channelMessages}
               hiddenTurnIds={hiddenTurnIds}
@@ -362,7 +366,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
 
           {streamRetry && <StreamRetryNotice status={streamRetry} />}
 
-          {activeThreadId && <FeedbackSurvey key={activeThreadId} threadId={activeThreadId} scrollContainerRef={scrollRef} />}
+          {!readOnly && activeThreadId && <FeedbackSurvey key={activeThreadId} threadId={activeThreadId} scrollContainerRef={scrollRef} />}
 
           <div
             className="dc-conversation-bottom-clearance"
@@ -415,6 +419,7 @@ interface TurnBlockProps {
   systemLabel: string | null
   isFirstTurn: boolean
   threadOrigin: { refId: string; label?: string } | null
+  readOnly: boolean
   isIdle: boolean
   editing: InlineEditState | null
   onStartEdit: (item: ConversationItem) => void
@@ -437,6 +442,7 @@ const TurnBlock = memo(function TurnBlock({
   systemLabel,
   isFirstTurn,
   threadOrigin,
+  readOnly,
   isIdle,
   editing,
   onStartEdit,
@@ -447,7 +453,7 @@ const TurnBlock = memo(function TurnBlock({
   const userItems = turn.items.filter(
     (i: ConversationItem) => isVisibleUserMessage(i)
   )
-  const canEditUserMessage = isLastTurn && !isActiveTurn && userItems.length > 0
+  const canEditUserMessage = !readOnly && isLastTurn && !isActiveTurn && userItems.length > 0
   const handoff = getTurnContextHandoff(turn)
   const sender = useAgentSender(turn)
 
@@ -490,6 +496,8 @@ const TurnBlock = memo(function TurnBlock({
       })}
 
       {!absorbed && <AgentResponseBlock
+        readOnly={readOnly}
+        shellRuntimeScope={readOnly ? 'none' : 'conversation'}
         turn={turn}
         leadingTurns={leadingTurns}
         streamingMessage={streamingMessage}
@@ -518,6 +526,7 @@ function areTurnBlockPropsEqual(previous: TurnBlockProps, next: TurnBlockProps):
     previous.systemLabel === next.systemLabel &&
     previous.isFirstTurn === next.isFirstTurn &&
     previous.threadOrigin === next.threadOrigin &&
+    previous.readOnly === next.readOnly &&
     previous.isIdle === next.isIdle &&
     previous.editing === next.editing
 }

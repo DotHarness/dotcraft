@@ -7,6 +7,7 @@ import { ActionTooltip } from '../../ui/ActionTooltip'
 import { CopyButton } from '../../ui/CopyButton'
 import { DisclosureChevron } from '../../ui/DisclosureChevron'
 import { IconButton } from '../../ui/IconButton'
+import { DeferredFileDiff } from '../../conversation/DeferredFileDiff'
 import { DiffViewer } from '../DiffViewer'
 import { ChangePath } from './ChangePath'
 import styles from './FileDiffSection.module.css'
@@ -120,7 +121,9 @@ export function FileDiffSection({
         <div style={{ background: 'var(--bg-primary)' }}>
           {row.truncated || note
             ? <p className={styles.truncatedNote}>{row.truncated ? t('changes.truncated') : note}</p>
-            : <DiffViewer diff={file} workspacePath={workspacePath} mode={mode} wordWrap={wordWrap} />}
+            : file.deferred
+              ? <DeferredFileDiff target={file.deferred} />
+              : <DiffViewer diff={file} workspacePath={workspacePath} mode={mode} wordWrap={wordWrap} />}
         </div>
       )}
     </section>

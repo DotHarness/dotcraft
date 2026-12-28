@@ -35,7 +35,7 @@ import {
   isSameThreadObservationTarget,
   type ThreadObservationTarget
 } from '../utils/threadObservationScope'
-import { wireTurnToConversationTurn, type ConversationTurn, type ThreadMode } from '../types/conversation'
+import { wireTurnToConversationTurn, type ThreadMode } from '../types/conversation'
 import type { Thread } from '../types/thread'
 import { addToast } from '../stores/toastStore'
 
@@ -281,7 +281,6 @@ export function useThreadRestoration(
     const isCurrent = (): boolean => selected.current === selection
       && useThreadStore.getState().activeThreadId === threadId
       && isSameThreadObservationTarget(target, targetFor(threadId))
-    let authoritative = false
     const fallbackStartupRestore = (removeMissing = false): void => {
       clearStartupRestoredThread(threadId)
       finishThreadRestoration(gate, true)
@@ -301,36 +300,32 @@ export function useThreadRestoration(
     const previewStore = getThreadConversation(threadId)!
     const previewTurns = previewStore.getState().turns
     const isDirect = matchesDirectOpen(threadId, target.workspaceKey, target.connectionKey, target.connectionId)
-    const shouldPreview = summary?.status === 'archived'
-      || (previewTurns.length === 0 && summary?.runtime == null)
-    const preview = shouldPreview ? readThreadHistoryHead(
+    const readPreview = () => readThreadHistoryHead(
       (method, params) => window.api.appServer.sendConnectionRequest(target.connectionKey, method, params, undefined,
         { connectionId: target.connectionId }), threadId,
       undefined, undefined, isCurrent
-    ) : null
-    let appliedPreview: { wireTurnsSignature: string; appliedTurns: ConversationTurn[] } | undefined
-    const showPreview = (result: Awaited<ReturnType<typeof readThreadHistoryHead>>): void => {
-      if (!isCurrent() || authoritative || previewTurns.length !== 0
-        || getThreadConversation(threadId) !== previewStore
-        || previewStore.getState().turns !== previewTurns) return
-      if (isStartupRestoredThread(threadId)
-        && (result.thread.status === 'archived' || isHiddenThread(result.thread) || isSubAgentThread(result.thread))) {
-        return
+    )
+    const canPreview = (): boolean => isCurrent() && previewTurns.length === 0
+      && getThreadConversation(threadId) === previewStore
+      && previewStore.getState().turns === previewTurns
+    const markReady = (): void => {
+      selection.ready = true
+      if (useThreadStore.getState().activeThreadLoadError?.threadId === threadId) {
+        useThreadStore.setState({ activeThreadLoadError: null })
       }
+    }
+    const showPreview = (result: Awaited<ReturnType<typeof readPreview>>): void => {
+      if (!canPreview()) return
       useThreadStore.getState().setActiveThread(result.thread)
       previewStore.getState().setTurns(
         result.thread.turns.map(turn => wireTurnToConversationTurn(turn as unknown as Record<string, unknown>))
       )
-      appliedPreview = {
-        wireTurnsSignature: JSON.stringify(result.thread.turns),
-        appliedTurns: previewStore.getState().turns
-      }
+      applyThreadHistoryHead(threadId, result.thread.turns, result.turnCursor)
     }
-    const applyArchivedPreview = (result: Awaited<ReturnType<typeof readThreadHistoryHead>>): void => {
+    const applyArchivedPreview = (result: Awaited<ReturnType<typeof readPreview>>): void => {
       if (!isCurrent()) return
       showPreview(result)
-      applyThreadHistoryHead(threadId, result.thread.turns, result.turnCursor)
-      selection.ready = true
+      markReady()
       finishThreadRestoration(gate)
     }
 
@@ -350,7 +345,7 @@ export function useThreadRestoration(
         fallbackStartupRestore(missing)
         return
       }
-      if (directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
+      if (missing && directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
       finishThreadRestoration(gate, true)
       useUIStore.getState().cancelPendingWelcomeTurnForThread(threadId)
       if (missing) {
@@ -365,10 +360,9 @@ export function useThreadRestoration(
       }
     }
     if (summary?.status === 'archived') {
-      void preview!.then(applyArchivedPreview, fail)
+      void readPreview().then(applyArchivedPreview, fail)
       return
     }
-    if (preview) void preview.then(showPreview, () => {})
     void window.api.appServer.sendConnectionRequest(target.connectionKey, 'thread/resume', {
       threadId, initialTurnsPage: THREAD_OPENING_PAGE
     }, undefined, {
@@ -383,7 +377,6 @@ export function useThreadRestoration(
           }
           return
         }
-        authoritative = true
         if (directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
         const restoredThread = result.thread as unknown as Thread
         if (isStartupRestoredThread(threadId)) {
@@ -394,8 +387,8 @@ export function useThreadRestoration(
           clearStartupRestoredThread(threadId)
         }
         applyThreadRestorationBoundary(gate, () => {
-          applyThreadRestoration(result, { reusedPreview: appliedPreview })
-          selection.ready = true
+          applyThreadRestoration(result)
+          markReady()
         })
         finishThreadRestoration(gate)
         activateParkedInteractiveRequests(threadId)
@@ -403,17 +396,18 @@ export function useThreadRestoration(
         startWelcome()
       }
     }).catch(error => {
-      if (preview && !isStartupRestoredThread(threadId) && readAppServerErrorFields(error).rpcCode !== -32010) {
-        void preview.then(result => {
-          if (result.thread.status === 'archived') {
-            applyArchivedPreview(result)
-            return
-          }
-          fail(error)
-        }, () => fail(error))
+      if (!canPreview() || isStartupRestoredThread(threadId) || readAppServerErrorFields(error).rpcCode === -32010) {
+        fail(error)
         return
       }
-      fail(error)
+      void readPreview().then(result => {
+        if (result.thread.status === 'archived') {
+          applyArchivedPreview(result)
+          return
+        }
+        showPreview(result)
+        fail(error)
+      }, () => fail(error))
     })
   }, [activeThreadId, targetKey, status, connectionId, targetFor, release, warm, matchesDirectOpen, directOpenRef])
 

@@ -30,6 +30,7 @@ import { UserMessageBlock } from './UserMessageBlock'
 import styles from './ChatTranscript.module.css'
 
 interface ChatTranscriptProps {
+  readOnly?: boolean
   turns: readonly ConversationTurn[]
   channelMessages: readonly OwnedChannelMessage[]
   hiddenTurnIds: ReadonlySet<string>
@@ -42,6 +43,7 @@ interface ChatTranscriptProps {
 }
 
 export function ChatTranscript({
+  readOnly = false,
   turns,
   channelMessages,
   hiddenTurnIds,
@@ -83,7 +85,7 @@ export function ChatTranscript({
     return (
       <>
         {shown}
-        {threadId && requests.length > 0 ? <RelayCards threadId={threadId} requests={requests} afterKey={key ?? entries.at(-1)?.key ?? null} /> : null}
+        {!readOnly && threadId && requests.length > 0 ? <RelayCards threadId={threadId} requests={requests} afterKey={key ?? entries.at(-1)?.key ?? null} /> : null}
       </>
     )
   }
@@ -127,11 +129,11 @@ export function ChatTranscript({
                 {part.turnId === firstChatTipTurnId ? <p className={styles.tip}>{t('conductor.firstChatTip')}</p> : null}
               </div>
             ) : part.kind === 'suggestions' ? (
-              threadId ? <SuggestedChatsCard key={part.key} threadId={threadId} callIds={part.callIds} /> : null
+              !readOnly && threadId ? <SuggestedChatsCard key={part.key} threadId={threadId} callIds={part.callIds} /> : null
             ) : part.kind === 'nextStep' ? (
-              <TurnNextStep key={part.key} turnId={part.turnId} />
+              !readOnly && <TurnNextStep key={part.key} turnId={part.turnId} />
             ) : (
-              <ChatMessage key={part.key} part={part} />
+              <ChatMessage key={part.key} part={part} readOnly={readOnly} />
             ))}
             {relayAt(entry.key)}
           </div>
@@ -157,7 +159,8 @@ export function ChatTranscript({
   )
 }
 
-function ChatMessage({ part }: {
+function ChatMessage({ part, readOnly }: {
+  readOnly: boolean
   part: Extract<ChatGroupPart, { kind: 'message' }>
 }): JSX.Element {
   const t = useT()
@@ -177,6 +180,7 @@ function ChatMessage({ part }: {
     {
       label: t('conversation.replyToMessage'),
       icon: <Reply size={14} aria-hidden />,
+      disabled: readOnly,
       onClick: reply
     },
     {
@@ -202,7 +206,7 @@ function ChatMessage({ part }: {
   }
 
   const content = (
-    <AssistantMessageContent text={part.message.text} streaming={streaming} threadId={threadId} turnId={turnId} itemId={part.message.id} />
+    <AssistantMessageContent text={part.message.text} streaming={streaming} threadId={threadId} turnId={turnId} itemId={part.message.id} readOnly={readOnly} />
   )
   return (
     <div
@@ -229,6 +233,7 @@ function ChatMessage({ part }: {
           label={t('conversation.replyToMessage')}
           tooltipLabel={t('conversation.replyToMessage')}
           tooltipPlacement="top"
+          disabled={readOnly}
           onClick={reply}
         />
         <MessageCopyButton getText={() => copyText} visible={visible} size={20} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />

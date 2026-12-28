@@ -27,7 +27,9 @@ internal sealed class TerminalRequestHandler(
     {
         var service = RequireBackgroundTerminals();
         var threadId = request.Params.ThreadId.IsSet ? request.Params.ThreadId.Value : null;
-        var sessions = await service.ListAsync(threadId, ct);
+        var sessions = request.Params.ActivityOnly.IsSet && request.Params.ActivityOnly.Value
+            ? service.ListActivity(threadId)
+            : await service.ListAsync(threadId, ct);
         return AppServerTypedResult<Contract.TerminalListResult>.FromResult(new Contract.TerminalListResult
         {
             Terminals = sessions.Select(TerminalContractMapper.ToContract).ToList()

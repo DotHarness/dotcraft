@@ -18824,6 +18824,13 @@
       "additionalProperties": true,
       "fields": [
         {
+          "name": "activityOnly",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
           "name": "threadId",
           "type": "string",
           "required": false,

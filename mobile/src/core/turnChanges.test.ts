@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyHistory, type ChatHistory, type HistoryItem } from './history'
-import { createChangesProjector, parseUnifiedDiff, runningTurnChanges, turnChanges } from './turnChanges'
+import { createChangesProjector, hasDiffDetails, parseUnifiedDiff, responseChanges, runningTurnChanges, turnChanges } from './turnChanges'
 
 const UPDATE = [
   'diff --git a/src/store.ts b/src/store.ts',
@@ -33,13 +33,13 @@ const CREATE = [
   '',
 ].join('\n')
 
-function result(turnId: string, id: string, changes: Record<string, unknown>[]): HistoryItem {
+function result(turnId: string, id: string, changes: Record<string, unknown>[], diffDeferred = false): HistoryItem {
   return {
     id,
     turnId,
     type: 'toolResult',
     status: 'completed',
-    payload: { toolName: 'EditFile', callId: id, structuredContent: { kind: 'fileChange', writeState: 'applied', changes } },
+    payload: { toolName: 'EditFile', callId: id, structuredContent: { kind: 'fileChange', writeState: 'applied', changes, diffDeferred } },
     createdAt: '2026-10-04T08:00:00Z',
     completedAt: '2026-10-04T08:00:01Z',
     partial: false,
@@ -107,6 +107,28 @@ describe('change projection reuse', () => {
 })
 
 describe('turn changes', () => {
+  it('keeps a file deferred when other edits to the same path already have hunks', () => {
+    const edit = { path: 'src/store.ts', additions: 3, deletions: 2 }
+    const loaded = result('t1', 'r1', [{ ...edit, diff: UPDATE }])
+    const pending = result('t1', 'r2', [edit], true)
+    const first = turnChanges(history([loaded, pending], ['t1']), 't1', null)!
+    const second = turnChanges(history([result('t2', 'r1', [{ ...edit, diff: UPDATE }])], ['t2']), 't2', null)!
+    const combined = responseChanges([first, second], null)!
+    expect(combined.files[0]).toMatchObject({ added: 9, removed: 6, diffDeferred: true, truncated: false })
+    expect(combined.files[0].hunks.length).toBeGreaterThan(0)
+    expect(second.files[0].diffDeferred).toBe(false)
+  })
+
+  it('keeps a new empty file listed but drops its disclosure once the header-only diff loads', () => {
+    const file = { path: 'empty.txt', kind: 'add', additions: 0, deletions: 0 }
+    const pending = result('t1', 'r1', [file], true)
+    const diff = 'diff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\n'
+    const loaded = result('t1', 'r1', [{ ...file, diff }])
+    const row = (item: HistoryItem) => turnChanges(history([item], ['t1']), 't1', null)!.files[0]
+    expect(hasDiffDetails(row(pending))).toBe(true)
+    expect(hasDiffDetails(row(loaded))).toBe(false)
+  })
+
   it('rebuilds a reopened turn from its recorded file changes, one row per file', () => {
     const items = [
       result('t1', 'r1', [{ path: 'src/store.ts', kind: 'update', diff: UPDATE, additions: 3, deletions: 2 }]),

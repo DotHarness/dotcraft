@@ -44,6 +44,7 @@ internal sealed class ExecutionSessionTerminalService : IBackgroundTerminalServi
     public Task<BackgroundTerminalSnapshot> InteractAsync(string sessionId, string input, int waitMs, int? maxOutputChars = null, Regex? waitFor = null, CancellationToken ct = default) =>
         Run(token => _terminals.InteractAsync(sessionId, input, waitMs, maxOutputChars, waitFor, token), ct);
     public ShellStdinSession? GetStdinSession(string sessionId) => _terminals.GetStdinSession(sessionId);
+    public IReadOnlyList<BackgroundTerminalSnapshot> ListActivity(string? threadId = null) => _terminals.ListActivity(threadId);
     public Task<IReadOnlyList<BackgroundTerminalSnapshot>> ListAsync(string? threadId = null, CancellationToken ct = default) =>
         Run(token => _terminals.ListAsync(threadId, token), ct);
     public Task<BackgroundTerminalSnapshot> StopAsync(string sessionId, CancellationToken ct = default) =>

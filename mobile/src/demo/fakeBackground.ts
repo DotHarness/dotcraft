@@ -21,6 +21,8 @@ export interface FakeAgent {
   closed?: boolean
   lastTurn?: 'completed' | 'failed' | 'cancelled'
   tokens?: number
+  earlierTurns?: { startedAt: string; completedAt: string }[]
+  activeSince?: string
   createdAt: string
   updatedAt: string
 }
@@ -98,7 +100,7 @@ function agentBody(agent: FakeAgent): Record<string, unknown> {
       supportsFollowupTask: true,
       status: agent.closed ? 'closed' : 'open',
       createdAt: agent.createdAt,
-      updatedAt: agent.updatedAt,
+      updatedAt: agent.closed ? agent.updatedAt : agent.createdAt,
     },
     thread: {
       id: agent.childThreadId,
@@ -111,6 +113,7 @@ function agentBody(agent: FakeAgent): Record<string, unknown> {
         running: agent.running,
         busy: agent.running,
         activeTurnId: agent.running ? `turn_${agent.childThreadId}` : null,
+        activeTurnStartedAt: agent.running ? (agent.activeSince ?? agent.createdAt) : null,
         waitingOnApproval: false,
         waitingOnInput: false,
       },
@@ -159,8 +162,12 @@ export class FakeBackground {
 
   handle(method: string, params: Record<string, unknown>): Outcome | null {
     switch (method) {
-      case 'terminal/list':
-        return { result: { terminals: this.terminals.filter((entry) => entry.threadId === params.threadId).map(terminalBody) } }
+      case 'terminal/list': {
+        const terminals = this.terminals
+          .filter((entry) => entry.threadId === params.threadId && (!params.activityOnly || (entry.isBackground && entry.status === 'running')))
+          .map((entry) => terminalBody(params.activityOnly ? { ...entry, output: '' } : entry))
+        return { result: { terminals } }
+      }
       case 'terminal/stop': {
         const terminal = this.terminals.find((entry) => entry.sessionId === params.sessionId)
         if (!terminal) return { error: { code: -32602, message: 'Unknown terminal session.' } }
@@ -187,7 +194,16 @@ export class FakeBackground {
         const agent = this.agents.find((entry) => entry.childThreadId === params.threadId)
         if (!agent) return null
         const tokenUsage = agent.tokens ? { tokenUsage: { inputTokens: Math.round(agent.tokens * 0.97), outputTokens: agent.tokens - Math.round(agent.tokens * 0.97), totalTokens: agent.tokens } } : {}
-        return { result: { data: [{ id: `turn_${agent.childThreadId}`, threadId: agent.childThreadId, status: agent.running ? 'running' : (agent.lastTurn ?? 'completed'), ...tokenUsage }] } }
+        const turn = {
+          id: `turn_${agent.childThreadId}`,
+          threadId: agent.childThreadId,
+          status: agent.running ? 'running' : (agent.lastTurn ?? 'completed'),
+          startedAt: agent.activeSince ?? agent.createdAt,
+          completedAt: agent.running ? null : agent.updatedAt,
+          ...tokenUsage,
+        }
+        const earlier = (agent.earlierTurns ?? []).map((entry, index) => ({ id: `turn_${agent.childThreadId}_${index}`, threadId: agent.childThreadId, status: 'completed', ...entry }))
+        return { result: { data: [turn, ...earlier.reverse()] } }
       }
       case 'workflow/run/list': {
         const runs = this.workflows

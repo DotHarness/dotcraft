@@ -19,7 +19,7 @@ describe('Desktop history discovery', () => {
     expect(sendRequest.mock.calls).toEqual([
       ['thread/read', { threadId: 'thread-1' }],
       ['thread/turns/list', { threadId: 'thread-1', limit: 1, sortDirection: 'descending', itemsView: 'summary' }],
-      ['terminal/list', { threadId: 'thread-1' }]
+      ['terminal/list', { threadId: 'thread-1', activityOnly: true }]
     ])
     const older = await read(client, { threadId: 'thread-1', cursor: data.page.nextCursor, turnLimit: 10 })
     expect(older.data.turns.map((turn: RecordValue) => turn.id)).toEqual(['turn-1'])

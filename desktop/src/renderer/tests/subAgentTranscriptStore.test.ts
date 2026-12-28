@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useSubAgentTranscriptStore } from '../stores/subAgentTranscriptStore'
+import { loadTranscriptFileChanges, useSubAgentTranscriptStore } from '../stores/subAgentTranscriptStore'
 import { useSubAgentStore } from '../stores/subAgentStore'
 import { makeSubAgent } from './subAgentFixtures'
 import { coreToolFields } from './testToolPresentation'
@@ -78,6 +78,41 @@ function itemPage(ids: string[], nextCursor: string | null) {
 }
 
 describe('child transcript observation', () => {
+  it('reads deferred edits through the child watch without loading the process', async () => {
+    const close = useSubAgentTranscriptStore.getState().watchTranscript('child')
+    await settle()
+    const call = { callId: 'call', toolName: 'EditFile', ...coreToolFields('EditFile') }
+    const change = { path: 'a.txt', kind: 'update', additions: 1, deletions: 1 }
+    const items = [
+      { id: 'edit', type: 'toolCall', status: 'completed', payload: { ...call, arguments: {} } },
+      { id: 'result', type: 'toolResult', status: 'completed', payload: {
+        callId: 'call', structuredContent: { kind: 'fileChange', diffDeferred: true, changes: [change] }
+      } }
+    ]
+    const snapshot = makeRestoreResult({ ...thread(), turns: [{
+      id: 'turn', threadId: 'child', status: 'completed', itemsView: 'summary', itemCount: 25, items
+    }] } as unknown as Thread)
+    apply(snapshot)
+    resolve(snapshot)
+    const current = () => useSubAgentTranscriptStore.getState().transcripts.get('child')!
+    const diff = 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n'
+    request.mockImplementationOnce(async (_connection, _method, _params, _timeout, options) => {
+      const data = [
+        { ...items[0], payload: { ...call, arguments: { path: 'a.txt' } } },
+        { ...items[1], payload: { callId: 'call', structuredContent: { kind: 'fileChange', changes: [{ ...change, diff }] } } }
+      ].map(item => ({ turnId: 'turn', item }))
+      options.onResponse({ data })
+      return { data }
+    })
+    await loadTranscriptFileChanges([current().itemDiffs.get('edit')!.deferred!])
+    expect(request.mock.calls.at(-1)?.slice(0, 3)).toEqual([
+      'original-workspace', 'thread/items/read', { threadId: 'child', turnId: 'turn', callIds: ['call'] }
+    ])
+    expect(current().turnDiffs.get('turn')?.files[0].patchText).toBe(diff)
+    expect(current().turns[0].summary?.itemCount).toBe(25)
+    close()
+  })
+
   it('evicts the least recently closed transcript and protects shared viewers', async () => {
     const { watchTranscript } = useSubAgentTranscriptStore.getState()
     const closeLastViewer = watchTranscript('open')
@@ -96,23 +131,27 @@ describe('child transcript observation', () => {
     expect(cached()).toEqual(new Set(['open', 'a', 'd', 'e']))
   })
 
-  it.each(['history', 'live'])('preserves Undo across eviction of a %s diff until Reapply or parent release', async (source) => {
+  it.each(['history', 'live', 'composed'])('preserves Undo across eviction of a %s diff until Reapply or parent release', async (source) => {
     const store = useSubAgentTranscriptStore.getState()
     const diff = 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n'
     const change = { path: 'a.txt', kind: 'update', diff, additions: 1, deletions: 1 }
     const tool = { callId: 'call', toolName: 'EditFile', ...coreToolFields('EditFile') }
-    const snapshot = makeRestoreResult({
-      ...thread(), turns: [{
-        id: 'turn', threadId: 'child', status: 'completed', createdAt: thread().createdAt,
-        items: [
-          { id: 'edit', type: 'toolCall', status: 'completed', payload: tool },
-          { id: 'result', type: 'toolResult', status: 'completed',
-            payload: { ...tool, structuredResult: { kind: 'fileChange', changes: [change] } } }
+    function edits(deferred: boolean) {
+      const patches = source === 'composed' ? [diff, diff.replace('-old', '-new').replace('+new', '+final')] : [diff]
+      return patches.flatMap((patch, i) => {
+        const call = { ...tool, callId: 'call' + i }
+        const structuredContent = { kind: 'fileChange', diffDeferred: deferred, changes: [{ ...change, diff: deferred ? undefined : patch }] }
+        return [
+          { id: 'edit' + i, type: 'toolCall', status: 'completed', payload: call },
+          { id: 'result' + i, type: 'toolResult', status: 'completed', payload: { ...call, structuredContent } }
         ]
-      }]
-    })
+      })
+    }
     const row = () => useSubAgentTranscriptStore.getState().transcripts.get('child')!.turnDiffs.get('turn')!.files[0]
-    async function open() {
+    async function open(deferred = false) {
+      const snapshot = makeRestoreResult({ ...thread(), turns: [{
+        id: 'turn', threadId: 'child', status: 'completed', createdAt: thread().createdAt, items: edits(deferred)
+      }] } as unknown as Thread)
       const close = store.watchTranscript('child')
       await settle()
       apply(snapshot)
@@ -129,7 +168,18 @@ describe('child transcript observation', () => {
     if (source === 'live') notify({ method: 'turn/diff/updated', params: { threadId: 'child', turnId: 'turn', diff } })
     store.setTurnFileStatus('child', 'turn', row().key, 'reverted')
     evict(close)
-    const reopen = await open()
+    const reopen = await open(source === 'composed')
+    if (source === 'composed') {
+      const files = useSubAgentTranscriptStore.getState().transcripts.get('child')!.turnDiffs.get('turn')!.files
+      expect(files.map(file => file.diff.status)).toEqual(['reverted', 'reverted'])
+      request.mockImplementationOnce(async (_connection, _method, _params, _timeout, options) => {
+        const data = edits(false).map(item => ({ turnId: 'turn', item }))
+        options.onResponse({ data })
+        return { data }
+      })
+      await loadTranscriptFileChanges(files.map(file => file.diff.deferred!))
+      expect(row().patchText).toContain('+final')
+    }
     expect(row().diff.status).toBe('reverted')
     store.setTurnFileStatus('child', 'turn', row().key, 'written')
     evict(reopen)

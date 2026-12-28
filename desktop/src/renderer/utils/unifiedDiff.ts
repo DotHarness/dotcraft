@@ -149,8 +149,13 @@ function parseFileChangeEntry(value: unknown): FileChangeEntry | null {
     additions,
     deletions,
     ...(typeof diff === 'string' ? { diff } : {}),
+    ...(typeof value.lineMap === 'string' ? { lineMap: value.lineMap } : {}),
     ...(typeof truncated === 'boolean' ? { truncated } : {})
   }
+}
+
+export function isDeferredFileChange(value: unknown): boolean {
+  return isRecord(value) && value.kind === 'fileChange' && value.diffDeferred === true
 }
 
 export function parseFileChangeStructuredContent(value: unknown): FileChangeStructuredContent | null {
@@ -161,24 +166,26 @@ export function parseFileChangeStructuredContent(value: unknown): FileChangeStru
     if (!entry) return null
     changes.push(entry)
   }
-  return { kind: 'fileChange', changes }
+  return { kind: 'fileChange', changes, ...(value.diffDeferred === true ? { diffDeferred: true } : {}) }
 }
 
 /** Changed lines without hunks mean the diff was cut or could not be parsed; a 0/0 change without a diff is a no-op write. */
 export function isFileChangeTruncated(entry: FileChangeEntry, diff: FileDiff): boolean {
-  return entry.truncated === true || (diff.diffHunks.length === 0 && entry.additions + entry.deletions > 0)
+  return entry.truncated === true || (!diff.deferred && diff.diffHunks.length === 0 && entry.additions + entry.deletions > 0)
 }
 
 export function fileChangeEntryToTurnFileChange(
   entry: FileChangeEntry,
   turnId: string,
   itemId: string,
-  workspacePath?: string
+  workspacePath?: string,
+  deferred?: FileDiff['deferred']
 ): TurnFileChange {
   const parsed = entry.diff ? parseUnifiedDiff(entry.diff, workspacePath)[0] : undefined
   const filePath = workspacePath ? toWorkspaceRelativePath(workspacePath, entry.path) : entry.path.replace(/\\/g, '/')
   const diff: FileDiff = {
     ...(parsed?.diff ?? emptyFileDiff(filePath, false)),
+    ...(deferred ? { deferred } : {}),
     additions: entry.additions,
     deletions: entry.deletions,
     isNewFile: entry.kind === 'add'

@@ -75,7 +75,7 @@ internal sealed partial class ThreadRequestHandler
                 var summaries = await sessionService.ListThreadSummariesAsync(
                     threadId, cursor, limit, direction, summaryTools, ct);
                 return new(summaries.Data.Select(summary => AppServerContractMapper.ToContract(
-                    ProjectTurnItems(summary.Turn),
+                    threadProjector.ProjectHistoryTurn(summary.Turn, view),
                     itemsView: "summary",
                     itemCount: VisibleItemCount(summary.ItemCount, summary.ToolExecutionCount))).ToArray(),
                     summaries.NextCursor, summaries.BackwardsCursor);
@@ -104,19 +104,11 @@ internal sealed partial class ThreadRequestHandler
         }
     }
 
-    private SessionWireTurn ProjectTurnItems(SessionTurn turn) =>
-        turn.ToWire(includeItems: false) with
-        {
-            Items = threadProjector.ProjectHistoryItems(
-                turn.Items.Select(item => new ThreadHistoryItem(turn.Id, item)).ToArray())
-                .Select(entry => entry.Item).ToList()
-        };
-
     private Contract.SessionTurn ProjectCurrentTurn(ThreadObservationSnapshot snapshot, ThreadObservationView view)
     {
         var turn = snapshot.Turn!;
         return AppServerContractMapper.ToContract(
-            view == ThreadObservationView.Metadata ? turn.ToWire(includeItems: false) : ProjectTurnItems(turn),
+            threadProjector.ProjectHistoryTurn(turn, view),
             itemsView: view switch
             {
                 ThreadObservationView.Summary => "summary",

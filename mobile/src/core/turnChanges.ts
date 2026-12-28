@@ -18,11 +18,17 @@ export interface FileChange {
   added: number
   removed: number
   hunks: DiffHunk[]
+  diffDeferred: boolean
   truncated: boolean
+}
+
+export function hasDiffDetails(file: FileChange): boolean {
+  return file.diffDeferred || file.truncated || file.hunks.length > 0 || file.added > 0 || file.removed > 0
 }
 
 export interface TurnChanges {
   turnId: string
+  turnIds: string[]
   files: FileChange[]
   added: number
   removed: number
@@ -153,7 +159,7 @@ function parseChunk(lines: string[]): FileChange | null {
   }
   const name = [newName, oldName].find((candidate) => candidate && candidate !== DEV_NULL) ?? gitName
   if (!name) return null
-  return { path: withoutSide(name), added, removed, hunks, truncated: false }
+  return { path: withoutSide(name), added, removed, hunks, diffDeferred: false, truncated: false }
 }
 
 export function parseUnifiedDiff(text: string): FileChange[] {
@@ -174,6 +180,7 @@ function mergeByPath(files: readonly FileChange[], workspacePath: string | null)
             added: existing.added + file.added,
             removed: existing.removed + file.removed,
             hunks: [...existing.hunks, ...file.hunks],
+            diffDeferred: existing.diffDeferred || file.diffDeferred,
             truncated: existing.truncated || file.truncated,
           }
         : { ...file, path },
@@ -197,6 +204,7 @@ export function responseChanges(turns: readonly TurnChanges[], workspacePath: st
   const files = mergeByPath(turns.flatMap((turn) => turn.files), workspacePath)
   const changes = {
     turnId: latest.turnId,
+    turnIds: turns.flatMap((turn) => turn.turnIds),
     files,
     added: turns.reduce((sum, turn) => sum + turn.added, 0),
     removed: turns.reduce((sum, turn) => sum + turn.removed, 0),
@@ -218,7 +226,7 @@ function lineCount(value: unknown): number {
 }
 
 function recordedChanges(item: HistoryItem): FileChange[] {
-  const content = item.payload.structuredContent as { kind?: string; changes?: FileChangeEntry[] } | undefined
+  const content = item.payload.structuredContent as { kind?: string; diffDeferred?: boolean; changes?: FileChangeEntry[] } | undefined
   if (content?.kind !== 'fileChange' || !Array.isArray(content.changes)) return []
   return content.changes.flatMap((entry): FileChange[] => {
     if (typeof entry.path !== 'string' || !entry.path) return []
@@ -226,7 +234,7 @@ function recordedChanges(item: HistoryItem): FileChange[] {
     const added = lineCount(entry.additions)
     const removed = lineCount(entry.deletions)
     const hunks = parsed?.hunks ?? []
-    return [{ path: entry.path, added, removed, hunks, truncated: entry.truncated === true || (hunks.length === 0 && added + removed > 0) }]
+    return [{ path: entry.path, added, removed, hunks, diffDeferred: content.diffDeferred === true, truncated: entry.truncated === true }]
   })
 }
 
@@ -290,6 +298,7 @@ export function createChangesProjector(): ChangesProjector {
     }), workspacePath)
     const value = files.length === 0 ? null : {
       turnId,
+      turnIds: [turnId],
       files,
       added: files.reduce((sum, file) => sum + file.added, 0),
       removed: files.reduce((sum, file) => sum + file.removed, 0),

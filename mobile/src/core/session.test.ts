@@ -413,6 +413,7 @@ describe('reconnect and catch-up', () => {
     await waitFor(() => harness.state().details[key]?.loading === false)
     const transcript = () => buildTranscript(harness.state().details[key].history)
     const earlier = transcript()
+    const earlierTurnId = harness.state().details[key].history.turns.at(-1)!.id
     const reply = 'Sure, here’s more detail.'
 
     await harness.link().send(key, plainMessage('Check the French names too.'))
@@ -432,6 +433,7 @@ describe('reconnect and catch-up', () => {
     harness.timers.runAll()
     await waitFor(() => harness.state().link === 'online' && !harness.state().syncing)
     await waitFor(() => harness.state().details[key].loading === false)
+    await harness.link().loadChangeDetails(key, [earlierTurnId])
     expect(transcript()).toEqual(live)
   })
 

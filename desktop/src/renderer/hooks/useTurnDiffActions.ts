@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { GitApplyPatchResult } from '../../shared/gitApply'
 import { useConversationStore } from '../stores/conversationStore'
+import { loadFileChanges } from '../stores/fileChangeDetails'
 import type { FileDiff } from '../types/toolCall'
 import type { TurnFileChange } from '../types/turnDiff'
 import { toWorkspaceRelativePatch } from '../utils/unifiedDiff'
@@ -13,17 +14,22 @@ export interface TurnDiffActions {
 }
 
 export interface TurnDiffSource {
+  loadFileChanges: typeof loadFileChanges
   rows(turnId: string): TurnFileChange[]
   setStatus(turnId: string, key: string, status: FileDiff['status']): void
 }
 
 const conversationTurnDiffs: TurnDiffSource = {
+  loadFileChanges,
   rows: (turnId) => useConversationStore.getState().turnDiffs.get(turnId)?.files ?? [],
   setStatus: (turnId, key, status) => useConversationStore.getState().setTurnFileStatus(turnId, key, status)
 }
 
+export const canApplyTurnPatch = (change: TurnFileChange): boolean =>
+  !change.truncated && (change.diff.deferred != null || change.patchText.length > 0)
+
 const needsApply = (change: TurnFileChange, reverse: boolean): boolean =>
-  !change.truncated && change.diff.status !== (reverse ? 'reverted' : 'written')
+  canApplyTurnPatch(change) && change.diff.status !== (reverse ? 'reverted' : 'written')
 
 export function useTurnDiffActions(
   workspacePath: string,
@@ -43,9 +49,19 @@ export function useTurnDiffActions(
     }
 
     async function applyTurns(turnIds: readonly string[], reverse: boolean): Promise<TurnPatchOutcome> {
-      const rows = turnIds.flatMap((turnId) => source.rows(turnId))
-      if (reverse) rows.reverse()
-      const pending = rows.filter((row) => needsApply(row, reverse))
+      const applicable = () => turnIds.flatMap((id) => source.rows(id)).filter((row) => needsApply(row, reverse))
+      let pending = applicable()
+      const deferred = pending.flatMap(row => row.diff.deferred ?? [])
+      if (deferred.length) {
+        try {
+          await source.loadFileChanges(deferred)
+        } catch {
+          return 'failed'
+        }
+        pending = applicable()
+        if (!pending.length || pending.some(row => row.diff.deferred)) return 'failed'
+      }
+      if (reverse) pending.reverse()
       for (const [done, row] of pending.entries()) {
         const result = await apply(row, reverse)
         if (result.ok) continue

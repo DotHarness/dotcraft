@@ -312,6 +312,9 @@ describe('Conductor instant entry and prewarm', () => {
       expect(useThreadStore.getState().activeThreadId).toBe(CONDUCTOR.threadId)
       expect(useThreadStore.getState().activeThread?.id).toBe(CONDUCTOR.threadId)
       expect(useConversationStore.getState().turns).toHaveLength(1)
+      expect(sendConnectionRequest.mock.calls.filter(([key, method]) =>
+        key === '/chats' && ['thread/resume', 'thread/read', 'thread/turns/list'].includes(method)
+      )).toHaveLength(1)
       expect(useDetailPanelStore.getState().currentThreadId).toBe(CONDUCTOR.threadId)
     } finally {
       unregister()

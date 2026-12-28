@@ -506,7 +506,10 @@ export const useThreadStore = create<ThreadStore>((set, _get) => ({
   setActiveThreadId(id) {
     beginThreadNavigation()
     useUIStore.getState().clearPendingProjectThreadOpen()
-    set({ activeThreadId: id, activeThreadLoadError: null })
+    set((state) => ({
+      activeThreadId: id,
+      activeThreadLoadError: state.activeThreadId === id ? state.activeThreadLoadError : null
+    }))
   },
 
   setActiveThread(thread) {
@@ -533,7 +536,6 @@ export const useThreadStore = create<ThreadStore>((set, _get) => ({
       }
       return {
         activeThread,
-        activeThreadLoadError: state.activeThreadLoadError?.threadId === thread.id ? null : state.activeThreadLoadError,
         goalSnapshots,
         hiddenThreadIds: trackHiddenThreads(state.hiddenThreadIds, [thread])
       }

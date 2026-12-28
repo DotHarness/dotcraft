@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json.Nodes;
 using DotCraft.Configuration;
 using DotCraft.Memory;
 using DotCraft.Sessions;
@@ -118,6 +120,97 @@ internal sealed class AppServerThreadWireProjector(
             .Where(entry => connection.SupportsToolExecutionLifecycle || entry.Item.Type != ItemType.ToolExecution)
             .Select(entry => (entry.TurnId, DeferImagesForHistory(entry.TurnId, entry.Item).ToWire()))
             .ToList();
+
+    public SessionWireTurn ProjectHistoryTurn(SessionTurn turn, ThreadObservationView view)
+    {
+        var header = turn.ToWire(includeItems: false);
+        if (view == ThreadObservationView.Metadata)
+            return header;
+
+        var items = view == ThreadObservationView.Summary ? DeferFileChanges(turn.Items) : turn.Items;
+        return header with
+        {
+            Items = items
+                .Where(item => connection.SupportsToolExecutionLifecycle || item.Type != ItemType.ToolExecution)
+                .Select(item => DeferImagesForHistory(turn.Id, item).ToWire()).ToList()
+        };
+    }
+
+    private static List<SessionItem> DeferFileChanges(List<SessionItem> items)
+    {
+        List<SessionItem>? projected = null;
+        var fileCalls = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var patches = new List<(string Path, string Diff, JsonObject Summary)>();
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            if (item.AsToolResult is not { } result || result.StructuredContent is not JsonObject content
+                || content["kind"] is not JsonValue kind || !kind.TryGetValue<string>(out var type) || type != "fileChange"
+                || content["changes"] is not JsonArray changes)
+                continue;
+
+            var compact = CopyExcept(content, "changes");
+            compact["diffDeferred"] = true;
+            var entries = new JsonArray();
+            foreach (var change in changes.OfType<JsonObject>())
+            {
+                var entry = CopyExcept(change, "diff");
+                entries.Add(entry);
+                if (change["path"] is JsonValue path && path.TryGetValue<string>(out var name)
+                    && change["diff"] is JsonValue diff && diff.TryGetValue<string>(out var text))
+                    patches.Add((name.Replace('\\', '/'), text, entry));
+            }
+            compact["changes"] = entries;
+            projected ??= [.. items];
+            projected[index] = WithPayload(item, result with { StructuredContent = compact });
+            fileCalls[result.CallId] = changes.Count == 0;
+        }
+        if (projected is null)
+            return items;
+
+        foreach (var group in patches.GroupBy(patch => patch.Path).Where(group => group.Count() > 1))
+        {
+            var lines = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var patch in group)
+                patch.Summary["lineMap"] = MapPatchLines(patch.Diff, lines);
+        }
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            if (item.AsToolCall is not { } call || !fileCalls.TryGetValue(call.CallId, out var keepPath))
+                continue;
+            var arguments = new JsonObject();
+            if (keepPath && call.Arguments?["path"] is JsonValue path && path.TryGetValue<string>(out var name))
+                arguments["path"] = name;
+            projected[index] = WithPayload(item, call with { Arguments = arguments });
+        }
+        return projected;
+
+        static JsonObject CopyExcept(JsonObject source, string key) =>
+            new(source.Where(pair => pair.Key != key)
+                .Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.DeepClone())));
+    }
+
+    private static string? MapPatchLines(string diff, Dictionary<string, int> lines)
+    {
+        var map = new StringBuilder();
+        using var reader = new StringReader(diff);
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.StartsWith("@@ -", StringComparison.Ordinal) && line.EndsWith(" @@", StringComparison.Ordinal))
+                map.Append(line).Append('\n');
+            else if (map.Length > 0 && line.Length > 0 && line[0] is ' ' or '+' or '-')
+            {
+                var text = line[1..];
+                if (!lines.TryGetValue(text, out var id))
+                    lines[text] = id = lines.Count;
+                map.Append(line[0]).Append(id).Append('\n');
+            }
+            else if (map.Length > 0 && line.StartsWith('\\'))
+                map.Append("\\ No newline at end of file\n");
+        }
+        return map.Length == 0 ? null : map.ToString();
+    }
 
     private static SessionItem DeferImagesForHistory(string turnId, SessionItem item)
     {

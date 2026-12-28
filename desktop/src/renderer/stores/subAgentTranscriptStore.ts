@@ -3,7 +3,8 @@ import type { ClientRequestMethods } from '@dotcraft/sdk/contracts'
 import { wireTurnToConversationTurn, type ConversationTurn } from '../types/conversation'
 import type { Thread, ThreadConfigurationWire } from '../types/thread'
 import { runtimeSnapshotFromThread } from '../utils/threadRuntime'
-import type { FileDiff } from '../types/toolCall'
+import type { DeferredFileChange, FileDiff } from '../types/toolCall'
+import { readFileChanges } from './fileChangeDetails'
 import type { TurnDiff } from '../types/turnDiff'
 import { readTurnItemsPage, THREAD_OPENING_PAGE } from '../utils/threadHistory'
 import type { AppServerResponseOptions } from '../../shared/appServerBoundary'
@@ -75,6 +76,7 @@ function withTimeline(
 interface TranscriptWatch {
   users: number
   discardOnClose?: boolean
+  loadFileChanges(targets: DeferredFileChange[], isNeeded: () => boolean): Promise<void>
   loadEarlier(): Promise<void>
   loadTurnItems(turnId: string, isNeeded: () => boolean, complete: boolean): Promise<void>
   stop(): void
@@ -82,6 +84,12 @@ interface TranscriptWatch {
 
 const watches = new Map<string, TranscriptWatch>()
 const idleTranscripts = new Set<string>()
+
+export async function loadTranscriptFileChanges(targets: DeferredFileChange[], isNeeded = () => true): Promise<void> {
+  const watch = watches.get(targets[0].threadId)
+  if (!watch) throw new Error('Transcript unavailable')
+  await watch.loadFileChanges(targets, isNeeded)
+}
 
 export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, get) => {
   const pendingReverts = new Map<string, Set<string>>()
@@ -208,6 +216,13 @@ export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, 
         })
         const watch: TranscriptWatch = {
           users: 1,
+          async loadFileChanges(targets, isNeeded) {
+            await restoration
+            await readFileChanges(watch, targets,
+              () => active && ready ? get().transcripts.get(childThreadId) : undefined,
+              (params, onResponse) => request('thread/items/read', params, { onResponse }),
+              change => update(childThreadId, transcript => ({ ...transcript, ...change })), isNeeded)
+          },
           async loadEarlier() {
             if (!active || loadingEarlier || !turnCursor) return
             loadingEarlier = true

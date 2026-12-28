@@ -192,7 +192,7 @@ describe('background handoff propagation', () => {
     computer.background.terminals[0].status = 'completed'
     harness.timers.runAll()
     await waitFor(() => state().link === 'online' && !state().syncing)
-    await waitFor(() => state().tasks[chatKey(project.id, child)]?.shell?.[0]?.status === 'completed')
+    await waitFor(() => state().tasks[chatKey(project.id, child)]?.shell?.length === 0)
     old.release()
     expect(tasks().running).toHaveLength(0)
   })

@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-12-27 |
+| **Date** | 2026-12-28 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -449,6 +449,8 @@ Read the current Thread header without resuming it. Params: `threadId`. Result: 
 Read one page of provider-neutral Turn metadata. Params: `threadId`, `cursor`, `limit` (default 20, max 100), `sortDirection` (default `descending`), `itemsView` (`none` default, or `summary`), and, with `summary` only, `summaryTools` (at most 32 `{ name, namespace? }`).
 
 **Result**: `{ data: Turn[], nextCursor, backwardsCursor }`. With `itemsView = none`, returned Turns have no `items`. With `summary`, each Turn carries `itemsView: "summary"`, `itemCount` (the number of Items Turn-scoped `thread/items/list` returns on this connection), and `items` holding its summary Items as defined by [Thread History Loading](../features/thread-history-loading.md#51-summary-view). `backwardsCursor` is anchored at and includes the first returned Turn, is valid with either direction so clients can read outward from any listed Turn, and is `null` for an empty page.
+
+In summary pages (including resume), file changes use `structuredContent.diffDeferred: true`. Counts and file paths remain available. For an empty change report, only the attempted `path` is retained in the arguments. Repeated edits to a path can carry `changes[].lineMap`: unified hunk ranges and operations with equal lines represented by the same opaque number within the Turn and path. This metadata is only for computing counts, never for display or patch application. Read the original arguments and per-file diffs by call ID with `thread/items/read` when opening details.
 
 ### 4.4.2 `thread/items/list`
 
@@ -1727,11 +1729,13 @@ Snapshots retain at most 1 MiB of the latest output, including after server rest
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `terminal/list` | `threadId?` | `{ terminals }` |
+| `terminal/list` | `threadId?`, `activityOnly?: boolean` | `{ terminals }` |
 | `terminal/read` | `sessionId`, `waitMs?`, `maxOutputChars?` | `{ terminal }` |
 | `terminal/write` | `sessionId`, `input`, `yieldTimeMs?`, `maxOutputChars?` | `{ terminal }` |
 | `terminal/stop` | `sessionId` | `{ terminal }` |
 | `terminal/clean` | `threadId` | `{ terminals }` |
+
+With `activityOnly: true`, task discovery returns only running background sessions and omits output (empty `output`), without loading saved command logs. Use `terminal/read` for the output of a selected session. Without this option, the list includes historical snapshots as well.
 
 `terminal/read.waitMs` bounds how long the server waits for an updated snapshot or exit; on timeout it may return the current `running` snapshot.
 

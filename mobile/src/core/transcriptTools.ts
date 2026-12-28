@@ -473,7 +473,11 @@ export function toolEntry(
   if (!toolName || kind === 'requestUserInput' || kind === 'todo' || isCodeModeWrapper(item) || isHiddenCoordinationTool(item, result)) return null
   const id = entryId(item)
   const desktopTool = desktopToolOf(item, args(item.payload))
-  const input = item.type === 'toolCall' ? args(item.payload) : {}
+  let input = item.type === 'toolCall' ? args(item.payload) : {}
+  if (kind === 'edit' && !input.path) {
+    const content = result?.payload.structuredContent as { kind?: string; changes?: { path?: string }[] } | undefined
+    if (content?.kind === 'fileChange') input = { ...input, path: content.changes?.[0]?.path }
+  }
   const background = kind === 'shell' && item.type === 'toolCall' ? shellBackground(execution, result) : null
   let shape: ToolShape = desktopTool
     ? { verb: desktopTool.verb, target: '' }

@@ -4,6 +4,7 @@ export interface FileChangeEntry {
   path: string
   kind: 'add' | 'update'
   diff?: string
+  lineMap?: string
   additions: number
   deletions: number
   truncated?: boolean
@@ -11,6 +12,7 @@ export interface FileChangeEntry {
 
 export interface FileChangeStructuredContent {
   kind: 'fileChange'
+  diffDeferred?: true
   changes: FileChangeEntry[]
 }
 

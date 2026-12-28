@@ -1,20 +1,23 @@
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
-import type { FileDiff } from '../types/toolCall'
+import type { DeferredFileChange, FileDiff } from '../types/toolCall'
 import type { FileChangeEntry, ThreadFileSummary, TurnDiff, TurnFileChange } from '../types/turnDiff'
 import {
   fileChangeEntryToTurnFileChange,
+  isDeferredFileChange,
   isFileChangeTruncated,
   parseFileChangeStructuredContent,
+  parseUnifiedDiff,
   type ParsedFilePatch
 } from '../utils/unifiedDiff'
 import { isFileWriteKind, resolveToolKind } from '../utils/toolKind'
-import { composeFilePatches } from '../utils/composeFilePatches'
+import { composeFilePatches, countLineMapChanges } from '../utils/composeFilePatches'
 
 const pathKey = (filePath: string): string => filePath.replace(/\\/g, '/')
 
 interface FileChangeCall {
   item: ConversationItem
   change: FileChangeEntry
+  deferred?: DeferredFileChange
 }
 
 function fileChangeCalls(turn: ConversationTurn): FileChangeCall[] {
@@ -22,17 +25,22 @@ function fileChangeCalls(turn: ConversationTurn): FileChangeCall[] {
   const calls: FileChangeCall[] = []
   for (const item of turn.items) {
     if (item.type !== 'toolCall' || !isFileWriteKind(resolveToolKind(item))) continue
-    let content = parseFileChangeStructuredContent(item.structuredResult)
-    if (!content && item.toolCallId) {
+    let structured = item.structuredResult
+    if ((structured == null || isDeferredFileChange(structured)) && item.toolCallId) {
       results ??= new Map(
         turn.items
           .filter((candidate) => candidate.type === 'toolResult' && candidate.toolCallId)
           .map((result) => [result.toolCallId!, result] as const)
       )
-      content = parseFileChangeStructuredContent(results.get(item.toolCallId)?.structuredResult)
+      structured = results.get(item.toolCallId)?.structuredResult ?? structured
     }
+    const content = parseFileChangeStructuredContent(structured)
     const change = content?.changes[0]
-    if (change) calls.push({ item, change })
+    if (!change) continue
+    const deferred = content?.diffDeferred && item.toolCallId
+      ? { threadId: turn.threadId, turnId: turn.id, itemId: item.id, callId: item.toolCallId }
+      : undefined
+    calls.push({ item, change, deferred })
   }
   return calls
 }
@@ -44,11 +52,15 @@ export function deriveItemDiffs(
 ): Map<string, FileDiff> {
   const next = new Map<string, FileDiff>()
   for (const turn of turns) {
-    for (const { item, change } of fileChangeCalls(turn)) {
-      next.set(
-        item.id,
-        previous.get(item.id) ?? fileChangeEntryToTurnFileChange(change, turn.id, item.id, workspacePath).diff
-      )
+    for (const { item, change, deferred } of fileChangeCalls(turn)) {
+      const known = previous.get(item.id)
+      if (known && (!known.deferred || deferred)) {
+        next.set(item.id, known)
+        continue
+      }
+      const { diff } = fileChangeEntryToTurnFileChange(change, turn.id, item.id, workspacePath, deferred)
+      const lineMap = change.lineMap ?? known?.lineMap
+      next.set(item.id, lineMap ? { ...diff, lineMap } : diff)
     }
   }
   return next
@@ -61,12 +73,12 @@ function withStatusOf(row: TurnFileChange, prior: TurnFileChange | undefined): T
 
 function historyRow(
   turnId: string,
-  { item, change }: FileChangeCall,
+  { item, change, deferred }: FileChangeCall,
   known: FileDiff | undefined,
   prior: TurnFileChange | undefined,
   workspacePath?: string
 ): TurnFileChange {
-  if (!known) return withStatusOf(fileChangeEntryToTurnFileChange(change, turnId, item.id, workspacePath), prior)
+  if (!known) return withStatusOf(fileChangeEntryToTurnFileChange(change, turnId, item.id, workspacePath, deferred), prior)
   const patchText = change.diff ?? ''
   if (prior && prior.patchText === patchText && prior.diff.diffHunks === known.diffHunks) return prior
   const row: TurnFileChange = {
@@ -79,25 +91,44 @@ function historyRow(
   return withStatusOf(row, prior)
 }
 
-/** One composed row for a file edited by several calls, or null to list the calls separately; an empty list when the edits cancel out. */
+/** Null keeps separate rows. An empty list means the edits cancelled out. */
 function composedRows(
   turnId: string,
   calls: readonly FileChangeCall[],
+  itemDiffs: ReadonlyMap<string, FileDiff>,
   priorRows: ReadonlyMap<string, TurnFileChange>,
   workspacePath?: string
 ): TurnFileChange[] | null {
-  if (calls.some(({ change }) => change.truncated === true || !change.diff)) return null
-  const composed = composeFilePatches(calls.map(({ change }) => change.diff!))
-  if (composed == null) return null
-  if (composed === '') return []
+  if (calls.some(({ change }) => change.truncated)) return null
+  const pending = calls.flatMap(call => call.deferred ?? [])
   const first = calls[0]!.change
-  const parsed = fileChangeEntryToTurnFileChange({ ...first, diff: composed, additions: 0, deletions: 0 }, turnId, '', workspacePath)
-  const additions = parsed.diff.diffHunks.reduce((sum, hunk) => sum + hunk.lines.filter((line) => line.type === 'add').length, 0)
-  const deletions = parsed.diff.diffHunks.reduce((sum, hunk) => sum + hunk.lines.filter((line) => line.type === 'remove').length, 0)
-  const key = `${turnId}::${parsed.diff.filePath}`
-  const prior = priorRows.get(key)
-  if (prior && prior.patchText === composed) return [prior]
-  return [withStatusOf({ ...parsed, key, diff: { ...parsed.diff, additions, deletions }, truncated: false }, prior)]
+  let row: TurnFileChange
+  if (pending.length) {
+    const maps = calls.map(({ item }) => itemDiffs.get(item.id)?.lineMap)
+    if (!maps.every(map => map != null)) return null
+    const counts = countLineMapChanges(maps, first.kind === 'add')
+    if (!counts) return null
+    if (first.kind !== 'add' && !counts.additions && !counts.deletions) return []
+    row = fileChangeEntryToTurnFileChange(
+      { ...first, ...counts, diff: undefined }, turnId, '', workspacePath, { ...pending[0], related: pending }
+    )
+    row.key = `${turnId}::${row.diff.filePath}`
+  } else {
+    const patches = calls.map(({ change }) => change.diff)
+    if (!patches.every(patch => patch != null)) return null
+    const patchText = composeFilePatches(patches)
+    if (patchText == null) return null
+    if (!patchText) return []
+    const [parsed] = parseUnifiedDiff(patchText, workspacePath)
+    if (!parsed || parsed.error) return null
+    row = { turnId, diff: parsed.diff, patchText, key: `${turnId}::${parsed.diff.filePath}`, truncated: false }
+  }
+  const prior = priorRows.get(row.key)
+  if (row.patchText && prior?.patchText === row.patchText) return [prior]
+  if (!prior && calls.every(({ item }) => priorRows.get(`${turnId}::${item.id}`)?.diff.status === 'reverted')) {
+    row.diff.status = 'reverted'
+  }
+  return [withStatusOf(row, prior)]
 }
 
 function foldTurn(
@@ -113,7 +144,7 @@ function foldTurn(
     byPath.set(path, [...(byPath.get(path) ?? []), call])
   }
   const files = [...byPath.values()].flatMap((calls) =>
-    (calls.length > 1 ? composedRows(turn.id, calls, priorRows, workspacePath) : null)
+    (calls.length > 1 ? composedRows(turn.id, calls, itemDiffs, priorRows, workspacePath) : null)
       ?? calls.map((call) =>
         historyRow(turn.id, call, itemDiffs.get(call.item.id), priorRows.get(`${turn.id}::${call.item.id}`), workspacePath))
   )
@@ -150,10 +181,16 @@ export function refreshTurnFileChanges(
 ): { itemDiffs: Map<string, FileDiff>; turnDiffs: ReadonlyMap<string, TurnDiff> } {
   const turn = turns.find((candidate) => candidate.id === turnId)
   if (!turn) return { itemDiffs, turnDiffs }
-  const added = [...deriveItemDiffs([turn], itemDiffs, workspacePath)].filter(([itemId]) => !itemDiffs.has(itemId))
-  if (added.length === 0) return { itemDiffs, turnDiffs }
-  const nextItemDiffs = new Map([...itemDiffs, ...added])
-  return { itemDiffs: nextItemDiffs, turnDiffs: foldHistoryTurnDiffs([turn], nextItemDiffs, turnDiffs, workspacePath) }
+  const changed = [...deriveItemDiffs([turn], itemDiffs, workspacePath)].filter(([id, diff]) => itemDiffs.get(id) !== diff)
+  if (changed.length === 0) return { itemDiffs, turnDiffs }
+  const nextItemDiffs = new Map([...itemDiffs, ...changed])
+  const prior = turnDiffs.get(turnId)
+  if (prior?.source === 'live') return { itemDiffs: nextItemDiffs, turnDiffs }
+  const nextTurnDiffs = new Map(turnDiffs)
+  const entry = foldTurn(turn, nextItemDiffs, prior, workspacePath)
+  if (entry) nextTurnDiffs.set(turnId, entry)
+  else nextTurnDiffs.delete(turnId)
+  return { itemDiffs: nextItemDiffs, turnDiffs: nextTurnDiffs }
 }
 
 export function applyLiveTurnDiff(

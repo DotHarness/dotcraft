@@ -520,7 +520,10 @@ export class ProjectConnection {
     this.store.dispatch({ type: 'detailLoading', key })
     try {
       const summary = this.store.getState().chats[key]
-      const restored = await restoreChat(client, threadId, Boolean(summary && !summary.archived), current,
+      const initial = this.store.getState().details[key].history
+      const canPreview = () => current() && initial.turns.length === 0 && initial.items.length === 0
+        && initial.echoes.length === 0 && this.store.getState().details[key]?.history === initial
+      const restored = await restoreChat(client, threadId, Boolean(summary && !summary.archived), canPreview,
         (history) => this.store.dispatch({ type: 'detailPreview', key, history }),
         (id) => this.profileName(client, id), (read) => this.previews.run(read), () => { if (current()) buffer.length = 0 })
       if (!current()) {
@@ -555,6 +558,10 @@ export class ProjectConnection {
 
   loadTurnItems(threadId: string, turnId: string): Promise<void> {
     return this.history.loadTurnItems(threadId, turnId)
+  }
+
+  loadChangeDetails(threadId: string, turnId: string): Promise<void> {
+    return this.history.loadChangeDetails(threadId, turnId)
   }
 
   async readAhead(threadId: string): Promise<ChatHistory> {

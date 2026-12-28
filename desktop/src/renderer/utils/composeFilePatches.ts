@@ -21,11 +21,7 @@ export function composeFilePatches(patches: readonly string[]): string | null {
     if (!first || parsed.some((patch, index) => !isPlainEdit(patch, index))) return null
 
     const created = first.oldFileName === DEV_NULL
-    const segments: Segment[] = created ? [] : [{ start: 0, count: Infinity }]
-    const original = new Map<number, string>()
-    for (const patch of parsed) applyHunks(patch.hunks, segments, original)
-
-    const hunks = rediff(segments, original, created)
+    const hunks = composeHunks(parsed, created)
     const header = headerOf(patches[0]!)
     if (hunks.length === 0) return created ? header + '\n' : ''
     const formatted = formatPatch({ ...first, hunks } as StructuredPatch)
@@ -33,6 +29,30 @@ export function composeFilePatches(patches: readonly string[]): string | null {
   } catch {
     return null
   }
+}
+
+export function countLineMapChanges(maps: string[], created: boolean) {
+  try {
+    const hunks = composeHunks(maps.flatMap(map => parsePatch(map)), created)
+    let additions = 0
+    let deletions = 0
+    for (const hunk of hunks) {
+      for (const line of hunk.lines) {
+        if (line.startsWith('+')) additions++
+        if (line.startsWith('-')) deletions++
+      }
+    }
+    return { additions, deletions }
+  } catch {
+    return null
+  }
+}
+
+function composeHunks(patches: StructuredPatch[], created: boolean): StructuredPatchHunk[] {
+  const segments: Segment[] = created ? [] : [{ start: 0, count: Infinity }]
+  const original = new Map<number, string>()
+  for (const patch of patches) applyHunks(patch.hunks, segments, original)
+  return rediff(segments, original, created)
 }
 
 function isPlainEdit(patch: StructuredPatch, index: number): boolean {

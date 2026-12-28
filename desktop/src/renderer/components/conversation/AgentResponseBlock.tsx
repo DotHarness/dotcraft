@@ -208,6 +208,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   const responseTurnIds = [...leadingTurns.map((member) => member.id), turn.id]
   const turnCompletionContent = !completesResponse || awaitingTasks ? null
     : renderTurnCompletion ? renderTurnCompletion(responseTurnIds)
+    : readOnly ? null
     : <ResponseCompletionContent threadId={turn.threadId} turnIds={responseTurnIds} />
   const nextStep = !turnCompleted ? null
     : readOnly ? transcriptNextStep : <TurnNextStep turnId={turn.id} />

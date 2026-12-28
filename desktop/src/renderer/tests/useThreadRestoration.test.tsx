@@ -99,24 +99,18 @@ async function select(id: string): Promise<void> {
 }
 
 describe('thread restoration', () => {
-  it('shows a parallel read-only preview, replaces covered deltas and continues from the response text', async () => {
-    let show!: (value: unknown) => void
-    preview = new Promise(resolve => { show = resolve })
+  it('uses only the resume page, replaces covered deltas and continues from the response text', async () => {
     renderHook(() => useThreadRestoration(props))
     await select('thread-0')
     expect(requests).toHaveLength(1)
     expect(sendRequest).toHaveBeenCalledWith('thread/resume', {
       threadId: 'thread-0',
       initialTurnsPage: expect.objectContaining({
-        itemsView: 'summary',
+        limit: 5, itemsView: 'summary',
         summaryTools: expect.arrayContaining([{ name: 'TodoWrite' }])
       })
     }, undefined, expect.anything())
-    expect(sendRequest.mock.calls.some(call => call[0] === 'thread/turns/list')).toBe(true)
-    await act(async () => show({
-      data: [{ id: 'preview-turn', threadId: 'thread-0', status: 'completed', itemsView: 'summary', items: [], createdAt: '2026-11-07T00:00:00Z' }]
-    }))
-    expect(useConversationStore.getState().turns[0].id).toBe('preview-turn')
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/read' || method === 'thread/turns/list')).toBe(false)
     expect(useThreadRestorationStore.getState().restoringThreadId).toBe('thread-0')
     const covered = vi.fn()
     expect(stageThreadNotification('thread-0', covered)).toBe(true)
@@ -129,6 +123,7 @@ describe('thread restoration', () => {
     expect(covered).not.toHaveBeenCalled()
     expect(useConversationStore.getState().turns.map(turn => turn.id)).toEqual(['turn-current'])
     expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull()
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/read' || method === 'thread/turns/list')).toBe(false)
   })
 
   it('does not overwrite content acquired while a read-only preview was pending', async () => {
@@ -136,6 +131,8 @@ describe('thread restoration', () => {
     preview = new Promise(resolve => { show = resolve })
     renderHook(() => useThreadRestoration(props))
     await select('thread-0')
+    await act(async () => requests.shift()!.reject(new Error('Resume failed')))
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/turns/list')).toBe(true)
     const conversation = getThreadConversation('thread-0')!
     act(() => conversation.getState().setTurns([{
       id: 'new-turn', threadId: 'thread-0', status: 'running', startedAt: thread('thread-0').createdAt,
@@ -146,8 +143,7 @@ describe('thread restoration', () => {
     }))
     expect(conversation.getState().turns.map(turn => turn.id)).toEqual(['new-turn'])
     expect(conversation.getState().turns[0].items[0].text).toBe('Live content')
-    await act(async () => respond('thread-0', snapshot('thread-0', 'authoritative')))
-    expect(conversation.getState().streamingMessage).toBe('authoritative')
+    expect(useThreadStore.getState().activeThreadLoadError?.threadId).toBe('thread-0')
   })
 
   it('retains matching logical input requests that arrived before the baseline and drops resolved ones', async () => {
@@ -394,24 +390,17 @@ describe('thread restoration', () => {
     expect(useConversationStore.getState().streamingMessage).toBe('new connection')
   })
 
-  it('reuses an identical read-only preview without replacing the turns reference on idle resume', async () => {
-    let show!: (value: unknown) => void
-    preview = new Promise(resolve => { show = resolve })
-    const wireTurn = {
-      id: 'turn-1', threadId: 'thread-0', status: 'completed', startedAt: '2026-11-07T00:00:00Z',
-      itemsView: 'summary', itemCount: 1,
-      items: [{ id: 'msg-1', type: 'agentMessage', status: 'completed', payload: { text: 'Done' }, createdAt: '2026-11-07T00:00:01Z' }]
-    }
+  it('discovers an archived thread on resume failure and keeps its read-only history', async () => {
+    const archived = { ...thread('thread-0'), status: 'archived' as const }
+    preview = Promise.resolve({ data: [{ id: 'saved', threadId: archived.id, status: 'completed', items: [] }] })
     renderHook(() => useThreadRestoration(props))
-    await select('thread-0')
-    await act(async () => show({ data: [wireTurn], nextCursor: null }))
-    const previewTurns = useConversationStore.getState().turns
-    expect(previewTurns.map(turn => turn.id)).toEqual(['turn-1'])
-
-    const idleResult = snapshot('thread-0')
-    idleResult.initialTurnsPage = { data: [wireTurn] as unknown as ThreadResumeResult['initialTurnsPage']['data'], nextCursor: null }
-    await act(async () => respond('thread-0', idleResult))
-    expect(useConversationStore.getState().turns).toBe(previewTurns)
+    await select(archived.id)
+    sendRequest.mockImplementation(method => method === 'thread/read' ? Promise.resolve({ thread: archived }) : preview)
+    await act(async () => requests.shift()!.reject(new Error('Thread not active')))
+    expect(useThreadStore.getState().activeThread?.status).toBe('archived')
+    expect(useThreadStore.getState().activeThreadLoadError).toBeNull()
+    expect(useConversationStore.getState().turns.map(turn => turn.id)).toEqual(['saved'])
+    expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull()
   })
 
   it('releases a read-only archived view immediately when navigating away without unsubscribing', async () => {
@@ -451,6 +440,9 @@ describe('thread restoration', () => {
     sendRequest.mockClear()
     await select('thread-0')
     await waitFor(() => expect(requests).toHaveLength(1))
+    expect(useConversationStore.getState().turns[0].id).toBe('cached-turn')
+    await act(async () => requests.shift()!.reject(new Error('Resume failed')))
+    expect(useConversationStore.getState().turns[0].id).toBe('cached-turn')
     expect(sendRequest.mock.calls.some(([method]) => method === 'thread/turns/list')).toBe(false)
   })
 
@@ -463,14 +455,16 @@ describe('thread restoration', () => {
     expect(sendRequest.mock.calls.some(([method]) => method === 'thread/read' || method === 'thread/turns/list')).toBe(false)
   })
 
-  it('requests read-only preview when the thread summary has no runtime state (notLoaded)', async () => {
-    const unloaded = { ...thread('thread-0'), runtime: undefined }
-    useThreadStore.getState().setThreadList([unloaded], 'workspace')
+  it('loads a read-only preview only after resume fails and preserves the failure', async () => {
+    preview = Promise.resolve({ data: [{ id: 'saved', threadId: 'thread-0', status: 'completed', items: [] }] })
     renderHook(() => useThreadRestoration(props))
-    sendRequest.mockClear()
     await select('thread-0')
-    await waitFor(() => expect(requests).toHaveLength(1))
-    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/read')).toBe(true)
-    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/turns/list')).toBe(true)
+    const reads = () => sendRequest.mock.calls.filter(([method]) => method === 'thread/read' || method === 'thread/turns/list')
+    expect(reads()).toHaveLength(0)
+    await act(async () => requests.shift()!.reject(new Error('Resume failed')))
+    expect(reads()).toHaveLength(2)
+    expect(useConversationStore.getState().turns.map(turn => turn.id)).toEqual(['saved'])
+    expect(useThreadStore.getState().activeThreadLoadError?.threadId).toBe('thread-0')
+    expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull()
   })
 })

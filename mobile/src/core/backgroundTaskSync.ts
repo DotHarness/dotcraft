@@ -1,6 +1,6 @@
 import type { SubAgentChild, TerminalLifecycleNotification, ThreadRuntimeState } from '@dotcraft/sdk/contracts'
 import type { DotCraftWireClient } from '@dotcraft/sdk/wire'
-import { agentTask, customTask, mergeAgents, terminalTask, upsertTask, workflowTask, type BackgroundTask, type TaskSource } from './backgroundTasks'
+import { agentTask, customTask, idleAgent, mergeAgents, terminalTask, upsertTask, workflowTask, type AgentTask, type AgentTurns, type BackgroundTask, type TaskSource } from './backgroundTasks'
 import { chatKey, type ComputerAction, type ComputerState } from './state'
 import type { Store } from './store'
 import { TerminalTaskSnapshots } from './terminalTaskSnapshots'
@@ -10,7 +10,7 @@ const TURN_PAGE = 100
 
 export class BackgroundTaskSync {
   private readonly loads = new Map<string, { dirty: boolean; done: Promise<void> }>()
-  private readonly childTurns = new Map<string, { seen: string; status: string | null; tokens: number }>()
+  private readonly childTurns = new Map<string, AgentTurns & { seen: string }>()
   private readonly sources: TaskSource[] = []
   private readonly canStopWorkflows: boolean
   private readonly observed = new Set<string>()
@@ -52,6 +52,14 @@ export class BackgroundTaskSync {
 
   private set(threadId: string, source: TaskSource, tasks: BackgroundTask[]): void {
     if (this.active) this.store.dispatch({ type: 'tasks', key: this.key(threadId), source, tasks })
+  }
+
+  private setShell(threadId: string, tasks: BackgroundTask[]): void {
+    const current = new Map(tasks.map((task) => [task.id, task]))
+    for (const task of this.tasksOf(threadId, 'shell') ?? []) {
+      if (task.status !== 'running' && !current.has(task.id)) current.set(task.id, task)
+    }
+    this.set(threadId, 'shell', [...current.values()])
   }
 
   private workflowTask(...args: Parameters<typeof workflowTask>): BackgroundTask {
@@ -110,7 +118,7 @@ export class BackgroundTaskSync {
     if (!this.active) return
     if (!this.observed.has(threadId)) {
       const cached = this.terminals.ofThread(threadId).filter((terminal) => terminal.isBackground)
-      if (cached.length) this.set(threadId, 'shell', cached.flatMap((terminal) => terminalTask(terminal) ?? []))
+      if (cached.length) this.setShell(threadId, cached.flatMap((terminal) => terminalTask(terminal) ?? []))
     }
     this.observed.add(threadId)
     await Promise.all(this.sources.map((source) => this.refresh(threadId, source)))
@@ -126,20 +134,27 @@ export class BackgroundTaskSync {
   }
 
   private updateChildRuntime(childThreadId: string, runtime: ThreadRuntimeState | null): void {
-    this.forParents(childThreadId, (task) => ({
-      ...task,
-      status: runtime?.running ? 'running' : task.status === 'running' ? 'completed' : task.status,
-      activeTurnId: runtime?.activeTurnId ?? null,
-      stop: runtime?.activeTurnId ? childThreadId : null,
-      reconciling: !runtime?.running && (task.status === 'running' || task.reconciling === true),
-    }))
+    this.forParents(childThreadId, (task) => runtime?.running
+      ? {
+          ...task,
+          status: 'running',
+          activeTurnId: runtime.activeTurnId ?? null,
+          activeSince: runtime.activeTurnStartedAt ?? null,
+          stop: runtime.activeTurnId ? childThreadId : null,
+          reconciling: false,
+        }
+      : {
+          ...idleAgent(task),
+          status: task.status === 'running' ? 'completed' : task.status,
+          reconciling: task.status === 'running' || task.reconciling === true,
+        })
   }
 
   private settleChild(childThreadId: string): void {
     this.forParents(childThreadId, (task) => task.reconciling ? { ...task, reconciling: false } : task)
   }
 
-  private forParents(childThreadId: string, update: (task: Extract<BackgroundTask, { kind: 'agent' }>) => BackgroundTask): void {
+  private forParents(childThreadId: string, update: (task: AgentTask) => BackgroundTask): void {
     const prefix = `${this.projectId}:`
     for (const [key, sources] of Object.entries(this.store.getState().tasks)) {
       if (!key.startsWith(prefix)) continue
@@ -186,9 +201,9 @@ export class BackgroundTaskSync {
     switch (source) {
       case 'shell': {
         const version = this.terminals.version
-        const { terminals } = await this.client.request('terminal/list', { threadId })
+        const { terminals } = await this.client.request('terminal/list', { threadId, activityOnly: true })
         const background = this.terminals.reconcile(threadId, terminals ?? [], version).filter((terminal) => terminal.isBackground)
-        this.set(threadId, source, background.flatMap((terminal) => terminalTask(terminal) ?? []))
+        this.setShell(threadId, background.flatMap((terminal) => terminalTask(terminal) ?? []))
         return
       }
       case 'agent': {
@@ -205,12 +220,16 @@ export class BackgroundTaskSync {
         if (!this.active || this.loads.get(`agent:${threadId}`)?.dirty) return
         const listed = this.tasksOf(threadId, source)
         const tasks = children.flatMap((child, index) => {
-          const current = listed?.find((task) => task.id === child.edge?.childThreadId)
-          const live = current?.kind === 'agent' ? current.tokens : null
-          const tokens = turns[index] ? Math.max(turns[index].tokens, live ?? 0) : live
-          const task = agentTask(child, turns[index]?.status ?? null, tokens)
-          if (!task || task.kind !== 'agent') return []
-          return { ...task, reconciling: current?.kind === 'agent' && (current.reconciling || (current.status === 'running' && task.status !== 'running')) }
+          const task = agentTask(child, turns[index])
+          if (!task) return []
+          const current = listed?.find((entry) => entry.id === task.id)
+          if (current?.kind !== 'agent') return { ...task, reconciling: false }
+          return {
+            ...task,
+            tokens: task.tokens === null ? current.tokens : Math.max(task.tokens, current.tokens ?? 0),
+            workedMs: task.workedMs ?? current.workedMs,
+            reconciling: current.reconciling || (current.status === 'running' && task.status !== 'running'),
+          }
         })
         const discoveries = children.flatMap((child) => {
           const id = child.edge?.childThreadId
@@ -247,7 +266,7 @@ export class BackgroundTaskSync {
     }
   }
 
-  private async childTurnsOf({ edge, thread }: SubAgentChild): Promise<{ status: string | null; tokens: number } | null> {
+  private async childTurnsOf({ edge, thread }: SubAgentChild): Promise<AgentTurns | null> {
     const id = edge?.childThreadId
     if (!id || edge.status === 'closed') return null
     const seen = `${thread?.lastActiveAt ?? edge.updatedAt ?? ''}:${thread?.runtime?.running === true}`
@@ -256,14 +275,21 @@ export class BackgroundTaskSync {
     try {
       let status: string | null = null
       let tokens = 0
+      let workedMs = 0
+      let endedAt: string | null = null
       let cursor: string | undefined
       do {
         const page = await this.client.request('thread/turns/list', { threadId: id, limit: TURN_PAGE, sortDirection: 'descending', ...(cursor ? { cursor } : {}) })
         status ??= page.data?.[0]?.status ?? null
-        for (const turn of page.data ?? []) tokens += turn.tokenUsage?.totalTokens ?? 0
+        for (const turn of page.data ?? []) {
+          tokens += turn.tokenUsage?.totalTokens ?? 0
+          if (!turn.completedAt) continue
+          workedMs += Math.max(0, Date.parse(turn.completedAt) - Date.parse(turn.startedAt))
+          endedAt ??= turn.completedAt
+        }
         cursor = page.nextCursor ?? undefined
       } while (cursor)
-      const entry = { seen, status: thread?.runtime?.running === true ? null : status, tokens }
+      const entry = { seen, status: thread?.runtime?.running === true ? null : status, tokens, workedMs, endedAt }
       this.childTurns.set(id, entry)
       return entry
     } catch {
@@ -286,7 +312,7 @@ export class BackgroundTaskSync {
         const turnId = task.activeTurnId ?? (await this.client.request('thread/read', { threadId: task.stop })).thread.runtime?.activeTurnId
         if (turnId) await this.client.request('turn/interrupt', { threadId: task.stop, turnId })
         this.set(threadId, 'agent', upsertTask(this.tasksOf(threadId, 'agent'), {
-          ...task, status: 'stopped', stop: null, activeTurnId: null, endedAt: new Date().toISOString(),
+          ...idleAgent(task), status: 'stopped',
         }))
         return
       }

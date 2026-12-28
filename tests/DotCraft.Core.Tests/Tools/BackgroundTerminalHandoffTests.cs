@@ -59,6 +59,8 @@ public sealed class BackgroundTerminalHandoffTests : IAsyncLifetime
         Assert.True(metadata.RootElement.GetProperty("isBackground").GetBoolean());
         Assert.True((await _service.ReadAsync(handed.SessionId)).IsBackground);
         Assert.True(Assert.Single(await _service.ListAsync("thread-handoff")).IsBackground);
+        Assert.Equal(handed.SessionId, Assert.Single(_service.ListActivity()).SessionId);
+        Assert.Empty(_service.ListActivity("another-thread"));
         Assert.True((await _service.InteractAsync(handed.SessionId, string.Empty, 0)).IsBackground);
         Assert.Single(_events, evt => evt.EventType == BackgroundTerminalEventTypes.Backgrounded);
 
@@ -103,6 +105,7 @@ public sealed class BackgroundTerminalHandoffTests : IAsyncLifetime
         Assert.False((await _service.ReadAsync(initial.SessionId)).IsBackground);
         Assert.False(Assert.Single(await _service.ListAsync("thread-handoff")).IsBackground);
 
+        Assert.Empty(_service.ListActivity("thread-handoff"));
         var stopping = _service.StopAsync(initial.SessionId);
         handover.Cancel();
         var returned = await work.WaitAsync(TimeSpan.FromSeconds(15));

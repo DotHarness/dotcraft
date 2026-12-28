@@ -82,12 +82,12 @@ async function connected() {
 }
 
 describe('project streaming', () => {
-  it('keeps the summary preview read-only until the resume snapshot, mode and staged requests/deltas have been applied', async () => {
+  it('uses only the resume page and stages requests and deltas until the snapshot and mode are applied', async () => {
     const computer = new StreamingComputer()
     const source = computer.thread('a').thread
     source.profileId = 'reviewer'
     source.config = { mode: 'plan' }
-    const item = computer.addItem(source, 'turn', 'agentMessage', { text: 'preview' }, 'started')
+    const item = computer.addItem(source, 'turn', 'agentMessage', { text: '' }, 'started')
     computer.pauseReads = true
     computer.pauseProfiles = true
     const harness = createHarness([computer])
@@ -96,16 +96,16 @@ describe('project streaming', () => {
     await waitFor(() => harness.computerState().link === 'online' && !harness.computerState().syncing)
     const key = keyOf('a')
     harness.link().openChat(key)
-    await waitFor(() => computer.delayedReads.length === 1 && harness.computerState().details[key]?.history.items.length === 1)
-    expect(harness.computerState().details[key]).toMatchObject({ loading: true, config: null })
-    item.payload.text = 'snapshot'
+    await waitFor(() => computer.delayedReads.length === 1)
+    expect(harness.computerState().details[key]).toMatchObject({ loading: true, config: null, history: { items: [] } })
+    computer.delta('a', item, 'snapshot')
     computer.pauseReads = false
     computer.delayedReads.shift()!()
     await waitFor(() => computer.delayedProfiles.length === 1)
     computer.delta('a', item, ' + live')
     computer.ask('a', { kind: 'approval', requestId: 'restored', approvalType: 'shell', operation: 'run', target: '', reason: '' })
     await settled()
-    expect(harness.computerState().details[key].history.items[0].payload.text).toBe('preview')
+    expect(harness.computerState().details[key].history.items).toEqual([])
     expect(harness.computerState().pending[key]).toBeUndefined()
     computer.pauseProfiles = false
     computer.delayedProfiles.shift()!()
@@ -114,6 +114,44 @@ describe('project streaming', () => {
     expect(harness.computerState().details[key].history.items[0].payload.text).toBe('snapshot + live')
     expect(harness.computerState().pending[key].map((request) => request.requestId)).toEqual(['restored'])
     expect(harness.computerState().chats[key].runtime?.waitingOnApproval).toBe(true)
+    expect(computer.calls.filter(({ method }) => ['thread/read', 'thread/turns/list', 'thread/resume'].includes(method))).toEqual([
+      { method: 'thread/resume', params: { threadId: 'a', initialTurnsPage: expect.objectContaining({ limit: 5, itemsView: 'summary' }) } },
+    ])
+  })
+
+  it.each([true, false])('checks an unlisted thread before loading its history (archived: %s)', async (archived) => {
+    const { computer, harness, history } = await connected()
+    const child = { ...thread('child'), archived }
+    computer.projects[0].threads.push(child)
+    harness.link().openChat(keyOf('child'))
+    await waitFor(() => harness.computerState().details[keyOf('child')]?.loading === false)
+    expect(history('child').turns.map((turn) => turn.id)).toEqual(['turn'])
+    expect(computer.calls.filter(({ params, method }) => params.threadId === 'child' && method.startsWith('thread/')).map(({ method }) => method))
+      .toEqual(['thread/read', archived ? 'thread/turns/list' : 'thread/resume'])
+  })
+
+  it('falls back to a read-only page on resume failure without replacing cached content on retry', async () => {
+    const computer = new StreamingComputer()
+    const item = computer.addItem(computer.thread('a').thread, 'turn', 'agentMessage', { text: 'saved' }, 'started')
+    const harness = createHarness([computer])
+    active.push(harness)
+    await harness.session.boot()
+    await waitFor(() => harness.computerState().link === 'online' && !harness.computerState().syncing)
+    const key = keyOf('a')
+    computer.failingMethods.add('thread/resume')
+    const methods = () => computer.calls.filter(({ params }) => params.threadId === 'a').map(({ method }) => method)
+    harness.link().openChat(key)
+    await waitFor(() => methods().includes('thread/unsubscribe'))
+    expect(methods()).toEqual(['thread/resume', 'thread/turns/list', 'thread/unsubscribe'])
+    const detail = harness.computerState().details[key]
+    expect(detail.loading).toBe(true)
+    expect(detail.history.items[0].payload.text).toBe('saved')
+    harness.link().closeChat(key)
+    item.payload.text = 'different'
+    harness.link().openChat(key)
+    await waitFor(() => methods().filter((method) => method === 'thread/unsubscribe').length === 2)
+    expect(harness.computerState().details[key].history).toBe(detail.history)
+    expect(methods().filter((method) => method === 'thread/turns/list')).toHaveLength(1)
   })
 
   it('applies a current Item page before its following deltas and keeps omitted Items', async () => {

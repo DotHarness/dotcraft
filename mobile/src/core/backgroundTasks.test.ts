@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createStudio } from '../demo/seed'
 import { createHarness, waitFor, type Harness } from '../test/harness'
-import { chatTasks } from './backgroundTasks'
+import { chatTasks, taskElapsed, type BackgroundTask } from './backgroundTasks'
 
 const harnesses: Harness[] = []
 
@@ -36,8 +36,12 @@ async function openReview(newerRuns = 0, prepare: (computer: ReturnType<typeof c
 }
 
 describe('background tasks', () => {
-  it('gathers background terminals, agents, and workflow runs of a chat into running and completed', async () => {
-    const { tasks } = await openReview()
+  it('discovers only active background terminals alongside agents and workflow runs', async () => {
+    const { tasks, computer } = await openReview()
+    expect(computer.calls.find((call) => call.method === 'terminal/list')?.params).toEqual({
+      threadId: 'thread_release_review', activityOnly: true,
+    })
+    expect(tasks().running.find((task) => task.kind === 'shell')).toMatchObject({ output: null })
     expect(tasks().running.map((task) => [task.kind, task.id])).toEqual([
       ['workflow', 'run_review'],
       ['shell', 'term_docs_dev'],
@@ -45,8 +49,6 @@ describe('background tasks', () => {
     expect(tasks().completed.map((task) => [task.kind, task.id, task.status])).toEqual([
       ['workflow', 'run_changelog', 'completed'],
       ['agent', 'thread_link_checker', 'completed'],
-      ['shell', 'term_test_watch', 'stopped'],
-      ['shell', 'term_docs_build', 'completed'],
     ])
   })
 
@@ -80,7 +82,6 @@ describe('background tasks', () => {
       expect.arrayContaining([
         ['thread_docs_reviewer', 'failed'],
         ['thread_changelog_checker', 'stopped'],
-        ['term_integration', 'completed'],
       ]),
     )
 
@@ -104,6 +105,34 @@ describe('background tasks', () => {
     expect(computer.calls.some((call) => call.method === 'subagent/close')).toBe(false)
   })
 
+  it('adds up the time a subagent worked and lists the latest to finish first', async () => {
+    const computer = createStudio(new Date())
+    computer.streamDelayMs = 1
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+    const parentThreadId = 'thread_api_checks'
+    const { project, thread } = computer.thread(parentThreadId)
+    project.threads.push({ ...thread, id: 'thread_returning', source: 'subagent', items: [], turns: [], pending: [] })
+    computer.background.agents.push({
+      childThreadId: 'thread_returning', parentThreadId, nickname: 'Returning', role: 'worker', running: true, updatedAt: ago(1),
+      createdAt: ago(30), earlierTurns: [{ startedAt: ago(30), completedAt: ago(28) }], activeSince: ago(1),
+    })
+    const harness = createHarness([computer])
+    harnesses.push(harness)
+    const state = () => harness.computerState()
+    await harness.session.boot()
+    await waitFor(() => state().link === 'online' && !state().syncing)
+    const key = Object.values(state().chats).find((chat) => chat.threadId === parentThreadId)!.key
+    harness.link().openChat(key)
+    const listed = (status: 'running' | 'completed') => chatTasks(state().tasks[key])[status]
+    const minutes = (task: BackgroundTask) => Math.round(taskElapsed(task, Date.now())! / 60_000)
+    await waitFor(() => listed('running').some((task) => task.id === 'thread_returning'))
+    expect(minutes(listed('running').find((task) => task.id === 'thread_returning')!)).toBe(3)
+
+    computer.background.finishAgent('thread_returning')
+    await waitFor(() => { const task = listed('completed')[0]; return task?.kind === 'agent' && task.id === 'thread_returning' && task.reconciling === false })
+    expect(minutes(listed('completed')[0])).toBe(3)
+  })
+
   it('keeps a running workflow that falls past the first page of runs', async () => {
     const { tasks } = await openReview(250)
     expect(tasks().running.map((task) => task.id)).toContain('run_review')
@@ -112,9 +141,9 @@ describe('background tasks', () => {
 
   it('follows terminal and workflow notifications and stops a task through its own method', async () => {
     const { computer, harness, key, tasks } = await openReview()
+    computer.background.terminals.find((entry) => entry.sessionId === 'term_docs_dev')!.output = 'done'
     computer.background.finishTerminal('term_docs_dev')
     await waitFor(() => tasks().running.length === 1)
-    expect(tasks().completed.find((task) => task.id === 'term_docs_dev')?.status).toBe('completed')
 
     await harness.link().stopTask(key, tasks().running[0])
     await waitFor(() => tasks().running.length === 0)
@@ -122,6 +151,12 @@ describe('background tasks', () => {
     expect(computer.calls.filter((call) => call.method === 'workflow/run/stop').map((call) => call.params)).toEqual([
       { threadId: harness.computerState().chats[key].threadId, runId: 'run_review' },
     ])
+
+    const previous = harness.computerState().tasks[key].shell
+    harness.link().closeChat(key)
+    harness.link().openChat(key)
+    await waitFor(() => harness.computerState().tasks[key].shell !== previous)
+    expect(tasks().completed.find((task) => task.id === 'term_docs_dev')).toMatchObject({ status: 'completed', output: 'done' })
   })
 
   it('syncs custom background tasks on backgroundTask/changed and stops them via backgroundTask/stop', async () => {

@@ -1,10 +1,10 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { baseName } from '../../core/transcript'
-import type { DiffHunk, FileChange, TurnChanges } from '../../core/turnChanges'
+import { hasDiffDetails, type DiffHunk, type FileChange, type TurnChanges } from '../../core/turnChanges'
 import { useI18n } from '../../i18n'
 import { Icon } from '../icons'
-import { Txt } from '../parts'
+import { PhoneButton, Spinner, Txt } from '../parts'
 import { SheetHeader, SheetLayer } from '../Sheet'
 import { metrics, type, useTheme } from '../theme'
 
@@ -43,7 +43,7 @@ export function ChangesPill({ changes, onPress }: { changes: TurnChanges; onPres
   )
 }
 
-export const ChangesOpenerContext = createContext<((turnId: string) => void) | null>(null)
+export const ChangesOpenerContext = createContext<((turnIds: string[]) => void) | null>(null)
 
 export function TurnChangesCard({ changes }: { changes: TurnChanges }) {
   const { t } = useI18n()
@@ -56,7 +56,7 @@ export function TurnChangesCard({ changes }: { changes: TurnChanges }) {
       accessibilityRole="button"
       accessibilityLabel={`${title}, +${changes.added} −${changes.removed}`}
       disabled={!open}
-      onPress={() => open?.(changes.turnId)}
+      onPress={() => open?.(changes.turnIds)}
       style={({ pressed }) => [styles.card, { borderColor: colors.borderDefault, backgroundColor: pressed ? colors.bgTertiary : colors.bgSecondary }]}
     >
       <View style={[styles.iconTile, { backgroundColor: colors.bgPrimary }]}>
@@ -102,10 +102,10 @@ function Hunk({ hunk }: { hunk: DiffHunk }) {
 function DiffView({ file }: { file: FileChange }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  if (file.hunks.length === 0) {
+  if (file.truncated || file.hunks.length === 0) {
     return (
       <Txt variant="meta" tone="secondary" style={styles.noDiff}>
-        {t('changes.noDiff')}
+        {t(file.truncated ? 'changes.noDiff' : 'activity.workFailed')}
       </Txt>
     )
   }
@@ -118,13 +118,33 @@ function DiffView({ file }: { file: FileChange }) {
   )
 }
 
-function FileRow({ file, onOpen }: { file: FileChange; onOpen: ((path: string) => void) | null }) {
+function FileRow({ file, onOpen, children }: { file: FileChange; onOpen: ((path: string) => void) | null; children: ReactNode }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
   const slash = file.path.lastIndexOf('/')
   const name = file.path.slice(slash + 1)
   const folder = slash > 0 ? file.path.slice(0, slash) : ''
+  const filename = <Txt numberOfLines={1} style={styles.name}>{name}</Txt>
+  const summary = (
+    <>
+      <View style={styles.fileName}>
+        {onOpen ? (
+          <Pressable accessibilityRole="link" accessibilityLabel={t('file.open', { file: name })} hitSlop={4} onPress={() => onOpen(file.path)}>
+            {filename}
+          </Pressable>
+        ) : filename}
+        {folder ? (
+          <Txt variant="caption" tone="dimmed" numberOfLines={1} ellipsizeMode="head">
+            {folder}
+          </Txt>
+        ) : null}
+      </View>
+      <Counts added={file.added} removed={file.removed} variant="meta" />
+    </>
+  )
+  if (!hasDiffDetails(file)) return <View style={styles.fileRow}>{summary}</View>
+
   return (
     <View style={[styles.file, open && { backgroundColor: colors.bgTertiary }]}>
       <Pressable
@@ -134,53 +154,64 @@ function FileRow({ file, onOpen }: { file: FileChange; onOpen: ((path: string) =
         onPress={() => setOpen((value) => !value)}
         style={({ pressed }) => [styles.fileRow, pressed && { backgroundColor: colors.roundFill }]}
       >
-        <View style={styles.fileName}>
-          {onOpen ? (
-            <Pressable accessibilityRole="link" accessibilityLabel={t('file.open', { file: name })} hitSlop={4} onPress={() => onOpen(file.path)}>
-              <Txt numberOfLines={1} style={styles.name}>
-                {name}
-              </Txt>
-            </Pressable>
-          ) : (
-            <Txt numberOfLines={1} style={styles.name}>
-              {name}
-            </Txt>
-          )}
-          {folder ? (
-            <Txt variant="caption" tone="dimmed" numberOfLines={1} ellipsizeMode="head">
-              {folder}
-            </Txt>
-          ) : null}
-        </View>
-        <Counts added={file.added} removed={file.removed} variant="meta" />
+        {summary}
         <View style={[styles.chevron, open && styles.turned]}>
           <Icon name="chevronRight" size={16} color={colors.textSecondary} />
         </View>
       </Pressable>
-      {open ? <DiffView file={file} /> : null}
+      {open ? children : null}
     </View>
   )
 }
 
 export function ChangesSheet({
   changes,
-  visible,
+  loadDetails,
+  unavailable,
   onClose,
   onOpenFile,
 }: {
   changes: TurnChanges
-  visible: boolean
+  loadDetails: () => Promise<void>
+  unavailable: string | null
   onClose: () => void
   onOpenFile: ((path: string) => void) | null
 }) {
+  const { t } = useI18n()
   const files = useFilesLabel()(changes.files.length)
+  const canLoad = !unavailable && changes.files.some((file) => file.diffDeferred)
+  const [settled, setSettled] = useState(false)
+  if (!canLoad && settled) setSettled(false)
+  useEffect(() => {
+    if (!canLoad || settled) return
+    let current = true
+    // A successful read can still omit a requested pair. Only files still deferred need retry.
+    const finish = () => { if (current) setSettled(true) }
+    void loadDetails().then(finish, finish)
+    return () => { current = false }
+  }, [canLoad, loadDetails, settled])
+
+  const pending = unavailable ? (
+    <Txt variant="meta" tone="secondary" style={styles.noDiff}>{unavailable}</Txt>
+  ) : settled ? (
+    <View accessibilityRole="alert" style={[styles.noDiff, styles.retry]}>
+      <Txt variant="meta" tone="secondary" style={styles.fileName}>{t('activity.workFailed')}</Txt>
+      <PhoneButton variant="outline" compact onPress={() => setSettled(false)}>{t('failure.retry')}</PhoneButton>
+    </View>
+  ) : (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={t('chat.catchingUp')} style={styles.noDiff}>
+      <Spinner size={20} />
+    </View>
+  )
   return (
-    <SheetLayer visible={visible} onClose={onClose}>
+    <SheetLayer visible onClose={onClose}>
       <SheetHeader title={files} />
       <Counts added={changes.added} removed={changes.removed} variant="meta" />
       <View style={styles.files}>
         {changes.files.map((file) => (
-          <FileRow key={`${changes.turnId}:${file.path}`} file={file} onOpen={onOpenFile} />
+          <FileRow key={`${changes.turnId}:${file.path}`} file={file} onOpen={onOpenFile}>
+            {file.diffDeferred ? pending : <DiffView file={file} />}
+          </FileRow>
         ))}
       </View>
     </SheetLayer>
@@ -219,4 +250,5 @@ const styles = StyleSheet.create({
   marker: { width: 14 },
   text: { flex: 1, minWidth: 0 },
   noDiff: { paddingHorizontal: 12, paddingBottom: 10 },
+  retry: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 })

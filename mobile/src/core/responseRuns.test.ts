@@ -58,7 +58,7 @@ describe('responses spanning turns', () => {
     expect(activity.children.filter((entry) => entry.kind === 'tool' || entry.kind === 'toolGroup')).toHaveLength(3)
   })
 
-  it('groups changes by path on the final reply and opens the latest changed turn', () => {
+  it('groups changes by path on the final reply and opens all changed turns', () => {
     const items = [
       item('t1', 'userMessage', { text: 'Clean up' }),
       ...read('t1', 'r1'),
@@ -82,7 +82,7 @@ describe('responses spanning turns', () => {
     expect(messages.filter((entry) => entry.copy)).toMatchObject([{ text: 'Done.', phase: 'final' }])
     expect(messages.filter((entry) => entry.phase === 'commentary')).toMatchObject([{ copy: false, changes: [] }, { copy: false, changes: [] }])
     expect(messages.find((entry) => entry.copy)).toMatchObject({ changes: [{
-      turnId: 't2', added: 7, removed: 3, files: [
+      turnId: 't2', turnIds: ['t1', 't2'], added: 7, removed: 3, files: [
         { path: 'a.ts', added: 3, removed: 3 },
         { path: 'b.ts', added: 4, removed: 0 },
       ],

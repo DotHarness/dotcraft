@@ -4,7 +4,7 @@
 |---|---|
 | Version | 0.26.0 |
 | Status | Draft |
-| Date | 2026-12-27 |
+| Date | 2026-12-28 |
 | Parent spec | [Hub Architecture](../architecture/hub-architecture.md) |
 | Related Specs | [Device Gateway](../protocols/device-gateway.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Desktop Client](desktop-client.md), [Transcription](../protocols/transcription.md), [TypeScript SDK](../sdk/typescript.md) |
 
@@ -85,7 +85,7 @@ of `terminal/outputDelta`, reading terminal output from snapshots instead.
   changes (a repeated report of the same network is not a change). Only launch, foreground return,
   a network change, or a dropped connection shows connecting; background retries keep an offline
   computer offline until one succeeds.
-- **Catching up.** After reconnect, resume the visible active chat and chats retained by live-session owners. Keep saved history visible while applying the current state and five-Turn summary page in feed order. Archived chats use read/paged history.
+- **Catching up.** After reconnect, resume the visible active chat and chats retained by live-session owners. Keep saved history visible while applying the current state and five-Turn summary page from resume in feed order, without also requesting that page as a preview. Archived chats use read/paged history.
 - **Reading ahead.** While Home is on screen and its computer is online and settled, the phone reads
   the five-Turn summary page of the five most recently updated chats that have no saved history, one
   at a time. The read neither resumes nor observes a chat, and opening one still goes through resume
@@ -110,7 +110,7 @@ of `terminal/outputDelta`, reading terminal output from snapshots instead.
 | Picker | System actions and skills matching what follows `/` or `$` in the composer. |
 | Changes | Every file the turn changed with additions and deletions, each expandable to its diff. Paths are relative to the chat's `effectiveWorkspacePath`, which is also the base for relative file links in the transcript. |
 | File | One read-only file from the computer with **Download** to the phone's `Download/DotCraft/` folder. Images open full screen. |
-| Background tasks | **Running** (expanded) and **Finished** (collapsed, counted). Each task shows its title above a metadata row containing its kind, elapsed or total duration in tabular figures, and an agent's model and tokens, marked Stopped or Failed when it did not finish normally. Duration changes do not take space from the title. Running tasks offer Stop; finished tasks expand to their detail: a shell task's last output lines, an agent's role, or a workflow's agent count. |
+| Background tasks | **Running** (expanded) and **Finished** (collapsed, counted). Each task shows its title above a metadata row containing its kind, elapsed or total duration in tabular figures, and an agent's model and tokens. An agent's duration adds up the time its turns ran, without the idle time between them. The row is marked Stopped or Failed when it did not finish normally. Duration changes do not take space from the title. Running tasks offer Stop; finished tasks expand to their detail: a shell task's last output lines, an agent's role, or a workflow's agent count. |
 | Status | The computer, context left, account usage when the provider reports it, the project folder, and the chat ID to copy. |
 | Decision card | One card for every decision a chat waits on: an approval, a question, or a plan confirmation. It is the last transcript entry and scrolls with it; the composer stays hidden until the decision is made. |
 | Settings | Every paired computer with its status and Remove, **Add computer**, **Appearance** (**Theme** for System, Light, or Dark, and **Language** for System or any supported locale, persisted locally and applied immediately), **Voice input** when there is a transcription service to choose (§6.3.2), and the app version with its update state (§6.7). The app version reads **DotCraft &lt;version&gt;** without an appended build number. |
@@ -233,8 +233,11 @@ the keyboard.
   from the turn's `fileChange` results until a diff arrives, and goes when the turn ends. When a
   response finishes or its continuation fails or stops, one **Edited** card sums the changes from
   successful turns, rebuilt from history on reopen. The pill opens Changes for the running turn.
-  The card opens Changes for the most recent successful turn in the response that changed files.
-  The phone offers no Undo.
+  The card opens Changes for all successful turns included in its counts. Opening Changes loads
+  deferred diffs. Until every edit to a file is available, expanding it shows loading or unavailable
+  status instead of partial hunks or a size warning. A failed read offers Retry, and reconnecting
+  resumes missing reads while the sheet is open. A loaded file with no line changes remains in the
+  list without a diff disclosure. The phone offers no Undo.
 - A file chip or a file in Changes opens File with `fs/readFile`. Text shows syntax-highlighted with
   wrapping, images as images, and Markdown as a rendered preview (leading YAML frontmatter as a
   key/value card) switchable to source. Other types, or files over the read limit, show the name and
@@ -346,7 +349,7 @@ the keyboard.
   and `TaskStop` opens to the subagent's last message when its result carries one.
 - **Background tasks** are the chat's work that outlives its turns, from four sources, each used
   only when `initialize` reports its capability:
-  - Background shell commands (`capabilities.backgroundTerminals`): `terminal/list` for the thread,
+  - Background shell commands (`capabilities.backgroundTerminals`): `terminal/list` with `activityOnly: true` for the thread,
     keeping sessions whose canonical `isBackground` state confirms handoff, including handoff during
     an active Turn. Foreground commands are excluded. A listed terminal stays listed once it ends.
     They follow `terminal/started`, `terminal/backgrounded`, `terminal/completed`, and

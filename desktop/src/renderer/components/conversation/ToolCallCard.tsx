@@ -33,6 +33,7 @@ import {
   type ToolKindSource
 } from '../../utils/toolKind'
 import { skillOperationLabelKey } from '../../utils/skillOperationDisplay'
+import { FileToolDiff, hasRenderableDiff } from './DeferredFileDiff'
 import { MemoryUpdateCard } from './MemoryUpdateCard'
 import { PlanToolOutput } from './PlanToolOutput'
 import { CreatePlanCard, hasCreatePlanDisplayData } from './CreatePlanCard'
@@ -205,10 +206,6 @@ function hasVisibleText(value: string | undefined): boolean {
     if (code > 32) return true
   }
   return false
-}
-
-function hasRenderableDiff(diff: FileDiff | undefined): boolean {
-  return (diff?.diffHunks.length ?? 0) > 0
 }
 
 function resolveShellCommand(
@@ -491,7 +488,6 @@ export const ToolCallCard = memo(function ToolCallCard({
                 args={shellDisplayArgs}
                 result={shellOutput}
                 success
-                fileDiff={undefined}
                 locale={locale}
                 shellCommand={shellCommand}
               />
@@ -616,19 +612,20 @@ export const ToolCallCard = memo(function ToolCallCard({
         className="dc-tool-panel-surface"
         data-padded={hasInlineFileDiff || hasFlushReadFile ? 'false' : 'true'}
       >
-        <ExpandedContent
-          itemId={item.id}
-          rendererFamily={rendererFamily}
-          tool={item}
-          args={shellDisplayArgs}
-          result={isShellTool ? shellOutput : toolResult}
-          success={success}
-          fileDiff={renderableFileDiff ? { diff: renderableFileDiff } : undefined}
-          locale={locale}
-          workspacePath={workspacePath}
-          shellCommand={shellCommand}
-          shellInputs={item.terminalInputs}
-        />
+        {renderableFileDiff
+          ? <FileToolDiff diff={renderableFileDiff} expanded={completedExpanded} />
+          : <ExpandedContent
+              itemId={item.id}
+              rendererFamily={rendererFamily}
+              tool={item}
+              args={shellDisplayArgs}
+              result={isShellTool ? shellOutput : toolResult}
+              success={success}
+              locale={locale}
+              workspacePath={workspacePath}
+              shellCommand={shellCommand}
+              shellInputs={item.terminalInputs}
+            />}
       </div>
     </ToolDisclosure>
   )
@@ -641,7 +638,6 @@ interface ExpandedContentProps {
   args: Record<string, unknown> | undefined
   result: string | undefined
   success: boolean
-  fileDiff: { diff: FileDiff } | undefined
   locale: AppLocale
   workspacePath?: string
   shellCommand?: string
@@ -655,7 +651,6 @@ function ExpandedContent({
   args,
   result,
   success,
-  fileDiff,
   locale,
   workspacePath,
   shellCommand,
@@ -670,21 +665,6 @@ function ExpandedContent({
         overview={parsedPlan.overview}
         content={parsedPlan.content}
         todos={parsedPlan.todos}
-        locale={locale}
-      />
-    )
-  }
-
-  if (rendererFamily === 'fileWrite' && fileDiff) {
-    return (
-      <InlineDiffView
-        diff={fileDiff.diff}
-        variant="embedded"
-        headerMode="compact"
-        presentation="conversation-file-tool"
-        resolvedPath={workspacePath
-          ? toAbsoluteWorkspacePath(workspacePath, fileDiff.diff.filePath)
-          : fileDiff.diff.filePath}
         locale={locale}
       />
     )

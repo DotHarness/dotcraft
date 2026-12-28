@@ -84,11 +84,13 @@ describe('Summary terminal state reconciliation', () => {
     expect(h.ids()).toEqual([])
   })
 
-  it('reveals a background handoff without relying on an Exec tool result', () => {
+  it('keeps a foreground start eligible for handoff when omitted from activity discovery', async () => {
     const h = host()
     const foreground = { ...terminal('a'), isBackground: false }
     h.notify('terminal/started', foreground)
     h.feed.addItems([result('a', 'running')])
+    await h.feed.refresh()
+    expect(h.request).toHaveBeenCalledWith('terminal/list', { threadId: 'thread-1', activityOnly: true })
     expect(h.ids()).toEqual([])
 
     h.notify('terminal/backgrounded', terminal('a'))
