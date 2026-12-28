@@ -44,6 +44,7 @@ function CopyId({ id }: { id: string }) {
 
 export function StatusPopover({
   visible,
+  computer,
   chatId,
   folder,
   context,
@@ -51,6 +52,7 @@ export function StatusPopover({
   onClose,
 }: {
   visible: boolean
+  computer: string
   chatId: string
   folder: string | null
   context: ContextUsage | null
@@ -93,6 +95,7 @@ export function StatusPopover({
         </Txt>
         <View style={[styles.separator, { backgroundColor: colors.borderDefault }]} />
         <Row label={t('chatStatus.chat')} value={chatId} action={<CopyId id={chatId} />} />
+        <Row label={t('chatStatus.computer')} value={computer} />
         {folder ? <Row label={t('chatStatus.folder')} value={folder} /> : null}
         <Row label={t('chatStatus.context')} value={contextText} />
         {windows.map((window) => {

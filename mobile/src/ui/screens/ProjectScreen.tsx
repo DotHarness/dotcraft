@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useComputerSelector } from '../../app-state/SessionContext'
 import { EMPTY_DRAFT } from '../../core/draft'
 import { chatListState } from '../../core/listSelection'
@@ -9,9 +9,10 @@ import { computerStatus, projectById, projectChats } from '../../core/state'
 import { useI18n } from '../../i18n'
 import { BAR_HEIGHT, ChatBar } from '../chat/ChatBar'
 import { animateLayout, CompactComposer, NewChatPane, useProjectStart } from '../chat/NewChat'
-import { Screen, useRefreshControl } from '../layout'
+import { Screen } from '../layout'
 import { MascotNote, MascotTransition } from '../mascot/Mascot'
 import { Section } from '../parts'
+import { RefreshScrollView } from '../RefreshScrollView'
 import { ChatRow, projectTitle } from '../rows'
 import { metrics } from '../theme'
 import { chatHref } from './HomeScreen'
@@ -29,7 +30,6 @@ export function ProjectScreen({ projectId, compose = false }: { projectId: strin
   const status = computerStatus(state)
   const online = status === 'online'
   const needsStart = useProjectStart(projectId)
-  const refreshControl = useRefreshControl(undefined, BAR_HEIGHT)
   const collapse = useCallback(() => {
     animateLayout()
     setComposing(false)
@@ -37,9 +37,8 @@ export function ProjectScreen({ projectId, compose = false }: { projectId: strin
 
   if (!project) return <Screen>{null}</Screen>
   const projectName = projectTitle(project, t)
-  const bar = (
-    <ChatBar title={projectName} computer={computer.name} status={status} onBack={composing ? collapse : () => router.back()} />
-  )
+  const leaveNewChat = compose ? () => router.back() : collapse
+  const bar = <ChatBar title={projectName} place={computer.name} status={status} onBack={composing ? leaveNewChat : () => router.back()} />
 
   if (composing) {
     return (
@@ -51,7 +50,7 @@ export function ProjectScreen({ projectId, compose = false }: { projectId: strin
           overlay={bar}
           onDraft={setDraft}
           onPickProject={(id) => router.setParams({ projectId: id })}
-          onCollapse={collapse}
+          onCollapse={leaveNewChat}
           onCreated={(key) => router.replace(chatHref(computer.id, key, true))}
         />
       </Screen>
@@ -66,7 +65,7 @@ export function ProjectScreen({ projectId, compose = false }: { projectId: strin
         ) : phase === 'cantStart' ? (
           <MascotNote moment="asleep">{t('project.cantStart', { computer: computer.name, project: projectName })}</MascotNote>
         ) : (
-          <ScrollView style={styles.fill} contentContainerStyle={chats.length > 0 ? styles.list : styles.empty} refreshControl={refreshControl}>
+          <RefreshScrollView top={BAR_HEIGHT + 4} style={styles.fill} contentContainerStyle={chats.length > 0 ? styles.list : styles.empty}>
             {chats.length > 0 ? (
               <Section title={t('home.recent')} grow>
                 {chats.map((chat) => (
@@ -80,7 +79,7 @@ export function ProjectScreen({ projectId, compose = false }: { projectId: strin
                   : t('newChat.startsOn', { computer: computer.name, project: projectName })}
               </MascotNote>
             )}
-          </ScrollView>
+          </RefreshScrollView>
         )}
         {bar}
       </View>

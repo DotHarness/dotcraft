@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native'
 import { useComputerLink, useComputerSelector } from '../../app-state/SessionContext'
 import type { Decision } from '../../core/decisions'
 import { shallowEqual } from '../../core/selection'
@@ -8,9 +8,9 @@ import { createTranscriptProjector } from '../../core/transcript'
 import { createWorkingSubagentSelector } from '../../core/taskTree'
 import type { ChangesProjector } from '../../core/turnChanges'
 import { useI18n } from '../../i18n'
-import { useRefreshControl } from '../layout'
 import { MascotNote } from '../mascot/Mascot'
 import { Notice, PhoneButton, ReadOnlyNotice } from '../parts'
+import { RefreshScrollView } from '../RefreshScrollView'
 import { projectTitle } from '../rows'
 import { RunningShimmer } from '../RunningShimmer'
 import { metrics, type, useTheme } from '../theme'
@@ -132,7 +132,6 @@ export const ChatTranscript = memo(function ChatTranscript({
   const jumping = useRef(false)
   const frame = useRef<number | null>(null)
   const [away, setAway] = useState(false)
-  const refreshControl = useRefreshControl(chatKey, BAR_HEIGHT)
   const projectName = slice.project ? projectTitle(slice.project, t) : ''
   const online = isReachable(slice.status)
   const olderCursor = slice.history?.olderCursor
@@ -174,15 +173,16 @@ export const ChatTranscript = memo(function ChatTranscript({
   const liveSignals = !signals.compacting && slice.maintenance === 'compacting' ? { ...signals, compacting: 'manual' as const } : signals
   return (
     <>
-      <ScrollView
-        ref={scroller}
+      <RefreshScrollView
+        chatKey={chatKey}
+        top={BAR_HEIGHT + 4}
+        scrollRef={scroller}
         style={styles.fill}
         contentContainerStyle={[styles.transcript, { paddingBottom: inset + (docked ? 32 : 16) }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={64}
-        refreshControl={refreshControl}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onScroll={track}
         onScrollBeginDrag={() => {
@@ -259,7 +259,7 @@ export const ChatTranscript = memo(function ChatTranscript({
             <DecisionCard key={decision.requestId} decision={decision} count={decisionCount} disabled={!ready} actions={actions} />
           </View>
         ) : null}
-      </ScrollView>
+      </RefreshScrollView>
       <ScrollToBottom
         visible={away}
         working={working}

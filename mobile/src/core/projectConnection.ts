@@ -17,7 +17,7 @@ import { DotCraftWireClient, ERR_TURN_IN_PROGRESS, JsonRpcError } from '@dotcraf
 import { providerUsage } from './accountUsage'
 import type { Timers } from './backoff'
 import { StreamBatch } from './streamBatch'
-import { ProjectHistoryLoader } from './projectHistory'
+import { ProjectHistoryLoader, readTurnPage } from './projectHistory'
 import { answerToolCall, withPhoneTools } from './phoneTools'
 import { restoreChat, withEchoes } from './projectRestoration'
 import { ReadQueue } from './readQueue'
@@ -32,6 +32,8 @@ import { inputParts, visibleText, type MessageDraft, type ReferenceEntry } from 
 import { GatewayError, type GatewayClient } from '@dotcraft/sdk/gateway'
 import {
   emptyHistory,
+  historyFromTurns,
+  type ChatHistory,
   type HistoryEvent,
 } from './history'
 import { HTTP_REJECTED } from './pinned'
@@ -553,6 +555,12 @@ export class ProjectConnection {
 
   loadTurnItems(threadId: string, turnId: string): Promise<void> {
     return this.history.loadTurnItems(threadId, turnId)
+  }
+
+  async readAhead(threadId: string): Promise<ChatHistory> {
+    const client = this.requireClient()
+    const page = await this.previews.run(() => readTurnPage(client, threadId, null))
+    return historyFromTurns(page.turns, page.nextCursor)
   }
 
   loadOlder(threadId: string): Promise<void> {

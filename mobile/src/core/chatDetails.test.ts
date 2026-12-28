@@ -33,7 +33,7 @@ async function connected() {
   return { computer, harness, state, opened, projectId }
 }
 
-describe('context ring', () => {
+describe('context usage', () => {
   it('starts from the thread snapshot, stays empty without one, and follows usage deltas', async () => {
     const { harness, state, opened } = await connected()
     const running = await opened('Fix the flaky turn-diff test')

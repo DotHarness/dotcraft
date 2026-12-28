@@ -2,6 +2,7 @@ import type { ThreadConfiguration } from '@dotcraft/sdk/contracts'
 import type { DotCraftWireClient } from '@dotcraft/sdk/wire'
 import { Reconnector, type Timers } from './backoff'
 import type { BackgroundTask } from './backgroundTasks'
+import { ChatReadAhead } from './chatReadAhead'
 import { plainMessage, type MessageDraft } from './draft'
 import { implementationTurn } from './decisions'
 import { GatewayClient, GatewayUnreachableError, isUnauthorized } from '@dotcraft/sdk/gateway'
@@ -40,6 +41,7 @@ export class ComputerLink {
   private justFocused = false
   private readonly readSent = new Map<string, string>()
   private readonly failedReads = new Set<string>()
+  private readonly ahead: ChatReadAhead
   private events: SocketHandle | null = null
   private generation = 0
   private attempt: Promise<void> = Promise.resolve()
@@ -56,12 +58,21 @@ export class ComputerLink {
       dispatch: (action) => root.dispatch({ type: 'computer', computerId: id, action }),
     }
     this.reconnector = new Reconnector(() => void this.connect(true), host.timers, host.random)
+    this.ahead = new ChatReadAhead({
+      store: this.store,
+      timers: host.timers,
+      foreground: host.foreground,
+      isOpen: (key) => this.views.has(key),
+      read: (chat) => this.connection(chat.projectId).readAhead(chat.threadId),
+    })
     const unsubscribe = this.store.subscribe(() => {
       if (!this.store.getState()) {
         unsubscribe()
+        this.ahead.browse(false)
         return
       }
       this.readVisibleChats()
+      this.ahead.changed()
     })
   }
 
@@ -348,6 +359,7 @@ export class ComputerLink {
   openChat(key: string): void {
     const count = this.views.get(key) ?? 0
     this.views.set(key, count + 1)
+    this.ahead.opened(key)
     if (count > 0) return
     const { projectId, threadId } = this.split(key)
     const connection = this.connections.get(projectId)
@@ -376,6 +388,10 @@ export class ComputerLink {
     this.views.delete(key)
     const { projectId, threadId } = this.split(key)
     void this.connections.get(projectId)?.unsubscribe(threadId)
+  }
+
+  browseChats(on: boolean): void {
+    this.ahead.browse(on)
   }
 
   focusChat(key: string): void {

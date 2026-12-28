@@ -1,7 +1,7 @@
-import { useCallback, useState, type ReactElement, type ReactNode } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, View, type RefreshControlProps, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native'
+import type { ReactNode } from 'react'
+import { ScrollView, StyleSheet, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useComputerLink } from '../app-state/SessionContext'
+import { RefreshScrollView, type MascotPerch } from './RefreshScrollView'
 import { camera, metrics, useTheme } from './theme'
 
 export function Screen({ children, tone = 'default', style }: { children: ReactNode; tone?: 'default' | 'camera'; style?: StyleProp<ViewStyle> }) {
@@ -24,52 +24,36 @@ export function TopBar({ children }: { children?: ReactNode }) {
   return <View style={styles.topBar}>{children}</View>
 }
 
-export function useRefreshControl(chatKey?: string, offset?: number): ReactElement<RefreshControlProps> {
-  const link = useComputerLink()
-  const { colors } = useTheme()
-  const [refreshing, setRefreshing] = useState(false)
-  const onRefresh = useCallback(() => {
-    setRefreshing(true)
-    void link.refresh(chatKey).finally(() => setRefreshing(false))
-  }, [chatKey, link])
-  return (
-    <RefreshControl
-      refreshing={refreshing}
-      onRefresh={onRefresh}
-      colors={[colors.textSecondary]}
-      tintColor={colors.textSecondary}
-      progressBackgroundColor={colors.bgElevated}
-      progressViewOffset={offset}
-    />
-  )
-}
-
 export function ScrollArea({
   children,
   last = false,
   covered = 0,
   onScroll,
-  refreshControl,
+  refreshable = false,
+  perch,
 }: {
   children: ReactNode
   last?: boolean
   covered?: number
   onScroll?: ScrollViewProps['onScroll']
-  refreshControl?: ScrollViewProps['refreshControl']
+  refreshable?: boolean
+  perch?: MascotPerch
 }) {
   const insets = useSafeAreaInsets()
-  return (
-    <ScrollView
-      style={styles.scroll}
-      refreshControl={refreshControl}
-      contentContainerStyle={[styles.scrollContent, { paddingBottom: (last ? insets.bottom : 0) + covered + 24 }]}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      onScroll={onScroll}
-      scrollEventThrottle={onScroll ? 16 : undefined}
-    >
+  const scroll: ScrollViewProps = {
+    style: styles.scroll,
+    contentContainerStyle: [styles.scrollContent, { paddingBottom: (last ? insets.bottom : 0) + covered + 24 }],
+    keyboardShouldPersistTaps: 'handled',
+    showsVerticalScrollIndicator: false,
+    onScroll,
+    scrollEventThrottle: onScroll ? 16 : undefined,
+  }
+  return refreshable ? (
+    <RefreshScrollView {...scroll} perch={perch}>
       {children}
-    </ScrollView>
+    </RefreshScrollView>
+  ) : (
+    <ScrollView {...scroll}>{children}</ScrollView>
   )
 }
 

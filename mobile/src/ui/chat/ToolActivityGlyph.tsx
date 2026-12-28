@@ -1,9 +1,10 @@
 import { useIsFocused } from 'expo-router'
 import { useEffect, useId, useState } from 'react'
-import { AppState, Platform } from 'react-native'
+import { AppState } from 'react-native'
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
-import Svg, { Circle, ClipPath, Defs, G, Path, Rect, type GProps, type PathProps } from 'react-native-svg'
+import Svg, { Circle, ClipPath, Defs, G, Path, Rect, type PathProps } from 'react-native-svg'
 import { TERMINAL_CURSOR, TERMINAL_PROMPT } from '../icons'
+import { placed } from '../svgMatrix'
 import {
   commandPose,
   glyphMatrix,
@@ -17,16 +18,10 @@ import {
 } from './toolGlyphMotion'
 
 const SIZE = 16
-const WEB = Platform.OS === 'web'
 const AnimatedGroup = Animated.createAnimatedComponent(G)
 const AnimatedPath = Animated.createAnimatedComponent(Path)
 const OUTPUT_LINES = ['M7.5 8.5h9', 'M7.5 12h6', 'M7.5 15.5h7.5']
 const BOOK = 'M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z'
-
-function placed(matrix: number[]): GProps & { matrix?: number[] } {
-  'worklet'
-  return WEB ? { transform: `matrix(${matrix.join(' ')})` } : { matrix }
-}
 
 export function ToolActivityGlyph({ motion, color }: { motion: ToolGlyphMotion; color: string }) {
   const clip = `tool-glyph-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`

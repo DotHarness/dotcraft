@@ -54,11 +54,6 @@ export function applyContext(current: ContextUsage | null, update: ContextUpdate
   return { ...current, tokens, percentLeft }
 }
 
-export function usedShare(usage: ContextUsage | null): number {
-  if (!usage || usage.contextWindow <= 0) return 0
-  return clampShare(usage.tokens / usage.contextWindow)
-}
-
 const UNITS = ['', 'k', 'M', 'B']
 
 export function compactCount(value: number): string {

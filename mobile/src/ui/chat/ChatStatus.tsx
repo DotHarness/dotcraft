@@ -1,25 +1,25 @@
-import { memo, useCallback, useState } from 'react'
-import { useComputerLink, useComputerSelector } from '../../app-state/SessionContext'
-import { usedShare } from '../../core/contextUsage'
+import { memo, useCallback } from 'react'
+import { useComputerSelector } from '../../app-state/SessionContext'
 import type { ComputerState } from '../../core/state'
-import { ContextRing } from './ContextRing'
 import { StatusPopover } from './StatusPopover'
 
 export const ChatStatus = memo(function ChatStatus({
+  open,
   chatKey,
   threadId,
   projectId,
   providerId,
   folder,
+  onClose,
 }: {
+  open: boolean
   chatKey: string
   threadId: string
   projectId: string
   providerId: string | null
   folder: string | null
+  onClose: () => void
 }) {
-  const session = useComputerLink()
-  const [open, setOpen] = useState(false)
   const selectContext = useCallback((state: ComputerState) => state.details[chatKey]?.context ?? null, [chatKey])
   const selectUsage = useCallback(
     (state: ComputerState) => (open && providerId ? (state.models[projectId]?.usage[providerId] ?? null) : null),
@@ -27,16 +27,8 @@ export const ChatStatus = memo(function ChatStatus({
   )
   const context = useComputerSelector(selectContext)
   const usage = useComputerSelector(selectUsage)
+  const computer = useComputerSelector((state) => state.computer.name)
   return (
-    <>
-      <ContextRing
-        used={context ? usedShare(context) : null}
-        onPress={() => {
-          setOpen(true)
-          void session.loadUsage(projectId, providerId).catch(() => undefined)
-        }}
-      />
-      <StatusPopover visible={open} chatId={threadId} folder={folder} context={context} usage={usage} onClose={() => setOpen(false)} />
-    </>
+    <StatusPopover visible={open} computer={computer} chatId={threadId} folder={folder} context={context} usage={usage} onClose={onClose} />
   )
 })

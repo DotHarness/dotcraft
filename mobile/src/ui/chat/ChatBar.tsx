@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import type { ComputerStatus } from '../../core/state'
 import { Icon, type IconName } from '../icons'
-import { BackButton, Spinner, Txt } from '../parts'
+import { BackButton, Spinner, Txt, useStatusLabel } from '../parts'
 import { metrics, type, useTheme } from '../theme'
 
 export const BAR_HEIGHT = 48
 
-function Pill({ children, style }: { children: ReactNode; style?: object }) {
+function Pill({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { colors } = useTheme()
   return (
     <View style={[styles.pill, { backgroundColor: colors.bgElevated, borderColor: colors.borderDefault, boxShadow: colors.shadow1 }, style]}>
@@ -17,10 +17,18 @@ function Pill({ children, style }: { children: ReactNode; style?: object }) {
   )
 }
 
-export function BarButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+export function BarButton({ icon, label, disabled = false, onPress }: { icon: IconName; label: string; disabled?: boolean; onPress: () => void }) {
   const { colors } = useTheme()
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.button, pressed && { backgroundColor: colors.roundFillPressed }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [styles.button, pressed && { backgroundColor: colors.roundFillPressed }, disabled && styles.disabled]}
+    >
       <Icon name={icon} size={20} color={colors.textPrimary} />
     </Pressable>
   )
@@ -34,21 +42,36 @@ function StatusDot({ status }: { status: ComputerStatus }) {
 
 export function ChatBar({
   title,
-  project,
-  computer,
+  place,
   status,
+  details,
   trailing,
   onBack,
 }: {
   title: string
-  project?: { title: string; icon: IconName }
-  computer: string
+  place: string
   status: ComputerStatus
+  details?: { label: string; onPress: () => void }
   trailing?: ReactNode
   onBack: () => void
 }) {
   const { colors } = useTheme()
-  const meta = [type.caption, styles.meta, { color: colors.textSecondary }]
+  const statusLabel = useStatusLabel()(status)
+  const heading = (
+    <>
+      <Txt accessibilityRole={details ? undefined : 'header'} numberOfLines={1} style={styles.title}>
+        {title}
+      </Txt>
+      <View style={styles.metaRow}>
+        <View accessible={!details} accessibilityLabel={statusLabel}>
+          <StatusDot status={status} />
+        </View>
+        <Text numberOfLines={1} style={[type.caption, styles.meta, { color: colors.textSecondary }]}>
+          {place}
+        </Text>
+      </View>
+    </>
+  )
   return (
     <View style={styles.bar} pointerEvents="box-none">
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none" preserveAspectRatio="none" viewBox="0 0 1 1">
@@ -63,24 +86,19 @@ export function ChatBar({
       </Svg>
       <BackButton onPress={onBack} />
       <Pill style={styles.titlePill}>
-        <Txt accessibilityRole="header" numberOfLines={1} style={styles.title}>
-          {title}
-        </Txt>
-        <View style={styles.metaRow}>
-          {project ? (
-            <>
-              <Icon name={project.icon} size={12} color={colors.textSecondary} strokeWidth={2} />
-              <Text numberOfLines={1} style={[...meta, styles.project]}>
-                {project.title}
-              </Text>
-            </>
-          ) : null}
-          <Icon name="monitor" size={12} color={colors.textSecondary} strokeWidth={2} />
-          <StatusDot status={status} />
-          <Text numberOfLines={1} style={meta}>
-            {computer}
-          </Text>
-        </View>
+        {details ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${title}, ${place}, ${statusLabel}`}
+            accessibilityHint={details.label}
+            onPress={details.onPress}
+            style={({ pressed }) => [styles.heading, pressed && { backgroundColor: colors.roundFillPressed }]}
+          >
+            {heading}
+          </Pressable>
+        ) : (
+          <View style={styles.heading}>{heading}</View>
+        )}
       </Pill>
       {trailing ? <Pill style={styles.trailing}>{trailing}</Pill> : null}
     </View>
@@ -102,11 +120,12 @@ const styles = StyleSheet.create({
   },
   pill: { height: BAR_HEIGHT, borderWidth: 1, borderRadius: metrics.pill, justifyContent: 'center' },
   button: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  titlePill: { flex: 1, minWidth: 0, paddingHorizontal: 16 },
+  disabled: { opacity: 0.4 },
+  titlePill: { flex: 1, minWidth: 0, overflow: 'hidden' },
+  heading: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
   title: { fontWeight: '600', lineHeight: 19 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   meta: { flexShrink: 1 },
-  project: { marginRight: 4 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   trailing: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4 },
 })

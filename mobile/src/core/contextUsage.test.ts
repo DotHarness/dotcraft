@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { applyContext, contextUsageOf, systemEventUpdate, usageDeltaUpdate, usedShare, type ContextUsage } from './contextUsage'
+import { applyContext, contextUsageOf, systemEventUpdate, usageDeltaUpdate, type ContextUsage } from './contextUsage'
 
 const seeded: ContextUsage = { tokens: 100_000, contextWindow: 400_000, percentLeft: 0.75 }
 
-describe('context ring', () => {
-  it('reads a snapshot and reports the share of the window in use', () => {
+describe('context usage', () => {
+  it('reads a snapshot', () => {
     const usage = contextUsageOf({ tokens: 510_000, contextWindow: 830_000, percentLeft: 0.38, autoCompactThreshold: 700_000 })
     expect(usage).toEqual({ tokens: 510_000, contextWindow: 830_000, percentLeft: 0.38 })
-    expect(usedShare(usage)).toBeCloseTo(0.614, 3)
-    expect(usedShare(null)).toBe(0)
-    expect(usedShare({ tokens: 900, contextWindow: 0, percentLeft: 1 })).toBe(0)
-    expect(usedShare({ tokens: 900, contextWindow: 600, percentLeft: 0 })).toBe(1)
     expect(contextUsageOf(null)).toBeNull()
   })
 
-  it('replaces the ring from a usage delta snapshot and otherwise moves a seeded ring by the input tokens', () => {
+  it('replaces the usage from a delta snapshot and otherwise moves seeded usage by the input tokens', () => {
     const snapshot = usageDeltaUpdate({ threadId: 't', contextUsage: { tokens: 200_000, contextWindow: 400_000, percentLeft: 0.5 } })
     expect(applyContext(null, snapshot!)).toEqual({ tokens: 200_000, contextWindow: 400_000, percentLeft: 0.5 })
 

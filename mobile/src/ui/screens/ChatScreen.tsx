@@ -26,15 +26,15 @@ import { Dock, pendingSends, unsentDrafts, useModels, useReferences } from '../c
 import { catalogItem, ComposerControls, type ControlChange } from '../chat/ComposerControls'
 import type { DecisionActions } from '../chat/DecisionBodies'
 import { FileSheet } from '../chat/FileSheet'
+import { OpenedChat, OpeningChat } from '../chat/OpeningChat'
 import { imageScope } from '../../core/imageCache'
 import { ImageReaderContext } from '../chat/Images'
 import type { ThreadLinks } from '../chat/TimelineMarkers'
 import { useVoiceInput } from '../chat/useVoiceInput'
 import { Screen } from '../layout'
-import { MascotTransition } from '../mascot/Mascot'
-import { chatTitle, projectIcon, projectTitle } from '../rows'
+import { chatTitle, projectTitle } from '../rows'
 import { metrics } from '../theme'
-import { chatHref } from './HomeScreen'
+import { chatHref, projectHref } from './HomeScreen'
 
 const NO_PENDING: PendingRequest[] = []
 
@@ -68,6 +68,7 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   const { t } = useI18n()
   const [dismissedPlan, setDismissedPlan] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
   const [changesTurn, setChangesTurn] = useState<string | null>(null)
   const [openPath, setOpenPath] = useState<string | null>(null)
   const [tasksOpen, setTasksOpen] = useState(false)
@@ -101,6 +102,8 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   const chatState = chat ? stateOf(chat) : 'done'
   const working = isLive(chatState)
   const catchingUp = live && state.catchingUp
+  const [waited, setWaited] = useState(false)
+  if (catchingUp && !waited) setWaited(true)
   const selectApproval = useCallback((computer: ComputerState) => computer.models[projectId]?.approvalDefault ?? 'prompt', [projectId])
   const approvalDefault = useComputerSelector(selectApproval)
   const configured = controlsOf(state.config, approvalDefault)
@@ -157,11 +160,13 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   useEffect(() => {
     if (decision) void voice.dictation.finish()
   }, [decision, voice.dictation])
-  const docked = !catchingUp && live && !decision && !chat?.archived
+  const decisionComing = !state.restored && (chat?.runtime?.waitingOnApproval || chat?.runtime?.waitingOnInput)
+  const docked = live && !decision && !decisionComing && !chat?.archived
   const inset = docked ? dockHeight : insets.bottom
   const title = chat ? chatTitle(chat, t('chat.untitled')) : t('chat.untitled')
-  const projectName = project ? projectTitle(project, t) : ''
+  const place = project && !project.isChats ? projectTitle(project, t) : computer.name
   const onTasks = useCallback(() => setTasksOpen(true), [])
+  const closeStatus = useCallback(() => setStatusOpen(false), [])
   const actions = useMemo<DecisionActions>(
     () => ({
       decide: (requestId, choice) => session.decide(key, requestId, choice),
@@ -184,44 +189,52 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
       <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={-insets.bottom}>
         <View style={styles.fill}>
           {catchingUp ? (
-            <MascotTransition line={t('chat.catchingUp')} />
+            <View style={styles.fill} />
           ) : (
-            <ChatTranscript
-              key={key}
-              chatKey={key}
-              projectId={projectId}
-              inset={inset}
-              docked={docked}
-              live={live}
-              ready={ready}
-              working={working}
-              decision={decision}
-              decisionCount={decisions.length}
-              actions={actions}
-              runningTasks={tasks.running.length}
-              onTasks={onTasks}
-              openFile={openFile}
-              imageReader={imageReader}
-              openChanges={openChanges}
-              changesProjector={changesProjector}
-              threadLinks={threadLinks}
-              retry={retry}
-            />
+            <OpenedChat waited={waited}>
+              <ChatTranscript
+                key={key}
+                chatKey={key}
+                projectId={projectId}
+                inset={inset}
+                docked={docked}
+                live={live}
+                ready={ready}
+                working={working}
+                decision={decision}
+                decisionCount={decisions.length}
+                actions={actions}
+                runningTasks={tasks.running.length}
+                onTasks={onTasks}
+                openFile={openFile}
+                imageReader={imageReader}
+                openChanges={openChanges}
+                changesProjector={changesProjector}
+                threadLinks={threadLinks}
+                retry={retry}
+              />
+            </OpenedChat>
           )}
+          <OpeningChat waiting={catchingUp} bottom={inset + 16} />
           <ChatBar
             title={title}
-            project={project ? { title: projectName, icon: projectIcon(project) } : undefined}
-            computer={computer.name}
+            place={place}
             status={status}
+            details={{
+              label: t('chatStatus.open'),
+              onPress: () => {
+                setStatusOpen(true)
+                void session.loadUsage(projectId, controls.providerId).catch(() => undefined)
+              },
+            }}
             onBack={() => router.back()}
             trailing={
               <>
-                <ChatStatus
-                  chatKey={key}
-                  threadId={threadId}
-                  projectId={projectId}
-                  providerId={controls.providerId}
-                  folder={workspacePath}
+                <BarButton
+                  icon="squarePen"
+                  label={t('home.newChat')}
+                  disabled={status !== 'online' || state.phase === 'cantStart'}
+                  onPress={() => router.push(projectHref(computer.id, projectId, true))}
                 />
                 <BarButton icon="ellipsisVertical" label={t('chat.menu')} onPress={() => setMenuOpen(true)} />
               </>
@@ -263,7 +276,7 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
                 approvalPolicy={models?.canConfigure ? controls.approvalPolicy : null}
                 onApprovalPolicy={(policy) => change({ kind: 'approval', policy })}
                 onCompact={canCompact ? () => session.compact(key) : undefined}
-                controls={<ComposerControls projectId={projectId} controls={controls} models={models} onChange={change} />}
+                controls={state.config || state.restored ? <ComposerControls projectId={projectId} controls={controls} models={models} onChange={change} /> : null}
                 onSend={(draft) => session.send(key, draft)}
                 onStop={() => void session.stop(key).catch(() => undefined)}
               />
@@ -271,6 +284,15 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
           ) : null}
         </View>
       </KeyboardAvoidingView>
+      <ChatStatus
+        open={statusOpen}
+        chatKey={key}
+        threadId={threadId}
+        projectId={projectId}
+        providerId={controls.providerId}
+        folder={workspacePath}
+        onClose={closeStatus}
+      />
       <ChatMenu
         visible={menuOpen}
         title={title}

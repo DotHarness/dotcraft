@@ -68,16 +68,6 @@ export function Spinner({ size, color }: { size: number; color?: string }) {
   )
 }
 
-function StatusIndicator({ tone }: { tone: 'success' | 'neutral' | 'pending' }) {
-  const { colors } = useTheme()
-  const fill = tone === 'success' ? colors.success : colors.textDimmed
-  return (
-    <View style={styles.indicator}>
-      {tone === 'pending' ? <Spinner size={14} /> : <View style={[styles.dot, { backgroundColor: fill }]} />}
-    </View>
-  )
-}
-
 export function StateMark({ state, live, unread }: { state: ChatState; live: boolean; unread: boolean }) {
   const { t } = useI18n()
   const { colors } = useTheme()
@@ -122,18 +112,6 @@ export function useStatusLabel(): (status: ComputerStatus) => string {
   const { t } = useI18n()
   return (status) =>
     t(status === 'online' ? 'status.online' : status === 'connecting' ? 'status.connecting' : status === 'offline' ? 'status.offline' : 'status.accessOff')
-}
-
-export function ComputerStatusLine({ status }: { status: ComputerStatus }) {
-  const label = useStatusLabel()(status)
-  return (
-    <View style={styles.statusLine}>
-      <StatusIndicator tone={status === 'online' ? 'success' : status === 'connecting' ? 'pending' : 'neutral'} />
-      <Txt variant="meta" tone="secondary" numberOfLines={1} style={styles.shrink}>
-        {label}
-      </Txt>
-    </View>
-  )
 }
 
 export function Notice({
@@ -318,10 +296,7 @@ export function Section({ title, grow = false, children }: { title: string; grow
 
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
-  indicator: { width: 14, height: 14, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   mark: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  statusLine: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, flexShrink: 1 },
   notice: {
     flexDirection: 'row',
     alignItems: 'flex-start',

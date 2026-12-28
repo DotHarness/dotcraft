@@ -25,7 +25,7 @@ export function Row({
   onPress?: () => void
   lead?: ReactNode
   title: string
-  meta?: string
+  meta?: ReactNode
   trail?: ReactNode
   single?: boolean
 }) {
@@ -73,13 +73,33 @@ export function ChatRow({
 }) {
   const { t, ago } = useI18n()
   const state = stateOf(chat)
-  const status = state === 'done' ? ago(chat.updatedAt) : t(STATE_LABEL[state])
+  const done = state === 'done'
+  const named = done || (state === 'running' && live) ? null : t(STATE_LABEL[state])
   return (
     <Row
       onPress={onPress}
       title={chatTitle(chat, t('chat.untitled'))}
-      meta={projectName ? `${projectName} · ${status}` : status}
-      trail={<StateMark state={state} live={live} unread={chat.readState?.firstUnread != null} />}
+      single={!named && !projectName}
+      meta={
+        named && projectName ? (
+          <>
+            {named}
+            <Txt variant="meta" tone="dimmed">{`\u2002${projectName}`}</Txt>
+          </>
+        ) : (
+          (named ?? projectName)
+        )
+      }
+      trail={
+        <>
+          {done ? (
+            <Txt variant="caption" tone="dimmed">
+              {ago(chat.updatedAt)}
+            </Txt>
+          ) : null}
+          <StateMark state={state} live={live} unread={chat.readState?.firstUnread != null} />
+        </>
+      }
     />
   )
 }

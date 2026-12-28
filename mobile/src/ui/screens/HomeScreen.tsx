@@ -1,8 +1,9 @@
-import { useRouter } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import Animated, { useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ComputerProvider, useAppUpdate, useComputerSelector, useMobileSelector, useSession } from '../../app-state/SessionContext'
+import { ComputerProvider, useAppUpdate, useComputerLink, useComputerSelector, useMobileSelector, useSession } from '../../app-state/SessionContext'
 import { needsYou } from '../../core/chatState'
 import { EMPTY_DRAFT } from '../../core/draft'
 import { chatListState } from '../../core/listSelection'
@@ -25,13 +26,16 @@ import { useI18n } from '../../i18n'
 import { hasUpdateDock, UPDATE_DOCK_HEIGHT, UpdateDock } from '../AppUpdate'
 import { Icon } from '../icons'
 import { animateLayout, CompactComposer, NewChatPane, useProjectStart } from '../chat/NewChat'
-import { Screen, ScrollArea, useRefreshControl } from '../layout'
+import { Screen, ScrollArea } from '../layout'
 import { Mascot, MascotNote, MascotTransition, type MascotMoment } from '../mascot/Mascot'
 import { MenuRow, PopoverMenu } from '../Menu'
-import { ComputerStatusLine, Notice, PhoneButton, ReadOnlyNotice, RoundIconButton, Section, Txt } from '../parts'
+import type { MascotPerch } from '../RefreshScrollView'
+import { Notice, PhoneButton, ReadOnlyNotice, RoundIconButton, Section, Txt, useStatusLabel } from '../parts'
 import { ChatRow, chatTitle, ProjectRow, projectTitle } from '../rows'
 import { metrics, type, useTheme } from '../theme'
 import { useAddComputer } from './SettingsScreen'
+
+const STATUS_HEIGHT = 18
 
 function computerMoment(status: ComputerStatus, waiting: number): MascotMoment {
   if (status === 'offline' || status === 'access-off') return 'asleep'
@@ -48,8 +52,9 @@ export function chatHref(computerId: string, key: string, sent = false) {
   }
 }
 
-export function projectHref(computerId: string, projectId: string) {
-  return { pathname: '/project/[computerId]/[projectId]' as const, params: { computerId, projectId } }
+export function projectHref(computerId: string, projectId: string, compose = false) {
+  const params = { computerId, projectId }
+  return { pathname: '/project/[computerId]/[projectId]' as const, params: compose ? { ...params, compose: '1' } : params }
 }
 
 function statusTone(status: ComputerStatus, colors: ReturnType<typeof useTheme>['colors']): string {
@@ -57,9 +62,31 @@ function statusTone(status: ComputerStatus, colors: ReturnType<typeof useTheme>[
   return status === 'connecting' ? colors.accent : colors.textDimmed
 }
 
+function HeaderStatus({ status }: { status: ComputerStatus }) {
+  const label = useStatusLabel()
+  const online = status === 'online'
+  const [named, setNamed] = useState(status)
+  if (!online && named !== status) setNamed(status)
+  const shown = useSharedValue(online ? 0 : 1)
+  useEffect(() => {
+    shown.set(withTiming(online ? 0 : 1, { duration: 200 }))
+  }, [online, shown])
+  const style = useAnimatedStyle(() => ({ height: STATUS_HEIGHT * shown.get(), opacity: shown.get() }))
+  return (
+    <Animated.View style={style} accessibilityElementsHidden={online} importantForAccessibility={online ? 'no-hide-descendants' : 'auto'}>
+      <View style={styles.statusFloat}>
+        <Txt variant="meta" tone="secondary" numberOfLines={1}>
+          {label(named)}
+        </Txt>
+      </View>
+    </Animated.View>
+  )
+}
+
 function ComputerChip({ id, selected }: { id: string; selected: boolean }) {
   const session = useSession()
   const { colors } = useTheme()
+  const statusLabel = useStatusLabel()
   const computer = useMobileSelector((state) => {
     const entry = state.computers[id]
     return entry ? { name: entry.computer.name, status: computerStatus(entry) } : null
@@ -68,6 +95,7 @@ function ComputerChip({ id, selected }: { id: string; selected: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={`${computer.name}, ${statusLabel(computer.status)}`}
       accessibilityState={{ selected }}
       onPress={() => session.select(id)}
       style={({ pressed }) => [
@@ -76,8 +104,10 @@ function ComputerChip({ id, selected }: { id: string; selected: boolean }) {
         pressed && { backgroundColor: colors.roundFill },
       ]}
     >
-      <View style={[styles.dot, { backgroundColor: statusTone(computer.status, colors) }]} />
-      <Icon name="monitor" size={14} color={colors.textSecondary} strokeWidth={2} />
+      <View>
+        <Icon name="monitor" size={16} color={colors.textSecondary} strokeWidth={1.8} />
+        <View style={[styles.dot, { backgroundColor: statusTone(computer.status, colors), borderColor: selected ? colors.bgSecondary : colors.surface }]} />
+      </View>
       <Txt numberOfLines={1} tone={selected ? undefined : 'secondary'}>
         {computer.name}
       </Txt>
@@ -156,6 +186,10 @@ function ComputerHome() {
   const [rowHeight, setRowHeight] = useState(0)
   const [composing, setComposing] = useState<string | null>(null)
   const [draft, setDraft] = useState(EMPTY_DRAFT)
+  const perchRef = useAnimatedRef<View>()
+  const mascotShown = useSharedValue(1)
+  const perch = useMemo(() => ({ ref: perchRef, shown: mascotShown }), [perchRef, mascotShown])
+  const mascotStyle = useAnimatedStyle(() => ({ opacity: mascotShown.get() }))
   const insets = useSafeAreaInsets()
   const addComputer = useAddComputer()
   const docked = hasUpdateDock(useAppUpdate().state) && !searching
@@ -226,7 +260,9 @@ function ComputerHome() {
               style={({ pressed }) => [styles.computer, pressed && styles.pressed]}
               onPress={() => setMenuOpen(true)}
             >
-              <Mascot moment={computerMoment(status, waiting)} size={40} style={styles.avatar} />
+              <Animated.View ref={perchRef} style={[styles.avatar, mascotStyle]}>
+                <Mascot moment={computerMoment(status, waiting)} size={40} />
+              </Animated.View>
               <View style={styles.computerText}>
                 <View style={styles.titleRow}>
                   <Txt numberOfLines={1} style={styles.computerName}>
@@ -234,11 +270,7 @@ function ComputerHome() {
                   </Txt>
                   <Icon name="chevronDown" size={16} color={colors.textSecondary} strokeWidth={2} />
                 </View>
-                <View style={styles.statusSlot}>
-                  <View style={styles.statusFloat}>
-                    <ComputerStatusLine status={status} />
-                  </View>
-                </View>
+                <HeaderStatus status={status} />
               </View>
             </Pressable>
             <View style={styles.searchButton}>
@@ -270,7 +302,7 @@ function ComputerHome() {
         />
       ) : (
         <>
-          <HomeLists key={computer.id} query={query} covered={docked ? UPDATE_DOCK_HEIGHT : 0} />
+          <HomeLists key={computer.id} query={query} covered={docked ? UPDATE_DOCK_HEIGHT : 0} perch={searching ? undefined : perch} />
           {docked ? <UpdateDock /> : null}
           <CompactComposer
             draft={draft}
@@ -306,12 +338,18 @@ function ComputerHome() {
   )
 }
 
-function HomeLists({ query, covered }: { query: string; covered: number }) {
+function HomeLists({ query, covered, perch }: { query: string; covered: number; perch?: MascotPerch }) {
   const state = useComputerSelector(chatListState, shallowEqual)
+  const link = useComputerLink()
+  useFocusEffect(
+    useCallback(() => {
+      link.browseChats(true)
+      return () => link.browseChats(false)
+    }, [link]),
+  )
   const router = useRouter()
   const { t } = useI18n()
   const { colors } = useTheme()
-  const refreshControl = useRefreshControl()
   const [chatsExpanded, setChatsExpanded] = useState(false)
   const computer = state.computer
   const status = computerStatus(state)
@@ -332,7 +370,7 @@ function HomeLists({ query, covered }: { query: string; covered: number }) {
   const openChat = (key: string) => router.push(chatHref(computer.id, key))
 
   return (
-    <ScrollArea covered={covered} refreshControl={refreshControl}>
+    <ScrollArea covered={covered} refreshable perch={perch}>
       <RevokedNotice />
       {status === 'access-off' ? <ReadOnlyNotice status={status} computer={computer.name} style={styles.notice} /> : null}
       <View style={styles.lists}>
@@ -426,7 +464,6 @@ const styles = StyleSheet.create({
   computerText: { flexShrink: 1, minWidth: 0, gap: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   computerName: { fontWeight: '600' },
-  statusSlot: { height: 18 },
   statusFloat: { position: 'absolute', left: 0, top: 0, width: 220 },
   notice: { marginTop: 8 },
   chipRow: { flexGrow: 0 },
@@ -434,14 +471,14 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     height: 36,
     paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: 'transparent',
     borderRadius: metrics.pill,
   },
-  dot: { width: 7, height: 7, borderRadius: 4 },
+  dot: { position: 'absolute', right: -3, bottom: -2, width: 9, height: 9, borderWidth: 1.5, borderRadius: 5 },
   identity: { flexGrow: 1, justifyContent: 'center', gap: 16, paddingBottom: 48 },
   lists: { flexGrow: 1, marginTop: -12 },
   search: {
