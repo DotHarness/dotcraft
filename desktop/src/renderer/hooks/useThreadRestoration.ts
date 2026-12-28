@@ -308,18 +308,24 @@ export function useThreadRestoration(
     const canPreview = (): boolean => isCurrent() && previewTurns.length === 0
       && getThreadConversation(threadId) === previewStore
       && previewStore.getState().turns === previewTurns
+    const markReady = (): void => {
+      selection.ready = true
+      if (useThreadStore.getState().activeThreadLoadError?.threadId === threadId) {
+        useThreadStore.setState({ activeThreadLoadError: null })
+      }
+    }
     const showPreview = (result: Awaited<ReturnType<typeof readPreview>>): void => {
       if (!canPreview()) return
       useThreadStore.getState().setActiveThread(result.thread)
       previewStore.getState().setTurns(
         result.thread.turns.map(turn => wireTurnToConversationTurn(turn as unknown as Record<string, unknown>))
       )
+      applyThreadHistoryHead(threadId, result.thread.turns, result.turnCursor)
     }
     const applyArchivedPreview = (result: Awaited<ReturnType<typeof readPreview>>): void => {
       if (!isCurrent()) return
       showPreview(result)
-      applyThreadHistoryHead(threadId, result.thread.turns, result.turnCursor)
-      selection.ready = true
+      markReady()
       finishThreadRestoration(gate)
     }
 
@@ -339,7 +345,7 @@ export function useThreadRestoration(
         fallbackStartupRestore(missing)
         return
       }
-      if (directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
+      if (missing && directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
       finishThreadRestoration(gate, true)
       useUIStore.getState().cancelPendingWelcomeTurnForThread(threadId)
       if (missing) {
@@ -382,7 +388,7 @@ export function useThreadRestoration(
         }
         applyThreadRestorationBoundary(gate, () => {
           applyThreadRestoration(result)
-          selection.ready = true
+          markReady()
         })
         finishThreadRestoration(gate)
         activateParkedInteractiveRequests(threadId)

@@ -21,7 +21,7 @@ const state = useConversationStore.getState
 const rows = () => state().turnDiffs.get(turnId)!.files
 const patch = (path: string) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new\n`
 
-function pair(id: string, full = false) {
+function pair(id: string, full = false, lineMap?: string) {
   const path = id === 'again' ? 'src/a.ts' : `src/${id}.ts`
   const diff = id === 'again' ? patch(path).replace('-old', '-new').replace('+new', '+final') : patch(path)
   const callId = `call-${id}`
@@ -32,7 +32,7 @@ function pair(id: string, full = false) {
     { id: `result-${id}`, type: 'toolResult', createdAt, payload: {
       callId, success: true, structuredContent: {
         kind: 'fileChange', writeState: 'applied', ...(!full && { diffDeferred: true }),
-        changes: [{ path, kind: 'update', additions: 1, deletions: 1, ...(full && { diff }) }]
+        changes: [{ path, kind: 'update', additions: 1, deletions: 1, lineMap, ...(full && { diff }) }]
       }
     } }
   ]
@@ -125,6 +125,29 @@ describe('deferred file changes', () => {
     fireEvent.click(screen.getByRole('button', { expanded: false, name: /a\.ts/ }))
     await waitFor(() => expect(rows()).toHaveLength(1))
     expect(screen.getByRole('button', { expanded: true, name: /a\.ts/ })).toBeVisible()
+  })
+
+  it('shows the net change before opening repeated edits and omits a cancelled change', async () => {
+    function repeated(after: number) {
+      const items = [
+        ...pair('a', false, '@@ -1 +1 @@\n-0\n+1\n'),
+        ...pair('again', false, `@@ -1 +1 @@\n-1\n+${after}\n`)
+      ].map(wireItemToConversationItem)
+      return { ...summary(), items }
+    }
+    state().setTurns([repeated(0)])
+    expect(state().turnDiffs.has(turnId)).toBe(false)
+    state().setTurns([repeated(2)])
+    expect(rows()).toMatchObject([{
+      key: 'turn::src/a.ts', patchText: '',
+      diff: { additions: 1, deletions: 1, diffHunks: [], filePath: 'src/a.ts' }
+    }])
+    expect(sendRequest).not.toHaveBeenCalled()
+    await loadFileChanges([rows()[0].diff.deferred!])
+    expect(sendRequest.mock.calls[0][1].callIds).toEqual(['call-a', 'call-again'])
+    expect(rows()).toMatchObject([{
+      key: 'turn::src/a.ts', patchText: expect.stringContaining('-old\n+final'), diff: { additions: 1, deletions: 1 }
+    }])
   })
 
   it('does not start a queued read for a collapsed row and keeps a shared demand alive', async () => {

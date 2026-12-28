@@ -18,6 +18,7 @@ export interface FileChange {
   added: number
   removed: number
   hunks: DiffHunk[]
+  diffDeferred: boolean
   truncated: boolean
 }
 
@@ -154,7 +155,7 @@ function parseChunk(lines: string[]): FileChange | null {
   }
   const name = [newName, oldName].find((candidate) => candidate && candidate !== DEV_NULL) ?? gitName
   if (!name) return null
-  return { path: withoutSide(name), added, removed, hunks, truncated: false }
+  return { path: withoutSide(name), added, removed, hunks, diffDeferred: false, truncated: false }
 }
 
 export function parseUnifiedDiff(text: string): FileChange[] {
@@ -175,6 +176,7 @@ function mergeByPath(files: readonly FileChange[], workspacePath: string | null)
             added: existing.added + file.added,
             removed: existing.removed + file.removed,
             hunks: [...existing.hunks, ...file.hunks],
+            diffDeferred: existing.diffDeferred || file.diffDeferred,
             truncated: existing.truncated || file.truncated,
           }
         : { ...file, path },
@@ -228,7 +230,7 @@ function recordedChanges(item: HistoryItem): FileChange[] {
     const added = lineCount(entry.additions)
     const removed = lineCount(entry.deletions)
     const hunks = parsed?.hunks ?? []
-    return [{ path: entry.path, added, removed, hunks, truncated: entry.truncated === true || (!content.diffDeferred && hunks.length === 0 && added + removed > 0) }]
+    return [{ path: entry.path, added, removed, hunks, diffDeferred: content.diffDeferred === true, truncated: entry.truncated === true }]
   })
 }
 

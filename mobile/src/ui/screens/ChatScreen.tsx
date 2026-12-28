@@ -139,9 +139,11 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
     [key, changesTurns, changesProjector],
   )
   const changes = useComputerSelector(selectChanges)
-  useEffect(() => {
-    if (changesTurns && state.phase === 'ready') void session.loadChangeDetails(key, changesTurns).catch(() => undefined)
-  }, [changesTurns, key, session, state.phase])
+  const loadChanges = useCallback(() => session.loadChangeDetails(key, changesTurns ?? []), [changesTurns, key, session])
+  const changesUnavailable = status === 'offline' ? t('status.offline')
+    : status === 'access-off' ? t('status.accessOff')
+    : status === 'connecting' || state.phase === 'connecting' || state.phase === 'starting' ? t('status.connecting')
+    : !live || state.phase !== 'ready' ? t('project.notRunning') : null
   const readFile = useCallback((path: string) => session.readFile(projectId, path), [projectId, session])
   const reading = ready && models?.fileSystem === true
   const imageReader = useMemo(
@@ -319,7 +321,8 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
       {changes ? (
         <ChangesSheet
           changes={changes}
-          visible
+          loadDetails={loadChanges}
+          unavailable={changesUnavailable}
           onClose={() => openChanges(null)}
           onOpenFile={openFile ? (path) => openFile(workspaceFile(path, workspacePath)) : null}
         />

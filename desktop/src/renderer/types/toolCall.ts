@@ -12,6 +12,7 @@ export interface DiffHunk {
 }
 
 export interface DeferredFileChange {
+  related?: DeferredFileChange[]
   threadId: string
   turnId: string
   itemId: string
@@ -20,6 +21,7 @@ export interface DeferredFileChange {
 
 export interface FileDiff {
   deferred?: DeferredFileChange
+  lineMap?: string
   filePath: string
   additions: number
   deletions: number

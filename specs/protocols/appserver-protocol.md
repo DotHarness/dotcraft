@@ -450,7 +450,7 @@ Read one page of provider-neutral Turn metadata. Params: `threadId`, `cursor`, `
 
 **Result**: `{ data: Turn[], nextCursor, backwardsCursor }`. With `itemsView = none`, returned Turns have no `items`. With `summary`, each Turn carries `itemsView: "summary"`, `itemCount` (the number of Items Turn-scoped `thread/items/list` returns on this connection), and `items` holding its summary Items as defined by [Thread History Loading](../features/thread-history-loading.md#51-summary-view). `backwardsCursor` is anchored at and includes the first returned Turn, is valid with either direction so clients can read outward from any listed Turn, and is `null` for an empty page.
 
-In summary pages (including resume), file changes use `structuredContent.diffDeferred: true`. Counts and file paths remain available. Read the original arguments and per-file diffs by call ID with `thread/items/read` when opening details.
+In summary pages (including resume), file changes use `structuredContent.diffDeferred: true`. Counts and file paths remain available. For an empty change report, only the attempted `path` is retained in the arguments. Repeated edits to a path can carry `changes[].lineMap`: unified hunk ranges and operations with equal lines represented by the same opaque number within the Turn and path. This metadata is only for computing counts, never for display or patch application. Read the original arguments and per-file diffs by call ID with `thread/items/read` when opening details.
 
 ### 4.4.2 `thread/items/list`
 

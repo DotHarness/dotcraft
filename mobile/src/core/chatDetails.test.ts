@@ -77,6 +77,23 @@ describe('changes', () => {
     expect(computer.calls.some((call) => call.method === 'thread/items/list')).toBe(false)
   })
 
+  it('keeps failed details retryable without classifying a missing diff as too large', async () => {
+    const { harness, computer, state, opened } = await connected()
+    const title = 'Rename the settings segments'
+    const { thread } = computer.thread(Object.values(state().chats).find((chat) => chat.title === title)!.threadId)
+    const turn = thread.turns.at(-1)!
+    thread.turns.push({ ...turn, id: 'later' })
+    const key = await opened(title)
+    const file = () => turnChanges(state().details[key].history, turn.id, null)!.files[0]
+    computer.failingMethods.add('thread/items/read')
+    await expect(harness.link().loadChangeDetails(key, [turn.id])).rejects.toThrow()
+    expect(file()).toMatchObject({ diffDeferred: true, truncated: false, hunks: [] })
+    computer.failingMethods.delete('thread/items/read')
+    await harness.link().loadChangeDetails(key, [turn.id])
+    expect(file().diffDeferred).toBe(false)
+    expect(file().hunks.length).toBeGreaterThan(0)
+  })
+
   it('bounds targeted reads and leaves a newer live result intact', async () => {
     const { harness, computer, state, opened } = await connected()
     const title = 'Explain the release script'

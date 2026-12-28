@@ -1,10 +1,14 @@
 import './setupPluginRuntime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import { installDesktopApiMock } from './desktopApiMock'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { ConversationPanel } from '../components/layout/ConversationPanel'
 import { useConnectionStore } from '../stores/connectionStore'
+import { useThreadRestoration } from '../hooks/useThreadRestoration'
+import { loadThreadHistoryGap, useThreadHistoryStore } from '../stores/threadHistoryStore'
+import { releaseThreadState } from '../stores/threadState'
+import { makeRestoreResult } from './threadRestorationFixtures'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
@@ -26,10 +30,13 @@ function makeThread(id: string): Thread {
 }
 
 describe('ConversationPanel load error', () => {
+  const sendConnectionRequest = vi.fn()
+
   beforeEach(() => {
     installDesktopApiMock({
       settings: { get: vi.fn().mockResolvedValue({ locale: 'en' }) },
-      appServer: { sendRequest: vi.fn().mockResolvedValue({}) },
+      appServer: { sendConnectionRequest, sendRequest: vi.fn().mockResolvedValue({}) },
+      voice: undefined,
       file: { readFile: vi.fn().mockResolvedValue('{}') },
       shell: { listOpenTargets: vi.fn().mockResolvedValue([]) },
       workspace: { saveImageToTemp: vi.fn() }
@@ -51,5 +58,58 @@ describe('ConversationPanel load error', () => {
     render(<LocaleProvider><ConversationPanel workspacePath="X:\\fixtures\\workspace" /></LocaleProvider>)
 
     expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('log')).toBeNull()
+  })
+
+  it('keeps failed-resume history pageable but not actionable until a successful resume', async () => {
+    const thread = makeThread('preview')
+    const turn = (id: string) => ({
+      id, threadId: thread.id, status: 'completed', createdAt: thread.createdAt, startedAt: thread.createdAt,
+      items: [{ id: id + '-user', type: 'userMessage', status: 'completed', createdAt: thread.createdAt, payload: { text: id } }]
+    })
+    sendConnectionRequest.mockImplementation(async (_key, method, params, _timeout, options) => {
+      if (method === 'thread/resume') {
+        if (options.connectionId === 'first') throw new Error('Runtime unavailable')
+        const response = makeRestoreResult({ ...thread, turns: [turn('restored')] })
+        options.onResponse(response)
+        return response
+      }
+      if (method === 'thread/read') return { thread }
+      if (method === 'thread/turns/list') return params.cursor === 'previous'
+        ? { data: [turn('earlier')] } : { data: [turn('recent')], nextCursor: 'previous' }
+      return {}
+    })
+    const connect = (connectionId: string) => useConnectionStore.getState().setStatus({
+      status: 'connected', connectionKey: 'workspace', connectionId
+    })
+    connect('first')
+    const threads = useThreadStore.getState()
+    const direct = { current: { threadId: thread.id, workspaceKey: 'workspace', connectionKey: 'workspace', connectionId: 'first' } }
+    const hook = renderHook(() => useThreadRestoration({
+      workspaceKey: 'workspace', protocolWorkspacePath: thread.workspacePath, locale: 'en'
+    }, undefined, direct))
+    await act(async () => threads.setActiveThreadId(thread.id))
+    const panel = render(<LocaleProvider><ConversationPanel workspacePath={thread.workspacePath} /></LocaleProvider>)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('log')).toHaveTextContent('recent')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit message' })).toBeNull()
+
+    await act(async () => loadThreadHistoryGap(useThreadHistoryStore.getState().gaps[0].id, 'older'))
+    expect(screen.getByRole('log')).toHaveTextContent('earlier')
+    act(() => threads.setThreadList([thread], 'workspace'))
+    act(() => threads.setActiveThreadId(thread.id))
+    act(() => threads.setActiveThread({ ...thread, displayName: 'Renamed' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+
+    await act(async () => connect('second'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('log')).toHaveTextContent('restored')
+    expect(screen.getByRole('button', { name: 'Edit message' })).toBeEnabled()
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+    panel.unmount()
+    hook.unmount()
+    releaseThreadState(thread.id)
   })
 })

@@ -101,7 +101,8 @@ export async function readFileChanges(
   }
 
   const loads = new Set<Promise<void>>()
-  for (const target of targets) {
+  const calls = targets.flatMap(target => target.related ?? target)
+  for (const target of calls) {
     const { turnId, itemId } = target
     const batch = pending.get(itemId) ?? collecting.get(turnId) ?? startBatch(target)
     batch.demand.set(itemId, [...(batch.demand.get(itemId) ?? []), isNeeded])
@@ -112,7 +113,7 @@ export async function readFileChanges(
   await Promise.all(loads)
   if (!isNeeded()) return
   const state = current()
-  if (!state || targets.some(target => !state.itemDiffs.has(target.itemId) || state.itemDiffs.get(target.itemId)?.deferred)) {
+  if (!state || calls.some(target => !state.itemDiffs.has(target.itemId) || state.itemDiffs.get(target.itemId)?.deferred)) {
     throw new Error('File change details unavailable')
   }
 }

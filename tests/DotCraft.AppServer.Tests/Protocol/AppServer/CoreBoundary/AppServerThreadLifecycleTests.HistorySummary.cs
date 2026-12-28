@@ -93,6 +93,44 @@ public sealed partial class AppServerThreadLifecycleTests
     }
 
     [Fact]
+    public async Task Summary_PreservesFailedTargetAndRepeatedLineIdentityWithoutTransferringText()
+    {
+        var thread = await _h.Service.CreateThreadAsync(_h.Identity);
+        AddCompletedTurn(thread, "turn_001", "edit");
+        var turn = Assert.Single(thread.Turns);
+        void Edit(string id, string? diff)
+        {
+            AddItem(turn, "edit_" + id, ItemType.ToolCall, new ToolCallPayload
+            {
+                CallId = id, ToolName = "EditFile", ProviderFlatName = "EditFile",
+                Arguments = new JsonObject { ["path"] = "sample.txt", ["newText"] = "replacement" }
+            });
+            var changes = new JsonArray();
+            if (diff != null)
+                changes.Add(new JsonObject { ["path"] = "sample.txt", ["diff"] = diff, ["kind"] = "update" });
+            AddItem(turn, "result_" + id, ItemType.ToolResult, new ToolResultPayload
+            {
+                CallId = id, ToolName = "EditFile", ProviderFlatName = "EditFile",
+                StructuredContent = new JsonObject { ["kind"] = "fileChange", ["changes"] = changes }
+            });
+        }
+        Edit("failed", null);
+        Edit("first", "@@ -1 +1 @@\n-original\n+intermediate\n");
+        Edit("second", "@@ -1 +1 @@\n-intermediate\n+original\n");
+        await _h.Service.SeedThreadAsync(thread);
+
+        var page = await ListTurnsAsync(new { threadId = thread.Id, itemsView = "summary" });
+        var items = page.GetProperty("data")[0].GetProperty("items");
+        var arguments = items[1].GetProperty("payload").GetProperty("arguments");
+        Assert.Equal("sample.txt", arguments.GetProperty("path").GetString());
+        Assert.False(arguments.TryGetProperty("newText", out _));
+        string? Map(int index) => items[index].GetProperty("payload").GetProperty("structuredContent")
+            .GetProperty("changes")[0].GetProperty("lineMap").GetString();
+        Assert.Equal("@@ -1 +1 @@\n-0\n+1\n", Map(4));
+        Assert.Equal("@@ -1 +1 @@\n-1\n+0\n", Map(6));
+    }
+
+    [Fact]
     public async Task ThreadTurnsList_Summary_SelectsCandidatesWhenWorkFollowsTheLastMessage()
     {
         var thread = await _h.Service.CreateThreadAsync(_h.Identity);

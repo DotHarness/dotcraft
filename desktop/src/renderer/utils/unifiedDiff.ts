@@ -149,6 +149,7 @@ function parseFileChangeEntry(value: unknown): FileChangeEntry | null {
     additions,
     deletions,
     ...(typeof diff === 'string' ? { diff } : {}),
+    ...(typeof value.lineMap === 'string' ? { lineMap: value.lineMap } : {}),
     ...(typeof truncated === 'boolean' ? { truncated } : {})
   }
 }

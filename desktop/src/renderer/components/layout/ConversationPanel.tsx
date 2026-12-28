@@ -19,6 +19,8 @@ import { useThreadRestorationStore } from '../../stores/threadRestoration'
 import { useUIStore } from '../../stores/uiStore'
 import { ThreadHeader } from '../conversation/ThreadHeader'
 import { MessageStream } from '../conversation/MessageStream'
+import { ConversationColumn } from '../conversation/ConversationColumn'
+import { ErrorBlock } from '../conversation/ErrorBlock'
 import { InputComposer, type InputComposerSubmitPayload } from '../conversation/InputComposer'
 import { PlanApprovalComposer } from '../conversation/PlanApprovalComposer'
 import { RequestUserInputComposer } from '../conversation/RequestUserInputComposer'
@@ -255,6 +257,16 @@ export function ConversationPanel({
   }, [])
 
   if (!creating && activeThreadId && activeThreadLoadError?.threadId === activeThreadId) {
+    if (conversationReady && turns.length > 0) {
+      return (
+        <ConversationAsideProvider thread={null} style={floatingChat.active ? floatingPanelStyle : panelStyle}>
+          <MessageStream key={activeThreadId} readOnly />
+          <ConversationColumn>
+            <ErrorBlock message={`${t('conversation.loadFailed')}\n${activeThreadLoadError.message}`} />
+          </ConversationColumn>
+        </ConversationAsideProvider>
+      )
+    }
     return (
       <div style={centeredStyle} role="alert">
         <div style={loadErrorTitleStyle}>{t('conversation.loadFailed')}</div>
