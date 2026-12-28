@@ -6,11 +6,16 @@ const MAX_TITLE_LENGTH = 80
 
 export const BROWSER_MENTION_NAMES: Record<BrowserFamily, string> = { chrome: 'Chrome', edge: 'Edge' }
 
-export type BrowserMentionSegment =
-  | { type: 'browser'; family: BrowserFamily }
-  | { type: 'browserTab'; tabId: string; title: string; url: string }
+export interface BrowserTabMention {
+  type: 'browserTab'
+  tabId: string
+  title: string
+  url: string
+}
 
-export function browserTabMention(tab: { id: string; title?: string; currentUrl: string }): BrowserMentionSegment & { type: 'browserTab' } {
+export type BrowserMentionSegment = { type: 'browser'; family: BrowserFamily } | BrowserTabMention
+
+export function browserTabMention(tab: { id: string; title?: string; currentUrl: string }): BrowserTabMention {
   const clean = (text: string): string => Array.from(text.replace(/[[\]`\s]+/g, ' ').trim()).slice(0, MAX_TITLE_LENGTH).join('')
   return { type: 'browserTab', tabId: tab.id, title: clean(tab.title ?? '') || clean(tab.currentUrl), url: tab.currentUrl }
 }
@@ -32,7 +37,8 @@ export function browserMentionFromPath(path: string, name: string): BrowserMenti
   const family = query.get('browserFamily')
   if (isBrowserFamily(family)) return { type: 'browser', family }
   const tabId = query.get('browserTab')
-  return tabId ? { type: 'browserTab', tabId, title: name, url: query.get('url') ?? '' } : null
+  const url = query.get('url')
+  return tabId && url && URL.canParse(url) ? { type: 'browserTab', tabId, title: name, url } : null
 }
 
 export function formatBrowserMention(mention: BrowserMentionSegment): string {

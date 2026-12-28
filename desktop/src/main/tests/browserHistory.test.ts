@@ -26,7 +26,7 @@ describe('BrowserHistory', () => {
     history.update(second, { title: 'Second' })
     history.save()
 
-    expect(new BrowserHistory(path).list()).toMatchObject([
+    expect(new BrowserHistory(path).log().visits).toMatchObject([
       { url: 'https://example.com/b', title: 'Second', agent: true },
       { url: 'https://example.com/a', title: 'First', agent: false }
     ])
@@ -34,8 +34,8 @@ describe('BrowserHistory', () => {
 
   it('starts empty when the stored file is damaged', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    writeFileSync(path, '[{"id":')
-    expect(new BrowserHistory(path).list()).toEqual([])
+    writeFileSync(path, '{"visits":')
+    expect(new BrowserHistory(path).log()).toEqual({ visits: [], icons: {} })
     warn.mockRestore()
   })
 
@@ -53,13 +53,26 @@ describe('BrowserHistory', () => {
     expect(urls('', 1)).toHaveLength(1)
   })
 
+  it('keeps a site icon while a visit to that site remains', () => {
+    const history = new BrowserHistory(path)
+    const only = history.record('https://a.test/page', 'A', false)!
+    history.setIcon('https://a.test', 'data:image/png;base64,a')
+    history.setIcon('https://unvisited.test', 'data:image/png;base64,b')
+    history.save()
+
+    expect(new BrowserHistory(path).log().icons).toEqual({ 'https://a.test': 'data:image/png;base64,a' })
+    expect(history.suggest('page', 1)[0].faviconDataUrl).toBe('data:image/png;base64,a')
+    history.remove({ id: only })
+    expect(new BrowserHistory(path).log().icons).toEqual({})
+  })
+
   it('removes one visit, every visit to an address, or everything, and keeps the removal on disk', () => {
     const history = new BrowserHistory(path)
     const first = history.record('https://a.test/', 'A', false)!
     history.record('https://a.test/', 'A', false)
     history.record('https://b.test/', 'B', false)
     history.record('https://b.test/', 'B', false)
-    const stored = () => new BrowserHistory(path).list().map(visit => visit.url)
+    const stored = () => new BrowserHistory(path).log().visits.map(visit => visit.url)
 
     history.remove({ id: first })
     expect(stored()).toEqual(['https://b.test/', 'https://b.test/', 'https://a.test/'])

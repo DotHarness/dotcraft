@@ -71,7 +71,7 @@ export function registerBrowserFeedbackIpc(manager: ViewerBrowserManager, ipc: W
   })
   ipc.handle('viewer:browser:device', (event, params: { tabId: string; size: BrowserPageSize | null }) =>
     manager.setDeviceSize(windowOf(event.sender), params))
-  ipc.handle('viewer:browser:history', () => manager.history().list())
+  ipc.handle('viewer:browser:history', () => manager.history().log())
   ipc.handle('viewer:browser:history-suggest', (_event, params: { query: string; limit: number }) =>
     manager.history().suggest(params.query, params.limit))
   ipc.handle('viewer:browser:history-remove', (_event, params?: { id: string } | { url: string }) => manager.history().remove(params))

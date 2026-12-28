@@ -286,7 +286,7 @@ describe('ViewerBrowserManager tab creation', () => {
     getActiveIndex.mockReturnValue(2)
     listener('did-navigate')({}, 'https://example.com/missing', 404)
 
-    expect(history.list().map(({ url, title }) => [url, title])).toEqual([
+    expect(history.log().visits.map(({ url, title }) => [url, title])).toEqual([
       ['https://example.com/next', 'Example'],
       ['https://example.com/?tab=1', 'Example']
     ])

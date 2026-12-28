@@ -4,11 +4,15 @@ import { paintFileRefIcon, referenceBaseName } from './fileRefIconDom'
 import type { ComposerDraftSegment } from '../../types/composerDraft'
 import { formatProjectMention, splitProjectMentions } from '../../utils/projectReferences'
 import { formatThreadMention, splitThreadMentions } from '../../utils/threadReferences'
-import { browserMentionFromPath, browserMentionName, browserMentionPath, formatBrowserMention, splitBrowserMentions, type BrowserMentionSegment } from '../../utils/browserMentions'
+import { browserMentionFromPath, browserMentionName, browserMentionPath, formatBrowserMention, splitBrowserMentions, type BrowserMentionSegment, type BrowserTabMention } from '../../utils/browserMentions'
 import { formatPluginMention, splitPluginMentions } from '../../utils/pluginMentions'
 import { usePluginStore } from '../../stores/pluginStore'
 import { pluginIconUrl } from '../plugins/PluginCatalogItem'
 import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
+import { useDetailPanelStore } from '../../stores/detailPanelStore'
+import { useLinkPreferencesStore } from '../../stores/linkPreferencesStore'
+import { openTabFavicon } from '../../utils/pageFavicon'
+import { siteFaviconUrl } from '../../utils/webLinks'
 import { getSkillIconUrl } from '../../utils/skillIcon'
 
 type RefType = Exclude<ComposerDraftSegment, { type: 'text' | 'browserTab' }>['type']
@@ -67,13 +71,14 @@ export function createRefSpan(kind: RefType, value: string, title = value, proje
     span.setAttribute('data-browser-name', title)
     label.textContent = title
     const mention = browserMentionFromPath(value, title)
-    if (mention?.type === 'browser') {
+    if (mention?.type === 'browserTab') paintBrowserTabRefIcon(icon, mention)
+    else if (mention) {
       const img = document.createElement('img')
       img.className = 'dc-ref-skill-image'
       img.src = BROWSER_LOGO_URLS[mention.family]
       img.alt = ''
       icon.replaceChildren(img)
-    } else icon.innerHTML = GLOBE_ICON_SVG
+    }
     span.title = `@${title}`
   } else if (kind === 'plugin') {
     span.className = `${PLUGIN_REF_CLASS} dc-ref dc-ref-plugin`
@@ -106,6 +111,23 @@ export function createRefSpan(kind: RefType, value: string, title = value, proje
   iconSlot.append(icon, removeIcon)
   span.append(iconSlot, label)
   return span
+}
+
+function paintBrowserTabRefIcon(icon: HTMLElement, mention: BrowserTabMention): void {
+  const { favicons } = useLinkPreferencesStore.getState().preferences
+  const src = openTabFavicon(useDetailPanelStore.getState().byThread, mention)
+    ?? (favicons ? siteFaviconUrl(mention.url) : null)
+  if (!src) {
+    icon.innerHTML = GLOBE_ICON_SVG
+    return
+  }
+  const img = document.createElement('img')
+  img.className = 'dc-ref-skill-image'
+  img.alt = ''
+  img.referrerPolicy = 'no-referrer'
+  img.onerror = () => { icon.innerHTML = GLOBE_ICON_SVG }
+  img.src = src
+  icon.replaceChildren(img)
 }
 
 export function paintPluginRefIcon(icon: HTMLElement, pluginKey: string): void {

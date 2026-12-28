@@ -1,54 +1,77 @@
-.title {
-  margin: 12px 0 0;
-  font-size: var(--type-page-title-size);
-  line-height: var(--type-page-title-line-height);
-  font-weight: 600;
-}
-.search {
+.row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  height: 36px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  margin: 20px 0;
+  gap: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 6px 10px 6px 16px;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
 }
-.search input {
+.row:hover, .row:focus-within {
+  background: var(--bg-hover);
+}
+.icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  color: var(--text-secondary);
+}
+.page {
   flex: 1;
   min-width: 0;
-}
-.record {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: var(--cursor-interaction);
 }
-.record + .record {
-  border-top: 1px solid var(--border-default);
+.name, .detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.name {
+  color: var(--text-primary);
+}
+.page:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.detail {
+  color: var(--text-secondary);
+}
+.page .detail {
+  flex-shrink: 0;
+  max-width: 40%;
 }
 .file {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+  padding: 4px 0;
 }
-.file strong, .file span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.file span {
+.meta {
+  display: flex;
+  gap: 10px;
   color: var(--text-secondary);
-  font-size: var(--type-ui-size);
+  font-size: var(--type-hint-size);
+  line-height: var(--type-hint-line-height);
+  white-space: nowrap;
 }
 .file progress {
   appearance: none;
   width: 100%;
   height: 4px;
+  margin-top: 4px;
   border: 0;
   border-radius: 4px;
   overflow: hidden;
@@ -59,21 +82,9 @@
 .file progress::-webkit-progress-value {
   background: var(--text-secondary);
 }
-.open {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: var(--cursor-interaction);
-}
-.open:hover strong {
-  text-decoration: underline;
-}
 .agent {
   flex-shrink: 0;
-  padding: 1px 8px;
+  padding: 0 8px;
   border-radius: 999px;
   background: var(--bg-tertiary);
   color: var(--text-secondary);
@@ -82,11 +93,10 @@
 .time {
   flex-shrink: 0;
   color: var(--text-secondary);
-  font-size: var(--type-ui-size);
+  font-variant-numeric: tabular-nums;
 }
-.more {
-  display: flex;
-  justify-content: center;
-  padding: 12px;
-  border-top: 1px solid var(--border-default);
+.error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--type-ui-size);
 }

@@ -25,6 +25,7 @@ interface PageEventEffects {
   emit(payload: BrowserEventPayload): void
   history(): void
   visited(url: string, inPage: boolean, status?: number): void
+  iconed(origin: string, faviconDataUrl: string): void
   retitled(title: string): void
   checkpoint(): void
   destroyed(): void
@@ -77,6 +78,7 @@ export function bindBrowserPageEvents(tab: BrowserTabRuntime, effects: PageEvent
     const first = favicons[0]
     if (!effects.current() || !first) return
     try {
+      const { origin } = new URL(wc.getURL())
       const response = await fetch(first)
       if (!response.ok) return
       const data = Buffer.from(await response.arrayBuffer())
@@ -85,6 +87,7 @@ export function bindBrowserPageEvents(tab: BrowserTabRuntime, effects: PageEvent
       if (image.isEmpty()) return
       tab.faviconDataUrl = image.toDataURL()
       effects.emit({ tabId: tab.tabId, threadId: tab.threadId, type: 'page-favicon-updated', faviconDataUrl: tab.faviconDataUrl })
+      effects.iconed(origin, (image.getSize().width > 32 ? image.resize({ width: 32 }) : image).toDataURL())
       effects.checkpoint()
     } catch {}
   })

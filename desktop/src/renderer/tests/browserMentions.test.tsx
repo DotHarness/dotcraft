@@ -75,6 +75,11 @@ describe('browser mentions', () => {
     expect(onSelect).toHaveBeenCalledWith({ type: 'browser', family: 'edge' })
   })
 
+  it('leaves a tab link with an invalid address as text', () => {
+    const text = '[@Broken](plugin://browser@dotcraft-bundled?browserTab=tab-1&url=http%3A%2F%2F)'
+    expect(parseComposerTextWithCatalog(text, {}).some(({ type }) => type === 'browserTab')).toBe(false)
+  })
+
   it('round-trips a tab whose title and address contain link syntax', () => {
     const mention = browserTabMention({ id: 'tab-1', title: '[Draft] 订单 (new)\n`v2`', currentUrl: 'https://example.com/a(b)?q=x y&next=1#part' })
     const draft: ComposerDraftSegment[] = [mention, { type: 'text', value: ' summarize this' }]

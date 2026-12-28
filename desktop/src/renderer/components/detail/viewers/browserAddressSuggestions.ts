@@ -1,12 +1,12 @@
 import { resolveAddressInput, webSearchUrl } from '../../../../shared/viewer/browserAddress'
-import type { BrowserVisit } from '../../../../shared/viewer/browserFeedback'
+import type { BrowserVisitedPage } from '../../../../shared/viewer/browserFeedback'
 import type { BrowserViewerTab, ViewerTab } from '../../../../shared/viewer/types'
 
 const MAX_TABS = 3
 
 export type AddressSuggestion =
   | { kind: 'tab'; key: string; tabId: string; title: string; url: string; faviconDataUrl?: string }
-  | { kind: 'page'; key: string; title: string; url: string }
+  | { kind: 'page'; key: string; title: string; url: string; faviconDataUrl?: string }
   | { kind: 'search'; key: string; query: string; url: string }
 
 export function openPageTabs(tabs: readonly ViewerTab[]): BrowserViewerTab[] {
@@ -22,7 +22,7 @@ export function matchPageTabs(tabs: readonly BrowserViewerTab[], query: string):
   })
 }
 
-export function addressSuggestions(query: string, tabs: readonly BrowserViewerTab[], pages: readonly BrowserVisit[]): AddressSuggestion[] {
+export function addressSuggestions(query: string, tabs: readonly BrowserViewerTab[], pages: readonly BrowserVisitedPage[]): AddressSuggestion[] {
   const typed = query.trim()
   const open = typed ? matchPageTabs(tabs, typed).slice(0, MAX_TABS) : []
   const suggestions: AddressSuggestion[] = open.map(tab => ({
@@ -30,7 +30,7 @@ export function addressSuggestions(query: string, tabs: readonly BrowserViewerTa
   }))
   for (const page of pages) {
     if (open.some(tab => tab.currentUrl === page.url)) continue
-    suggestions.push({ kind: 'page', key: `page:${page.url}`, title: page.title || page.url, url: page.url })
+    suggestions.push({ kind: 'page', key: `page:${page.url}`, title: page.title || page.url, url: page.url, faviconDataUrl: page.faviconDataUrl })
   }
   const searchUrl = webSearchUrl(typed)
   if (typed && resolveAddressInput(typed) === searchUrl) {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { BrowserVisit } from '../shared/viewer/browserFeedback'
+import type { BrowserVisit, BrowserVisitedPage, BrowserVisitLog } from '../shared/viewer/browserFeedback'
 
 const MAX_VISITS = 5_000
 const SAVE_DELAY_MS = 1_000
@@ -15,29 +15,35 @@ function visitedAddress(raw: string): URL | null {
   return url
 }
 
-function readVisits(path: string): BrowserVisit[] {
-  if (!existsSync(path)) return []
+function readLog(path: string): BrowserVisitLog {
+  const empty: BrowserVisitLog = { visits: [], icons: {} }
+  if (!existsSync(path)) return empty
   try {
-    const stored: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (!Array.isArray(stored)) return []
-    return stored.filter((value): value is BrowserVisit =>
+    const stored = JSON.parse(readFileSync(path, 'utf8')) as { visits?: unknown; icons?: unknown } | null
+    if (!Array.isArray(stored?.visits)) return empty
+    const visits = stored.visits.filter((value): value is BrowserVisit =>
       value != null && typeof value.id === 'string' && typeof value.url === 'string' && URL.canParse(value.url) &&
       typeof value.title === 'string' && typeof value.visitedAt === 'number' && typeof value.agent === 'boolean')
+    const icons = Object.entries(stored.icons ?? {}).filter(([, icon]) => typeof icon === 'string')
+    return { visits, icons: Object.fromEntries(icons) }
   } catch {
     console.warn('Browser history could not be read.')
-    return []
+    return empty
   }
 }
 
 export class BrowserHistory {
   private visits: BrowserVisit[]
+  private icons: Record<string, string>
   private saveTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(private readonly path: string, private readonly now: () => number = Date.now) {
-    this.visits = readVisits(path)
+    const { visits, icons } = readLog(path)
+    this.visits = visits
+    this.icons = icons
   }
 
-  list(): BrowserVisit[] { return this.visits }
+  log(): BrowserVisitLog { return { visits: this.visits, icons: this.icons } }
 
   record(address: string, title: string, agent: boolean): string | undefined {
     const url = visitedAddress(address)
@@ -57,7 +63,13 @@ export class BrowserHistory {
     this.scheduleSave()
   }
 
-  suggest(query: string, limit: number): BrowserVisit[] {
+  setIcon(origin: string, faviconDataUrl: string): void {
+    if (this.icons[origin] === faviconDataUrl || !this.visits.some(visit => new URL(visit.url).origin === origin)) return
+    this.icons = { ...this.icons, [origin]: faviconDataUrl }
+    this.scheduleSave()
+  }
+
+  suggest(query: string, limit: number): BrowserVisitedPage[] {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
     const pages = new Map<string, { visit: BrowserVisit; count: number; hostMatch: boolean }>()
     for (const visit of this.visits) {
@@ -73,7 +85,7 @@ export class BrowserHistory {
     }
     const matches = [...pages.values()]
     if (words.length > 0) matches.sort((a, b) => Number(b.hostMatch) - Number(a.hostMatch) || b.count - a.count)
-    return matches.slice(0, limit).map(({ visit }) => visit)
+    return matches.slice(0, limit).map(({ visit }) => ({ ...visit, faviconDataUrl: this.icons[new URL(visit.url).origin] }))
   }
 
   remove(target?: { id: string } | { url: string }): void {
@@ -85,9 +97,11 @@ export class BrowserHistory {
   save(): void {
     clearTimeout(this.saveTimer)
     this.saveTimer = undefined
+    const visited = new Set(this.visits.map(visit => new URL(visit.url).origin))
+    this.icons = Object.fromEntries(Object.entries(this.icons).filter(([origin]) => visited.has(origin)))
     mkdirSync(dirname(this.path), { recursive: true })
     const temporary = `${this.path}.tmp`
-    writeFileSync(temporary, JSON.stringify(this.visits), 'utf8')
+    writeFileSync(temporary, JSON.stringify(this.log()), 'utf8')
     renameSync(temporary, this.path)
   }
 

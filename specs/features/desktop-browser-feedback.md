@@ -54,9 +54,9 @@ No row is selected at first, so Enter opens what was typed. Up and Down select a
 
 ### Browsing history
 
-Main records each `http` or `https` page that a browser tab of any project shows, with its address, title, time, and whether an agent was controlling the tab. Credentials in the address are dropped. Error responses, reloads, restored tabs, temporary automation pages and local previews are not recorded, and a page that replaces its own history entry updates its record. The newest 5,000 visits are kept across restarts.
+Main records each `http` or `https` page that a browser tab of any project shows, with its address, title, time, and whether an agent was controlling the tab. Credentials in the address are dropped. Error responses, reloads, restored tabs, temporary automation pages and local previews are not recorded, and a page that replaces its own history entry updates its record. The newest 5,000 visits are kept across restarts, together with one icon per site that still has a visit.
 
-The options menu's History action and Settings › Browser open the history page. It lists visits newest first, marks agent visits, searches titles and addresses, opens a page, removes one visit, and clears all. Agents have no access to the browsing history.
+The options menu's History action and Settings › Browser open the history page. It groups visits by day, newest first. Each visit takes one row with the site's icon, the title, the host and the time, and marks agent visits. The page searches titles and addresses, opens a page, removes one visit, and clears all. Icons come from the stored history only, so showing the page or the address suggestions sends no visited address anywhere. Agents have no access to the browsing history.
 
 ### Downloads
 
@@ -64,7 +64,7 @@ User downloads save automatically to the configured directory (system Downloads 
 
 Main owns active transfers and persisted records. A record holds source tab and thread, file name, byte progress when known, state, and completed local path. Interrupted downloads remain recognizable after restart; resuming them is not required.
 
-The options menu's Downloads action opens download history, which supports search, cancellation, opening completed files, removing individual records, and Clear all. Clearing removes finished records only, never local files or active transfers. Navigation does not clear records. User download support does not enable agent download, upload, or file-chooser APIs.
+The options menu's Downloads action opens download history, which groups downloads by day and supports search, cancellation, opening completed files, removing individual records, and Clear all. Clearing removes finished records only, never local files or active transfers. Navigation does not clear records. User download support does not enable agent download, upload, or file-chooser APIs.
 
 ### Find, zoom, and context actions
 

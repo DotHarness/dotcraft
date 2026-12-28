@@ -1,7 +1,7 @@
 import { type FormEvent, type JSX, type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ExternalLink, Globe, Search, X } from 'lucide-react'
-import type { BrowserVisit } from '../../../../shared/viewer/browserFeedback'
+import type { BrowserVisitedPage } from '../../../../shared/viewer/browserFeedback'
 import type { BrowserViewerTab } from '../../../../shared/viewer/types'
 import { useLayerPresence } from '../../../contexts/LayerContext'
 import { useT } from '../../../contexts/LocaleContext'
@@ -34,7 +34,7 @@ export function BrowserAddressField({ url, onNavigate, onSwitchTab, otherTabs, o
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState(false)
   const [tabs, setTabs] = useState<BrowserViewerTab[]>([])
-  const [pages, setPages] = useState<BrowserVisit[]>([])
+  const [pages, setPages] = useState<BrowserVisitedPage[]>([])
   const [selected, setSelected] = useState(-1)
   const [position, setPosition] = useState({ left: 0, top: 0, width: MIN_WIDTH })
 
@@ -191,7 +191,7 @@ export function BrowserAddressField({ url, onNavigate, onSwitchTab, otherTabs, o
 
 function SuggestionIcon({ suggestion }: { suggestion: AddressSuggestion }): JSX.Element {
   if (suggestion.kind === 'search') return <Search size={14} aria-hidden className="dc-browser-suggestions__icon" />
-  if (suggestion.kind === 'tab' && suggestion.faviconDataUrl) {
+  if (suggestion.faviconDataUrl) {
     return <img src={suggestion.faviconDataUrl} alt="" className="dc-browser-suggestions__icon" />
   }
   return <Globe size={14} aria-hidden className="dc-browser-suggestions__icon" />

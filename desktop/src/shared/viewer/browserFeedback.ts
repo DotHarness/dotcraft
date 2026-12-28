@@ -19,6 +19,15 @@ export interface BrowserVisit {
   agent: boolean
 }
 
+export interface BrowserVisitedPage extends BrowserVisit {
+  faviconDataUrl?: string
+}
+
+export interface BrowserVisitLog {
+  visits: BrowserVisit[]
+  icons: Record<string, string>
+}
+
 export interface BrowserPageSize {
   width: number
   height: number

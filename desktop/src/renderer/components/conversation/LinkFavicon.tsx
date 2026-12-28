@@ -3,9 +3,9 @@ import { Globe } from 'lucide-react'
 import { useLinkPreferencesStore } from '../../stores/linkPreferencesStore'
 import { siteFaviconUrl } from '../../utils/webLinks'
 
-export function LinkFavicon({ url }: { url: string }): JSX.Element {
+export function LinkFavicon({ url, icon }: { url: string; icon?: string }): JSX.Element {
   const enabled = useLinkPreferencesStore((state) => state.preferences.favicons)
-  const src = enabled ? siteFaviconUrl(url) : null
+  const src = icon ?? (enabled ? siteFaviconUrl(url) : null)
   const [loaded, setLoaded] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
 

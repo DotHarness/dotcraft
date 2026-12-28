@@ -3,7 +3,7 @@ import { SentContextAttachments } from './SentContextAttachments'
 import css from './UserMessageBlock.module.css'
 import { displayAsyncQuestionReply, parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Copy, Globe, Image as ImageIcon, Pencil, Plug } from 'lucide-react'
+import { Copy, Image as ImageIcon, Pencil, Plug } from 'lucide-react'
 import { Textarea } from '../ui/Input'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -31,7 +31,10 @@ import { IconButton } from '../ui/IconButton'
 import { ReferencePathContextMenu } from './ReferencePathContextMenu'
 import { FileRefChip } from './FileRefChip'
 import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
-import { browserMentionName, browserMentionPath } from '../../utils/browserMentions'
+import { browserMentionName, browserMentionPath, type BrowserTabMention } from '../../utils/browserMentions'
+import { openTabFavicon } from '../../utils/pageFavicon'
+import { useDetailPanelStore } from '../../stores/detailPanelStore'
+import { LinkFavicon } from './LinkFavicon'
 import { usePluginStore } from '../../stores/pluginStore'
 import { pluginIconUrl } from '../plugins/PluginCatalogItem'
 import { SkillRefIcon } from './SkillRefIcon'
@@ -66,6 +69,11 @@ interface UserMessageBlockProps {
   onSubmitEdit?: () => void
   /** `chat` floats the actions beside the bubble instead of reserving a row under it. */
   presentation?: 'chat'
+}
+
+function BrowserTabFavicon({ mention }: { mention: BrowserTabMention }): JSX.Element {
+  const icon = useDetailPanelStore((state) => openTabFavicon(state.byThread, mention))
+  return <LinkFavicon url={mention.url} icon={icon} />
 }
 
 /**
@@ -337,7 +345,7 @@ export function UserMessageBlock({
                 <span key={`b-${idx}-${browserMentionPath(seg.mention)}`} className="dc-ref dc-ref-plugin dc-message-ref">
                   {seg.mention.type === 'browser'
                     ? <img className="dc-ref-skill-image" src={BROWSER_LOGO_URLS[seg.mention.family]} alt="" />
-                    : <Globe size={12} aria-hidden />}
+                    : <BrowserTabFavicon mention={seg.mention} />}
                   {browserMentionName(seg.mention)}
                 </span>
               ) : seg.type === 'pluginRef' ? (

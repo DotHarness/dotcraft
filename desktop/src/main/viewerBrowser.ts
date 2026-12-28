@@ -691,6 +691,7 @@ export class ViewerBrowserManager {
       emit: payload => this.emit(win, payload),
       history: () => this.emitHistoryFlags(win, tab),
       visited: (url, inPage, status) => this.recordVisit(win, tab, url, inPage, status),
+      iconed: (origin, faviconDataUrl) => this.history().setIcon(origin, faviconDataUrl),
       retitled: title => { if (tab.visit?.id) this.history().update(tab.visit.id, { title }) },
       checkpoint: () => this.checkpoint(win, tab),
       destroyed: () => {

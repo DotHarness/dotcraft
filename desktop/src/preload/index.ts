@@ -27,7 +27,7 @@ import type { ReadSpreadsheetParams, ReadSpreadsheetResult } from '../shared/vie
 import type { ReadPresentationParams, ReadPresentationResult } from '../shared/viewer/presentation'
 import type { PastedTextContext } from '../shared/composerContext'
 import type { ChatsFolderInfo } from '../shared/chatFolders'
-import type { BrowserContextLabels, BrowserDeviceState, BrowserDownloadRecord, BrowserFeedbackEvent, BrowserFindState, BrowserPageReference, BrowserPageSize, BrowserSelectRequest, BrowserVisit } from '../shared/viewer/browserFeedback'
+import type { BrowserContextLabels, BrowserDeviceState, BrowserDownloadRecord, BrowserFeedbackEvent, BrowserFindState, BrowserPageReference, BrowserPageSize, BrowserSelectRequest, BrowserVisitedPage, BrowserVisitLog } from '../shared/viewer/browserFeedback'
 import { contextBridge, ipcRenderer, shell, webFrame, webUtils } from 'electron'
 import { desktopPet } from './desktopPet'
 import { desktopToolConfirmPreload } from './desktopToolConfirm'
@@ -1310,8 +1310,8 @@ const api = {
         copyScreenshot(params: { tabId: string }): Promise<void> { return ipcRenderer.invoke('viewer:browser:screenshot', params) },
         print(params: { tabId: string }): Promise<void> { return ipcRenderer.invoke('viewer:browser:print', params) },
         setDeviceSize(params: { tabId: string; size: BrowserPageSize | null }): Promise<void> { return ipcRenderer.invoke('viewer:browser:device', params) },
-        history(): Promise<BrowserVisit[]> { return ipcRenderer.invoke('viewer:browser:history') },
-        suggestHistory(params: { query: string; limit: number }): Promise<BrowserVisit[]> { return ipcRenderer.invoke('viewer:browser:history-suggest', params) },
+        history(): Promise<BrowserVisitLog> { return ipcRenderer.invoke('viewer:browser:history') },
+        suggestHistory(params: { query: string; limit: number }): Promise<BrowserVisitedPage[]> { return ipcRenderer.invoke('viewer:browser:history-suggest', params) },
         removeHistory(params?: { id: string } | { url: string }): Promise<void> { return ipcRenderer.invoke('viewer:browser:history-remove', params) },
         downloads(): Promise<BrowserDownloadRecord[]> { return ipcRenderer.invoke('viewer:browser:downloads') },
         removeDownload(params: { id?: string }): Promise<void> { return ipcRenderer.invoke('viewer:browser:download-remove', params) },
