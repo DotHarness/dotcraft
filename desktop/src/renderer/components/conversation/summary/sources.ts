@@ -1,3 +1,4 @@
+import { parseFileChangeStructuredContent } from '../../../utils/unifiedDiff'
 import { basename } from '../../../utils/path'
 import { toAbsoluteWorkspacePath } from '../../../utils/workspacePaths'
 import { isMemoryFile } from '../../memory/data/memoryIndex'
@@ -125,7 +126,7 @@ export function extractSources(items: readonly SummaryItem[], workspacePath: str
     const succeeded = payload.success !== false
 
     if (call?.memory) {
-      const path = stringOf(args.path)?.trim()
+      const path = stringOf(args.path)?.trim() ?? parseFileChangeStructuredContent(payload.structuredContent)?.changes[0]?.path
       const title = path ? basename(path) : ''
       if (succeeded && path && isMemoryFile(title)) {
         add({

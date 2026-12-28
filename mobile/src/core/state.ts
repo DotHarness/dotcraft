@@ -4,19 +4,20 @@ import type { BackgroundTask, TaskSource, TaskSources } from './backgroundTasks'
 import { chatState, needsYou, type ChatState } from './chatState'
 import { applyContext, type ContextUpdate, type ContextUsage } from './contextUsage'
 import type { ReferenceEntry } from './draft'
-import type { RelayInfo } from '@dotcraft/sdk/gateway'
+import type { PairingOffer, RelayInfo } from '@dotcraft/sdk/gateway'
 import {
   applyDeltas,
   applyEvent,
   emptyHistory,
   prependTurns,
   replaceTurnItems,
+  withChangeDetails,
+  type HistoryItem,
   type ChatHistory,
   type Echo,
   type HistoryEvent,
   type TurnPageEntry,
 } from './history'
-import type { PairingOffer } from '@dotcraft/sdk/gateway'
 import type { ApprovalPolicy } from './threadConfig'
 import type { TodoPlan } from './todoCard'
 import type { Transcriber } from './transcribers'
@@ -243,6 +244,7 @@ export type ComputerAction =
   | { type: 'historyBatch'; key: string; deltas: Extract<HistoryEvent, { kind: 'delta' }>[] }
   | { type: 'olderLoading'; key: string; value: boolean }
   | { type: 'olderLoaded'; key: string; cursor: string; turns: TurnPageEntry[]; olderCursor: string | null }
+  | { type: 'changeDetailsLoaded'; key: string; items: HistoryItem[] }
   | { type: 'turnItemsLoaded'; key: string; turnId: string; items: SessionItem[]; nextCursor?: string | null }
   | { type: 'echo'; key: string; echo: Echo }
   | { type: 'echoDropped'; key: string; clientId: string }
@@ -451,7 +453,7 @@ export function computerReducer(state: ComputerState, action: ComputerAction): C
             todoPlan: action.todoPlan ?? null,
             planInput: state.details[action.key]?.planInput ?? null,
             closedNextStep: state.details[action.key]?.closedNextStep ?? null,
-            history: action.history,
+            history: withChangeDetails(action.history, state.details[action.key]?.history.items),
             profileName: action.profileName,
             config: action.config,
             workspacePath: action.workspacePath,
@@ -468,6 +470,8 @@ export function computerReducer(state: ComputerState, action: ComputerAction): C
       // A reload while the page was read replaced the history and its cursor; drop the stale page.
       if (state.details[action.key]?.history.olderCursor !== action.cursor) return state
       return patchDetail(state, action.key, (history) => prependTurns(history, action.turns, action.olderCursor))
+    case 'changeDetailsLoaded':
+      return patchDetail(state, action.key, (history) => withChangeDetails(history, action.items))
     case 'turnItemsLoaded':
       return patchDetail(state, action.key, (history) => replaceTurnItems(history, action.turnId, action.items, action.nextCursor))
     case 'currentPlan': {

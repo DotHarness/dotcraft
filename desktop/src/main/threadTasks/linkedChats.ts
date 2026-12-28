@@ -606,7 +606,9 @@ export class DesktopLinkedChats {
   private async readBackgroundTerminals(project: ProjectConnection, link: StoredLinkedChat): Promise<void> {
     let count = 0
     try {
-      const { terminals } = await project.connection.request<{ terminals?: TerminalSnapshot[] }>('terminal/list', { threadId: link.child.threadId })
+      const { terminals } = await project.connection.request<{ terminals?: TerminalSnapshot[] }>('terminal/list', {
+        threadId: link.child.threadId, activityOnly: true
+      })
       count = (terminals ?? []).filter(terminal => terminal.threadId === link.child.threadId &&
         terminal.isBackground === true && terminal.status === 'running').length
     } catch (error) {

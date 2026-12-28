@@ -34,7 +34,9 @@ describe('collectMemoryFileNames', () => {
       recall({ path: 'F:\\ws\\.craft\\memory\\user_role.md' }),
       recall({ path: '.craft/memory/MEMORY.md' }),
       recall({ path: '.craft/memory', pattern: 'role' }, 'grep'),
-      update({ path: '.craft/memory/feedback_tests.md' }),
+      { ...update({}), structuredResult: { kind: 'fileChange', diffDeferred: true, changes: [
+        { path: '.craft/memory/feedback_tests.md', kind: 'add', additions: 3, deletions: 0 }
+      ] } },
       update({ path: '.craft/memory/memory.md' }),
       call(CORE_TOOL_PRESENTATION_IDS.readFile, { operation: 'read' }, { path: 'docs/notes.md' })
     ]

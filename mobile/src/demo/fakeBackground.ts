@@ -159,8 +159,12 @@ export class FakeBackground {
 
   handle(method: string, params: Record<string, unknown>): Outcome | null {
     switch (method) {
-      case 'terminal/list':
-        return { result: { terminals: this.terminals.filter((entry) => entry.threadId === params.threadId).map(terminalBody) } }
+      case 'terminal/list': {
+        const terminals = this.terminals
+          .filter((entry) => entry.threadId === params.threadId && (!params.activityOnly || (entry.isBackground && entry.status === 'running')))
+          .map((entry) => terminalBody(params.activityOnly ? { ...entry, output: '' } : entry))
+        return { result: { terminals } }
+      }
       case 'terminal/stop': {
         const terminal = this.terminals.find((entry) => entry.sessionId === params.sessionId)
         if (!terminal) return { error: { code: -32602, message: 'Unknown terminal session.' } }

@@ -7,7 +7,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { isSubAgentChildRunning, isSubAgentChildWorking, useSubAgentStore, type SubAgentChild } from '../../stores/subAgentStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useSubAgentTaskActivity } from '../../stores/subAgentTaskActivity'
-import { useSubAgentTranscriptStore, type SubAgentTranscript } from '../../stores/subAgentTranscriptStore'
+import { loadTranscriptFileChanges, useSubAgentTranscriptStore, type SubAgentTranscript } from '../../stores/subAgentTranscriptStore'
 import type { TranscriptLiveText } from '../../stores/subAgentTranscriptEvents'
 import { useTranscriptViewport } from '../../hooks/useTranscriptViewport'
 import type { TurnDiffSource } from '../../hooks/useTurnDiffActions'
@@ -210,6 +210,7 @@ function SubagentTurnChanges({ childThreadId, turnIds }: { childThreadId: string
   const childWorkspacePath = useSubAgentTranscriptStore((s) => s.transcripts.get(childThreadId)?.workspacePath)
   const parentWorkspacePath = useConversationStore((s) => s.workspacePath)
   const source = useMemo<TurnDiffSource>(() => ({
+    loadFileChanges: loadTranscriptFileChanges,
     rows: (id) => useSubAgentTranscriptStore.getState().transcripts.get(childThreadId)?.turnDiffs.get(id)?.files ?? [],
     setStatus: (id, key, status) =>
       useSubAgentTranscriptStore.getState().setTurnFileStatus(childThreadId, id, key, status)

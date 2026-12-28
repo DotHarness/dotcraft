@@ -46,6 +46,53 @@ public sealed partial class AppServerThreadLifecycleTests
     }
 
     [Fact]
+    public async Task FileChanges_AreDeferredOnlyInSummariesAndReadableByCallId()
+    {
+        var thread = await _h.Service.CreateThreadAsync(_h.Identity);
+        AddCompletedTurn(thread, "turn_001", "edit this file");
+        var turn = Assert.Single(thread.Turns);
+        AddItem(turn, "edit", ItemType.ToolCall, new ToolCallPayload
+        {
+            CallId = "write", ToolName = "WriteFile", ProviderFlatName = "WriteFile",
+            Arguments = new JsonObject { ["path"] = "sample.txt", ["content"] = "entire file" }
+        });
+        AddItem(turn, "result", ItemType.ToolResult, new ToolResultPayload
+        {
+            CallId = "write", ToolName = "WriteFile", ProviderFlatName = "WriteFile",
+            StructuredContent = JsonNode.Parse("""
+                {"kind":"fileChange","writeState":"applied","changes":[
+                  {"path":"sample.txt","kind":"add","diff":"large diff","additions":4,"deletions":0}
+                ]}
+                """)
+        });
+        await _h.Service.SeedThreadAsync(thread);
+
+        var page = await ListTurnsAsync(new { threadId = thread.Id, itemsView = "summary" });
+        var restored = await ResumePageAsync(thread.Id, new { limit = 1, itemsView = "summary" });
+        foreach (var summary in new[] { page, restored.GetProperty("initialTurnsPage") })
+        {
+            var items = summary.GetProperty("data")[0].GetProperty("items");
+            Assert.Empty(items[1].GetProperty("payload").GetProperty("arguments").EnumerateObject());
+            var change = items[2].GetProperty("payload").GetProperty("structuredContent");
+            Assert.True(change.GetProperty("diffDeferred").GetBoolean());
+            Assert.Equal("applied", change.GetProperty("writeState").GetString());
+            var file = Assert.Single(change.GetProperty("changes").EnumerateArray());
+            Assert.Equal("sample.txt", file.GetProperty("path").GetString());
+            Assert.Equal(4, file.GetProperty("additions").GetInt32());
+            Assert.False(file.TryGetProperty("diff", out _));
+        }
+
+        var detail = await ReadRetrievalAsync(MethodNames.ThreadItemsRead,
+            new { threadId = thread.Id, turnId = turn.Id, callIds = new[] { "write" } });
+        var pair = detail.GetProperty("data");
+        var arguments = pair[0].GetProperty("item").GetProperty("payload").GetProperty("arguments");
+        Assert.Equal("entire file", arguments.GetProperty("content").GetString());
+        var content = pair[1].GetProperty("item").GetProperty("payload").GetProperty("structuredContent");
+        Assert.False(content.TryGetProperty("diffDeferred", out _));
+        Assert.Equal("large diff", content.GetProperty("changes")[0].GetProperty("diff").GetString());
+    }
+
+    [Fact]
     public async Task ThreadTurnsList_Summary_SelectsCandidatesWhenWorkFollowsTheLastMessage()
     {
         var thread = await _h.Service.CreateThreadAsync(_h.Identity);

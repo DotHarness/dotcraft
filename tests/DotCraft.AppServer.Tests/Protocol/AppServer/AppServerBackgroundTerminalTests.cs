@@ -69,6 +69,48 @@ public sealed class AppServerBackgroundTerminalTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TerminalList_ActivityOnlyOmitsOutputAndStopsListingFinishedSessions()
+    {
+        using var harness = new AppServerTestHarness(backgroundTerminalService: Terminals);
+        using var init = await harness.InitializeAsync();
+        var started = await Terminals.StartAsync(new BackgroundTerminalStartRequest
+        {
+            ThreadId = "thread_activity",
+            Command = OperatingSystem.IsWindows() ? "Write-Output ready; Start-Sleep -Seconds 30" : "echo ready; sleep 30",
+            WorkingDirectory = _tempDir,
+            RunInBackground = true,
+            WaitFor = new("ready"),
+            YieldTimeMs = 10000
+        });
+        Assert.Contains("ready", started.Output);
+
+        async Task<System.Text.Json.JsonElement[]> ListAsync(object parameters)
+        {
+            await harness.ExecuteRequestAsync(harness.BuildRequest(
+                DotCraft.Protocol.AppServer.AppServerMethodNames.TerminalList, parameters));
+            using var response = await harness.Transport.ReadNextSentAsync();
+            AppServerTestHarness.AssertIsSuccessResponse(response);
+            return response.RootElement.GetProperty("result").GetProperty("terminals").Clone().EnumerateArray().ToArray();
+        }
+
+        var activity = new { threadId = started.ThreadId, activityOnly = true };
+        var terminal = Assert.Single(await ListAsync(activity));
+        Assert.Equal(started.SessionId, terminal.GetProperty("sessionId").GetString());
+        Assert.Equal(string.Empty, terminal.GetProperty("output").GetString());
+
+        await harness.ExecuteRequestAsync(harness.BuildRequest(
+            DotCraft.Protocol.AppServer.AppServerMethodNames.TerminalRead, new { sessionId = started.SessionId }));
+        using var read = await harness.Transport.ReadNextSentAsync();
+        AppServerTestHarness.AssertIsSuccessResponse(read);
+        Assert.Contains("ready", read.RootElement.GetProperty("result").GetProperty("terminal").GetProperty("output").GetString());
+
+        await Terminals.StopAsync(started.SessionId);
+        Assert.Empty(await ListAsync(activity));
+        var historical = Assert.Single(await ListAsync(new { threadId = started.ThreadId }));
+        Assert.Contains("ready", historical.GetProperty("output").GetString());
+    }
+
+    [Fact]
     public async Task TerminalStop_CompletedSession_ReturnsOriginalFinalSnapshotOnEveryStop()
     {
         using var harness = new AppServerTestHarness(backgroundTerminalService: Terminals);

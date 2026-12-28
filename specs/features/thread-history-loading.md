@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-12-27 |
+| **Date** | 2026-12-28 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) (Section 4.4) |
 | **Related Specs** | [Session Core](../architecture/session-core.md) |
 
@@ -16,7 +16,7 @@ A completed Turn renders as its user message, a folded "Worked for" process, the
 
 ## 2. Goals
 
-- Opening an active thread applies an ordered resume snapshot with a five-Turn summary page. A concurrent read-only header/summary preview can render before runtime preparation finishes, without making the conversation actionable.
+- Opening an active thread applies an ordered resume snapshot with a five-Turn summary page. Clients can show cached content while the runtime prepares, without making the conversation actionable or fetching the first page twice.
 - A summary Turn renders the same collapsed transcript as the fully loaded Turn: user message, activity boundary and duration, pinned results, final reply, and file changes.
 - Opening a folded process or revealing an Item loads only the required bounded Item pages, preserving unread cursors and already usable content.
 - History reads on a current projection neither wait for nor block each other or the running Turn's writes.
@@ -41,8 +41,8 @@ A completed Turn renders as its user message, a folded "Worked for" process, the
 
 `thread/turns/list` accepts `itemsView`: `none` (default) returns Turns without Items; `summary` returns each Turn with its summary Items. Resume initial pages also accept explicit `full` for selected Turns and default to `summary`. These views apply to running, waiting, completed, failed, and cancelled Turns. With `summary`, a client may also pass `summaryTools` ([5.2](#52-summary-tools)). A summary Turn carries:
 
-- `itemsView: "summary"`;
-- `items`: the Turn's summary Items in stored order, each identical to the Item `thread/items/list` returns for this connection;
+- `itemsView: "summary"`.
+- `items`: the Turn's summary Items in stored order, with file edit details deferred as below.
 - `itemCount`: the number of Items `thread/items/list` returns for the Turn on this connection, so a client knows whether the summary omitted any.
 
 Summary selection preserves pinned results and the final reply without copying process-only Items merely because the Turn has no final reply or is still active. A summary includes every Item that is one of:
@@ -54,7 +54,7 @@ Summary selection preserves pinned results and the final reply without copying p
 5. a `toolResult` whose `structuredContent` carries a `fileChange`, with its `toolCall`;
 6. a `toolCall` or `dynamicToolCall` of a tool named in `summaryTools`, with its `toolResult`.
 
-Every other Item is omitted: reasoning, other tool calls and results, command and tool executions, other dynamic tool calls, approvals, and user input requests and responses. Summary Items are never truncated or reshaped; a client merges them with full Items by stable id.
+Every other Item is omitted: reasoning, other tool calls and results, command and tool executions, other dynamic tool calls, approvals, and user input requests and responses. File-change pairs retain their identities, paths, change kinds, line counts and write status. In a summary the tool arguments are empty, and `structuredContent.diffDeferred: true` marks the omission of per-file diff bodies. This does not mean the original diff was truncated. A client opening a change fetches the original pair with `thread/items/read` by call ID and merges by stable Item ID. Summary data must not replace already loaded details. Other summary Items keep their original content.
 
 These are DotCraft's summary rules. An external protocol adapter must perform its own selection rather than exposing this view unchanged when its summary contract differs.
 
@@ -74,7 +74,7 @@ Which tool results stay outside a folded process is a client layout decision, so
 
 Both clients follow these rules for conversation transcripts:
 
-1. Reuse a warm attached view when available, including after a workspace switch while its originating connection remains valid. Keep loaded Turn/Item pages and cursors; returning does not reread them. Otherwise stage incoming notifications and requests while a read-only header/five-Turn summary preview runs concurrently with runtime preparation and authoritative resume.
+1. Reuse a warm attached view when available, including after a workspace switch while its originating connection remains valid. Keep loaded Turn/Item pages and cursors without rereading them on return. Otherwise stage incoming notifications and requests while resuming. Read history separately only for read-only views, archival checks or fallback when resume cannot supply the initial page.
 2. Resume requests `initialTurnsPage: { limit: 5, itemsView: "summary", summaryTools }`. Apply its header, current interaction state and reconciled page as one coherent view before exposing actions. A preview alone is not readiness; no additional head-read barrier follows the authoritative response.
 3. Preserve summary rendering for every Turn status. A running, waiting, failed, or cancelled Turn is not forced to full view. Live updates merge by stable identity without marking partial content fully loaded.
 4. Opening detail reads at most one 100-Item page per selected Turn within the five-Turn head, using at most four concurrent workers. Preview hydration uses at most two concurrent jobs. Retain a cursor per Turn and publish usable content without waiting for a large Turn to drain.
@@ -92,7 +92,7 @@ Pending approvals/questions and plan implementation choices use current interact
 
 ### 6.1 Open a long thread
 
-The client shows its cache or parallel read-only summary preview while resume prepares/reuses the runtime. It then applies the authoritative five-Turn page, current state and staged feed updates before making the selected interaction actionable. Older Turn pages and per-Turn Item pages load only as the viewport or an explicit expansion needs them.
+The client shows cached content while resume prepares or reuses the runtime. It then applies the authoritative five-Turn page, current state and staged feed updates before making the selected interaction actionable. Older Turn pages and per-Turn Item pages load only as the viewport or an explicit expansion needs them.
 
 ### 6.2 Open a folded process
 
@@ -106,7 +106,7 @@ A background task card asks to reveal its starting call. When the Turn/Item iden
 
 ## 7. Behavioral contracts
 
-- A summary is a connection-scoped projection of selected committed Items or the ordered current view. It never differs in content from the corresponding full Items at that boundary.
+- A summary is a connection-scoped projection of selected committed Items or the ordered current view. Only deferred file-change details differ from the corresponding full Items at that boundary.
 - `itemCount` and the summary are consistent with each other and with Turn-scoped `thread/items/list` for the same connection at the time of the read.
 - Rollback, fork, and archive invalidate summaries with the same rules as other history pages.
 - A Turn page in `summary` view has the same cursor, ordering, and limits as in `none` view.

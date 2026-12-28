@@ -4,7 +4,7 @@
 |---|---|
 | Version | 0.26.0 |
 | Status | Draft |
-| Date | 2026-12-27 |
+| Date | 2026-12-28 |
 | Parent spec | [Hub Architecture](../architecture/hub-architecture.md) |
 | Related Specs | [Device Gateway](../protocols/device-gateway.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Desktop Client](desktop-client.md), [Transcription](../protocols/transcription.md), [TypeScript SDK](../sdk/typescript.md) |
 
@@ -85,7 +85,7 @@ of `terminal/outputDelta`, reading terminal output from snapshots instead.
   changes (a repeated report of the same network is not a change). Only launch, foreground return,
   a network change, or a dropped connection shows connecting; background retries keep an offline
   computer offline until one succeeds.
-- **Catching up.** After reconnect, resume the visible active chat and chats retained by live-session owners. Keep saved history visible while applying the current state and five-Turn summary page in feed order. Archived chats use read/paged history.
+- **Catching up.** After reconnect, resume the visible active chat and chats retained by live-session owners. Keep saved history visible while applying the current state and five-Turn summary page from resume in feed order, without also requesting that page as a preview. Archived chats use read/paged history.
 - **Reading ahead.** While Home is on screen and its computer is online and settled, the phone reads
   the five-Turn summary page of the five most recently updated chats that have no saved history, one
   at a time. The read neither resumes nor observes a chat, and opening one still goes through resume
@@ -346,7 +346,7 @@ the keyboard.
   and `TaskStop` opens to the subagent's last message when its result carries one.
 - **Background tasks** are the chat's work that outlives its turns, from four sources, each used
   only when `initialize` reports its capability:
-  - Background shell commands (`capabilities.backgroundTerminals`): `terminal/list` for the thread,
+  - Background shell commands (`capabilities.backgroundTerminals`): `terminal/list` with `activityOnly: true` for the thread,
     keeping sessions whose canonical `isBackground` state confirms handoff, including handoff during
     an active Turn. Foreground commands are excluded. A listed terminal stays listed once it ends.
     They follow `terminal/started`, `terminal/backgrounded`, `terminal/completed`, and

@@ -11,7 +11,15 @@ export interface DiffHunk {
   lines: DiffLine[]
 }
 
+export interface DeferredFileChange {
+  threadId: string
+  turnId: string
+  itemId: string
+  callId: string
+}
+
 export interface FileDiff {
+  deferred?: DeferredFileChange
   filePath: string
   additions: number
   deletions: number

@@ -137,8 +137,10 @@ describe('turn-scoped item ids', () => {
     const history: ChatHistory = {
       ...emptyHistory(),
       items: [
-        item('item_001', 'toolCall', { ...core('EditFile'), callId: 'call_001', arguments: { path: 'src/a.ts' } }),
-        item('item_002', 'toolResult', { ...core('EditFile'), callId: 'call_001', structuredContent: { changes: [{ additions: 3, deletions: 1 }] } }),
+        item('item_001', 'toolCall', { ...core('EditFile'), callId: 'call_001', arguments: {} }),
+        item('item_002', 'toolResult', { ...core('EditFile'), callId: 'call_001', structuredContent: {
+          kind: 'fileChange', diffDeferred: true, changes: [{ path: 'src/a.ts', kind: 'update', additions: 3, deletions: 1 }],
+        } }),
         item('item_003', 'approvalRequest', { requestId: 'approval_001', approvalType: 'shell', operation: 'npm test', target: 'repo' }),
         item('item_004', 'approvalResponse', { requestId: 'approval_001', approved: true, decision: 'accept' }),
         item('item_001', 'toolCall', { ...core('EditFile'), callId: 'call_001', arguments: { path: 'src/b.ts' } }, { turnId: 't2' }),

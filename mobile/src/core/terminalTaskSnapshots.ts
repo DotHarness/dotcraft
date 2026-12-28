@@ -32,7 +32,7 @@ export class TerminalTaskSnapshots {
       const snapshot = snapshots.get(id)
       if (!snapshot && revision <= version) {
         this.sessions.delete(id)
-        this.ended.add(id)
+        if (terminal.isBackground) this.ended.add(id)
         continue
       }
       if (revision > version || (snapshot?.status === 'running' && terminal.status !== 'running')) result.set(terminal.sessionId, terminal)

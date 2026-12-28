@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using DotCraft.Configuration;
 using DotCraft.Memory;
 using DotCraft.Sessions;
@@ -118,6 +119,57 @@ internal sealed class AppServerThreadWireProjector(
             .Where(entry => connection.SupportsToolExecutionLifecycle || entry.Item.Type != ItemType.ToolExecution)
             .Select(entry => (entry.TurnId, DeferImagesForHistory(entry.TurnId, entry.Item).ToWire()))
             .ToList();
+
+    public SessionWireTurn ProjectHistoryTurn(SessionTurn turn, ThreadObservationView view)
+    {
+        var header = turn.ToWire(includeItems: false);
+        if (view == ThreadObservationView.Metadata)
+            return header;
+
+        var items = view == ThreadObservationView.Summary ? DeferFileChanges(turn.Items) : turn.Items;
+        return header with
+        {
+            Items = items
+                .Where(item => connection.SupportsToolExecutionLifecycle || item.Type != ItemType.ToolExecution)
+                .Select(item => DeferImagesForHistory(turn.Id, item).ToWire()).ToList()
+        };
+    }
+
+    private static List<SessionItem> DeferFileChanges(List<SessionItem> items)
+    {
+        List<SessionItem>? projected = null;
+        var fileCalls = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            if (item.AsToolResult is not { } result || result.StructuredContent is not JsonObject content
+                || content["kind"] is not JsonValue kind || !kind.TryGetValue<string>(out var type) || type != "fileChange"
+                || content["changes"] is not JsonArray changes)
+                continue;
+
+            var compact = CopyExcept(content, "changes");
+            compact["diffDeferred"] = true;
+            compact["changes"] = new JsonArray(changes.OfType<JsonObject>()
+                .Select(change => CopyExcept(change, "diff")).ToArray());
+            projected ??= [.. items];
+            projected[index] = WithPayload(item, result with { StructuredContent = compact });
+            fileCalls.Add(result.CallId);
+        }
+        if (projected is null)
+            return items;
+
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            if (item.AsToolCall is { } call && fileCalls.Contains(call.CallId))
+                projected[index] = WithPayload(item, call with { Arguments = new JsonObject() });
+        }
+        return projected;
+
+        static JsonObject CopyExcept(JsonObject source, string key) =>
+            new(source.Where(pair => pair.Key != key)
+                .Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.DeepClone())));
+    }
 
     private static SessionItem DeferImagesForHistory(string turnId, SessionItem item)
     {

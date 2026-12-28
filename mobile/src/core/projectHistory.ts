@@ -1,7 +1,7 @@
 import type { ThreadItemsListResult, ThreadTurnsListResult } from '@dotcraft/sdk/contracts'
 import type { DotCraftWireClient } from '@dotcraft/sdk/wire'
 import { WRAP_UP_TOOL } from '@dotcraft/sdk/wrap-up'
-import type { TurnPageEntry } from './history'
+import { deferredChangeCallId, itemFromWire, type TurnPageEntry } from './history'
 import { ReadQueue } from './readQueue'
 import { chatKey, type ComputerAction, type ComputerState } from './state'
 import type { Store } from './store'
@@ -56,14 +56,23 @@ export class ProjectHistoryLoader {
     private readonly beforeApply: (threadId: string) => void,
   ) {}
 
-  loadTurnItems(threadId: string, turnId: string): Promise<void> {
-    const slot = JSON.stringify([threadId, turnId])
+  private queueItems(
+    threadId: string, turnId: string, kind: 'page' | 'changes',
+    read: (client: DotCraftWireClient, key: string) => Promise<void>,
+  ): Promise<void> {
+    const slot = JSON.stringify([threadId, turnId, kind])
     const pending = this.items.get(slot)
     if (pending) return pending
     const client = this.client()
     const loading = this.workers.run(async () => {
-      if (this.client() !== client) return
-      const key = chatKey(this.projectId, threadId)
+      if (this.client() === client) await read(client, chatKey(this.projectId, threadId))
+    }).finally(() => this.items.delete(slot))
+    this.items.set(slot, loading)
+    return loading
+  }
+
+  loadTurnItems(threadId: string, turnId: string): Promise<void> {
+    return this.queueItems(threadId, turnId, 'page', async (client, key) => {
       const turn = this.store.getState().details[key]?.history.turns.find((entry) => entry.id === turnId)
       if (!turn?.summary) return
       await readTurnItems(client, threadId, turnId, turn.itemsCursor, (page) => {
@@ -71,9 +80,27 @@ export class ProjectHistoryLoader {
         this.beforeApply(threadId)
         this.store.dispatch({ type: 'turnItemsLoaded', key, turnId, ...page })
       })
-    }).finally(() => this.items.delete(slot))
-    this.items.set(slot, loading)
-    return loading
+    })
+  }
+
+  loadChangeDetails(threadId: string, turnId: string): Promise<void> {
+    return this.queueItems(threadId, turnId, 'changes', async (client, key) => {
+      const history = this.store.getState().details[key]?.history
+      if (!history || history.diffs?.[turnId]) return
+      const ids = new Set<string>()
+      for (const item of history.items) {
+        if (item.turnId !== turnId) continue
+        const callId = deferredChangeCallId(item)
+        if (callId) ids.add(callId)
+      }
+      const calls = [...ids]
+      for (let start = 0; start < calls.length; start += 100) {
+        const callIds = calls.slice(start, start + 100)
+        const { data } = await client.request('thread/items/read', { threadId, turnId, callIds })
+        if (this.client() !== client) return
+        this.store.dispatch({ type: 'changeDetailsLoaded', key, items: data.map(({ item }) => itemFromWire(item)) })
+      }
+    })
   }
 
   async loadOlder(threadId: string): Promise<void> {

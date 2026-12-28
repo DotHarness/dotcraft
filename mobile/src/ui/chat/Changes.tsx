@@ -43,7 +43,7 @@ export function ChangesPill({ changes, onPress }: { changes: TurnChanges; onPres
   )
 }
 
-export const ChangesOpenerContext = createContext<((turnId: string) => void) | null>(null)
+export const ChangesOpenerContext = createContext<((turnIds: string[]) => void) | null>(null)
 
 export function TurnChangesCard({ changes }: { changes: TurnChanges }) {
   const { t } = useI18n()
@@ -56,7 +56,7 @@ export function TurnChangesCard({ changes }: { changes: TurnChanges }) {
       accessibilityRole="button"
       accessibilityLabel={`${title}, +${changes.added} −${changes.removed}`}
       disabled={!open}
-      onPress={() => open?.(changes.turnId)}
+      onPress={() => open?.(changes.turnIds)}
       style={({ pressed }) => [styles.card, { borderColor: colors.borderDefault, backgroundColor: pressed ? colors.bgTertiary : colors.bgSecondary }]}
     >
       <View style={[styles.iconTile, { backgroundColor: colors.bgPrimary }]}>

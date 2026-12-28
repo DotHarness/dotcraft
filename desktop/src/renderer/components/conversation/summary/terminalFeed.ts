@@ -99,7 +99,7 @@ export function createTerminalFeed(
         queued = false
         const before = revision
         try {
-          const result = await services.appServer.request('terminal/list', { threadId })
+          const result = await services.appServer.request('terminal/list', { threadId, activityOnly: true })
           if (!current() || requestGeneration !== generation) return false
           const ids = new Set<string>()
           for (const snapshot of result.terminals ?? []) {
@@ -108,7 +108,7 @@ export function createTerminalFeed(
             if ((running.get(snapshot.sessionId)?.revision ?? -1) <= before) apply(snapshot, false)
           }
           for (const [id, entry] of running) {
-            if (!ids.has(id) && entry.revision <= before) {
+            if (entry.snapshot.isBackground && !ids.has(id) && entry.revision <= before) {
               running.delete(id)
               ended.add(id)
               evidence.running.delete(id)

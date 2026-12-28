@@ -23,11 +23,6 @@ import {
 import { formatWebSearchLabel } from './webSearchDisplay'
 import { isToolExecutionFailure } from './toolCallDisplay'
 
-function getPathArgument(item: ConversationItem): string {
-  const args = item.arguments
-  return typeof args?.path === 'string' ? args.path : ''
-}
-
 function normalizePathKey(path: string): string {
   return path.trim().replace(/\\/g, '/')
 }
@@ -41,7 +36,7 @@ function getWriteCounts(items: ConversationItem[], itemDiffs: ReadonlyMap<string
   let fallbackPathIndex = 0
 
   const getPathKey = (item: ConversationItem): string => {
-    const rawPath = getPathArgument(item)
+    const rawPath = itemDiffs.get(item.id)?.filePath ?? (typeof item.arguments?.path === 'string' ? item.arguments.path : '')
     if (rawPath.trim().length > 0) {
       return normalizePathKey(rawPath)
     }

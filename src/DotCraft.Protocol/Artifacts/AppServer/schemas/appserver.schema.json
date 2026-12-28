@@ -15203,6 +15203,9 @@
       "title": "TerminalListParams",
       "type": "object",
       "properties": {
+        "activityOnly": {
+          "type": "boolean"
+        },
         "threadId": {
           "anyOf": [
             {

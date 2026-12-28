@@ -23,6 +23,7 @@ export interface FileChange {
 
 export interface TurnChanges {
   turnId: string
+  turnIds: string[]
   files: FileChange[]
   added: number
   removed: number
@@ -197,6 +198,7 @@ export function responseChanges(turns: readonly TurnChanges[], workspacePath: st
   const files = mergeByPath(turns.flatMap((turn) => turn.files), workspacePath)
   const changes = {
     turnId: latest.turnId,
+    turnIds: turns.flatMap((turn) => turn.turnIds),
     files,
     added: turns.reduce((sum, turn) => sum + turn.added, 0),
     removed: turns.reduce((sum, turn) => sum + turn.removed, 0),
@@ -218,7 +220,7 @@ function lineCount(value: unknown): number {
 }
 
 function recordedChanges(item: HistoryItem): FileChange[] {
-  const content = item.payload.structuredContent as { kind?: string; changes?: FileChangeEntry[] } | undefined
+  const content = item.payload.structuredContent as { kind?: string; diffDeferred?: boolean; changes?: FileChangeEntry[] } | undefined
   if (content?.kind !== 'fileChange' || !Array.isArray(content.changes)) return []
   return content.changes.flatMap((entry): FileChange[] => {
     if (typeof entry.path !== 'string' || !entry.path) return []
@@ -226,7 +228,7 @@ function recordedChanges(item: HistoryItem): FileChange[] {
     const added = lineCount(entry.additions)
     const removed = lineCount(entry.deletions)
     const hunks = parsed?.hunks ?? []
-    return [{ path: entry.path, added, removed, hunks, truncated: entry.truncated === true || (hunks.length === 0 && added + removed > 0) }]
+    return [{ path: entry.path, added, removed, hunks, truncated: entry.truncated === true || (!content.diffDeferred && hunks.length === 0 && added + removed > 0) }]
   })
 }
 
@@ -290,6 +292,7 @@ export function createChangesProjector(): ChangesProjector {
     }), workspacePath)
     const value = files.length === 0 ? null : {
       turnId,
+      turnIds: [turnId],
       files,
       added: files.reduce((sum, file) => sum + file.added, 0),
       removed: files.reduce((sum, file) => sum + file.removed, 0),

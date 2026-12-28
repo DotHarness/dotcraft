@@ -9,29 +9,40 @@ import { todoPlanOf } from './todoCard'
 export async function restoreChat(
   client: DotCraftWireClient,
   threadId: string,
-  known: boolean,
-  current: () => boolean,
+  knownActive: boolean,
+  canPreview: () => boolean,
   preview: (history: ChatHistory) => void,
   profileName: (id: string) => Promise<string>,
   readPreview: <T>(read: () => Promise<T>) => Promise<T>,
   boundary: () => void,
 ): Promise<{ thread: SessionThread; detail: ChatDetail; currentState?: ThreadResumeCurrentState }> {
-  const header = client.request('thread/read', { threadId })
-  void header.catch(() => undefined)
-  const page = readPreview(() => readTurnPage(client, threadId, null))
-  let previewing = true
-  void page.then((value) => { if (previewing && current()) preview(historyFromTurns(value.turns, value.nextCursor)) }, () => undefined)
+  const readHistory = async () => {
+    const page = await readPreview(() => readTurnPage(client, threadId, null))
+    const history = historyFromTurns(page.turns, page.nextCursor)
+    if (canPreview()) preview(history)
+    return history
+  }
   // Unknown targets may be archived children; a query must establish that before activation.
-  const read = known ? null : await header
-  const restored = read?.thread.status === 'archived'
-    ? { thread: read.thread, currentState: undefined, initialTurnsPage: undefined }
-    : await client.request('thread/resume', { threadId, initialTurnsPage: OPENING_TURNS_PAGE }, undefined, { onResponse: boundary })
-  previewing = false
-  if (restored.currentState && !restored.initialTurnsPage) throw new Error('Resume did not return the requested initial Turns page.')
-  const selected = restored.currentState ? turnPage(restored.initialTurnsPage!) : await page
-  const thread = restored.thread
-  let history = historyFromTurns(selected.turns, selected.nextCursor)
-  const state = restored.currentState
+  const header = knownActive ? null : await client.request('thread/read', { threadId })
+  let thread: SessionThread
+  let state: ThreadResumeCurrentState | undefined
+  let history: ChatHistory
+  if (header?.thread.status === 'archived') {
+    thread = header.thread
+    history = await readHistory()
+  } else {
+    try {
+      const restored = await client.request('thread/resume', { threadId, initialTurnsPage: OPENING_TURNS_PAGE }, undefined, { onResponse: boundary })
+      if (!restored.initialTurnsPage) throw new Error('Resume did not return the requested initial Turns page.')
+      thread = restored.thread
+      state = restored.currentState
+      const page = turnPage(restored.initialTurnsPage)
+      history = historyFromTurns(page.turns, page.nextCursor)
+    } catch (error) {
+      if (canPreview()) await readHistory().catch(() => undefined)
+      throw error
+    }
+  }
   if (state) history = { ...history, items: history.items.map((item) => {
     if (item.turnId !== state.turnId) return item
     const argumentsPreview = state.toolArguments?.[item.id]
@@ -40,17 +51,17 @@ export async function restoreChat(
       ...item, payload: { ...item.payload, ...(argumentsPreview === undefined ? {} : { argumentsPreview }), ...(progress ? { progress } : {}) },
     }
   }) }
-  if (restored.currentState?.turnId && restored.currentState.diff) {
-    history = { ...history, diffs: { [restored.currentState.turnId]: restored.currentState.diff } }
+  if (state?.turnId && state.diff) {
+    history = { ...history, diffs: { [state.turnId]: state.diff } }
   }
   const id = thread.configuration?.agentProfileId
   const name = id ? await profileName(id).catch(() => id) : null
   return {
     thread,
-    currentState: restored.currentState,
+    currentState: state,
     detail: {
       loading: true, history,
-      currentPlanTurnId: restored.currentState?.planTurnId ?? null,
+      currentPlanTurnId: state?.planTurnId ?? null,
       currentPlan: thread.plan?.content ?? null,
       todoPlan: todoPlanOf(thread.plan),
       profileName: name,

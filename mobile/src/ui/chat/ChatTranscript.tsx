@@ -65,7 +65,7 @@ export const ChatTranscript = memo(function ChatTranscript({
   onTasks: () => void
   openFile: ((path: string) => void) | null
   imageReader: ImageReader
-  openChanges: (turnId: string) => void
+  openChanges: (turnIds: string[]) => void
   changesProjector: ChangesProjector
   threadLinks: ThreadLinks
   retry: (() => Promise<void>) | null

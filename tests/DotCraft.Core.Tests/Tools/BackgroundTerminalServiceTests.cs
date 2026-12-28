@@ -456,7 +456,7 @@ public sealed class BackgroundTerminalServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Constructor_MarksPersistedRunningSessionsAsLost()
+    public async Task ListActivity_LeavesPersistedRunningSessionsUntouchedUntilFullList()
     {
         var started = await Service.StartAsync(new BackgroundTerminalStartRequest
         {
@@ -477,6 +477,9 @@ public sealed class BackgroundTerminalServiceTests : IAsyncLifetime
             metadataPath,
             metadataJson.Replace("\"status\": \"killed\"", "\"status\": \"running\""));
         _service = new BackgroundTerminalService(_tempDir, new AppConfig.ShellBackgroundConfig());
+
+        Assert.Empty(Service.ListActivity("thread_lost"));
+        Assert.Contains("\"status\": \"running\"", await File.ReadAllTextAsync(metadataPath));
 
         var sessions = await Service.ListAsync("thread_lost");
         Assert.Contains(sessions, s => s.SessionId == started.SessionId && s.Status == BackgroundTerminalStatus.Lost);

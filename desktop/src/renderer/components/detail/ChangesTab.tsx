@@ -62,6 +62,7 @@ export function ChangesTab({ workspacePath }: ChangesTabProps): JSX.Element {
   const explorerWidth = useUIStore((s) => s.explorerWidth)
   const selectChangeKey = useUIStore((s) => s.selectChangeKey)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const previousRows = useRef<TurnFileChange[]>([])
   const initialExpansionAppliedRef = useRef(false)
   const appliedSelectedKeyRef = useRef<string | null>(null)
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map())
@@ -98,6 +99,8 @@ export function ChangesTab({ workspacePath }: ChangesTabProps): JSX.Element {
   }, [activeThreadId, viewKey])
 
   useEffect(() => {
+    const previous = previousRows.current
+    previousRows.current = rows
     if (rows.length === 0) {
       initialExpansionAppliedRef.current = false
       appliedSelectedKeyRef.current = null
@@ -117,6 +120,12 @@ export function ChangesTab({ workspacePath }: ChangesTabProps): JSX.Element {
     initialExpansionAppliedRef.current = true
     setExpanded((current) => {
       const next = new Set([...current].filter((key) => available.has(key)))
+      for (const row of previous) {
+        if (!current.has(row.key) || available.has(row.key)) continue
+        const replacement = rows.find(candidate =>
+          candidate.turnId === row.turnId && candidate.diff.filePath === row.diff.filePath)
+        if (replacement) next.add(replacement.key)
+      }
       if (added) next.add(added)
       return next.size === current.size && [...next].every((key) => current.has(key)) ? current : next
     })

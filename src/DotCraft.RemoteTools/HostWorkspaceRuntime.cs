@@ -228,6 +228,8 @@ internal sealed class HostWorkspaceRuntime : IAsyncDisposable
 
         public ShellStdinSession? GetStdinSession(string sessionId) => null;
 
+        public IReadOnlyList<BackgroundTerminalSnapshot> ListActivity(string? threadId = null) => [];
+
         public Task<IReadOnlyList<BackgroundTerminalSnapshot>> ListAsync(
             string? threadId = null,
             CancellationToken ct = default) => Task.FromResult<IReadOnlyList<BackgroundTerminalSnapshot>>([]);

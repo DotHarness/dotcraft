@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useSubAgentTranscriptStore } from '../stores/subAgentTranscriptStore'
+import { loadTranscriptFileChanges, useSubAgentTranscriptStore } from '../stores/subAgentTranscriptStore'
 import { useSubAgentStore } from '../stores/subAgentStore'
 import { makeSubAgent } from './subAgentFixtures'
 import { coreToolFields } from './testToolPresentation'
@@ -78,6 +78,41 @@ function itemPage(ids: string[], nextCursor: string | null) {
 }
 
 describe('child transcript observation', () => {
+  it('reads deferred edits through the child watch without loading the process', async () => {
+    const close = useSubAgentTranscriptStore.getState().watchTranscript('child')
+    await settle()
+    const call = { callId: 'call', toolName: 'EditFile', ...coreToolFields('EditFile') }
+    const change = { path: 'a.txt', kind: 'update', additions: 1, deletions: 1 }
+    const items = [
+      { id: 'edit', type: 'toolCall', status: 'completed', payload: { ...call, arguments: {} } },
+      { id: 'result', type: 'toolResult', status: 'completed', payload: {
+        callId: 'call', structuredContent: { kind: 'fileChange', diffDeferred: true, changes: [change] }
+      } }
+    ]
+    const snapshot = makeRestoreResult({ ...thread(), turns: [{
+      id: 'turn', threadId: 'child', status: 'completed', itemsView: 'summary', itemCount: 25, items
+    }] } as unknown as Thread)
+    apply(snapshot)
+    resolve(snapshot)
+    const current = () => useSubAgentTranscriptStore.getState().transcripts.get('child')!
+    const diff = 'diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n'
+    request.mockImplementationOnce(async (_connection, _method, _params, _timeout, options) => {
+      const data = [
+        { ...items[0], payload: { ...call, arguments: { path: 'a.txt' } } },
+        { ...items[1], payload: { callId: 'call', structuredContent: { kind: 'fileChange', changes: [{ ...change, diff }] } } }
+      ].map(item => ({ turnId: 'turn', item }))
+      options.onResponse({ data })
+      return { data }
+    })
+    await loadTranscriptFileChanges([current().itemDiffs.get('edit')!.deferred!])
+    expect(request.mock.calls.at(-1)?.slice(0, 3)).toEqual([
+      'original-workspace', 'thread/items/read', { threadId: 'child', turnId: 'turn', callIds: ['call'] }
+    ])
+    expect(current().turnDiffs.get('turn')?.files[0].patchText).toBe(diff)
+    expect(current().turns[0].summary?.itemCount).toBe(25)
+    close()
+  })
+
   it('evicts the least recently closed transcript and protects shared viewers', async () => {
     const { watchTranscript } = useSubAgentTranscriptStore.getState()
     const closeLastViewer = watchTranscript('open')

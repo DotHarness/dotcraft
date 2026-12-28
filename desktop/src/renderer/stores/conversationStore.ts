@@ -52,7 +52,7 @@ import {
 } from './shellRuntimeBuffer'
 import { createConversationTextDeltaBuffer } from './conversationTextDeltaBuffer'
 import { createThreadScopedStores } from './threadScopedStore'
-import { hydratedStreamingState, mergeTurnItemsPage } from './turnItemsHydration'
+import { hydratedStreamingState, mergeTurnItemsPage, retainFileChangeDetails } from './turnItemsHydration'
 import { isTerminalExecutionStatus, mergeCommandExecutionIntoToolCall, mergeToolCallResults, mergeToolExecutionIntoToolCall, mergeToolResultIntoToolCall } from './toolCallMerge'
 import {
   applyCompactedNoticeToContextUsage,
@@ -1297,11 +1297,19 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
           return wireTurnToConversationTurn(t)
         })
 
-        const rehydratedTurns = attachTerminalInputs(converted.map(mergeToolCallResults))
+        const { turns: currentTurns, turnDiffs } = get()
+        const previous = new Map(currentTurns.map(turn => [turn.id, turn]))
+        const retained = new Map<string, TurnDiff>()
+        const rehydratedTurns = attachTerminalInputs(converted.map(turn => {
+          const prior = previous.get(turn.id)
+          if (!prior || prior.threadId !== turn.threadId) return mergeToolCallResults(turn)
+          const diff = turnDiffs.get(turn.id)
+          if (diff?.source === 'history') retained.set(turn.id, diff)
+          return mergeToolCallResults(turn === prior ? turn : retainFileChangeDetails(turn, prior))
+        }))
 
         // If the loaded history contains a non-terminal turn (e.g. switching back to a thread
         // that had an active turn or is waiting on a user decision), restore active state.
-        const currentTurns = get().turns
         const preserveExistingRealtime =
           options.preserveExistingRealtime === true &&
           hasSharedRealtimeScope(rehydratedTurns, currentTurns, options.realtimeScopeThreadId)
@@ -1361,7 +1369,7 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             turnDiffs: foldHistoryTurnDiffs(
               toolCompletionApplied.turns,
               itemDiffs,
-              preserveExistingRealtime ? state.turnDiffs : new Map(),
+              preserveExistingRealtime ? state.turnDiffs : retained,
               state.workspacePath
             ),
             streamingItemDiffs: new Map<string, FileDiff>(),

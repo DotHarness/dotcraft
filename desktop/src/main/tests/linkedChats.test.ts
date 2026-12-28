@@ -760,11 +760,13 @@ describe('following linked chats', () => {
       status: 'completed',
       summary: expect.stringContaining('1 background terminal running')
     }))
+    expect(child.connection.request).toHaveBeenCalledWith('terminal/list', { threadId: CHILD.threadId, activityOnly: true })
     expect(chats.find(PARENT, CHILD.threadId)).toMatchObject({ status: 'completed', backgroundTerminals: 1 })
     expect(chats.holdsConnection(child.connection)).toBe(true)
 
-    child.state.terminals = [{ threadId: CHILD.threadId, sessionId: 'dotnet-test', status: 'completed', isBackground: true }]
-    chats.handleNotification(child.connection, 'terminal/completed', { terminal: child.state.terminals[0] })
+    const completed = { ...child.state.terminals[0], status: 'completed' }
+    child.state.terminals = []
+    chats.handleNotification(child.connection, 'terminal/completed', { terminal: completed })
     await settle()
     await settle()
     expect(chats.find(PARENT, CHILD.threadId)?.backgroundTerminals).toBeUndefined()

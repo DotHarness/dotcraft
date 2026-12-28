@@ -58,7 +58,7 @@ export async function readThreadTool(
 
 async function runningBackgroundTerminals(client: AppServerRequestClient, threadId: string): Promise<Array<Record<string, unknown>> | undefined> {
   try {
-    const { terminals } = await client.sendRequest<{ terminals?: Array<Record<string, unknown>> }>('terminal/list', { threadId })
+    const { terminals } = await client.sendRequest<{ terminals?: Array<Record<string, unknown>> }>('terminal/list', { threadId, activityOnly: true })
     const running = (terminals ?? []).filter(terminal =>
       terminal.threadId === threadId && terminal.isBackground === true && terminal.status === 'running')
     return running.map(terminal => ({

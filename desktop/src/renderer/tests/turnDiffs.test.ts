@@ -148,6 +148,15 @@ describe('foldHistoryTurnDiffs', () => {
     expect(next.get('t0')).toBe(older)
   })
 
+  it('distinguishes deferred bodies from an explicitly truncated file change', () => {
+    const change = { path: 'src/a.ts', kind: 'update', additions: 2, deletions: 4 }
+    const deferred = { kind: 'fileChange', diffDeferred: true, changes: [change] }
+    const truncated = { ...deferred, changes: [{ ...change, path: 'src/b.ts', truncated: true }] }
+    const entry = fold([turn('t1', [edit('a', deferred), edit('b', truncated)])]).get('t1')!
+    expect(entry.files.map(row => row.truncated)).toEqual([false, true])
+    expect(turnPatchTotals(entry.files)).toEqual({ files: 2, additions: 4, deletions: 8 })
+  })
+
   it('keeps a no-op write as an untruncated empty row', () => {
     const noOp = { kind: 'fileChange', changes: [{ path: 'src/same.ts', kind: 'update', additions: 0, deletions: 0 }] }
     const row = fold([turn('t1', [edit('a', noOp, 'WriteFile')])]).get('t1')?.files[0]

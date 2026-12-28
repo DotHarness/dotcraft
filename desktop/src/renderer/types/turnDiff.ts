@@ -11,6 +11,7 @@ export interface FileChangeEntry {
 
 export interface FileChangeStructuredContent {
   kind: 'fileChange'
+  diffDeferred?: true
   changes: FileChangeEntry[]
 }
 

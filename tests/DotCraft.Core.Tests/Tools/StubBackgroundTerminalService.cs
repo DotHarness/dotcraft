@@ -45,6 +45,8 @@ internal class StubBackgroundTerminalService : IBackgroundTerminalService
 
     public virtual ShellStdinSession? GetStdinSession(string sessionId) => null;
 
+    public IReadOnlyList<BackgroundTerminalSnapshot> ListActivity(string? threadId = null) => throw new NotSupportedException();
+
     public Task<IReadOnlyList<BackgroundTerminalSnapshot>> ListAsync(string? threadId = null, CancellationToken ct = default) =>
         throw new NotSupportedException();
 

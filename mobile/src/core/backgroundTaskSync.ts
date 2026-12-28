@@ -54,6 +54,14 @@ export class BackgroundTaskSync {
     if (this.active) this.store.dispatch({ type: 'tasks', key: this.key(threadId), source, tasks })
   }
 
+  private setShell(threadId: string, tasks: BackgroundTask[]): void {
+    const current = new Map(tasks.map((task) => [task.id, task]))
+    for (const task of this.tasksOf(threadId, 'shell') ?? []) {
+      if (task.status !== 'running' && !current.has(task.id)) current.set(task.id, task)
+    }
+    this.set(threadId, 'shell', [...current.values()])
+  }
+
   private workflowTask(...args: Parameters<typeof workflowTask>): BackgroundTask {
     const task = workflowTask(...args)
     return this.canStopWorkflows ? task : { ...task, stop: null }
@@ -110,7 +118,7 @@ export class BackgroundTaskSync {
     if (!this.active) return
     if (!this.observed.has(threadId)) {
       const cached = this.terminals.ofThread(threadId).filter((terminal) => terminal.isBackground)
-      if (cached.length) this.set(threadId, 'shell', cached.flatMap((terminal) => terminalTask(terminal) ?? []))
+      if (cached.length) this.setShell(threadId, cached.flatMap((terminal) => terminalTask(terminal) ?? []))
     }
     this.observed.add(threadId)
     await Promise.all(this.sources.map((source) => this.refresh(threadId, source)))
@@ -186,9 +194,9 @@ export class BackgroundTaskSync {
     switch (source) {
       case 'shell': {
         const version = this.terminals.version
-        const { terminals } = await this.client.request('terminal/list', { threadId })
+        const { terminals } = await this.client.request('terminal/list', { threadId, activityOnly: true })
         const background = this.terminals.reconcile(threadId, terminals ?? [], version).filter((terminal) => terminal.isBackground)
-        this.set(threadId, source, background.flatMap((terminal) => terminalTask(terminal) ?? []))
+        this.setShell(threadId, background.flatMap((terminal) => terminalTask(terminal) ?? []))
         return
       }
       case 'agent': {

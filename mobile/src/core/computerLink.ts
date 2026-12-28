@@ -379,6 +379,12 @@ export class ComputerLink {
     await connection.loadTurnItems(threadId, turnId)
   }
 
+  async loadChangeDetails(key: string, turnIds: readonly string[]): Promise<void> {
+    const { projectId, threadId } = this.split(key)
+    const connection = this.connection(projectId)
+    await Promise.all(turnIds.map((turnId) => connection.loadChangeDetails(threadId, turnId)))
+  }
+
   closeChat(key: string): void {
     const count = this.views.get(key) ?? 0
     if (count > 1) {

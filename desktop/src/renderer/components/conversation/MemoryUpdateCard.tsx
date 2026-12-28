@@ -2,15 +2,13 @@ import { useState, type JSX } from 'react'
 import { translate } from '../../../shared/locales'
 import { useLocale } from '../../contexts/LocaleContext'
 import type { ConversationItem } from '../../types/conversation'
-import type { FileDiff } from '../../types/toolCall'
 import { collectMemoryFileNames, formatMemoryUpdatedLabel } from '../../utils/memoryToolDisplay'
 import { getToolRowIcon, type ToolRowIcon } from '../../utils/toolCallDisplay'
-import { toAbsoluteWorkspacePath } from '../../utils/workspacePaths'
 import { RunningShimmer } from '../ui/RunningShimmer'
+import { FileToolDiff, hasRenderableDiff } from './DeferredFileDiff'
 import { FileDiffStats } from './FileDiffStats'
-import { InlineDiffView } from './InlineDiffView'
 import { ToolDisclosure } from './ToolDisclosure'
-import { useTranscriptItemDiffs, useTranscriptWorkspacePath } from './transcriptDiffs'
+import { useTranscriptItemDiffs } from './transcriptDiffs'
 import styles from './MemoryUpdateCard.module.css'
 
 interface MemoryUpdateCardProps {
@@ -39,13 +37,10 @@ export function MemoryUpdateCard({ items, running }: MemoryUpdateCardProps): JSX
 
 function MemoryUpdatedRow({ items, icon }: { items: readonly ConversationItem[]; icon: ToolRowIcon | undefined }): JSX.Element {
   const locale = useLocale()
-  const workspacePath = useTranscriptWorkspacePath()
   const itemDiffs = useTranscriptItemDiffs()
   const [expanded, setExpanded] = useState(false)
   const [hovered, setHovered] = useState(false)
-  const diffs = items
-    .map((item) => itemDiffs.get(item.id))
-    .filter((diff): diff is FileDiff => (diff?.diffHunks.length ?? 0) > 0)
+  const diffs = items.map(item => itemDiffs.get(item.id)).filter(hasRenderableDiff)
   const additions = diffs.reduce((sum, diff) => sum + diff.additions, 0)
   const deletions = diffs.reduce((sum, diff) => sum + diff.deletions, 0)
 
@@ -64,14 +59,7 @@ function MemoryUpdatedRow({ items, icon }: { items: readonly ConversationItem[];
       <div className={styles.diffs}>
         {diffs.map((diff, index) => (
           <div key={index} className="dc-tool-panel-surface" data-padded="false">
-            <InlineDiffView
-              diff={diff}
-              variant="embedded"
-              headerMode="compact"
-              presentation="conversation-file-tool"
-              resolvedPath={workspacePath ? toAbsoluteWorkspacePath(workspacePath, diff.filePath) : diff.filePath}
-              locale={locale}
-            />
+            <FileToolDiff diff={diff} expanded={expanded} />
           </div>
         ))}
       </div>

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.12.0 |
+| **Version** | 0.26.0 |
 | **Status** | Living |
-| **Date** | 2026-11-14 |
+| **Date** | 2026-12-28 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Thread History Loading](thread-history-loading.md), [Thread Read State](thread-read-state.md), [Desktop Client](../clients/desktop-client.md), [Mobile](../clients/mobile.md), [Protocol Contract Generation](../sdk/protocol-contract-generation.md) |
 
@@ -139,7 +139,7 @@ A revised plan becomes actionable after its own successful planning Turn complet
 ### 6.1 Open or cold-reopen a conversation
 
 1. Reuse a warm attached view when available.
-2. Otherwise stage incoming notifications/requests and show a cached or parallel read-only preview.
+2. Otherwise stage incoming notifications/requests and keep cached content visible. Use the resume response for the initial page, not a parallel history read. Read-only previews remain available for archived threads and when resume fails.
 3. Resume with the five-Turn summary opening page.
 4. Apply the response at the ordered transport/IPC response boundary, reconcile staged requests, then release subsequent events.
 5. Expose the current interaction and continue loading visible history on demand.

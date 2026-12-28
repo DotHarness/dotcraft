@@ -3781,6 +3781,7 @@ export interface TerminalLifecycleNotification {
 }
 
 export interface TerminalListParams {
+  activityOnly?: boolean;
   threadId?: string | null;
   [key: string]: unknown;
 }

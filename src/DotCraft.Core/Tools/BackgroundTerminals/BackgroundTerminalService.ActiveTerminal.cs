@@ -5,6 +5,14 @@ namespace DotCraft.Tools.BackgroundTerminals;
 
 public sealed partial class BackgroundTerminalService
 {
+    public IReadOnlyList<BackgroundTerminalSnapshot> ListActivity(string? threadId = null) =>
+        _active.Values
+            .Where(terminal => string.IsNullOrWhiteSpace(threadId) || terminal.ThreadId == threadId)
+            .Select(terminal => terminal.CreateSnapshot(includeOutput: false))
+            .Where(snapshot => snapshot.IsBackground && snapshot.Status == BackgroundTerminalStatus.Running)
+            .OrderByDescending(snapshot => snapshot.StartedAt)
+            .ToArray();
+
     private sealed class ActiveTerminal
     {
         private readonly BackgroundTerminalService _owner;

@@ -4682,6 +4682,10 @@ public sealed class TerminalLifecycleNotification : ExtensibleJsonObject
 
 public sealed class TerminalListParams : ExtensibleJsonObject
 {
+    [JsonPropertyName("activityOnly")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<bool> ActivityOnly { get; init; }
+
     [JsonPropertyName("threadId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string?> ThreadId { get; init; }

@@ -158,6 +158,8 @@ public interface IBackgroundTerminalService
 
     ShellStdinSession? GetStdinSession(string sessionId);
 
+    IReadOnlyList<BackgroundTerminalSnapshot> ListActivity(string? threadId = null);
+
     Task<IReadOnlyList<BackgroundTerminalSnapshot>> ListAsync(string? threadId = null, CancellationToken ct = default);
 
     Task<BackgroundTerminalSnapshot> StopAsync(string sessionId, CancellationToken ct = default);

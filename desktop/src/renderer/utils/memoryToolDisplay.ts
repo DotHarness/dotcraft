@@ -1,9 +1,10 @@
 import { translate, type AppLocale } from '../../shared/locales'
 import type { ConversationItem } from '../types/conversation'
+import { parseFileChangeStructuredContent } from './unifiedDiff'
 import { basename } from './path'
 import { resolveMemoryOperation, type ToolKindSource } from './toolKind'
 
-type MemoryToolItem = ToolKindSource & Pick<ConversationItem, 'arguments'>
+type MemoryToolItem = ToolKindSource & Pick<ConversationItem, 'arguments' | 'structuredResult'>
 
 const MEMORY_INDEX_FILE = 'memory.md'
 
@@ -20,7 +21,8 @@ export function collectMemoryFileNames(items: readonly MemoryToolItem[]): string
   const names = new Set<string>()
   for (const item of items) {
     if (resolveMemoryOperation(item) == null) continue
-    const name = getMemoryFileName(item.arguments)
+    const path = item.arguments?.path ?? parseFileChangeStructuredContent(item.structuredResult)?.changes[0]?.path
+    const name = getMemoryFileName({ path })
     if (name) names.add(name)
   }
   return [...names]

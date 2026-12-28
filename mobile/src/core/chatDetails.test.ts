@@ -6,7 +6,7 @@ import { EMPTY_DRAFT, plainMessage } from './draft'
 import { persistable } from './state'
 import { offersPlanMode } from './threadConfig'
 import { buildTranscript } from './transcript'
-import { runningTurnChanges } from './turnChanges'
+import { runningTurnChanges, turnChanges } from './turnChanges'
 import type { ImageSource } from './userSegments'
 
 const harnesses: Harness[] = []
@@ -50,6 +50,59 @@ describe('context usage', () => {
 })
 
 describe('changes', () => {
+  it('hydrates only the requested edit pairs once and retains them across a new summary', async () => {
+    const { harness, computer, state, opened } = await connected()
+    const title = 'Rename the settings segments'
+    const { thread } = computer.thread(Object.values(state().chats).find((chat) => chat.title === title)!.threadId)
+    const turn = thread.turns.at(-1)!
+    thread.turns.push({ ...turn, id: 'later' })
+    const key = await opened(title)
+    const history = () => state().details[key].history
+    const changes = () => turnChanges(history(), turn.id, null)!
+    const reads = () => computer.calls.filter((call) => call.method === 'thread/items/read').map((call) => call.params)
+    const summary = history()
+    const edits = summary.items.filter((item) => item.turnId === turn.id && item.payload.toolName === 'EditFile' && item.type === 'toolCall')
+    expect(changes()).toMatchObject({ added: 10, removed: 6, files: [{ truncated: false, hunks: [] }, { truncated: false, hunks: [] }] })
+    expect(reads()).toEqual([])
+
+    const load = () => harness.link().loadChangeDetails(key, changes().turnIds)
+    await Promise.all([load(), load()])
+    expect(history().turns).toEqual(summary.turns)
+    expect(history().items.map((item) => item.id)).toEqual(summary.items.map((item) => item.id))
+    harness.link().closeChat(key)
+    await opened(title)
+    expect(changes().files.map((file) => file.hunks.length)).toEqual([1, 1])
+    await load()
+    expect(reads()).toEqual([{ threadId: thread.id, turnId: turn.id, callIds: edits.map((item) => item.payload.callId) }])
+    expect(computer.calls.some((call) => call.method === 'thread/items/list')).toBe(false)
+  })
+
+  it('bounds targeted reads and leaves a newer live result intact', async () => {
+    const { harness, computer, state, opened } = await connected()
+    const title = 'Explain the release script'
+    const { thread } = computer.thread(Object.values(state().chats).find((chat) => chat.title === title)!.threadId)
+    const turnId = 'many-edits'
+    thread.turns.unshift({ ...thread.turns[0], id: turnId })
+    const callIds = Array.from({ length: 101 }, (_, i) => `edit-${i}`)
+    const results = callIds.map((callId) => {
+      const path = `${callId}.ts`
+      computer.addItem(thread, turnId, 'toolCall', { callId, arguments: { path } })
+      const changes = [{ path, kind: 'update', additions: 1, deletions: 0, truncated: true }]
+      return computer.addItem(thread, turnId, 'toolResult', { callId, structuredContent: { kind: 'fileChange', changes } })
+    })
+    const key = await opened(title)
+    const load = harness.link().loadChangeDetails(key, [turnId])
+    const changes = [{ path: 'edit-0.ts', kind: 'update', additions: 5, deletions: 1 }]
+    const item = { ...results[0], payload: { callId: callIds[0], structuredContent: { kind: 'fileChange', changes } } }
+    harness.link().store.dispatch({ type: 'history', key, event: { kind: 'item', item } })
+    await load
+    const batches = computer.calls.filter((call) => call.method === 'thread/items/read').map((call) => call.params.callIds)
+    expect(batches).toEqual([callIds.slice(0, 100), callIds.slice(100)])
+    const history = state().details[key].history
+    expect(turnChanges(history, turnId, null)).toMatchObject({ added: 105, removed: 1 })
+    expect(history.items.find((entry) => entry.turnId === turnId && entry.type === 'toolCall')?.payload.arguments).toEqual({ path: 'edit-0.ts' })
+  })
+
   it('rebuilds a reopened finished turn from recorded file changes and takes a running turn from its live diff', async () => {
     const { state, opened } = await connected()
     const done = await opened('Rename the settings segments')

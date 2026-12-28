@@ -2,7 +2,7 @@ import { memo, useMemo, useState, type KeyboardEvent, type MouseEvent } from 're
 import { createLucideIcon, Redo2, Undo2 } from 'lucide-react'
 import type { MessageKey } from '../../../shared/locales'
 import { useT } from '../../contexts/LocaleContext'
-import { useTurnDiffActions, type TurnDiffSource, type TurnPatchOutcome } from '../../hooks/useTurnDiffActions'
+import { canApplyTurnPatch, useTurnDiffActions, type TurnDiffSource, type TurnPatchOutcome } from '../../hooks/useTurnDiffActions'
 import { useConversationStore } from '../../stores/conversationStore'
 import { showToast, type ToastType } from '../../stores/toastStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -14,6 +14,7 @@ import { ChangePath } from '../detail/changes/ChangePath'
 import { Button } from '../ui/Button'
 import { DisclosureChevron } from '../ui/DisclosureChevron'
 import { useConfirmDialog } from '../ui/ConfirmDialog'
+import { DeferredFileDiff } from './DeferredFileDiff'
 import { FileDiffStats } from './FileDiffStats'
 import { InlineDiffView } from './InlineDiffView'
 import { groupTurnFileChanges, type TurnFileGroup } from './turnFileGroups'
@@ -148,7 +149,7 @@ function TurnPatchButton({
   const confirm = useConfirmDialog()
   const { revert, reapply } = useTurnDiffActions(workspacePath, source)
   const [pending, setPending] = useState(false)
-  const applicable = rows.filter((row) => !row.truncated)
+  const applicable = rows.filter(canApplyTurnPatch)
   const undo = applicable.some((row) => row.diff.status === 'written')
 
   async function handleClick(): Promise<void> {
@@ -237,9 +238,10 @@ function TurnFileRow({
       {expanded && (
         <div className={styles.diff}>
           {file.rows.some((row) => row.truncated) && <p className={styles.truncatedNote}>{t('changes.truncated')}</p>}
-          {file.rows.filter((row) => !row.truncated).map((row) => (
-            <InlineDiffView key={row.key} diff={row.diff} variant="embedded" presentation="body-only" />
-          ))}
+          {file.rows.filter((row) => !row.truncated).map((row) => row.diff.deferred
+            ? <DeferredFileDiff key={row.key} target={row.diff.deferred} />
+            : <InlineDiffView key={row.key} diff={row.diff} variant="embedded" presentation="body-only" />
+          )}
         </div>
       )}
     </div>

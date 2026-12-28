@@ -454,8 +454,11 @@ export class FakeComputer {
         const listed = page('items', items, params)
         return { result: { ...listed, data: listed.data.map((item) => ({ turnId: item.turnId, item })) } }
       }
-      case 'thread/items/read':
-        return { result: { data: thread.items.filter((item) => item.turnId === params.turnId && (params.itemIds as string[]).includes(item.id)).map((item) => ({ turnId: item.turnId, item })) } }
+      case 'thread/items/read': {
+        const ids = new Set<unknown>((params.callIds ?? params.itemIds) as string[])
+        const items = thread.items.filter((item) => item.turnId === params.turnId && ids.has(params.callIds ? item.payload.callId : item.id))
+        return { result: { data: items.map((item) => ({ turnId: item.turnId, item })) } }
+      }
       case 'thread/resume':
         if (thread.archived) return { error: { code: -32600, message: 'Archived threads cannot be resumed.' } }
         connection.subscribed.add(thread.id)
