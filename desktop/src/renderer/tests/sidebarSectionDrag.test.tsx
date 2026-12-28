@@ -196,6 +196,7 @@ describe('sidebar section dragging', () => {
       <Source item={{ kind: 'thread', projectKey: remote, threadId: 'report' }} />
       <Target />
     </LocaleProvider>)
+    act(() => ref.current?.setContent({ segments: [{ type: 'thread', threadId: 'report', title: 'Local report' }] }))
     const dataTransfer = transfer()
     fireEvent.dragStart(screen.getByTestId('source'), { dataTransfer })
     fireEvent.drop(screen.getByTestId('composer'), { dataTransfer })

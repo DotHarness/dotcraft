@@ -6,7 +6,7 @@ import { getThreadConnection } from '../../stores/threadConnectionStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import type { ThreadSummary } from '../../types/thread'
-import { THREAD_DRAG_MIME, mentionedThreadIds, threadMentionTitle } from '../../utils/threadReferences'
+import { THREAD_DRAG_MIME, threadMentionKey, threadMentionsByKey, threadMentionTitle } from '../../utils/threadReferences'
 import { threadMentionProjects } from '../../utils/composerMentions'
 import { visibleProjectThreads } from '../sidebar/projectThreads'
 import type { RichInputAreaHandle } from './RichInputArea'
@@ -15,7 +15,7 @@ import { useComposerPluginMentions } from './useComposerPluginMentions'
 import { useComposerProjectMentions } from './useComposerProjectMentions'
 
 export interface ThreadMentionSource {
-  excludedThreadIds: () => string[]
+  excludedThreadKeys: () => string[]
   onSelect: (thread: ThreadSummary, projectId: string) => void
   sourceProjectId: string
   parentThreadId: string | null
@@ -42,7 +42,8 @@ export function useComposerMentions(
   const foregroundProjectId = useWorkspaceProjectsStore((s) => s.foregroundProjectId)
   const connectionKey = useConnectionStore((s) => s.connectionKey)
   const retained = threadId ? getThreadConnection(threadId) : undefined
-  const sourceProjectId = retained?.connectionKey ?? connectionKey ?? foregroundProjectId
+  const foreground = connectionKey ?? foregroundProjectId
+  const sourceProjectId = retained?.connectionKey ?? foreground
   const remoteProject = isRemoteProjectKey(sourceProjectId)
   const remote = remoteWorkspace || remoteProject
   const capabilities = useConnectionStore((s) => s.capabilities)
@@ -60,16 +61,19 @@ export function useComposerMentions(
   const toolsBound = threadId === null || (toolBinding?.threadId === threadId && toolBinding.bound)
   const canReference = toolsBound && (!remoteWorkspace || remoteProject)
   const threadReferences = useMemo(() => {
-    const referenceProject = (projectId: string) => sameWorkspaceProjectKey(sourceProjectId, projectId) ? undefined : projectId
-    const excludedThreadIds = (): string[] => [
-      ...(threadId ? [threadId] : []),
-      ...mentionedThreadIds(richRef.current?.getSegments() ?? [])
+    const referenceProject = (projectId: string) =>
+      sameWorkspaceProjectKey(sourceProjectId, projectId) && sameWorkspaceProjectKey(foreground, projectId)
+        ? undefined
+        : projectId
+    const excludedThreadKeys = (): string[] => [
+      ...(threadId ? [threadMentionKey(sourceProjectId, threadId)] : []),
+      ...threadMentionsByKey(richRef.current?.getSegments() ?? [], sourceProjectId).keys()
     ]
     const mentions: ThreadMentionSource | undefined = canReference
       ? {
           sourceProjectId,
           parentThreadId: threadId,
-          excludedThreadIds,
+          excludedThreadKeys,
           onSelect: (thread, projectId) => {
             richRef.current?.insertThreadTag(thread.id, threadMentionTitle(thread), referenceProject(projectId))
           }
@@ -81,11 +85,11 @@ export function useComposerMentions(
       drop: (event: DragEvent) => {
         if (!mentions) return
         const found = findDroppedThread(event.dataTransfer.getData(THREAD_DRAG_MIME), sourceProjectId)
-        if (!found || excludedThreadIds().includes(found.thread.id)) return
+        if (!found || excludedThreadKeys().includes(threadMentionKey(found.projectId, found.thread.id))) return
         richRef.current?.insertThreadTagAtSelection(found.thread.id, threadMentionTitle(found.thread), referenceProject(found.projectId))
       }
     }
-  }, [canReference, richRef, sourceProjectId, threadId])
+  }, [canReference, foreground, richRef, sourceProjectId, threadId])
 
   const projectMentions = useComposerProjectMentions(conductor && !remote && canReference, richRef)
   const browserMentions = useComposerBrowserMentions(richRef)

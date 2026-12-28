@@ -104,7 +104,7 @@ export function FileSearchPopover({
   const parentThreadId = visible ? threadMentions?.parentThreadId ?? null : null
   const linkedChats = useLinkedChats(isRemoteProjectKey(sourceProjectId) ? null : parentThreadId)
   const spaceProjectIds = useConductorByThread(projectMentions ? parentThreadId : null)?.scope?.projectIds
-  const excludedThreadKey = visible ? threadMentions?.excludedThreadIds().join('\0') : undefined
+  const excludedThreadKey = visible ? threadMentions?.excludedThreadKeys().join('\0') : undefined
   const excludedProjectKey = visible ? projectMentions?.excludedProjectIds().join('\0') : undefined
   const [loading, setLoading] = useState(false)
   const [files, setFiles] = useState<FileMatch[]>([])
@@ -479,7 +479,7 @@ export function FileSearchPopover({
             : entry.kind === 'browser'
               ? `browser:${entry.family}`
               : entry.kind === 'thread'
-               ? `thread:${entry.projectId}:${entry.thread.id}`
+                ? `thread:${entry.key}`
               : `${entry.file.kind ?? 'file'}:${entry.file.relativePath}`
 
         return (

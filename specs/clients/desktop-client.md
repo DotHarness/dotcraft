@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.27.0 |
+| **Version** | 0.27.1 |
 | **Status** | Living |
 | **Date** | 2026-12-28 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
@@ -928,8 +928,8 @@ The welcome, thread and conductor composers share one chat picker. A local compo
 - References are available while the composer's thread has the Desktop thread tools: always for a not-yet-created thread, otherwise when `dynamicToolRebind` is available or the thread was started or resumed with them on the current connection. Otherwise the `@` menu offers no chats and thread drops are refused.
 - `@` offers active or recent chats from loaded projects and linked chats without starting projects or opening connections. Typing matches chat titles and project names. Results show the owning project and any running or waiting state. The bounded list excludes the current chat, already mentioned chats, archived or hidden chats, subagents and Desktop-owned threads.
 - In a workspace composer, debounced `thread/search` adds content matches from the composer's own project after title and project matches, without duplicates. It never searches other projects' message bodies. Remote composers do not search local files.
-- Choosing a chat or dropping a sidebar chat inserts a chip. A cross-project reference includes the owning project in both the inline link (`[@Title](thread://<threadId>?project=<encodedProjectId>)`) and the `project` argument for `ReadThread`. Selecting a sent chip opens the chat in its owning project.
-- Submission adds one `threadReferences` context ahead of the prompt, listing each mentioned thread once (excluding the target thread) under a header telling the model to call `ReadThread` first. Rendering and history restoration ignore that context; inline links restore the chips.
+- Choosing a chat or dropping a sidebar chat inserts a chip. The inline link (`[@Title](thread://<threadId>?project=<encodedProjectId>)`) and the `project` argument for `ReadThread` identify the owning project whenever it differs from the composer's project or the foreground project. Selecting a sent chip opens the chat in its owning project.
+- The picker, sidebar drops and submission identify each chat by its project and thread ID. An unqualified reference belongs to the composer's project. Submission lists each referenced chat except the receiving chat once in a `threadReferences` context ahead of the prompt, telling the model to call `ReadThread` first. Rendering and history restoration use the inline links, not that context.
 - If the draft mentions a thread while the tools are unavailable, submission is refused and the draft kept.
 
 ### 5.15.1 Plugin and Browser Mentions

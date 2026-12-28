@@ -5,8 +5,10 @@ import type { ComposerFileAttachment, ImageAttachment, InputPart } from '../type
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
 import { projectIdentity } from '../components/sidebar/projectThreads'
 import { stringifyComposerDraftSegments } from '../components/conversation/richInputSerialization'
+import { useConnectionStore } from '../stores/connectionStore'
+import { getThreadConnection } from '../stores/threadConnectionStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
-import { buildThreadReferencesContext, formatThreadMention, mentionedThreads } from './threadReferences'
+import { buildThreadReferencesContext, formatThreadMention, threadMentionKey, threadMentionsByKey } from './threadReferences'
 import { buildProjectReferencesContext, formatProjectMention, mentionedProjects, type ProjectReferenceContextItem } from './projectReferences'
 import { BROWSER_MENTION_NAMES, browserMentionPath } from './browserMentions'
 import { pluginMentionPath } from './pluginMentions'
@@ -94,10 +96,8 @@ export function buildComposerInputParts({
       : context
     inputParts.push({ type: 'contextRef', context: persisted })
   }
-  const threadRefs = mentionedThreads(normalizedSegments).filter((ref) => ref.threadId !== threadId)
-  if (threadRefs.length > 0) {
-    inputParts.push({ type: 'contextRef', context: buildThreadReferencesContext(threadRefs) })
-  }
+  const threadRefs = threadReferencesForInput(normalizedSegments, threadId)
+  if (threadRefs) inputParts.push({ type: 'contextRef', context: threadRefs })
   const projectRefs = enrichProjectReferences(mentionedProjects(normalizedSegments))
   if (projectRefs.length > 0) {
     inputParts.push({ type: 'contextRef', context: buildProjectReferencesContext(projectRefs) })
@@ -123,6 +123,14 @@ export function buildComposerInputParts({
     bodyText,
     visibleText: buildVisibleText(files, bodyText)
   }
+}
+
+export function threadReferencesForInput(segments: ComposerDraftSegment[], threadId?: string) {
+  const retained = threadId ? getThreadConnection(threadId) : undefined
+  const source = retained?.connectionKey ?? useConnectionStore.getState().connectionKey ?? useWorkspaceProjectsStore.getState().foregroundProjectId
+  const refs = threadMentionsByKey(segments, source)
+  if (threadId) refs.delete(threadMentionKey(source, threadId))
+  return refs.size ? buildThreadReferencesContext([...refs.values()]) : undefined
 }
 
 export function enrichProjectReferences(

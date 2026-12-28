@@ -12,6 +12,7 @@ import {
   searchProjectMentions,
   threadMentionProjects
 } from '../utils/composerMentions'
+import { threadMentionKey } from '../utils/threadReferences'
 import { setOwnedThreadIds } from '../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../shared/workspaceProjects'
 import type { ThreadSummary } from '../types/thread'
@@ -150,15 +151,16 @@ describe('composer mentions', () => {
       threadList: [makeThread('local', 'Fix login'), makeThread('current', 'Login')]
     })
     const items = collectThreadMentions({ projects, chatLabel: 'Chats' })
-    const matches = searchThreadMentions(items, 'login', ['current', 'mentioned'], [], {
+    const excluded = ['current', 'mentioned'].map((id) => threadMentionKey('/app', id))
+    const matches = searchThreadMentions(items, 'login', excluded, [], {
       projectId: '/app', projectName: 'App',
       threads: [
-        makeThread('local', 'Fix login'), makeThread('other', 'Session cookies'), makeThread('current', 'Login'),
+        makeThread('local', 'Fix login'), makeThread('remote', 'Session cookies'), makeThread('current', 'Login'),
         makeThread('mentioned', 'Retry'), makeThread('hidden', 'Private', { originChannel: 'dreams' })
       ]
     })
     expect(matches.map((item) => [item.projectId, item.thread.id])).toEqual([
-      [remote.projectId, 'remote'], ['/app', 'local'], ['/app', 'other']
+      [remote.projectId, 'remote'], ['/app', 'local'], ['/app', 'remote']
     ])
   })
 
@@ -225,7 +227,7 @@ describe('FileSearchPopover in Conductor mode', () => {
           onDismiss={vi.fn()}
           projectMentions={{ excludedProjectIds: () => [], onSelect: onSelectProject }}
           threadMentions={{
-            excludedThreadIds: () => ['owned_conductor'],
+            excludedThreadKeys: () => [threadMentionKey('chat:default', 'owned_conductor')],
             onSelect: onSelectThread,
             sourceProjectId: 'chat:default',
             parentThreadId: 'owned_conductor'

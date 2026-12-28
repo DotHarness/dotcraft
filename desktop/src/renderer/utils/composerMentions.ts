@@ -5,7 +5,7 @@ import { supportsRemoteThreadTools, type WorkspaceProjectKind, type WorkspacePro
 import { isRemoteProject, projectIdentity, visibleProjectThreads } from '../components/sidebar/projectThreads'
 import type { ThreadSummary } from '../types/thread'
 import { fuzzyScore } from './fuzzyMatch'
-import { threadMentionTitle } from './threadReferences'
+import { threadMentionKey, threadMentionTitle } from './threadReferences'
 import { isThreadRuntimeActive } from './threadRuntime'
 
 const EMPTY_QUERY_PROJECT_LIMIT = 5
@@ -24,6 +24,7 @@ export interface ProjectMentionItem {
 }
 
 export interface ThreadMentionItem {
+  key: string
   thread: ThreadSummary
   projectId: string
   projectName: string
@@ -202,7 +203,7 @@ export function collectThreadMentions({
   runningTurnThreadIds = new Set<string>(),
   waitingThreadIds = new Set<string>()
 }: CollectThreadMentionsOptions): ThreadMentionItem[] {
-  const linkedByThread = new Map(linkedChats.map((linked) => [linked.threadId, linked]))
+  const linkedByThread = new Map(linkedChats.map((linked) => [threadMentionKey(linked.projectId, linked.threadId), linked]))
   const byKey = new Map<string, ThreadMentionItem>()
   const names = new Map<string, string>()
   for (const { projectId, name, threads } of projects) {
@@ -210,11 +211,13 @@ export function collectThreadMentions({
     const projectName = name ?? chatLabel
     names.set(projectKey, projectName)
     for (const thread of visibleProjectThreads(threads)) {
-      byKey.set(`${projectKey}:${thread.id}`, {
+      const key = threadMentionKey(projectId, thread.id)
+      byKey.set(key, {
+        key,
         thread,
         projectId,
         projectName,
-        status: deriveThreadStatus(thread, linkedByThread.get(thread.id), runningTurnThreadIds, waitingThreadIds),
+        status: deriveThreadStatus(thread, linkedByThread.get(key), runningTurnThreadIds, waitingThreadIds),
         lastActiveMs: Math.max(parseTimestamp(thread.lastActiveAt), parseTimestamp(thread.createdAt))
       })
     }
@@ -224,7 +227,7 @@ export function collectThreadMentions({
     if (isOwnedThreadId(linked.threadId)) continue
     const projectKey = normalizeWorkspaceProjectKey(linked.projectId)
     if (isRemoteProjectKey(projectKey) && !names.has(projectKey)) continue
-    const key = `${projectKey}:${linked.threadId}`
+    const key = threadMentionKey(linked.projectId, linked.threadId)
     if (byKey.has(key)) continue
     const synthetic: ThreadSummary = {
       id: linked.threadId,
@@ -235,6 +238,7 @@ export function collectThreadMentions({
       lastActiveAt: linked.createdAt
     }
     byKey.set(key, {
+      key,
       thread: synthetic,
       projectId: linked.projectId,
       projectName: names.get(projectKey) ?? linked.projectName,
@@ -253,12 +257,12 @@ export function collectThreadMentions({
 export function searchThreadMentions(
   items: readonly ThreadMentionItem[],
   query: string,
-  excludedThreadIds: readonly string[],
+  excludedThreadKeys: readonly string[],
   spaceProjectIds: readonly string[] = [],
   content?: { threads: ThreadSummary[]; projectId: string; projectName: string }
 ): ThreadMentionItem[] {
-  const skipped = new Set(excludedThreadIds)
-  const available = items.filter((item) => !skipped.has(item.thread.id))
+  const skipped = new Set(excludedThreadKeys)
+  const available = items.filter((item) => !skipped.has(item.key))
   const trimmed = query.trim()
   if (!trimmed) return spaceFirst(available, spaceProjectIds).slice(0, EMPTY_QUERY_CHAT_LIMIT)
 
@@ -274,11 +278,13 @@ export function searchThreadMentions(
     .map((entry) => entry.item)
   const results = spaceFirst(matches, spaceProjectIds).slice(0, QUERY_CHAT_LIMIT)
   if (content && results.length < QUERY_CHAT_LIMIT) {
-    for (const item of results) skipped.add(item.thread.id)
+    for (const item of results) skipped.add(item.key)
     for (const thread of visibleProjectThreads(content.threads)) {
-      if (skipped.has(thread.id)) continue
-      skipped.add(thread.id)
+      const key = threadMentionKey(content.projectId, thread.id)
+      if (skipped.has(key)) continue
+      skipped.add(key)
       results.push({
+        key,
         thread,
         projectId: content.projectId,
         projectName: content.projectName,

@@ -73,23 +73,45 @@ describe('thread references', () => {
 })
 
 describe('cross-project chat and project references', () => {
-  it('preserves project ids on cross-project thread mentions across submit, parse, and history', () => {
+  it('distinguishes copied threads across projects when submitting and editing a message', () => {
+    useWorkspaceProjectsStore.setState({ foregroundProjectId: '/app' })
+    const remote = 'remote:device:computer:project'
+    const { inputParts } = buildComposerInputParts({ text: '', threadId: 'current', segments: [
+      { type: 'thread', threadId: 'copied', title: 'Local' },
+      { type: 'thread', threadId: 'copied', title: 'Local again', projectId: '/APP/' },
+      { type: 'thread', threadId: 'copied', title: 'Remote', projectId: remote },
+      { type: 'thread', threadId: 'current', title: 'Self', projectId: '/app' },
+      { type: 'thread', threadId: 'current', title: 'Remote copy', projectId: remote }
+    ] })
+    const text = inputParts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('')
+    const edited = replaceInlineEditText(inputParts, text, 'current')
+    useWorkspaceProjectsStore.getState().reset()
+    for (const input of [inputParts, edited]) {
+      const context = input.find((part) => part.type === 'contextRef')?.context
+      expect(context?.kind === 'threadReferences' && JSON.parse(context.text.split('\n').at(-1)!)).toEqual([
+        { threadId: 'copied' }, { threadId: 'copied', project: remote }, { threadId: 'current', project: remote }
+      ])
+    }
+  })
+
+  it('preserves parentheses in project ids across submit, parse, and history', () => {
+    const projectId = '/repos/api (copy)'
     const crossSegments = [
       { type: 'text' as const, value: 'Check ' },
-      { type: 'thread' as const, threadId: 'thread_ext', title: 'Fix API', projectId: '/repos/api' }
+      { type: 'thread' as const, threadId: 'thread_ext', title: 'Fix API', projectId }
     ]
 
     const { inputParts } = buildComposerInputParts({ text: '', segments: crossSegments })
     const contexts = inputParts.filter((part) => part.type === 'contextRef')
     expect(contexts).toHaveLength(1)
     const block = contexts[0]!.context.kind === 'threadReferences' ? contexts[0]!.context.text : ''
-    expect(JSON.parse(block.split('\n').at(-1)!)).toEqual([{ threadId: 'thread_ext', project: '/repos/api' }])
+    expect(JSON.parse(block.split('\n').at(-1)!)).toEqual([{ threadId: 'thread_ext', project: projectId }])
 
     const projected = projectInputParts(inputParts)
     const text = projected.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
     expect(parseUserMessageSegments(text)).toEqual([
       { type: 'text', value: 'Check ' },
-      { type: 'threadRef', threadId: 'thread_ext', title: 'Fix API', projectId: '/repos/api' }
+      { type: 'threadRef', threadId: 'thread_ext', title: 'Fix API', projectId }
     ])
 
     const turn: ConversationTurn = {

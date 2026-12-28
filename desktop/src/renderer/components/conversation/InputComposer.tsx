@@ -59,8 +59,6 @@ import { AttachmentStrip } from './AttachmentStrip'
 import { ComposerContextAttachments } from './ComposerContextAttachments'
 import { FileSearchPopover } from './FileSearchPopover'
 import { useComposerMentions } from './useComposerMentions'
-import { mentionedProjectIds } from '../../utils/projectReferences'
-import { mentionedThreadIds } from '../../utils/threadReferences'
 import { CommandSearchPopover, type SlashSystemActionInfo } from './CommandSearchPopover'
 import { useComposerCommandPicker } from './useComposerCommandPicker'
 import { useSlashSkills } from './useSlashSkills'
@@ -985,7 +983,7 @@ function InputComposerCore({
       )
       return
     }
-    if ((mentionedThreadIds(segments).length > 0 || mentionedProjectIds(segments).length > 0) && !threadReferences.mentions) {
+    if (!threadReferences.mentions && segments.some((segment) => segment.type === 'thread' || segment.type === 'project')) {
       addToast(t('composer.threadReferences.unavailable'), 'error')
       return
     }
