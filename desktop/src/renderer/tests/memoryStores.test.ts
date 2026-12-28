@@ -59,6 +59,12 @@ describe('loading a store', () => {
     expect(fs.files.get(`${STORE}\\MEMORY.md`)).toBe('- [Other](other.md) — concurrent\n')
   })
 
+  it('leaves the index alone when browsing a project that is not in the foreground', async () => {
+    const fs = fakeFs({ 'role.md': memory })
+    await loadStore(fs, store(true), false)
+    expect(fs.files.has(`${STORE}\\MEMORY.md`)).toBe(false)
+  })
+
   it('skips the write when the index changed after it was read', async () => {
     let reads = 0
     const fs = fakeFs({ 'role.md': memory, 'MEMORY.md': '' }, (path, map) => {

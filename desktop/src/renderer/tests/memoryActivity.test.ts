@@ -24,18 +24,18 @@ const countOn = (days: ReturnType<typeof memoryActivity>, day: number): number |
 
 describe('memory activity', () => {
   it('counts a memory once a day when an edit and a run both touch it', () => {
-    const days = memoryActivity([contents(true, { 'a.md': at(20), 'b.md': at(20) })], [run('succeeded', 20, ['a.md']), run('succeeded', 18, ['a.md'])], NOW)
+    const days = memoryActivity([{ key: 'app', stores: [contents(true, { 'a.md': at(20), 'b.md': at(20) })], runs: [run('succeeded', 20, ['a.md']), run('succeeded', 18, ['a.md'])] }], NOW)
     expect(countOn(days, 20)).toBe(2)
     expect(countOn(days, 18)).toBe(1)
   })
 
   it('leaves out read-only stores and runs that did not succeed', () => {
-    const days = memoryActivity([contents(false, { 'a.md': at(20) })], [run('failed', 20, ['b.md'])], NOW)
+    const days = memoryActivity([{ key: 'app', stores: [contents(false, { 'a.md': at(20) })], runs: [run('failed', 20, ['b.md'])] }], NOW)
     expect(countOn(days, 20)).toBe(0)
   })
 
   it('counts recent changes in writable stores only', () => {
     const stores = [contents(true, { 'a.md': at(21), 'b.md': at(2) }), contents(false, { 'c.md': at(21) })]
-    expect(changedSince(stores, at(15).getTime())).toBe(1)
+    expect(changedSince([{ key: 'app', stores, runs: [] }], at(15).getTime())).toBe(1)
   })
 })

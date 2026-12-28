@@ -19,6 +19,7 @@ interface MemorySettingsGroupProps {
   personalToggle: MemoryToggle | null
   dreams: DreamsSettings | null
   deleteMemories: {
+    project: string
     deleting: boolean
     onDelete: () => void
   } | null
@@ -115,7 +116,7 @@ export function MemorySettingsGroup({
       {deleteMemories && (
         <SettingsRow
           label={t('settings.personalization.memory.delete')}
-          description={t('settings.personalization.memory.deleteHint')}
+          description={t('settings.personalization.memory.deleteHint', { project: deleteMemories.project })}
           control={
             <Button
               variant="danger"

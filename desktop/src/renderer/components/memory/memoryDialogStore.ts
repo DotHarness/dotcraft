@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 export type MemoryDialogRequest = { fileName: string } & (
-  | { storeKey: string }
+  | { storeKey: string; projectKey?: string }
   | { path: string; storeId: string | null }
 )
 

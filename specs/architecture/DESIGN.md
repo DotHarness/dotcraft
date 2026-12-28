@@ -1,5 +1,5 @@
 ---
-version: "0.23.1"
+version: "0.26.1"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -2768,9 +2768,13 @@ of its own.
   else stays in `--font-ui`. The opening date is `28px`, and all are weight 400. The
   stack names a Chinese, Japanese, or Korean face by the interface language, so a
   date never mixes two weights.
+- The scope picker sits at the trailing edge of the breadcrumb row: the bordered
+  settings select, as wide as its value up to `220px`, whose menu opens from its right
+  edge. Each option leads with its marker, a project's own icon and color among them.
 - The opening holds the entry's date ("Today" and "Yesterday" before a dimmed
-  date), its text clamped to three lines, and one button. The artwork sits at the
-  trailing edge, 176px wide.
+  date), its text clamped to three lines, and one button. A tidying summary shown over
+  several projects is followed by its project as an owner line, here and on the card.
+  The artwork sits at the trailing edge, 176px wide.
 - **Tidy now** is a 30px outlined pill led by the moon in the wax seal's amber, the
   same mark a tidying carries in the timeline. The moon tips on hover as the seal
   does. **Turn on tidying**, shown while Dreams is off, is the page's one primary
@@ -2801,8 +2805,8 @@ of its own.
   on it: amber, matching the wax seal, for a Dreams run and neutral for a
   memory. A memory is a line rather than a card: its description in `--type-body`
   with the time at the end, then its owner line, with `--bg-hover` in an `8px` box
-  on hover. A run lists its changed memories as small pills, with deleted ones
-  struck through.
+  on hover. A run has the same owner line under its title and lists its changed
+  memories as small pills, with deleted ones struck through.
 - The owner line is `--type-secondary` and leads with whose memory it is, in
   `--text-secondary`: a `14px` marker and a name. A project uses its own icon and
   color, personal memory a person, an agent's or automation's store a robot, and a

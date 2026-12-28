@@ -1,92 +1,107 @@
 import type { DreamsRunState } from '@dotcraft/sdk/contracts'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { requestWorkspaceResource } from '../../stores/workspaceResourceScope'
-import { useSettingsResourceScope } from '../settings/useSettingsProviderResources'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { requestWorkspaceResource, type WorkspaceResourceScope } from '../../stores/workspaceResourceScope'
 import { errorMessage, type MemoryClient } from './data/client'
 import { appServerFs } from './data/memoryFs'
+import { connectionSignature, type MemoryProject } from './data/memoryProjects'
 import { listStores, loadStore, type StoreContents } from './data/stores'
 import { useMemoryDialogStore } from './memoryDialogStore'
-import { readPolicyDefaults, readPolicyState, type PolicyState } from './policy/policy'
 
-export interface Loaded<T> {
-  status: 'idle' | 'loading' | 'ready' | 'error'
-  value: T | null
-  error: string | null
-  reload(): void
+export function memoryClient(scope: WorkspaceResourceScope): MemoryClient {
+  return { request: (method, params, timeoutMs) => requestWorkspaceResource(scope, method, params, timeoutMs) }
 }
 
-export function useMemoryClient(enabled: boolean): MemoryClient | null {
-  const scope = useSettingsResourceScope(enabled)
-  return useMemo(() => scope && {
-    request: (method, params, timeoutMs) => requestWorkspaceResource(scope, method, params, timeoutMs)
-  }, [scope])
-}
-
-export function onConfigRegion(pattern: RegExp, listener: () => void): () => void {
-  return window.api.appServer.onNotification((event) => {
-    if (event.method === 'config/changed' && event.params.regions?.some((region) => pattern.test(region))) listener()
+export function onConfigRegion(pattern: RegExp, listener: (connectionKey?: string) => void): () => void {
+  return window.api.appServer.onNotificationRaw(({ method, params, connectionKey }) => {
+    if (method !== 'config/changed') return
+    const { regions } = params as { regions?: string[] }
+    if (regions?.some((region) => pattern.test(region))) listener(connectionKey)
   })
 }
 
-function useLoaded<T>(client: MemoryClient | null, load: (client: MemoryClient) => Promise<T>, regions: RegExp): Loaded<T> {
-  const [state, setState] = useState<Omit<Loaded<T>, 'reload'>>({ status: 'idle', value: null, error: null })
-  const sequence = useRef(0)
-  const reload = useCallback(() => {
-    const current = ++sequence.current
-    if (!client) {
-      setState({ status: 'idle', value: null, error: null })
+const MEMORY_REGION = /^memory$/i
+
+export interface ProjectMemory {
+  status: 'ready' | 'error'
+  stores: StoreContents[]
+  runs: DreamsRunState[]
+}
+
+export interface ProjectMemories {
+  values: ReadonlyMap<string, ProjectMemory>
+  reload(key?: string): void
+}
+
+async function loadProjectMemory({ foreground, readsPersonal, dreams, scope }: MemoryProject): Promise<ProjectMemory> {
+  const client = memoryClient(scope)
+  const fs = appServerFs(client)
+  const [stores, runs] = await Promise.all([
+    listStores(client).then((listed) => Promise.all(listed
+      .filter(({ kind }) => readsPersonal || kind !== 'personal')
+      .map((store) => loadStore(fs, store, foreground)))),
+    dreams ? client.request('dreams/list', {}).then((result) => result.runs ?? [], () => []) : []
+  ])
+  return { status: 'ready', stores, runs }
+}
+
+export function useProjectMemories(projects: readonly MemoryProject[]): ProjectMemories {
+  const [values, setValues] = useState<ReadonlyMap<string, ProjectMemory>>(() => new Map())
+  const connected = useRef(new Map<string, MemoryProject>())
+  const inflight = useRef(new Map<string, { again: boolean }>())
+  connected.current = new Map(projects.map((project) => [project.key, project]))
+  const signature = JSON.stringify([...connected.current].map(([key, project]) => [key, connectionSignature(project)]))
+
+  const load = useCallback(async (key: string): Promise<void> => {
+    const running = inflight.current.get(key)
+    if (running) {
+      running.again = true
       return
     }
-    setState((previous) => previous.value == null ? { status: 'loading', value: null, error: null } : previous)
-    load(client).then(
-      (value) => { if (current === sequence.current) setState({ status: 'ready', value, error: null }) },
-      (error: unknown) => { if (current === sequence.current) setState({ status: 'error', value: null, error: errorMessage(error) }) }
-    )
-  }, [client, load])
-  useEffect(() => {
-    reload()
-    const stop = onConfigRegion(regions, reload)
-    return () => {
-      sequence.current += 1
-      stop()
+    const project = connected.current.get(key)
+    if (!project) return
+    const marker = { again: false }
+    inflight.current.set(key, marker)
+    const settle = (value: ProjectMemory): void => {
+      const current = connected.current.get(key)
+      if (current && connectionSignature(current) === connectionSignature(project)) {
+        setValues((previous) => new Map(previous).set(key, value))
+      }
     }
-  }, [regions, reload])
-  return { ...state, reload }
-}
+    try {
+      settle(await loadProjectMemory(project))
+    } catch (error) {
+      console.error('Loading memory failed:', errorMessage(error))
+      settle({ status: 'error', stores: [], runs: [] })
+    } finally {
+      inflight.current.delete(key)
+      if (marker.again) void load(key)
+    }
+  }, [])
 
-const MEMORY_REGION = /^memory$/i
-const POLICY_REGIONS = /^memory/i
+  const reload = useCallback((key?: string): void => {
+    for (const target of key ? [key] : connected.current.keys()) void load(target)
+  }, [load])
 
-async function loadStores(client: MemoryClient): Promise<StoreContents[]> {
-  const fs = appServerFs(client)
-  return Promise.all((await listStores(client)).map((store) => loadStore(fs, store)))
-}
+  const loadedSignatures = useRef(new Map<string, string>())
+  useEffect(() => {
+    for (const [key, project] of connected.current) {
+      const next = connectionSignature(project)
+      if (loadedSignatures.current.get(key) === next) continue
+      loadedSignatures.current.set(key, next)
+      void load(key)
+    }
+    for (const key of loadedSignatures.current.keys()) {
+      if (!connected.current.has(key)) loadedSignatures.current.delete(key)
+    }
+  }, [signature, load])
 
-async function loadRuns(client: MemoryClient): Promise<DreamsRunState[]> {
-  return (await client.request('dreams/list', {})).runs ?? []
-}
+  useEffect(() => onConfigRegion(MEMORY_REGION, (connectionKey) => {
+    for (const [key, { scope }] of connected.current) if (!connectionKey || scope.connectionKey === connectionKey) void load(key)
+  }), [load])
 
-async function loadPolicy(client: MemoryClient): Promise<PolicyState> {
-  const [schema, read] = await Promise.all([
-    client.request('config/schema', {}),
-    client.request('config/read', { includeLayers: true })
-  ])
-  return readPolicyState(readPolicyDefaults(schema), read)
-}
-
-export function useStores(client: MemoryClient | null): Loaded<StoreContents[]> {
-  const loaded = useLoaded(client, loadStores, MEMORY_REGION)
-  const { reload } = loaded
   useEffect(() => useMemoryDialogStore.subscribe((state, previous) => {
     if (state.deletions !== previous.deletions) reload()
   }), [reload])
-  return loaded
-}
 
-export function useDreamRuns(client: MemoryClient | null): Loaded<DreamsRunState[]> {
-  return useLoaded(client, loadRuns, MEMORY_REGION)
-}
-
-export function usePolicyState(client: MemoryClient | null): Loaded<PolicyState> {
-  return useLoaded(client, loadPolicy, POLICY_REGIONS)
+  return { values, reload }
 }

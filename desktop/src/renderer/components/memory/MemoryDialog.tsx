@@ -1,5 +1,5 @@
 import { MessageSquare, Trash2 } from 'lucide-react'
-import { useEffect, useId, useState, type JSX } from 'react'
+import { useEffect, useId, useMemo, useState, type JSX } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import { showToast } from '../../stores/toastStore'
 import { MarkdownRenderer } from '../conversation/MarkdownRenderer'
@@ -18,10 +18,11 @@ import { appServerFs } from './data/memoryFs'
 import { listStores, PERSONAL_STORE_ID, type MemoryStore } from './data/stores'
 import { EntryDate } from './journal/EntryDate'
 import { closeMemoryDialog, notifyMemoryDeleted, useMemoryDialogStore, type MemoryDialogRequest } from './memoryDialogStore'
+import { connectionSignature, useMemoryProjects } from './data/memoryProjects'
 import { MemoryNotes } from './MemoryNotes'
 import serif from './memorySerif.module.css'
-import { useSettingsResourceScope } from '../settings/useSettingsProviderResources'
-import { useMemoryClient } from './useMemoryData'
+import { openProjectConnection } from '../sidebar/projectConnectionActions'
+import { memoryClient } from './useMemoryData'
 import styles from './MemoryDialog.module.css'
 
 function resolveStore(stores: readonly MemoryStore[], request: MemoryDialogRequest): MemoryStore | undefined {
@@ -40,8 +41,11 @@ export function MemoryDialogHost(): JSX.Element | null {
 
 function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onClose(): void }): JSX.Element {
   const t = useT()
-  const resourceScope = useSettingsResourceScope(true)
-  const client = useMemoryClient(true)
+  const projects = useMemoryProjects()
+  const projectKey = 'projectKey' in request ? request.projectKey : undefined
+  const project = projects.find(({ key, foreground }) => projectKey ? key === projectKey : foreground)
+  const connection = project ? connectionSignature(project) : ''
+  const client = useMemo(() => project ? memoryClient(project.scope) : null, [connection])
   const titleId = useId()
   const { fileName } = request
   const [store, setStore] = useState<MemoryStore | null>(null)
@@ -84,14 +88,15 @@ function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onCl
 
   const displayName = parsed?.name || memoryName(fileName)
 
-  const editInChat = (target: MemoryStore): void => {
+  const editInChat = async (target: MemoryStore): Promise<void> => {
     const prompt = target.kind === 'personal'
       ? t('memory.dialog.editPersonalPrompt', { file: fileName })
       : target.kind === 'workspace'
         ? t('memory.dialog.editWorkspacePrompt', { file: fileName })
         : t('memory.dialog.editStorePrompt', { file: fileName, store: target.displayName })
+    if (!project || !await openProjectConnection(project.summary)) return
     onClose()
-    stageChatDraft(prompt, [{ type: 'text', value: prompt }], resourceScope?.projectKey)
+    stageChatDraft(prompt, [{ type: 'text', value: prompt }], project.key)
   }
 
   const remove = async (target: MemoryStore): Promise<void> => {
@@ -144,7 +149,7 @@ function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onCl
           <Button
             iconLeft={<MessageSquare size={14} aria-hidden />}
             disabled={busy || !loaded}
-            onClick={() => editInChat(store)}
+            onClick={() => void editInChat(store)}
           >
             {t('memory.dialog.edit')}
           </Button>
@@ -155,7 +160,7 @@ function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onCl
 
       <div className={styles.head}>
         <h2 id={titleId} className={styles.title}>{parsed?.description || displayName}</h2>
-        {loaded && store ? <MemoryNotes store={store} type={parsed?.type ?? ''} name={parsed?.description ? displayName : undefined} readOnly={!store.writable} /> : null}
+        {loaded && store ? <MemoryNotes store={store} project={project?.summary} type={parsed?.type ?? ''} name={parsed?.description ? displayName : undefined} readOnly={!store.writable} /> : null}
       </div>
 
       {loaded ? (

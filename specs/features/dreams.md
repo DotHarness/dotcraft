@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.23.0 |
+| **Version** | 0.26.1 |
 | **Status** | Living |
-| **Date** | 2026-12-22 |
+| **Date** | 2026-12-28 |
 | **Related Specs** | [Session Core](../architecture/session-core.md), [Memory](memory.md) |
 
 Purpose: Define **Dreams**, DotCraft's background consolidation of memory stores. A Dream Run reviews one [memory store](memory.md) together with the recent Threads that used it, and replaces that store with a consolidated version when it succeeds.
@@ -135,6 +135,8 @@ Only a run that enters model work creates a Session Core Thread. Each such run:
 - uses `ConsolidationModel` when configured, otherwise the workspace main model;
 - runs one Turn with auto-approve and the Dreams tool profile;
 - archives the Thread when the Turn finishes.
+
+Because the Thread is internal, clients do not list it among chats. Dashboard links to its trace (§11).
 
 The Dreams tool profile:
 

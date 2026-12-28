@@ -1,7 +1,9 @@
 import type { DreamsRunState } from '@dotcraft/sdk/contracts'
-import type { StoreContents } from '../data/stores'
+import type { JournalSource } from './journalScope'
 
 export const ACTIVITY_WEEKS = 18
+/** Files a run wrote can carry a modified time slightly past the run's recorded end. */
+export const RUN_WRITE_SLACK_MS = 60_000
 const DAYS_PER_WEEK = 7
 
 export interface ActivityDay {
@@ -40,7 +42,7 @@ export function succeededRuns(runs: readonly DreamsRunState[]): DreamsRunState[]
 }
 
 /** Whole weeks starting on Sunday, ending with today. */
-export function memoryActivity(stores: readonly StoreContents[], runs: readonly DreamsRunState[], now: Date): ActivityDay[] {
+export function memoryActivity(sources: readonly JournalSource[], now: Date): ActivityDay[] {
   const touched = new Map<number, Set<string>>()
   const touch = (when: Date, memory: string): void => {
     if (Number.isNaN(when.getTime())) return
@@ -48,13 +50,15 @@ export function memoryActivity(stores: readonly StoreContents[], runs: readonly 
     const memories = touched.get(day) ?? new Set<string>()
     touched.set(day, memories.add(memory))
   }
-  for (const { store, entries } of stores) {
-    if (!store.writable) continue
-    for (const entry of entries) if (entry.modifiedAtMs) touch(new Date(entry.modifiedAtMs), `${store.key}/${entry.fileName}`)
-  }
-  for (const run of succeededRuns(runs)) {
-    const when = runDate(run)
-    for (const { fileName } of changedMemories(run)) touch(when, `${runStoreKey(run)}/${fileName}`)
+  for (const { key, stores, runs } of sources) {
+    for (const { store, entries } of stores) {
+      if (!store.writable) continue
+      for (const entry of entries) if (entry.modifiedAtMs) touch(new Date(entry.modifiedAtMs), `${key}/${store.key}/${entry.fileName}`)
+    }
+    for (const run of succeededRuns(runs)) {
+      const when = runDate(run)
+      for (const { fileName } of changedMemories(run)) touch(when, `${key}/${runStoreKey(run)}/${fileName}`)
+    }
   }
   const length = (ACTIVITY_WEEKS - 1) * DAYS_PER_WEEK + now.getDay() + 1
   return Array.from({ length }, (_, index) => {
@@ -63,7 +67,7 @@ export function memoryActivity(stores: readonly StoreContents[], runs: readonly 
   })
 }
 
-export function changedSince(stores: readonly StoreContents[], sinceMs: number): number {
-  return stores.filter(({ store }) => store.writable)
+export function changedSince(sources: readonly JournalSource[], sinceMs: number): number {
+  return sources.flatMap(({ stores }) => stores).filter(({ store }) => store.writable)
     .reduce((total, { entries }) => total + entries.filter((entry) => entry.modifiedAtMs >= sinceMs).length, 0)
 }

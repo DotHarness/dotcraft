@@ -1,0 +1,4 @@
+.picker {
+  display: flex;
+  max-width: 220px;
+}

@@ -12,7 +12,7 @@ const SAMPLE_TIME_MS = 16 * 60 * 60 * 1000
 
 export function MemoryJournalScene(): JSX.Element {
   const t = useT()
-  const { stores, runs } = useMemo(() => {
+  const sources = useMemo(() => {
     const now = new Date()
     const run: DreamsRunState = {
       id: 'sample',
@@ -22,7 +22,8 @@ export function MemoryJournalScene(): JSX.Element {
       summary: t('featureGuides.memoryJournal.sampleSummary'),
       changes: { updated: ['answer-style.md', 'release-notes.md'], deleted: ['old-deploy.md'] }
     }
-    return {
+    return [{
+      key: 'sample',
       runs: [run],
       stores: [{
         store: { key: 'workspace', kind: 'workspace' as const, scope: null, id: null, path: '', displayName: '', writable: true },
@@ -32,12 +33,12 @@ export function MemoryJournalScene(): JSX.Element {
           { name: 'design-first', description: t('featureGuides.memoryJournal.sampleMemory'), modifiedAtMs: startOfDay(now, -1).getTime() + SAMPLE_TIME_MS }
         ].map((memory) => ({ ...memory, storeKey: 'workspace', fileName: `${memory.name}.md`, type: 'feedback', body: '' }))
       }]
-    }
+    }]
   }, [t])
   return (
     <div className={`${serif.serif} ${styles.scene}`} inert>
-      <div className={styles.envelope}><JournalArt letter={latestLetter(stores, runs)} running={false} /></div>
-      <div className={styles.sheet}><Journal stores={stores} runs={runs} query="" /></div>
+      <div className={styles.envelope}><JournalArt letter={latestLetter(sources)} running={false} /></div>
+      <div className={styles.sheet}><Journal sources={sources} /></div>
     </div>
   )
 }

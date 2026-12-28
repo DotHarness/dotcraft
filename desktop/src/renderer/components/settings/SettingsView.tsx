@@ -78,6 +78,8 @@ import controlRowStyles from './panels/computerUse/ComputerUsePanel.module.css'
 import { showPluginInstalledToast } from '../plugins/pluginToasts'
 
 import { SettingsSelect } from './ui/SettingsSelect'
+import { memoryProjectLabel } from '../memory/data/memoryProjects'
+import { useWorkspaceProjectChoices, workspaceSlug } from '../conversation/workspaceProjectMenu'
 import { MemorySettingsGroup } from './panels/memory/MemorySettingsGroup'
 import { useDreamsSettings } from './panels/memory/useDreamsSettings'
 import { ImageGenerationSettingsGroup } from './panels/imageGeneration/ImageGenerationSettingsGroup'
@@ -271,6 +273,10 @@ export function SettingsView({
   const connectionKey = useConnectionStore((s) => s.connectionKey)
   const setExpectedRestart = useConnectionStore((s) => s.setExpectedRestart)
   const foregroundProjectId = useWorkspaceProjectsStore((s) => s.foregroundProjectId)
+  const { selectedProject } = useWorkspaceProjectChoices(identityWorkspacePath || workspacePath || '')
+  const projectName = selectedProject
+    ? memoryProjectLabel(selectedProject, t)
+    : workspaceSlug(identityWorkspacePath || workspacePath || '')
   const liveRemoteSession = isRemoteProjectKey(foregroundProjectId) || isRemoteProjectKey(connectionKey ?? '')
   const plugins = usePluginStore((s) => s.plugins)
   const activeDesktopPluginSettingsPage = useDesktopPluginRegistry((state) =>
@@ -661,7 +667,7 @@ export function SettingsView({
 
       const confirmed = await confirm({
         title: t('settings.personalization.memory.deleteConfirmTitle'),
-        message: t('settings.personalization.memory.deleteConfirmMessage'),
+        message: t('settings.personalization.memory.deleteConfirmMessage', { project: projectName }),
         confirmLabel: t('settings.personalization.memory.deleteButton'),
         cancelLabel: t('common.cancel'),
         danger: true
@@ -678,7 +684,7 @@ export function SettingsView({
         setResettingMemory(false)
       }
     },
-    [confirm, resettingMemory, t]
+    [confirm, projectName, resettingMemory, t]
   )
 
   const handleShowThinkingContentToggle = useCallback(
@@ -1664,6 +1670,7 @@ export function SettingsView({
                     dreams={dreamsCapabilityEnabled ? dreams : null}
                     deleteMemories={memoryManagementEnabled
                       ? {
+                          project: projectName,
                           deleting: resettingMemory,
                           onDelete: () => {
                             void handleResetMemory()

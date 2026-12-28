@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.27.1 |
+| **Version** | 0.26.1 |
 | **Status** | Living |
 | **Date** | 2026-12-28 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
@@ -1062,7 +1062,7 @@ Every result opens by automation id and run id. Follow-ups locate the exact turn
 
 - Desktop follows the three-tier model: live-apply, subsystem-restart, and process-restart fields. Actions are group-scoped (Apply, Restart, Apply & Restart); there is no page-level Save.
 - Configuration controls require `capabilities.workspaceConfigManagement`. Desktop reads effective configuration with `config/read` and writes key paths with `config/value/write` or `config/batchWrite`, for local and remote connections alike; it never reads configuration files. Controls apply optimistically and restore the previous value with an error on failure.
-- Settings apply to every workspace: Desktop writes the user layer and never the workspace layer. A write answered with `okOverridden` keeps the control on the effective value and tells the user that the project's `.craft/config.json` sets it. New MCP servers are added in the user scope, and a server the project defines is edited and removed in the workspace scope. Per-project data stays with its project: Source control edits the foreground project's binding and names that project, and Worktrees › Environments lists every project.
+- Settings apply to every workspace: Desktop writes the user layer and never the workspace layer. A write answered with `okOverridden` keeps the control on the effective value and tells the user that the project's `.craft/config.json` sets it. New MCP servers are added in the user scope, and a server the project defines is edited and removed in the workspace scope. Per-project data stays with its project: Source control edits the foreground project's binding and names that project, Worktrees › Environments lists every project, and the [memory journal](../features/memory-journal.md#2-journal) covers every connected project.
 - Reopening MCP Servers on the same connection within five minutes reuses the last discovery result. Configuration changes, successful workspace sign-in and manual reload request fresh data. Existing results stay visible during refresh. Editable servers are available as soon as configuration loads, while plugin rows appear with their discovery results.
 - Startup time reflects the last measured attempt for the matching server, independent of tool availability. A failed settings query is not a failed startup.
 - Edit races: live-apply fields keep local in-flight edits when the echo of the same change arrives; process-restart edits stay local until applied or discarded.
@@ -1121,7 +1121,7 @@ Every result opens by automation id and run id. Follow-ups locate the exact turn
 
 - A personal Pet tab configures the default companion ([§6.13](#613-desktop-pet)).
 - A Personalization tab groups Conversation, Skills, and Memory settings by available capability; empty groups are hidden.
-- The Memory group holds memory enablement (`memoryEnabled`), personal memory shared by every workspace on this computer (`Memory.Personal`), Dreams when `capabilities.dreams = true`, and delete-all when `capabilities.memoryManagement = true` (`memory/reset` after confirmation). Memory toggles affect new sessions only ([Memory](../features/memory.md#7-memory-switches)). While memory is disabled, dependent settings show disabled with their stored values and an explanation.
+- The Memory group holds memory enablement (`memoryEnabled`), personal memory shared by every workspace on this computer (`Memory.Personal`), Dreams when `capabilities.dreams = true`, and delete-all when `capabilities.memoryManagement = true` (`memory/reset` after confirmation). Delete-all covers the foreground project only, and its row and confirmation name that project. Memory toggles affect new sessions only ([Memory](../features/memory.md#7-memory-switches)). While memory is disabled, dependent settings show disabled with their stored values and an explanation.
 - Dreams controls are hidden without `capabilities.dreams`. Personalization holds the Dreams toggle and frequency, with no separate Dreams page. Manual runs and a journal of what they tidied live in the [memory journal](../features/memory-journal.md#2-journal) on the same page. See [Dreams](../features/dreams.md#10-desktop-ux-contract).
 
 #### 6.7.1 Agent Import

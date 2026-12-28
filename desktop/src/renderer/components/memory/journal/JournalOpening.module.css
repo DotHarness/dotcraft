@@ -9,9 +9,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 40px;
-}
-
-.hero[data-art] {
   min-height: 156px;
 }
 

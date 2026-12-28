@@ -62,9 +62,9 @@ In Desktop, memory shows up in the chat itself. "Recalled N memories" lists the 
 
 Over time, memory collects duplicates and facts that no longer hold. Dreams tidies workspace memory in the background: it merges duplicates, fixes facts that no longer match the workspace, and keeps `MEMORY.md` short. It also checks memory against `AGENTS.md`, and when the two disagree, `AGENTS.md` wins. If a memory is clearly newer than `AGENTS.md`, Dreams keeps it and flags it in the run's summary for you to check. Dreams never edits `AGENTS.md`.
 
-Turn it on in Desktop under **Settings → Personalization → Dreams**. Dreams then runs on its own while DotCraft is running, at most once a day by default, and only after several chats have used memory since the last run. While it is on, **Dreams frequency** appears below it. To tidy memory right away, open the memory journal at the top of the same page and choose **Tidy now**.
+Turn it on in Desktop under **Settings → Personalization → Dreams**. Dreams then runs on its own while DotCraft is running, at most once a day by default, and only after several chats have used memory since the last run. While it is on, **Dreams frequency** appears below it. To tidy memory right away, open the memory journal at the top of the same page and choose **Tidy now**. The journal covers every project that is running, and the menu at its top right narrows it to one. **Tidy now** tidies the project you chose or, with **All projects**, each project whose memory changed since it was last tidied.
 
-Each run updates memory as soon as it finishes. To see what a run changed, open it in [Dashboard](../self-hosting/observability) and compare each changed file before and after. If memory changed while a run was working, the run leaves memory as it is and the next run tries again.
+Each run updates memory as soon as it finishes, and does not appear in your chat list. To see what a run changed, open it in [Dashboard](../self-hosting/observability) and compare each changed file before and after. If memory changed while a run was working, the run leaves memory as it is and the next run tries again.
 
 ## Give an agent its own memory
 
@@ -76,7 +76,7 @@ An agent's own memory follows its name, so renaming the agent starts it with emp
 
 To stop using memory, turn off **Settings → Personalization → Enable memories** in Desktop. New chats then neither use nor save memory, and chats already open keep the setting they started with. Dreams pauses too, and resumes with its settings when you turn memory back on.
 
-To forget one thing, ask DotCraft to forget it, or delete its file and its line in `MEMORY.md`. To clear the workspace's memory, open **Settings → Personalization → Delete memories**. This deletes every memory in the workspace, including the memories that agents and automations keep for themselves, and every Dreams run. Personal memory, chat history, settings, skills, and Agent Profiles stay. To clear personal memory, delete the files in `~/.craft/memory/`.
+To forget one thing, ask DotCraft to forget it, or delete its file and its line in `MEMORY.md`. To clear the workspace's memory, switch to that project and open **Settings → Personalization → Delete memories**. This deletes every memory in the workspace, including the memories that agents and automations keep for themselves, and every Dreams run. Personal memory, chat history, settings, skills, and Agent Profiles stay. To clear personal memory, delete the files in `~/.craft/memory/`.
 
 ## Related docs
 

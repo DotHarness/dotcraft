@@ -53,7 +53,7 @@ export async function listStores(client: MemoryClient): Promise<MemoryStore[]> {
   return stores.map(toStore)
 }
 
-export async function loadStore(fs: MemoryFs, store: MemoryStore): Promise<StoreContents> {
+export async function loadStore(fs: MemoryFs, store: MemoryStore, keepIndex = true): Promise<StoreContents> {
   const listed = await fs.listFiles(store.path)
   const names = (listed ?? []).filter(isMemoryFile)
   const [indexText, entries] = await Promise.all([
@@ -76,7 +76,7 @@ export async function loadStore(fs: MemoryFs, store: MemoryStore): Promise<Store
   ])
   const present = entries.filter((entry): entry is MemoryEntry => entry != null)
     .sort((a, b) => b.modifiedAtMs - a.modifiedAtMs || a.fileName.localeCompare(b.fileName))
-  if (store.writable && store.kind !== 'personal' && listed != null) await syncStoreIndex(fs, store, indexText, names, present)
+  if (keepIndex && store.writable && store.kind !== 'personal' && listed != null) await syncStoreIndex(fs, store, indexText, names, present)
   return { store, entries: present }
 }
 

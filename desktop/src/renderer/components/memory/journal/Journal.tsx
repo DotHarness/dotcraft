@@ -3,21 +3,22 @@ import { Moon } from 'lucide-react'
 import { useMemo, type JSX } from 'react'
 import { useLocale, useT } from '../../../contexts/LocaleContext'
 import { memoryName } from '../data/memoryFile'
-import { matchesSearch, type StoreContents } from '../data/stores'
 import { openMemoryDialog } from '../memoryDialogStore'
+import { ProjectNotes } from '../MemoryNotes'
 import { MemoryLine } from './MemoryLine'
 import { buildJournal, type JournalDay, type JournalItem } from './journalDays'
+import type { JournalSource } from './journalScope'
 import { runStoreKey } from './memoryActivity'
 import styles from './Journal.module.css'
 
-function RunEntry({ item, stores, featured, when }: {
+function RunEntry({ item, featured, when }: {
   item: Extract<JournalItem, { kind: 'run' }>
-  stores: readonly StoreContents[]
   featured: boolean
   when: string
 }): JSX.Element {
   const t = useT()
   const storeKey = runStoreKey(item.run)
+  const { key: projectKey, project, stores } = item.source
   const entries = stores.find(({ store }) => store.key === storeKey)?.entries ?? []
   const count = item.memories.length
   return (
@@ -25,6 +26,7 @@ function RunEntry({ item, stores, featured, when }: {
       <div className={styles.runHead}>
         <span className={styles.runTitle}><Moon size={14} aria-hidden />{t(count === 1 ? 'memory.journal.tidied.one' : 'memory.journal.tidied', { count })}</span>
         <span className={styles.when}>{when}</span>
+        {project ? <span className={styles.runOwner}><ProjectNotes project={project} /></span> : null}
         {item.run.summary && !featured ? <span className={styles.runSummary}>{item.run.summary}</span> : null}
       </div>
       <ul className={styles.slips}>
@@ -33,7 +35,7 @@ function RunEntry({ item, stores, featured, when }: {
           return (
             <li key={fileName}>
               {entry
-                ? <button type="button" className={styles.slip} onClick={() => openMemoryDialog({ storeKey, fileName })}>{entry.name}</button>
+                ? <button type="button" className={styles.slip} onClick={() => openMemoryDialog({ projectKey, storeKey, fileName })}>{entry.name}</button>
                 : <span className={styles.slip} data-gone>{memoryName(fileName)}</span>}
             </li>
           )
@@ -43,19 +45,14 @@ function RunEntry({ item, stores, featured, when }: {
   )
 }
 
-export function Journal({ stores, runs, query, featuredRunId }: {
-  stores: readonly StoreContents[]
-  runs: readonly DreamsRunState[]
-  query: string
-  featuredRunId?: string
+export function Journal({ sources, filtering = false, featuredRun }: {
+  sources: readonly JournalSource[]
+  filtering?: boolean
+  featuredRun?: DreamsRunState
 }): JSX.Element {
   const t = useT()
   const locale = useLocale()
-  const filtering = query.trim() !== ''
-  const days = useMemo(() => buildJournal(
-    stores.map((contents) => ({ ...contents, entries: contents.entries.filter((entry) => matchesSearch(entry, query)) })),
-    runs.filter((run) => (run.summary ?? '').toLowerCase().includes(query.trim().toLowerCase()))
-  ), [stores, runs, query])
+  const days = useMemo(() => buildJournal(sources), [sources])
   const format = useMemo(() => ({
     day: new Intl.DateTimeFormat(locale, { day: 'numeric' }),
     month: new Intl.DateTimeFormat(locale, { month: 'short' }),
@@ -82,15 +79,16 @@ export function Journal({ stores, runs, query, featuredRunId }: {
           </h2>
           <ul className={styles.page}>
             {day.items.map((item) => (
-              <li key={item.kind === 'run' ? `run:${item.run.id}` : `${item.store.key}/${item.entry.fileName}`} className={styles.item} data-kind={item.kind}>
+              <li key={item.kind === 'run' ? `run:${item.source.key}/${item.run.id}` : `${item.source.key}/${item.store.key}/${item.entry.fileName}`} className={styles.item} data-kind={item.kind}>
                 {item.kind === 'run' ? (
-                  <RunEntry item={item} stores={stores} featured={!filtering && item.run.id === featuredRunId} when={format.time.format(item.at)} />
+                  <RunEntry item={item} featured={!filtering && item.run === featuredRun} when={format.time.format(item.at)} />
                 ) : (
                   <MemoryLine
                     entry={item.entry}
                     store={item.store}
+                    project={item.source.project}
                     when={format.time.format(item.at)}
-                    onOpen={() => openMemoryDialog({ storeKey: item.store.key, fileName: item.entry.fileName })}
+                    onOpen={() => openMemoryDialog({ projectKey: item.source.key, storeKey: item.store.key, fileName: item.entry.fileName })}
                   />
                 )}
               </li>
