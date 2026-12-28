@@ -1,5 +1,5 @@
 import type { PetPoint } from '../../../shared/desktopPet'
-import { planPetSeatReturn, samplePetSeatReturn } from '../../../shared/desktopPetMotion'
+import { planPetSeatReturn } from '../../../shared/desktopPetMotion'
 
 export interface PetSeatReturnPlayback {
   /** False when cancelled. */
@@ -7,10 +7,12 @@ export interface PetSeatReturnPlayback {
   cancel: () => void
 }
 
-const STEPS = 24
+/** Exhaust length and nozzle offset, in the character's own pixels. */
+const PLUME = 48
+const SIDE_NOZZLE = 20
 
 /**
- * Flies `target`, a `.composer-mascot-trail` whose `::after` is the exhaust, from `from` screen pixels off its seat back home.
+ * Flies `target`, a `.composer-mascot-trail` whose `::after` and `::before` are the lower and side exhaust, from `from` screen pixels off its seat back home.
  * `scale` is the rendered scale of its parent.
  */
 export function playPetSeatReturn(
@@ -23,32 +25,33 @@ export function playPetSeatReturn(
   const plan = planPetSeatReturn(from)
   const flightFrames: Keyframe[] = []
   const jetFrames: Keyframe[] = []
-  const total = plan.flight + plan.landing
-  for (let i = 0; i <= STEPS; i++) {
-    const offset = i / STEPS
-    const frame = samplePetSeatReturn(plan, offset * plan.flight / total)
+  const sideFrames: Keyframe[] = []
+  plan.frames.forEach((frame, i) => {
+    const offset = i / (plan.frames.length - 1)
     flightFrames.push({
       offset,
       translate: `${frame.x / scale}px ${frame.y / scale}px`,
       rotate: `${frame.rotation}deg`,
       scale: `${frame.scaleX} ${frame.scaleY}`
     })
-    jetFrames.push({ offset, opacity: frame.thrust, transform: `translateX(-50%) scaleY(${0.25 + 0.75 * frame.thrust})` })
-  }
-  const landingFrames: Keyframe[] = []
-  for (let i = 0; i <= 12; i++) {
-    const offset = i / 12
-    const frame = samplePetSeatReturn(plan, (plan.flight + offset * plan.landing) / total)
-    landingFrames.push({ offset, scale: `${frame.scaleX} ${frame.scaleY}` })
-  }
+    // Near the seat the plume shortens and spreads.
+    const room = Math.min(1, Math.hypot(frame.x, frame.y) / scale / PLUME)
+    const length = Math.min(0.5 + 0.5 * room, 0.25 + 0.75 * frame.thrust)
+    jetFrames.push({ offset, opacity: frame.thrust, transform: `translateX(-50%) scale(${1 + 0.9 * frame.thrust * (1 - room)}, ${length})` })
+    const direction = frame.side < 0 ? -1 : 1
+    const force = Math.abs(frame.side)
+    sideFrames.push({ offset, opacity: force, transform: `translateX(${direction * SIDE_NOZZLE}px) scaleX(${direction * (0.25 + 0.75 * force)})` })
+  })
+  const landingFrames = plan.settle.map(({ scaleX, scaleY }) => ({ scale: `${scaleX} ${scaleY}` }))
   target.dataset.petReturn = plan.kind
   const flight = target.animate(flightFrames, { duration: plan.flight * timeScale, easing: 'linear', fill: 'both' })
-  const jet = plan.kind === 'hop' ? null : target.animate(jetFrames, { duration: plan.flight * timeScale, easing: 'linear', fill: 'both', pseudoElement: '::after' })
+  const exhaust = plan.kind === 'hop' ? [] : ([['::after', jetFrames], ['::before', sideFrames]] as const).map(([pseudoElement, frames]) =>
+    target.animate(frames, { duration: plan.flight * timeScale, easing: 'linear', fill: 'both', pseudoElement }))
   let landing: Animation | null = null
   let cancelled = false
   const clear = (): void => {
     flight.cancel()
-    jet?.cancel()
+    for (const jet of exhaust) jet.cancel()
     landing?.cancel()
     delete target.dataset.petReturn
   }
@@ -57,10 +60,10 @@ export function playPetSeatReturn(
     // Touchdown hands the character back to the seat, so its feet tuck behind the card on the squash frame.
     target.style.removeProperty('translate')
     onTouchdown?.()
-    spawnLandingPuffs(target, timeScale)
+    if (plan.dropped) spawnLandingPuffs(target, timeScale)
     landing = target.animate(landingFrames, { duration: plan.landing * timeScale, easing: 'linear' })
     flight.cancel()
-    jet?.cancel()
+    for (const jet of exhaust) jet.cancel()
     const landed = await landing.finished.then(() => true, () => false)
     if (!landed) return false
     clear()

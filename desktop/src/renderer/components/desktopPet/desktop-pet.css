@@ -51,10 +51,26 @@ html[data-desktop-pet-detached] [data-composer-mascot-motion] { visibility: hidd
     linear-gradient(180deg, #dce6ff 0%, #7894f8 34%, transparent 88%) 8px 2px / 5px 35px no-repeat,
     linear-gradient(180deg, #dce6ff 0%, #7894f8 34%, transparent 88%) calc(100% - 8px) 2px / 5px 35px no-repeat;
   filter: drop-shadow(0 6px 5px color-mix(in srgb, #6f8dff 54%, transparent));
-  opacity: var(--pet-thrust, 0);
+  opacity: 0;
   pointer-events: none;
-  transform: translateX(-50%) scaleY(calc(0.25 + 0.75 * var(--pet-thrust, 0)));
   transform-origin: top center;
+}
+.composer-mascot-trail[data-pet-return]::before {
+  content: '';
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  z-index: -1;
+  width: 50px;
+  height: 22px;
+  background:
+    linear-gradient(90deg, #f8fbff 0%, #9fb5ff 30%, #5b76ee 58%, transparent 94%) left center / 50px 7px no-repeat,
+    linear-gradient(90deg, #dce6ff 0%, #7894f8 36%, transparent 88%) 2px 1px / 32px 4px no-repeat,
+    linear-gradient(90deg, #dce6ff 0%, #7894f8 36%, transparent 88%) 2px calc(100% - 1px) / 32px 4px no-repeat;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, #6f8dff 54%, transparent));
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: left center;
 }
 .desktop-pet-puff {
   position: fixed;
