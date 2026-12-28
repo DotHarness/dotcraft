@@ -124,21 +124,21 @@ export function searchProjectMentions(
 
 function deriveThreadStatus(
   thread: ThreadSummary,
-  linked: LinkedChatSummary | undefined,
-  runningIds: ReadonlySet<string>,
-  waitingIds: ReadonlySet<string>
+  linked?: LinkedChatSummary,
+  runningIds?: ReadonlySet<string>,
+  waitingIds?: ReadonlySet<string>
 ): 'running' | 'waiting' | undefined {
   if (
     linked?.waitingFor ||
     linked?.status === 'waitingForInput' ||
-    waitingIds.has(thread.id) ||
+    waitingIds?.has(thread.id) ||
     thread.runtime?.waitingOnApproval ||
     thread.runtime?.waitingOnInput ||
     thread.runtime?.waitingOnPlanConfirmation
   ) {
     return 'waiting'
   }
-  if (linked?.status === 'running' || runningIds.has(thread.id) || isThreadRuntimeActive(thread.runtime)) {
+  if (linked?.status === 'running' || runningIds?.has(thread.id) || isThreadRuntimeActive(thread.runtime)) {
     return 'running'
   }
   return undefined
@@ -200,8 +200,8 @@ export function collectThreadMentions({
   projects,
   chatLabel,
   linkedChats = [],
-  runningTurnThreadIds = new Set<string>(),
-  waitingThreadIds = new Set<string>()
+  runningTurnThreadIds,
+  waitingThreadIds
 }: CollectThreadMentionsOptions): ThreadMentionItem[] {
   const linkedByThread = new Map(linkedChats.map((linked) => [threadMentionKey(linked.projectId, linked.threadId), linked]))
   const byKey = new Map<string, ThreadMentionItem>()
@@ -288,6 +288,7 @@ export function searchThreadMentions(
         thread,
         projectId: content.projectId,
         projectName: content.projectName,
+        status: available.find((item) => item.key === key)?.status ?? deriveThreadStatus(thread),
         lastActiveMs: parseTimestamp(thread.lastActiveAt)
       })
       if (results.length === QUERY_CHAT_LIMIT) break

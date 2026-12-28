@@ -13,6 +13,7 @@ import {
   threadMentionProjects
 } from '../utils/composerMentions'
 import { threadMentionKey } from '../utils/threadReferences'
+import { normalizeThreadRuntime } from '../utils/threadRuntime'
 import { setOwnedThreadIds } from '../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../shared/workspaceProjects'
 import type { ThreadSummary } from '../types/thread'
@@ -161,6 +162,28 @@ describe('composer mentions', () => {
     })
     expect(matches.map((item) => [item.projectId, item.thread.id])).toEqual([
       [remote.projectId, 'remote'], ['/app', 'local'], ['/app', 'remote']
+    ])
+  })
+
+  it('keeps the owning project’s live status for content matches and uses runtime for unlisted chats', () => {
+    const review = makeThread('review', 'Review')
+    const waiting = normalizeThreadRuntime({ waitingOnApproval: true })
+    const running = normalizeThreadRuntime({ running: true })
+    const items = collectThreadMentions({
+      projects: [
+        { projectId: '/other', name: 'Other', threads: [{ ...review, runtime: waiting }] },
+        { projectId: '/app', name: 'App', threads: [{ ...review, runtime: running }] }
+      ],
+      chatLabel: 'Chats'
+    })
+
+    const matches = searchThreadMentions(items, 'keyword', [], [], {
+      projectId: '/app', projectName: 'App',
+      threads: [review, makeThread('deploy', 'Deploy', { runtime: waiting })]
+    })
+
+    expect(matches.map(({ thread, status }) => [thread.id, status])).toEqual([
+      ['review', 'running'], ['deploy', 'waiting']
     ])
   })
 
