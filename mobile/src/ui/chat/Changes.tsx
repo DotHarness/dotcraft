@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { baseName } from '../../core/transcript'
-import type { DiffHunk, FileChange, TurnChanges } from '../../core/turnChanges'
+import { hasDiffDetails, type DiffHunk, type FileChange, type TurnChanges } from '../../core/turnChanges'
 import { useI18n } from '../../i18n'
 import { Icon } from '../icons'
 import { PhoneButton, Spinner, Txt } from '../parts'
@@ -125,6 +125,26 @@ function FileRow({ file, onOpen, children }: { file: FileChange; onOpen: ((path:
   const slash = file.path.lastIndexOf('/')
   const name = file.path.slice(slash + 1)
   const folder = slash > 0 ? file.path.slice(0, slash) : ''
+  const filename = <Txt numberOfLines={1} style={styles.name}>{name}</Txt>
+  const summary = (
+    <>
+      <View style={styles.fileName}>
+        {onOpen ? (
+          <Pressable accessibilityRole="link" accessibilityLabel={t('file.open', { file: name })} hitSlop={4} onPress={() => onOpen(file.path)}>
+            {filename}
+          </Pressable>
+        ) : filename}
+        {folder ? (
+          <Txt variant="caption" tone="dimmed" numberOfLines={1} ellipsizeMode="head">
+            {folder}
+          </Txt>
+        ) : null}
+      </View>
+      <Counts added={file.added} removed={file.removed} variant="meta" />
+    </>
+  )
+  if (!hasDiffDetails(file)) return <View style={styles.fileRow}>{summary}</View>
+
   return (
     <View style={[styles.file, open && { backgroundColor: colors.bgTertiary }]}>
       <Pressable
@@ -134,25 +154,7 @@ function FileRow({ file, onOpen, children }: { file: FileChange; onOpen: ((path:
         onPress={() => setOpen((value) => !value)}
         style={({ pressed }) => [styles.fileRow, pressed && { backgroundColor: colors.roundFill }]}
       >
-        <View style={styles.fileName}>
-          {onOpen ? (
-            <Pressable accessibilityRole="link" accessibilityLabel={t('file.open', { file: name })} hitSlop={4} onPress={() => onOpen(file.path)}>
-              <Txt numberOfLines={1} style={styles.name}>
-                {name}
-              </Txt>
-            </Pressable>
-          ) : (
-            <Txt numberOfLines={1} style={styles.name}>
-              {name}
-            </Txt>
-          )}
-          {folder ? (
-            <Txt variant="caption" tone="dimmed" numberOfLines={1} ellipsizeMode="head">
-              {folder}
-            </Txt>
-          ) : null}
-        </View>
-        <Counts added={file.added} removed={file.removed} variant="meta" />
+        {summary}
         <View style={[styles.chevron, open && styles.turned]}>
           <Icon name="chevronRight" size={16} color={colors.textSecondary} />
         </View>

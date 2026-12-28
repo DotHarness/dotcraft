@@ -236,7 +236,8 @@ the keyboard.
   The card opens Changes for all successful turns included in its counts. Opening Changes loads
   deferred diffs. Until every edit to a file is available, expanding it shows loading or unavailable
   status instead of partial hunks or a size warning. A failed read offers Retry, and reconnecting
-  resumes missing reads while the sheet is open. The phone offers no Undo.
+  resumes missing reads while the sheet is open. A loaded file with no line changes remains in the
+  list without a diff disclosure. The phone offers no Undo.
 - A file chip or a file in Changes opens File with `fs/readFile`. Text shows syntax-highlighted with
   wrapping, images as images, and Markdown as a rendered preview (leading YAML frontmatter as a
   key/value card) switchable to source. Other types, or files over the read limit, show the name and

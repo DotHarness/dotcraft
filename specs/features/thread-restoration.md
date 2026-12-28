@@ -146,7 +146,7 @@ A revised plan becomes actionable after its own successful planning Turn complet
 
 Drafts retain their existing loading behavior. Action readiness follows the applied current state, not RPC Promise settlement or completion of all history reads. A selected view's header, transcript, runtime, and interaction requests belong to the same thread; navigation never presents the previous thread's content under the new identity.
 
-A read-only preview only fills an unchanged, empty view. After a failed resume, Desktop shows the error alongside available history and preserves its paging cursor. Sending and interaction responses require a successful resume, not just reselecting the thread or refreshing its header. Resume merges matching Turn/Item identities and retains hydrated payloads. History replacement and reconnect invalidate existing cursors. Late results are scoped to their thread, workspace, and connection lifetime.
+A read-only preview only fills an unchanged, empty view. After a failed resume, Desktop shows the error alongside available history and preserves its paging cursor. Sending, answering interactions, and undoing or reapplying file changes require a successful resume, not just reselecting the thread or refreshing its header. Resume merges matching Turn/Item identities and retains hydrated payloads. History replacement and reconnect invalidate existing cursors. Late results are scoped to their thread, workspace, and connection lifetime.
 
 ### 6.2 Warm and background observations
 

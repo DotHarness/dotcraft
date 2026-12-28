@@ -22,6 +22,10 @@ export interface FileChange {
   truncated: boolean
 }
 
+export function hasDiffDetails(file: FileChange): boolean {
+  return file.diffDeferred || file.truncated || file.hunks.length > 0 || file.added > 0 || file.removed > 0
+}
+
 export interface TurnChanges {
   turnId: string
   turnIds: string[]

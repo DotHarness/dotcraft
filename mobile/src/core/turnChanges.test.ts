@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyHistory, type ChatHistory, type HistoryItem } from './history'
-import { createChangesProjector, parseUnifiedDiff, responseChanges, runningTurnChanges, turnChanges } from './turnChanges'
+import { createChangesProjector, hasDiffDetails, parseUnifiedDiff, responseChanges, runningTurnChanges, turnChanges } from './turnChanges'
 
 const UPDATE = [
   'diff --git a/src/store.ts b/src/store.ts',
@@ -117,6 +117,16 @@ describe('turn changes', () => {
     expect(combined.files[0]).toMatchObject({ added: 9, removed: 6, diffDeferred: true, truncated: false })
     expect(combined.files[0].hunks.length).toBeGreaterThan(0)
     expect(second.files[0].diffDeferred).toBe(false)
+  })
+
+  it('keeps a new empty file listed but drops its disclosure once the header-only diff loads', () => {
+    const file = { path: 'empty.txt', kind: 'add', additions: 0, deletions: 0 }
+    const pending = result('t1', 'r1', [file], true)
+    const diff = 'diff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\n'
+    const loaded = result('t1', 'r1', [{ ...file, diff }])
+    const row = (item: HistoryItem) => turnChanges(history([item], ['t1']), 't1', null)!.files[0]
+    expect(hasDiffDetails(row(pending))).toBe(true)
+    expect(hasDiffDetails(row(loaded))).toBe(false)
   })
 
   it('rebuilds a reopened turn from its recorded file changes, one row per file', () => {

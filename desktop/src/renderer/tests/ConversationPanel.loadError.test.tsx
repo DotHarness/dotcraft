@@ -9,6 +9,7 @@ import { useThreadRestoration } from '../hooks/useThreadRestoration'
 import { loadThreadHistoryGap, useThreadHistoryStore } from '../stores/threadHistoryStore'
 import { releaseThreadState } from '../stores/threadState'
 import { makeRestoreResult } from './threadRestorationFixtures'
+import { coreToolFields } from './testToolPresentation'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
@@ -65,7 +66,19 @@ describe('ConversationPanel load error', () => {
     const thread = makeThread('preview')
     const turn = (id: string) => ({
       id, threadId: thread.id, status: 'completed', createdAt: thread.createdAt, startedAt: thread.createdAt,
-      items: [{ id: id + '-user', type: 'userMessage', status: 'completed', createdAt: thread.createdAt, payload: { text: id } }]
+      items: [
+        { id: id + '-user', type: 'userMessage', payload: { text: id } },
+        { id: id + '-edit', type: 'toolCall', payload: {
+          callId: id, toolName: 'EditFile', ...coreToolFields('EditFile'), arguments: {}
+        } },
+        { id: id + '-result', type: 'toolResult', payload: {
+          callId: id, success: true, structuredContent: {
+            kind: 'fileChange', diffDeferred: true,
+            changes: [{ path: 'note.txt', kind: 'update', additions: 1, deletions: 1 }]
+          }
+        } },
+        { id: id + '-answer', type: 'agentMessage', payload: { phase: 'final', text: 'Done' } }
+      ].map(item => ({ ...item, status: 'completed', createdAt: thread.createdAt }))
     })
     sendConnectionRequest.mockImplementation(async (_key, method, params, _timeout, options) => {
       if (method === 'thread/resume') {
@@ -94,6 +107,7 @@ describe('ConversationPanel load error', () => {
     expect(screen.getByRole('log')).toHaveTextContent('recent')
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Edit message' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
 
     await act(async () => loadThreadHistoryGap(useThreadHistoryStore.getState().gaps[0].id, 'older'))
     expect(screen.getByRole('log')).toHaveTextContent('earlier')
@@ -107,6 +121,7 @@ describe('ConversationPanel load error', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByRole('log')).toHaveTextContent('restored')
     expect(screen.getByRole('button', { name: 'Edit message' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled()
     expect(screen.getByRole('textbox')).toBeInTheDocument()
     panel.unmount()
     hook.unmount()
