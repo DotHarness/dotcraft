@@ -5,9 +5,7 @@ import { parseUserMessageSegments } from '../components/conversation/parseUserMe
 import { createOptimisticUserMessage, projectInputParts } from '../utils/inputPresentation'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { replaceInlineEditText } from '../utils/inlineMessageEdit'
-import { searchThreadMentions } from '../utils/threadReferences'
 import type { ConversationTurn } from '../types/conversation'
-import type { ThreadSummary } from '../types/thread'
 
 const segments = [
   { type: 'text' as const, value: 'Compare ' },
@@ -74,50 +72,46 @@ describe('thread references', () => {
   })
 })
 
-describe('thread mention search', () => {
-  const chat = (id: string, displayName: string, extra: Partial<ThreadSummary> = {}): ThreadSummary => ({
-    id,
-    displayName,
-    status: 'active',
-    originChannel: 'dotcraft-desktop',
-    createdAt: '2026-09-26T00:00:00Z',
-    lastActiveAt: '2026-09-26T00:00:00Z',
-    ...extra
-  })
-
-  it('lists loaded title matches before content matches, each chat once, never an excluded one', () => {
-    const loaded = [chat('thread_billing', 'Billing'), chat('thread_login', 'Fix login'), chat('thread_current', 'Login current')]
-    const contentMatches = [
-      chat('thread_billing', 'Billing'),
-      chat('thread_login', 'Fix login'),
-      chat('thread_unloaded', 'Session cookies'),
-      chat('thread_current', 'Login current'),
-      chat('thread_mentioned', 'Retry budget')
-    ]
-
-    expect(searchThreadMentions(loaded, 'login', ['thread_current', 'thread_mentioned'], contentMatches).map((thread) => thread.id))
-      .toEqual(['thread_login', 'thread_billing', 'thread_unloaded'])
-  })
-})
-
 describe('cross-project chat and project references', () => {
-  it('preserves project ids on cross-project thread mentions across submit, parse, and history', () => {
+  it('distinguishes copied threads across projects when submitting and editing a message', () => {
+    useWorkspaceProjectsStore.setState({ foregroundProjectId: '/app' })
+    const remote = 'remote:device:computer:project'
+    const { inputParts } = buildComposerInputParts({ text: '', threadId: 'current', segments: [
+      { type: 'thread', threadId: 'copied', title: 'Local' },
+      { type: 'thread', threadId: 'copied', title: 'Local again', projectId: '/APP/' },
+      { type: 'thread', threadId: 'copied', title: 'Remote', projectId: remote },
+      { type: 'thread', threadId: 'current', title: 'Self', projectId: '/app' },
+      { type: 'thread', threadId: 'current', title: 'Remote copy', projectId: remote }
+    ] })
+    const text = inputParts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('')
+    const edited = replaceInlineEditText(inputParts, text, 'current')
+    useWorkspaceProjectsStore.getState().reset()
+    for (const input of [inputParts, edited]) {
+      const context = input.find((part) => part.type === 'contextRef')?.context
+      expect(context?.kind === 'threadReferences' && JSON.parse(context.text.split('\n').at(-1)!)).toEqual([
+        { threadId: 'copied' }, { threadId: 'copied', project: remote }, { threadId: 'current', project: remote }
+      ])
+    }
+  })
+
+  it('preserves parentheses in project ids across submit, parse, and history', () => {
+    const projectId = '/repos/api (copy)'
     const crossSegments = [
       { type: 'text' as const, value: 'Check ' },
-      { type: 'thread' as const, threadId: 'thread_ext', title: 'Fix API', projectId: '/repos/api' }
+      { type: 'thread' as const, threadId: 'thread_ext', title: 'Fix API', projectId }
     ]
 
     const { inputParts } = buildComposerInputParts({ text: '', segments: crossSegments })
     const contexts = inputParts.filter((part) => part.type === 'contextRef')
     expect(contexts).toHaveLength(1)
     const block = contexts[0]!.context.kind === 'threadReferences' ? contexts[0]!.context.text : ''
-    expect(JSON.parse(block.split('\n').at(-1)!)).toEqual([{ threadId: 'thread_ext', project: '/repos/api' }])
+    expect(JSON.parse(block.split('\n').at(-1)!)).toEqual([{ threadId: 'thread_ext', project: projectId }])
 
     const projected = projectInputParts(inputParts)
     const text = projected.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
     expect(parseUserMessageSegments(text)).toEqual([
       { type: 'text', value: 'Check ' },
-      { type: 'threadRef', threadId: 'thread_ext', title: 'Fix API', projectId: '/repos/api' }
+      { type: 'threadRef', threadId: 'thread_ext', title: 'Fix API', projectId }
     ])
 
     const turn: ConversationTurn = {

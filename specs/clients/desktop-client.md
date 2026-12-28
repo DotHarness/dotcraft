@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.26.0 |
+| **Version** | 0.27.1 |
 | **Status** | Living |
-| **Date** | 2026-12-27 |
+| **Date** | 2026-12-28 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -797,7 +797,7 @@ Desktop exposes a client-owned thread-management profile as Runtime Dynamic Tool
 **Behavior**
 
 - Tools call ordinary AppServer methods. `SetThreadPinned` only updates Desktop settings; proposals and offers are Desktop-local state.
-- `ListProjects` returns the projects thread tools can reach: the default Chat workspace, every local project in Hub's project list, and every saved project on an SSH machine or paired computer that Desktop is connected to, as foreground or secondary. Each has `id`, `name` (preferring any saved project name), `path`, and whether its AppServer is running. Local projects also report `primaryFolder` and `secondaryFolders` when configured, and a remote project also has the name of its machine, so projects with the same name on different machines stay distinguishable.
+- `ListProjects` returns the projects thread tools can reach: the default Chat workspace, every local project in Hub's project list, and connected projects on SSH machines, paired computers or plugin-provided connections, whether foreground or secondary. Each has `id`, `name` (preferring any saved project name), `path`, and whether its AppServer is running. Local projects also report `primaryFolder` and `secondaryFolders` when configured, and a remote project also has the name of its machine, so projects with the same name on different machines stay distinguishable.
 - A remote project is reachable only while the person keeps it connected. Connecting to another machine opens a tunnel or bridge and may start its AppServer, which is the person's decision, so a disconnected remote project is not listed and no tool call connects to one. Docker stack deployments and a Desktop launched with `--remote` offer no remote targets.
 - A thread in a remote project gets only its own workspace. Its tools run in this Desktop, so reaching other projects would let the remote machine read this computer's chats and start work on it.
 - `ListThreads` calls `thread/list` with optional `query`, `limit` (default 20, max 100), `cursor`, `includeArchived`, `activeOnly`, and `project` (an id from `ListProjects`, defaulting to the calling thread's workspace), returning a page summary with `nextCursor` and `totalMatched`. Listing a local project whose AppServer is not running starts it as `CreateThread` does. With `linked = true` it instead returns the chats linked to the calling thread across projects, newest first, with project, state, waiting kind when blocked, and whether the caller started each chat, ignoring `project` and keeping only running or waiting chats when `activeOnly = true`. With `activeOnly = true` and `linked` false, it returns only active chats (running a Turn, waiting on approval/input/plan confirmation, or having background work): when `project` is omitted, it aggregates active chats across all currently running projects without starting stopped projects, excludes the calling thread itself, includes each chat's project, active state (`needsUser` or `working`), and link state, and orders chats waiting on the person ahead of newest-active working chats.
@@ -923,12 +923,13 @@ A chat `CreateThread` started stays linked to the calling thread. The person can
 
 ### 5.15 Thread References
 
-A user can point the model at earlier chats of the current workspace from the welcome and thread composers.
+The welcome, thread and conductor composers share one chat picker. A local composer can reference chats in any project reachable by its [thread tools](#514-desktop-runtime-thread-tools), including connected remote projects. A remote composer can reference only chats in its own project. These limits apply to both `@` and sidebar drops.
 
 - References are available while the composer's thread has the Desktop thread tools: always for a not-yet-created thread, otherwise when `dynamicToolRebind` is available or the thread was started or resumed with them on the current connection. Otherwise the `@` menu offers no chats and thread drops are refused.
-- A non-empty `@` query lists a bounded number of chats above file results: sidebar chats whose title matches, then content matches from `thread/search` (`sortKey = "lastActiveAt"`, debounced). Each chat appears once; the current thread and already-mentioned threads are excluded; archived and subagent threads are not offered by title.
-- Choosing a chat or dropping a sidebar chat inserts a thread chip that serializes to `[@Title](thread://<threadId>)`; sent messages render it as a chip that opens the thread.
-- Submission adds one `threadReferences` context ahead of the prompt, listing each mentioned thread once (excluding the target thread) under a header telling the model to call `ReadThread` first. Rendering and history restoration ignore that context; inline links restore the chips.
+- `@` offers active or recent chats from loaded projects and linked chats without starting projects or opening connections. Typing matches chat titles and project names. Results show the owning project and any running or waiting state. The bounded list excludes the current chat, already mentioned chats, archived or hidden chats, subagents and Desktop-owned threads.
+- In a workspace composer, debounced `thread/search` adds content matches from the composer's own project after title and project matches, without duplicates. It never searches other projects' message bodies. Remote composers do not search local files.
+- Choosing a chat or dropping a sidebar chat inserts a chip. The inline link (`[@Title](thread://<threadId>?project=<encodedProjectId>)`) and the `project` argument for `ReadThread` identify the owning project whenever it differs from the composer's project or the foreground project. Selecting a sent chip opens the chat in its owning project.
+- The picker, sidebar drops and submission identify each chat by its project and thread ID. An unqualified reference belongs to the composer's project. Submission lists each referenced chat except the receiving chat once in a `threadReferences` context ahead of the prompt, telling the model to call `ReadThread` first. Rendering and history restoration use the inline links, not that context.
 - If the draft mentions a thread while the tools are unavailable, submission is refused and the draft kept.
 
 ### 5.15.1 Plugin and Browser Mentions

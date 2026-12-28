@@ -29,6 +29,7 @@ const fileReadFile = vi.fn()
 const appServerSendRequest = vi.fn()
 const readConfig = vi.fn()
 let serverConfig: Record<string, unknown> = {}
+const searchFiles = vi.fn().mockResolvedValue({ files: [], indexStatus: 'ready' })
 const saveImageToTemp = vi.fn()
 const readLocalFile = vi.fn()
 const statLocalFile = vi.fn()
@@ -219,6 +220,7 @@ describe('ConversationWelcome composer', () => {
       if (method === 'agent/profiles/list') {
         return { profiles: [{ id: 'research-profile', name: 'Research profile', source: 'workspace', valid: true }] }
       }
+      if (method === 'thread/search') return { data: [] }
       if (method === 'thread/start') {
         return {
           thread: {
@@ -264,6 +266,7 @@ describe('ConversationWelcome composer', () => {
           createAndCheckoutBranch: gitCreateAndCheckoutBranch
         },
         workspace: {
+          searchFiles,
           saveImageToTemp,
           attachments: { readLocalFile, statLocalFile },
           getPathForFile
@@ -553,6 +556,62 @@ describe('ConversationWelcome composer', () => {
       .toBe('Keep this after creation fails')
     expect(appServerSendRequest).not.toHaveBeenCalledWith('thread/delete', expect.anything())
   })
+
+  it('limits remote Welcome @ matches to this project without searching client files', async () => {
+    const projectId = 'remote:device:computer:project'
+    const otherId = 'remote:device:computer:other'
+    const path = 'X:\\fixtures\\workspace'
+    const chat = {
+      id: 'outline', displayName: 'Review outline', status: 'active' as const, originChannel: 'dotcraft-desktop',
+      createdAt: '2026-12-01T00:00:00Z', lastActiveAt: '2026-12-01T00:00:00Z'
+    }
+    const connected = { running: true, loaded: true, threadListLoaded: true, threadCount: 1, pinned: false }
+    activateTestWorkspace({ projectKey: projectId, connectionKey: projectId, connectionId: 'device-1' })
+    useConversationStore.setState({ remoteWorkspaceActive: true })
+    useWorkspaceProjectsStore.setState({
+      foregroundProjectId: projectId,
+      foregroundWorkspacePath: path,
+      projects: [
+        {
+          ...connected, kind: 'remote', state: 'foreground', path, name: 'Project', threads: [chat],
+          projectId, connectionKey: projectId, connectionId: 'device-1',
+          remote: { source: 'device', hostId: 'computer', remoteProjectId: 'project' }
+        },
+        {
+          ...connected, kind: 'local', state: 'secondary', path: '/local', name: 'Local',
+          projectId: '/local', connectionKey: '/local', connectionId: 'local-1',
+          threads: [{ ...chat, id: 'notes', displayName: 'Review notes' }]
+        },
+        {
+          ...connected, kind: 'remote', state: 'secondary', path: '/other', name: 'Other',
+          projectId: otherId, connectionKey: otherId, connectionId: 'device-2',
+          remote: { source: 'device', hostId: 'computer', remoteProjectId: 'other' },
+          threads: [{ ...chat, id: 'draft', displayName: 'Review draft' }]
+        }
+      ]
+    })
+    useThreadStore.getState().setThreadList([chat], projectId)
+    renderWelcome({ remoteWorkspace: true, projectKey: projectId })
+
+    const textbox = await screen.findByRole('textbox')
+    act(() => textbox.focus())
+    textbox.textContent = '@Review'
+    window.getSelection()!.collapse(textbox.firstChild, textbox.textContent.length)
+    fireEvent.input(textbox)
+    await waitFor(() => expect(appServerSendRequest).toHaveBeenCalledWith(
+      'thread/search', expect.objectContaining({ searchTerm: 'Review' })
+    ))
+
+    const option = screen.getByRole('option', { name: /Review outline/u })
+    expect(screen.queryByRole('option', { name: /Review notes|Review draft/u })).toBeNull()
+    expect(searchFiles).not.toHaveBeenCalled()
+    fireEvent.click(option)
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    await waitFor(() => expect(getRendererTestState().pendingWelcomeTurn?.inputParts).toContainEqual({
+      type: 'text', text: '[@Review outline](thread://outline)'
+    }))
+  })
+
   it('resolves the remote thread before upload and keeps canonical attachment paths for the pending first turn', async () => {
     useConversationStore.setState({ remoteWorkspaceActive: true })
     const request = appServerSendRequest.getMockImplementation()!

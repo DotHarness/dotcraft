@@ -1,5 +1,6 @@
 import type { DragEvent, HTMLAttributes } from 'react'
 import { create } from 'zustand'
+import { THREAD_DRAG_MIME } from '../../../utils/threadReferences'
 import { sidebarSectionItemKey, type SidebarSectionItem } from '../../../../shared/sidebarSections'
 
 const SECTION_ITEM_MIME = 'application/x-dotcraft-sidebar-section-item'
@@ -35,9 +36,10 @@ export function useSidebarSectionDrag(
       draggable: item != null || undefined,
       onDragStart(event: DragEvent<HTMLElement>) {
         if (!item) return
-        event.dataTransfer.setData(SECTION_ITEM_MIME, sidebarSectionItemKey(item))
-        const effect = event.dataTransfer.effectAllowed
-        event.dataTransfer.effectAllowed = effect === 'link' || effect === 'linkMove' ? 'linkMove' : 'move'
+        const key = sidebarSectionItemKey(item)
+        event.dataTransfer.setData(SECTION_ITEM_MIME, key)
+        if (item.kind === 'thread') event.dataTransfer.setData(THREAD_DRAG_MIME, key)
+        event.dataTransfer.effectAllowed = item.kind === 'thread' ? 'linkMove' : 'move'
         useSidebarSectionDragStore.setState({ source: { item, beforeMove }, target: null })
       },
       onDragEnd: clearSidebarSectionDrag

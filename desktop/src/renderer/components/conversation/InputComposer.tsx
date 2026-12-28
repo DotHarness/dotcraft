@@ -58,12 +58,7 @@ import { registerComposerSend } from './composerSend'
 import { AttachmentStrip } from './AttachmentStrip'
 import { ComposerContextAttachments } from './ComposerContextAttachments'
 import { FileSearchPopover } from './FileSearchPopover'
-import { useComposerThreadReferences } from './useComposerThreadReferences'
-import { useComposerProjectMentions } from './useComposerProjectMentions'
-import { useComposerBrowserMentions } from './useComposerBrowserMentions'
-import { useComposerPluginMentions } from './useComposerPluginMentions'
-import { mentionedProjectIds } from '../../utils/projectReferences'
-import { mentionedThreadIds } from '../../utils/threadReferences'
+import { useComposerMentions } from './useComposerMentions'
 import { CommandSearchPopover, type SlashSystemActionInfo } from './CommandSearchPopover'
 import { useComposerCommandPicker } from './useComposerCommandPicker'
 import { useSlashSkills } from './useSlashSkills'
@@ -266,8 +261,6 @@ function InputComposerCore({
   })
   const [images, setImages] = useState<ImageAttachment[]>(() => [...(initialDraft?.images ?? [])])
   const [files, setFiles] = useState<ComposerFileAttachment[]>(() => [...(initialDraft?.files ?? [])])
-  const [atQuery, setAtQuery] = useState<string | null>(null)
-  const [mentionDismissed, setMentionDismissed] = useState(false)
   const [goalComposeMode, setGoalComposeMode] = useState(false)
   const [profilePickerOpen, setProfilePickerOpen] = useState(false)
   const [persistentPickerOpen, setPersistentPickerOpen] = useState(false)
@@ -285,10 +278,8 @@ function InputComposerCore({
   const voiceLive = useMemo(() => richInputVoiceLive(richRef), [])
   const [hydratedThreadId, setHydratedThreadId] = useState<string | null>(null)
   const [appliedPrefillRequestId, setAppliedPrefillRequestId] = useState<number | null>(null)
-  const threadReferences = useComposerThreadReferences(threadId, richRef, { crossProject: conductor })
-  const projectMentions = useComposerProjectMentions(conductor && Boolean(threadReferences.mentions), richRef)
-  const browserMentions = useComposerBrowserMentions(richRef)
-  const pluginMentions = useComposerPluginMentions(richRef)
+  const { threadReferences, onAtQuery, popover } = useComposerMentions(targetThreadId, richRef, remoteWorkspace, conductor)
+  const showMentionPopover = popover.visible
   const sendInFlightRef = useRef(false)
   const pendingModeChangeRef = useRef<Promise<unknown> | null>(null)
   const applyingHistoryRef = useRef(false)
@@ -387,7 +378,6 @@ function InputComposerCore({
     || canUseThreadGoals
     || canUseSystemActions
     || desktopCommands.length > 0
-  const showMentionPopover = atQuery !== null && !mentionDismissed && !remoteWorkspace
   const {
     slashQuery, commandQuery, skillQuery, hasOtherText,
     handleSlashQuery, handleCommandQuery, handleSkillQuery, dismissCommand, toggleCommands
@@ -744,16 +734,6 @@ function InputComposerCore({
     showCommandPopover
   ])
 
-  const handleAtQuery = useCallback((q: string | null): void => {
-    if (remoteWorkspace) {
-      setAtQuery(null)
-      setMentionDismissed(true)
-      return
-    }
-    setAtQuery(q)
-    if (q !== null) setMentionDismissed(false)
-  }, [remoteWorkspace])
-
   useEffect(() => {
     if (composerPrefill) {
       setHydratedThreadId(null)
@@ -949,7 +929,7 @@ function InputComposerCore({
     if (threadDrag && !threadReferences.mentions) return
     setDragOverThread(threadDrag)
     setDragOver(true)
-  }, [remoteWorkspace, threadReferences])
+  }, [threadReferences])
 
   const onDragLeave = useCallback((e: React.DragEvent): void => {
     e.preventDefault()
@@ -963,7 +943,7 @@ function InputComposerCore({
       e.stopPropagation()
       setDragOver(false)
       if (threadReferences.isThreadDrag(e)) {
-        if (!remoteWorkspace) threadReferences.drop(e)
+        threadReferences.drop(e)
         return
       }
       const droppedLink = droppedWebLink(e.dataTransfer)
@@ -973,7 +953,7 @@ function InputComposerCore({
       }
       attachDroppedFiles(e.dataTransfer)
     },
-    [attachDroppedFiles, remoteWorkspace, threadReferences]
+    [attachDroppedFiles, threadReferences]
   )
 
   const sendMessage = useCallback(async (draftOverride?: ThreadComposerDraftInput, options?: ComposerSubmitOptions) => {
@@ -1003,7 +983,7 @@ function InputComposerCore({
       )
       return
     }
-    if ((mentionedThreadIds(segments).length > 0 || mentionedProjectIds(segments).length > 0) && !threadReferences.mentions) {
+    if (!threadReferences.mentions && segments.some((segment) => segment.type === 'thread' || segment.type === 'project')) {
       addToast(t('composer.threadReferences.unavailable'), 'error')
       return
     }
@@ -1298,13 +1278,6 @@ function InputComposerCore({
   }, [isBusyForInput, sendMessage, voiceRecording])
   useEffect(() => registerComposerSend(threadId, () => { void sendMessage() }), [threadId, sendMessage])
 
-  const onSelectFile = useCallback(
-    (relativePath: string): void => {
-      richRef.current?.insertFileTag(relativePath)
-    },
-    []
-  )
-
   const onSelectDesktopCommand = useCallback((contributionKey: string): void => {
     richRef.current?.removeCommandQuery()
     void executeDesktopPluginCommand(contributionKey, desktopCommandContext)
@@ -1585,21 +1558,7 @@ function InputComposerCore({
                 onSelectSkill={onSelectSkill}
                 onDismiss={() => handleSkillQuery(null)}
               />
-              <FileSearchPopover
-                query={atQuery ?? ''}
-                visible={showMentionPopover}
-                workspacePath={effectiveFileWorkspacePath}
-                onSelect={onSelectFile}
-                onComplete={(query) => { richRef.current?.completeAtQuery(query) }}
-                onDismiss={() => {
-                  setMentionDismissed(true)
-                }}
-                disableFileMentions={conductor}
-                projectMentions={projectMentions}
-                threadMentions={threadReferences.mentions}
-                browserMentions={browserMentions}
-                pluginMentions={pluginMentions}
-              />
+              <FileSearchPopover workspacePath={effectiveFileWorkspacePath} {...popover} />
               <div className={floatingInline ? 'dc-floating-chat-inline-row' : undefined}>
                 {floatingInline && (
                   <ComposerCommandTrigger
@@ -1649,7 +1608,7 @@ function InputComposerCore({
                     promptSuggestion.dismiss()
                     submitOrStopVoice(options)
                   }}
-                  onAtQuery={remoteWorkspace ? undefined : handleAtQuery}
+                  onAtQuery={onAtQuery}
                   onSlashQuery={handleSlashQuery}
                   onCommandQuery={handleCommandQuery}
                   onSkillQuery={handleSkillQuery}

@@ -1,13 +1,12 @@
-import { isHiddenThread } from '../../shared/hiddenThreads'
 import type { LinkedChatSummary } from '../../shared/linkedChats'
 import { isOwnedThreadId } from '../../shared/ownedThreads'
-import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
-import type { WorkspaceProjectKind, WorkspaceProjectSummary } from '../../shared/workspaceProjects'
-import { isRemoteProject, projectIdentity } from '../components/sidebar/projectThreads'
+import { isRemoteProjectKey, normalizeWorkspaceProjectKey, sameWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
+import { supportsRemoteThreadTools, type WorkspaceProjectKind, type WorkspaceProjectSummary } from '../../shared/workspaceProjects'
+import { isRemoteProject, projectIdentity, visibleProjectThreads } from '../components/sidebar/projectThreads'
+import { getThreadConnection } from '../stores/threadConnectionStore'
 import type { ThreadSummary } from '../types/thread'
 import { fuzzyScore } from './fuzzyMatch'
-import { isSubAgentThread } from './subAgentThreads'
-import { threadMentionTitle } from './threadReferences'
+import { threadMentionKey, threadMentionTitle } from './threadReferences'
 import { isThreadRuntimeActive } from './threadRuntime'
 
 const EMPTY_QUERY_PROJECT_LIMIT = 5
@@ -25,7 +24,8 @@ export interface ProjectMentionItem {
   lastOpenedMs: number
 }
 
-export interface CrossProjectThreadMentionItem {
+export interface ThreadMentionItem {
+  key: string
   thread: ThreadSummary
   projectId: string
   projectName: string
@@ -35,7 +35,8 @@ export interface CrossProjectThreadMentionItem {
 
 function isReachableProject(project: WorkspaceProjectSummary): boolean {
   if (!isRemoteProject(project)) return true
-  return project.running || project.state === 'foreground' || project.state === 'secondary'
+  return supportsRemoteThreadTools(project.remote?.source) &&
+    (project.state === 'foreground' || project.state === 'secondary')
 }
 
 function projectDisplayName(project: WorkspaceProjectSummary, chatLabel: string): string {
@@ -89,7 +90,8 @@ export function collectReachableProjects(
   })
 }
 
-function spaceFirst<T extends { projectId: string }>(items: readonly T[], spaceProjectIds: readonly string[]): T[] {
+function spaceFirst<T extends { projectId: string }>(items: T[], spaceProjectIds: readonly string[]): T[] {
+  if (spaceProjectIds.length === 0) return items
   const inSpace = new Set(spaceProjectIds.map(normalizeWorkspaceProjectKey))
   const belongs = (item: T): boolean => inSpace.has(normalizeWorkspaceProjectKey(item.projectId))
   return [...items.filter(belongs), ...items.filter((item) => !belongs(item))]
@@ -121,27 +123,22 @@ export function searchProjectMentions(
   return spaceFirst(matches, spaceProjectIds).slice(0, QUERY_PROJECT_LIMIT)
 }
 
-function isThreadSummaryLike(value: unknown): value is ThreadSummary {
-  return typeof value === 'object' && value !== null && typeof (value as { id?: unknown }).id === 'string'
-}
-
 function deriveThreadStatus(
   thread: ThreadSummary,
-  linked: LinkedChatSummary | undefined,
-  runningIds: ReadonlySet<string>,
-  waitingIds: ReadonlySet<string>
+  linked?: LinkedChatSummary,
+  liveStatus?: ThreadMentionItem['status']
 ): 'running' | 'waiting' | undefined {
   if (
     linked?.waitingFor ||
     linked?.status === 'waitingForInput' ||
-    waitingIds.has(thread.id) ||
+    liveStatus === 'waiting' ||
     thread.runtime?.waitingOnApproval ||
     thread.runtime?.waitingOnInput ||
     thread.runtime?.waitingOnPlanConfirmation
   ) {
     return 'waiting'
   }
-  if (linked?.status === 'running' || runningIds.has(thread.id) || isThreadRuntimeActive(thread.runtime)) {
+  if (linked?.status === 'running' || liveStatus === 'running' || isThreadRuntimeActive(thread.runtime)) {
     return 'running'
   }
   return undefined
@@ -153,57 +150,93 @@ function statusPriority(status: 'running' | 'waiting' | undefined): number {
   return 0
 }
 
-export interface CollectCrossProjectThreadsOptions {
+interface ThreadMentionDirectory {
   projects: readonly WorkspaceProjectSummary[]
   chat: WorkspaceProjectSummary | null
+  sourceProjectId: string
+  threadListProjectKey: string | null
+  threadList: ThreadSummary[]
+}
+
+interface ThreadMentionProject {
+  projectId: string
+  name: string | null
+  threads: unknown[]
+}
+
+export function threadMentionProjects({
+  projects, chat, sourceProjectId, threadListProjectKey, threadList
+}: ThreadMentionDirectory): ThreadMentionProject[] {
+  const sources = chat ? [...projects, chat] : projects
+  const remote = isRemoteProjectKey(sourceProjectId)
+  const entries = sources
+    .filter((project) => remote
+      ? sameWorkspaceProjectKey(projectIdentity(project), sourceProjectId)
+      : isReachableProject(project))
+    .map((project) => {
+      const projectId = projectIdentity(project)
+      return {
+        projectId,
+        name: project.kind === 'chat' ? null : project.name,
+        threads: sameWorkspaceProjectKey(threadListProjectKey, projectId) ? threadList : project.threads
+      }
+    })
+  if (sameWorkspaceProjectKey(threadListProjectKey, sourceProjectId) &&
+      !entries.some((entry) => sameWorkspaceProjectKey(entry.projectId, sourceProjectId))) {
+    entries.push({ projectId: sourceProjectId, name: '', threads: threadList })
+  }
+  return entries
+}
+
+interface CollectThreadMentionsOptions {
+  projects: readonly ThreadMentionProject[]
   chatLabel: string
   linkedChats?: readonly LinkedChatSummary[]
+  threadListProjectKey?: string | null
   runningTurnThreadIds?: ReadonlySet<string>
   waitingThreadIds?: ReadonlySet<string>
 }
 
-export function collectCrossProjectThreads({
+export function collectThreadMentions({
   projects,
-  chat,
   chatLabel,
   linkedChats = [],
-  runningTurnThreadIds = new Set<string>(),
-  waitingThreadIds = new Set<string>()
-}: CollectCrossProjectThreadsOptions): CrossProjectThreadMentionItem[] {
-  const linkedByThread = new Map<string, LinkedChatSummary>()
-  for (const linked of linkedChats) {
-    linkedByThread.set(linked.threadId, linked)
+  threadListProjectKey,
+  runningTurnThreadIds,
+  waitingThreadIds
+}: CollectThreadMentionsOptions): ThreadMentionItem[] {
+  function liveStatus(projectId: string, threadId: string): ThreadMentionItem['status'] {
+    const waiting = waitingThreadIds?.has(threadId)
+    if (!waiting && !runningTurnThreadIds?.has(threadId)) return
+    const owner = getThreadConnection(threadId)?.connectionKey ?? threadListProjectKey
+    if (sameWorkspaceProjectKey(owner, projectId)) return waiting ? 'waiting' : 'running'
   }
 
-  const byKey = new Map<string, CrossProjectThreadMentionItem>()
-  const chatProjectKey = chat ? normalizeWorkspaceProjectKey(projectIdentity(chat)) : null
-  const sources = chat ? [...projects, chat] : [...projects]
-
-  for (const project of sources) {
-    if (!isReachableProject(project)) continue
-    const projectId = projectIdentity(project)
-    const projectName = projectDisplayName(project, chatLabel)
-    for (const raw of project.threads) {
-      if (!isThreadSummaryLike(raw)) continue
-      if (raw.status === 'archived' || isHiddenThread(raw) || isSubAgentThread(raw) || isOwnedThreadId(raw.id)) {
-        continue
-      }
-      const key = `${normalizeWorkspaceProjectKey(projectId)}:${raw.id}`
-      if (byKey.has(key)) continue
-      const linked = linkedByThread.get(raw.id)
+  const linkedByThread = new Map(linkedChats.map((linked) => [threadMentionKey(linked.projectId, linked.threadId), linked]))
+  const byKey = new Map<string, ThreadMentionItem>()
+  const names = new Map<string, string>()
+  for (const { projectId, name, threads } of projects) {
+    const projectKey = normalizeWorkspaceProjectKey(projectId)
+    const projectName = name ?? chatLabel
+    names.set(projectKey, projectName)
+    for (const thread of visibleProjectThreads(threads)) {
+      const key = threadMentionKey(projectId, thread.id)
       byKey.set(key, {
-        thread: raw,
+        key,
+        thread,
         projectId,
         projectName,
-        status: deriveThreadStatus(raw, linked, runningTurnThreadIds, waitingThreadIds),
-        lastActiveMs: Math.max(parseTimestamp(raw.lastActiveAt), parseTimestamp(raw.createdAt))
+        status: deriveThreadStatus(thread, linkedByThread.get(key), liveStatus(projectId, thread.id)),
+        lastActiveMs: Math.max(parseTimestamp(thread.lastActiveAt), parseTimestamp(thread.createdAt))
       })
     }
   }
 
   for (const linked of linkedChats) {
     if (isOwnedThreadId(linked.threadId)) continue
-    const key = `${normalizeWorkspaceProjectKey(linked.projectId)}:${linked.threadId}`
+    const projectKey = normalizeWorkspaceProjectKey(linked.projectId)
+    if (isRemoteProjectKey(projectKey) && !names.has(projectKey)) continue
+    const key = threadMentionKey(linked.projectId, linked.threadId)
     if (byKey.has(key)) continue
     const synthetic: ThreadSummary = {
       id: linked.threadId,
@@ -214,12 +247,11 @@ export function collectCrossProjectThreads({
       lastActiveAt: linked.createdAt
     }
     byKey.set(key, {
+      key,
       thread: synthetic,
       projectId: linked.projectId,
-      projectName: chatProjectKey && normalizeWorkspaceProjectKey(linked.projectId) === chatProjectKey
-        ? chatLabel
-        : linked.projectName,
-      status: deriveThreadStatus(synthetic, linked, runningTurnThreadIds, waitingThreadIds),
+      projectName: names.get(projectKey) ?? linked.projectName,
+      status: deriveThreadStatus(synthetic, linked, liveStatus(linked.projectId, linked.threadId)),
       lastActiveMs: parseTimestamp(linked.createdAt)
     })
   }
@@ -231,27 +263,20 @@ export function collectCrossProjectThreads({
   })
 }
 
-export function searchCrossProjectThreads(
-  items: readonly CrossProjectThreadMentionItem[],
+export function searchThreadMentions(
+  items: readonly ThreadMentionItem[],
   query: string,
-  excludedThreadIds: readonly string[],
-  spaceProjectIds: readonly string[] = []
-): CrossProjectThreadMentionItem[] {
-  const skipped = new Set(excludedThreadIds)
-  const available = items.filter((item) => !skipped.has(item.thread.id))
+  excludedThreadKeys: readonly string[],
+  spaceProjectIds: readonly string[] = [],
+  content?: { threads: ThreadSummary[]; projectId: string; projectName: string }
+): ThreadMentionItem[] {
+  const skipped = new Set(excludedThreadKeys)
+  const available = items.filter((item) => !skipped.has(item.key))
   const trimmed = query.trim()
   if (!trimmed) return spaceFirst(available, spaceProjectIds).slice(0, EMPTY_QUERY_CHAT_LIMIT)
 
   const matches = available
-    .map((item) => {
-      const title = threadMentionTitle(item.thread)
-      const score = Math.max(
-        fuzzyScore(title, trimmed) * 2,
-        fuzzyScore(item.projectName, trimmed),
-        fuzzyScore(`${title} ${item.projectName}`, trimmed)
-      )
-      return { item, score }
-    })
+    .map((item) => ({ item, score: threadMatchScore(item, trimmed) }))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => {
       if (right.score !== left.score) return right.score - left.score
@@ -260,5 +285,34 @@ export function searchCrossProjectThreads(
       return right.item.lastActiveMs - left.item.lastActiveMs
     })
     .map((entry) => entry.item)
-  return spaceFirst(matches, spaceProjectIds).slice(0, QUERY_CHAT_LIMIT)
+  const results = spaceFirst(matches, spaceProjectIds).slice(0, QUERY_CHAT_LIMIT)
+  if (content && results.length < QUERY_CHAT_LIMIT) {
+    for (const item of results) skipped.add(item.key)
+    for (const thread of visibleProjectThreads(content.threads)) {
+      const key = threadMentionKey(content.projectId, thread.id)
+      if (skipped.has(key)) continue
+      skipped.add(key)
+      results.push({
+        key,
+        thread,
+        projectId: content.projectId,
+        projectName: content.projectName,
+        status: available.find((item) => item.key === key)?.status ?? deriveThreadStatus(thread),
+        lastActiveMs: parseTimestamp(thread.lastActiveAt)
+      })
+      if (results.length === QUERY_CHAT_LIMIT) break
+    }
+  }
+  return results
+}
+
+export function threadMatchScore(item: ThreadMentionItem, query: string): number {
+  const title = threadMentionTitle(item.thread)
+  const combined = `${title} ${item.projectName}`
+  return Math.max(
+    fuzzyScore(title, query) * 2,
+    fuzzyScore(item.projectName, query),
+    fuzzyScore(combined, query),
+    combined.toLowerCase().includes(query.toLowerCase()) ? 1 : 0
+  )
 }

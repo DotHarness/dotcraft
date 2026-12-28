@@ -71,9 +71,7 @@ import { CREATOR_SYSTEM_ACTION_ID, isCreatorSlashCommand, useComposerCreatorCont
 import { setThreadCreator } from '../../stores/creatorModeStore'
 import { GoalComposePill } from './GoalComposePill'
 import { FileSearchPopover } from './FileSearchPopover'
-import { useComposerThreadReferences } from './useComposerThreadReferences'
-import { useComposerBrowserMentions } from './useComposerBrowserMentions'
-import { useComposerPluginMentions } from './useComposerPluginMentions'
+import { useComposerMentions } from './useComposerMentions'
 import { AttachmentStrip } from './AttachmentStrip'
 import { ComposerContextAttachments } from './ComposerContextAttachments'
 import { ComposerCommandTrigger } from './ComposerCommandTrigger'
@@ -194,8 +192,6 @@ function ConversationWelcomeCore({
   const [dragOverThread, setDragOverThread] = useState(false)
   const [editorFocused, setEditorFocused] = useState(false)
   const [mascotBounce, setMascotBounce] = useState(0)
-  const [atQuery, setAtQuery] = useState<string | null>(null)
-  const [mentionDismissed, setMentionDismissed] = useState(false)
   const [goalComposeMode, setGoalComposeMode] = useState(false)
   const {
     sourceWorkspacePath,
@@ -226,9 +222,8 @@ function ConversationWelcomeCore({
   const { providerId, modelName, reasoningConfig, speedValue, modelLoading, modelCatalog, hydrateDraft } = modelControls
   const richRef = useRef<RichInputAreaHandle>(null)
   const voiceLive = useMemo(() => richInputVoiceLive(richRef), [])
-  const threadReferences = useComposerThreadReferences(null, richRef)
-  const browserMentions = useComposerBrowserMentions(richRef)
-  const pluginMentions = useComposerPluginMentions(richRef)
+  const { threadReferences, onAtQuery, popover } = useComposerMentions(null, richRef, remoteWorkspace)
+  const showMentionPopover = popover.visible
   const voiceRecording = useVoiceStore((state) => state.recording?.threadId === voiceThreadId)
   const voiceIntent = useVoiceStore((state) => voiceProcessingIntent(state.snapshot, state.finalizing, voiceThreadId))
   const voiceProcessing = voiceIntent != null
@@ -257,7 +252,6 @@ function ConversationWelcomeCore({
     (capabilities?.workspaceConfigManagement !== true || workspaceConfig != null)
   const openingWorkspace = useDelayedFlag(connectionStatus === 'connecting' || !workspaceReady, WORKSPACE_OPENING_PLACEHOLDER_DELAY_MS)
   const busy = !isConnected
-  const showMentionPopover = atQuery !== null && !mentionDismissed && !remoteWorkspace
   const canUseCommandPicker = capabilities?.commandManagement === true
   const canUseSkillPicker = capabilities?.skillsManagement === true
   const canUseThreadGoals = capabilities?.threadGoals === true
@@ -355,20 +349,6 @@ function ConversationWelcomeCore({
     },
     [canUseAgentProfiles, canUseCommandPicker, canUseThreadGoals, creatorControls.action, initAvailable, persistentSettingEnabled, selectedProfileId, t]
   )
-
-  const handleAtQuery = useCallback((q: string | null): void => {
-    if (remoteWorkspace) {
-      setAtQuery(null)
-      setMentionDismissed(true)
-      return
-    }
-    setAtQuery(q)
-    if (q !== null) setMentionDismissed(false)
-  }, [remoteWorkspace])
-
-  const onSelectFile = useCallback((relativePath: string): void => {
-    richRef.current?.insertFileTag(relativePath)
-  }, [])
 
   const toggleWelcomeMode = useCallback((): void => {
     setWelcomeMode((m) => (m === 'agent' ? 'plan' : 'agent'))
@@ -976,7 +956,7 @@ function ConversationWelcomeCore({
     e.stopPropagation()
     setDragOverThread(threadReferences.isThreadDrag(e))
     setDragOver(true)
-  }, [remoteWorkspace, threadReferences])
+  }, [threadReferences])
 
   const onDragLeave = useCallback((e: React.DragEvent): void => {
     e.preventDefault()
@@ -998,7 +978,7 @@ function ConversationWelcomeCore({
       e.stopPropagation()
       setDragOver(false)
       if (threadReferences.isThreadDrag(e)) {
-        if (!remoteWorkspace) threadReferences.drop(e)
+        threadReferences.drop(e)
         return
       }
       const droppedLink = droppedWebLink(e.dataTransfer)
@@ -1008,7 +988,7 @@ function ConversationWelcomeCore({
       }
       attachDroppedFiles(e.dataTransfer)
     },
-    [attachDroppedFiles, remoteWorkspace, threadReferences]
+    [attachDroppedFiles, threadReferences]
   )
 
   const canSend = useMemo(() => {
@@ -1147,19 +1127,7 @@ function ConversationWelcomeCore({
                       onSelectSkill={onSelectSkill}
                       onDismiss={() => handleSkillQuery(null)}
                     />
-                    <FileSearchPopover
-                      query={atQuery ?? ''}
-                      visible={showMentionPopover}
-                      workspacePath={workspacePath}
-                      onSelect={onSelectFile}
-                      onComplete={(query) => { richRef.current?.completeAtQuery(query) }}
-                      onDismiss={() => {
-                        setMentionDismissed(true)
-                      }}
-                      threadMentions={threadReferences.mentions}
-                      browserMentions={browserMentions}
-                      pluginMentions={pluginMentions}
-                    />
+                    <FileSearchPopover workspacePath={workspacePath} {...popover} />
                     <LiveTranscriptEditorFrame threadId={voiceThreadId}>
                       <RichInputArea
                         ref={richRef}
@@ -1180,7 +1148,7 @@ function ConversationWelcomeCore({
                         onSubmit={() => {
                           submitOrStopVoice()
                         }}
-                        onAtQuery={remoteWorkspace ? undefined : handleAtQuery}
+                        onAtQuery={onAtQuery}
                         onSlashQuery={handleSlashQuery}
                         onCommandQuery={handleCommandQuery}
                         onSkillQuery={handleSkillQuery}

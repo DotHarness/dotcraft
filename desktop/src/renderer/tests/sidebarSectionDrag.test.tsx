@@ -1,3 +1,4 @@
+import { createRef } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SidebarSectionItem } from '../../shared/sidebarSections'
@@ -6,6 +7,8 @@ import { CustomSidebarSection } from '../components/sidebar/sections/CustomSideb
 import { SidebarSectionDropTarget } from '../components/sidebar/sections/SidebarSectionDropTarget'
 import { clearSidebarSectionDrag, useSidebarSectionDrag } from '../components/sidebar/sections/sidebarSectionDrag'
 import { ThreadList } from '../components/sidebar/ThreadList'
+import { useComposerMentions } from '../components/conversation/useComposerMentions'
+import { RichInputArea, type RichInputAreaHandle } from '../components/conversation/RichInputArea'
 import { ThreadListRow } from '../components/sidebar/ThreadListRow'
 import { useSidebarSectionsStore } from '../stores/sidebarSectionsStore'
 import { useSidebarThreadOrderStore } from '../stores/sidebarThreadOrderStore'
@@ -31,13 +34,7 @@ function transfer(): DataTransfer {
 
 function Source({ item = project, beforeMove }: { item?: SidebarSectionItem; beforeMove?: () => Promise<void> }) {
   const { sourceProps } = useSidebarSectionDrag(item, beforeMove)
-  return <div data-testid="source" {...sourceProps} onDragStart={(event) => {
-    if (item.kind === 'thread') {
-      event.dataTransfer.setData(THREAD_DRAG_MIME, item.threadId)
-      event.dataTransfer.effectAllowed = 'link'
-    }
-    sourceProps.onDragStart?.(event)
-  }}>Source</div>
+  return <div data-testid="source" {...sourceProps}>Source</div>
 }
 
 function Sections() {
@@ -178,10 +175,38 @@ describe('sidebar section dragging', () => {
     </LocaleProvider>)
     const dataTransfer = transfer()
     fireEvent.dragStart(screen.getByTestId('source'), { dataTransfer })
-    expect(dataTransfer.getData(THREAD_DRAG_MIME)).toBe('chat-1')
+    expect(dataTransfer.getData(THREAD_DRAG_MIME)).toBe('thread:c:/chats:chat-1')
     expect(dataTransfer.effectAllowed).toBe('linkMove')
     await drop(target(to), dataTransfer)
     expect(useSidebarSectionsStore.getState().sections[0].items).toEqual([chat])
+  })
+
+  it('drops a secondary chat with its project and rejects the same drag in a different remote workspace', () => {
+    const remote = 'remote:device:computer:project'
+    const project = {
+      ...projectSummary('/repo', ['report']), projectId: remote, kind: 'remote' as const, remote: { source: 'device' as const }
+    }
+    const ref = createRef<RichInputAreaHandle>()
+    function Target() {
+      const { threadReferences } = useComposerMentions(null, ref, false)
+      return <div data-testid="composer" onDrop={threadReferences.drop}><RichInputArea ref={ref} onSubmit={vi.fn()} /></div>
+    }
+    useWorkspaceProjectsStore.setState({ foregroundProjectId: '/local', projects: [project] })
+    render(<LocaleProvider loadSettings={false}>
+      <Source item={{ kind: 'thread', projectKey: remote, threadId: 'report' }} />
+      <Target />
+    </LocaleProvider>)
+    act(() => ref.current?.setContent({ segments: [{ type: 'thread', threadId: 'report', title: 'Local report' }] }))
+    const dataTransfer = transfer()
+    fireEvent.dragStart(screen.getByTestId('source'), { dataTransfer })
+    fireEvent.drop(screen.getByTestId('composer'), { dataTransfer })
+    expect(ref.current?.getSegments()).toContainEqual({ type: 'thread', threadId: 'report', title: 'report', projectId: remote })
+    act(() => {
+      ref.current?.setPlainText('')
+      useWorkspaceProjectsStore.setState({ foregroundProjectId: 'remote:device:computer:other' })
+    })
+    fireEvent.drop(screen.getByTestId('composer'), { dataTransfer })
+    expect(ref.current?.getSegments()).toEqual([])
   })
 
   it('reorders projects and chats within a section and pauses reordering while searching', async () => {

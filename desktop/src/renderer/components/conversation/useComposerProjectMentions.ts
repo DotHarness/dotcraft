@@ -1,5 +1,5 @@
 import { useMemo, type RefObject } from 'react'
-import type { ProjectMentionItem } from '../../utils/conductorMentions'
+import type { ProjectMentionItem } from '../../utils/composerMentions'
 import { mentionedProjectIds } from '../../utils/projectReferences'
 import type { RichInputAreaHandle } from './RichInputArea'
 

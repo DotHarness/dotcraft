@@ -4,22 +4,23 @@ import { useT } from '../../contexts/LocaleContext'
 import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
-import { isOwnedThreadId } from '../../../shared/ownedThreads'
-import type { ThreadSummary } from '../../types/thread'
+import { isRemoteProjectKey, sameWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { fuzzyScore } from '../../utils/fuzzyMatch'
 import {
-  collectCrossProjectThreads,
+  collectThreadMentions,
   collectReachableProjects,
-  searchCrossProjectThreads,
+  searchThreadMentions,
   searchProjectMentions,
-  type CrossProjectThreadMentionItem,
+  threadMatchScore,
+  threadMentionProjects,
+  type ThreadMentionItem,
   type ProjectMentionItem
-} from '../../utils/conductorMentions'
-import { searchThreadMentions, threadMentionTitle } from '../../utils/threadReferences'
+} from '../../utils/composerMentions'
+import { threadMentionTitle } from '../../utils/threadReferences'
 import { useConductorByThread } from '../conductor/conductorThread'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
-import type { ThreadMentionSource } from './useComposerThreadReferences'
+import type { ThreadMentionSource } from './useComposerMentions'
 import type { ProjectMentionSource } from './useComposerProjectMentions'
 import type { BrowserMentionSource } from './useComposerBrowserMentions'
 import type { PluginMentionSource } from './useComposerPluginMentions'
@@ -59,7 +60,7 @@ type IndexStatus = 'empty' | 'building' | 'ready'
 type MentionEntry =
   | { kind: 'project'; project: ProjectMentionItem }
   | { kind: 'file'; file: FileMatch }
-  | { kind: 'thread'; thread: ThreadSummary; projectId?: string; projectName?: string; status?: 'running' | 'waiting' }
+  | ({ kind: 'thread' } & ThreadMentionItem)
   | { kind: 'browser'; family: BrowserFamily }
   | { kind: 'plugin'; plugin: PluginEntry }
 
@@ -91,18 +92,19 @@ export function FileSearchPopover({
   pluginMentions
 }: FileSearchPopoverProps): JSX.Element | null {
   const t = useT()
-  const crossProject = threadMentions?.crossProject === true
-  const grouped = disableFileMentions || Boolean(projectMentions) || crossProject
+  const sourceProjectId = visible ? threadMentions?.sourceProjectId : undefined
   const threadList = useThreadStore((s) => s.threadList)
+  const threadListProjectKey = useThreadStore((s) => s.threadListProjectKey)
   const runningTurnThreadIds = useThreadStore((s) => s.runningTurnThreadIds)
   const pendingApprovalThreadIds = useThreadStore((s) => s.pendingApprovalThreadIds)
   const pendingUserInputThreadIds = useThreadStore((s) => s.pendingUserInputThreadIds)
   const pendingPlanConfirmationThreadIds = useThreadStore((s) => s.pendingPlanConfirmationThreadIds)
   const workspaceProjects = useWorkspaceProjectsStore((s) => s.projects)
   const workspaceChat = useWorkspaceProjectsStore((s) => s.chat)
-  const linkedChats = useLinkedChats(visible && crossProject ? threadMentions?.parentThreadId : null)
-  const spaceProjectIds = useConductorByThread(crossProject ? threadMentions?.parentThreadId : null)?.scope?.projectIds
-  const excludedThreadKey = visible ? threadMentions?.excludedThreadIds().join('\0') : undefined
+  const parentThreadId = visible ? threadMentions?.parentThreadId ?? null : null
+  const linkedChats = useLinkedChats(isRemoteProjectKey(sourceProjectId) ? null : parentThreadId)
+  const spaceProjectIds = useConductorByThread(projectMentions ? parentThreadId : null)?.scope?.projectIds
+  const excludedThreadKey = visible ? threadMentions?.excludedThreadKeys().join('\0') : undefined
   const excludedProjectKey = visible ? projectMentions?.excludedProjectIds().join('\0') : undefined
   const [loading, setLoading] = useState(false)
   const [files, setFiles] = useState<FileMatch[]>([])
@@ -115,7 +117,7 @@ export function FileSearchPopover({
   const lastQueryRef = useRef('')
   const containerRef = useRef<HTMLDivElement>(null)
   const keyboardNavRef = useRef(false)
-  const contentSearch = useThreadContentSearch(query, !crossProject && excludedThreadKey !== undefined)
+  const contentSearch = useThreadContentSearch(query, projectMentions ? undefined : sourceProjectId, parentThreadId)
   const chatWorkspaceLabel = t('fileSearch.projectChatWorkspace')
 
   const waitingThreadIds = useMemo(() => {
@@ -134,34 +136,25 @@ export function FileSearchPopover({
       .map((project): MentionEntry => ({ kind: 'project', project }))
   }, [chatWorkspaceLabel, excludedProjectKey, projectMentions, query, spaceProjectIds, workspaceChat, workspaceProjects])
 
-  const crossProjectThreadEntries = useMemo<MentionEntry[]>(() => {
-    if (!crossProject || excludedThreadKey === undefined) return []
-    const all = collectCrossProjectThreads({
-      projects: workspaceProjects,
-      chat: workspaceChat,
-      chatLabel: chatWorkspaceLabel,
-      linkedChats,
-      runningTurnThreadIds,
-      waitingThreadIds
-    })
-    const excluded = excludedThreadKey ? excludedThreadKey.split('\0') : []
-    return searchCrossProjectThreads(all, query, excluded, spaceProjectIds).map(
-      (item: CrossProjectThreadMentionItem): MentionEntry => ({
-        kind: 'thread',
-        thread: item.thread,
-        projectId: item.projectId,
-        projectName: item.projectName,
-        status: item.status
-      })
-    )
-  }, [chatWorkspaceLabel, crossProject, excludedThreadKey, linkedChats, query, runningTurnThreadIds, spaceProjectIds, waitingThreadIds, workspaceChat, workspaceProjects])
+  const projects = useMemo(() => sourceProjectId === undefined ? [] : threadMentionProjects({
+    projects: workspaceProjects, chat: workspaceChat, sourceProjectId, threadListProjectKey, threadList
+  }), [sourceProjectId, threadList, threadListProjectKey, workspaceChat, workspaceProjects])
 
-  const localThreads = useMemo(
-    () => crossProject || excludedThreadKey === undefined
-      ? []
-      : searchThreadMentions(threadList.filter((thread) => !isOwnedThreadId(thread.id)), query, excludedThreadKey.split('\0'), contentSearch.threads),
-    [contentSearch.threads, crossProject, excludedThreadKey, query, threadList]
-  )
+  const chats = useMemo(() => collectThreadMentions({
+    projects, chatLabel: chatWorkspaceLabel, linkedChats, threadListProjectKey, runningTurnThreadIds, waitingThreadIds
+  }), [chatWorkspaceLabel, linkedChats, projects, runningTurnThreadIds, threadListProjectKey, waitingThreadIds])
+
+  const chatEntries = useMemo(() => {
+    if (sourceProjectId === undefined) return []
+    const excluded = excludedThreadKey ? excludedThreadKey.split('\0') : []
+    const source = projects.find((project) => sameWorkspaceProjectKey(project.projectId, sourceProjectId))
+    const matches = searchThreadMentions(chats, query, excluded, spaceProjectIds, {
+      threads: contentSearch.threads,
+      projectId: sourceProjectId,
+      projectName: source ? source.name ?? chatWorkspaceLabel : ''
+    })
+    return matches.map((item) => ({ kind: 'thread' as const, ...item }))
+  }, [chatWorkspaceLabel, chats, contentSearch.threads, excludedThreadKey, projects, query, sourceProjectId, spaceProjectIds])
 
   const browserEntries = useMemo<MentionEntry[]>(() => {
     const q = query.trim().toLowerCase()
@@ -175,22 +168,16 @@ export function FileSearchPopover({
     [pluginMentions?.plugins, query]
   )
 
-  const showSections = grouped || pluginEntries.length > 0 || browserEntries.length > 0
+  const showSections = disableFileMentions || pluginEntries.length > 0 || browserEntries.length > 0
 
   const entries = useMemo<MentionEntry[]>(() => {
-    if (grouped) {
-      const chatEntries = crossProject
-        ? crossProjectThreadEntries
-        : localThreads.map((thread): MentionEntry => ({ kind: 'thread', thread }))
-      return [...projectEntries, ...chatEntries, ...pluginEntries, ...browserEntries]
-    }
+    if (disableFileMentions) return [...projectEntries, ...chatEntries, ...pluginEntries, ...browserEntries]
     if (showSections) {
-      const chatEntries = localThreads.map((thread): MentionEntry => ({ kind: 'thread', thread }))
       const fileEntries = files.map((file): MentionEntry => ({ kind: 'file', file }))
       return [...pluginEntries, ...browserEntries, ...chatEntries, ...fileEntries]
     }
-    return mergeMentionEntries(files, localThreads, query)
-  }, [browserEntries, crossProject, crossProjectThreadEntries, files, grouped, localThreads, pluginEntries, projectEntries, query, showSections])
+    return mergeMentionEntries(files, chatEntries, query)
+  }, [browserEntries, chatEntries, disableFileMentions, files, pluginEntries, projectEntries, query, showSections])
 
   const loadBrowsers = browserMentions?.load
   const loadPlugins = pluginMentions?.load
@@ -331,7 +318,7 @@ export function FileSearchPopover({
       role="listbox"
       maxHeight={260}
     >
-      {!disableFileMentions && entryCount === 0 && (loading || (contentSearch.pending && indexStatus !== 'building')) && (
+      {entryCount === 0 && (loading || (contentSearch.pending && indexStatus !== 'building')) && (
         <div style={mentionEmptyStyle}>{t('fileSearch.loading')}</div>
       )}
       {!disableFileMentions && !loading && entryCount === 0 && indexStatus === 'building' && (
@@ -343,14 +330,14 @@ export function FileSearchPopover({
       )}
       {!loading && !contentSearch.pending && entryCount === 0 && indexStatus !== 'building' && query.trim() !== '' && (
         <div style={mentionEmptyStyle}>
-          {t(disableFileMentions ? 'fileSearch.noMatchMentions' : 'fileSearch.noMatch')}
+          {t(projectMentions ? 'fileSearch.noMatchMentions' : disableFileMentions ? 'threadSearchDialog.empty' : 'fileSearch.noMatch')}
         </div>
       )}
       {!loading && entryCount === 0 && indexStatus !== 'building' && query.trim() === '' && (
         <div style={mentionEmptyStyle}>
-          {t(disableFileMentions
-            ? 'fileSearch.hintProjectsAndChats'
-            : threadMentions ? 'fileSearch.hintWithChats' : 'fileSearch.hint')}
+          {t(projectMentions ? 'fileSearch.hintProjectsAndChats'
+            : disableFileMentions ? 'threadSearchDialog.placeholder'
+              : threadMentions ? 'fileSearch.hintWithChats' : 'fileSearch.hint')}
         </div>
       )}
       {entries.map((entry, i) => {
@@ -492,7 +479,7 @@ export function FileSearchPopover({
             : entry.kind === 'browser'
               ? `browser:${entry.family}`
               : entry.kind === 'thread'
-              ? `thread:${entry.projectId ?? ''}:${entry.thread.id}`
+                ? `thread:${entry.key}`
               : `${entry.file.kind ?? 'file'}:${entry.file.relativePath}`
 
         return (
@@ -512,15 +499,14 @@ function fileReferencePath(file: FileMatch): string {
 
 type SearchEntry = Extract<MentionEntry, { kind: 'file' | 'thread' }>
 
-function mergeMentionEntries(files: FileMatch[], threads: ThreadSummary[], query: string): SearchEntry[] {
+function mergeMentionEntries(files: FileMatch[], threadEntries: Extract<MentionEntry, { kind: 'thread' }>[], query: string): SearchEntry[] {
   const fileEntries: SearchEntry[] = files.map((file) => ({ kind: 'file', file }))
-  const threadEntries: SearchEntry[] = threads.map((thread) => ({ kind: 'thread', thread }))
   if (threadEntries.length === 0) return fileEntries
   if (fileEntries.length === 0) return threadEntries
 
   const score = (entry: SearchEntry): number => Math.max(1, entry.kind === 'file'
     ? Math.max(fuzzyScore(entry.file.name, query), fuzzyScore(entry.file.relativePath, query))
-    : fuzzyScore(threadMentionTitle(entry.thread), query))
+    : threadMatchScore(entry, query))
   const merged: SearchEntry[] = []
   let fileIndex = 0
   let threadIndex = 0

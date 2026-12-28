@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { normalizeSshMachines } from '../../shared/sshMachines'
 import { isRemoteProjectKey } from '../../shared/workspaceProjectKey'
+import { supportsRemoteThreadTools } from '../../shared/workspaceProjects'
 import { isDefaultChatWorkspace, resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
 import { sendDesktopAppServerRequest } from '../desktopRuntimeThreadTools'
 import { getLocalProjectDetails } from '../settings'
@@ -69,7 +70,7 @@ export async function listThreadProjects(ctx: DesktopWindowRuntime): Promise<Thr
 
 function isReachableRemote(entry: WorkspaceConnectionEntry): boolean {
   return entry.kind === 'remote' &&
-    (entry.remote?.source === 'ssh' || entry.remote?.source === 'device' || entry.remote?.source === 'plugin') &&
+    supportsRemoteThreadTools(entry.remote?.source) &&
     (entry.connected || entry.connecting)
 }
 
