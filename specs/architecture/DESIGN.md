@@ -1299,8 +1299,10 @@ inset on every side. The header and footer stay fixed; only the body between the
 scrolls. The body reserves a stable gutter on both edges so its content keeps the
 same `24px` inset as the header and footer while the scrollbar sits in the frame's
 right inset, never against the content. A bounded list inside a dialog may scroll
-on its own; the frame itself never scrolls. Command palettes and media viewers are
-not dialogs and keep their own shells.
+on its own while the text above it stays put. Without a box of its own, it runs the
+full frame width so its scrollbar sits in that same inset, and it is cut through a
+row to show there is more. The frame itself never scrolls. Command palettes and media
+viewers are not dialogs and keep their own shells.
 
 ### Dialog actions
 

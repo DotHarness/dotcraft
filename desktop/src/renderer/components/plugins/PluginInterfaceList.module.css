@@ -1,10 +1,9 @@
 .list {
   display: flex;
-  max-height: 224px;
-  margin: 12px 0 0;
-  padding: 0;
+  max-height: 242px;
+  margin-block: 0;
+  padding-block: 0;
   flex-direction: column;
-  overflow-y: auto;
   list-style: none;
 }
 

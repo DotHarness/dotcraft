@@ -49,6 +49,23 @@
   flex-shrink: 0;
 }
 
+/* A list that scrolls while the rest of the body stays put runs the full frame width,
+   so its scrollbar sits in the frame inset like the body's own. */
+.dc-modal__body:has(> .dc-modal__scroll) {
+  padding-inline: var(--dc-modal-inset);
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.dc-modal__body > .dc-modal__scroll {
+  flex-shrink: 1;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--dc-modal-inset));
+  padding-inline: calc(var(--dc-modal-inset) - var(--scrollbar-size));
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+}
+
 .dc-modal__error {
   margin: 16px 0 0;
   color: var(--error);
