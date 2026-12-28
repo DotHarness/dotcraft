@@ -14,11 +14,20 @@ interface TaskBase {
   stop: string | null
 }
 
+export interface AgentTurns {
+  status: string | null
+  tokens: number
+  workedMs: number
+  endedAt: string | null
+}
+
 export type BackgroundTask =
   | (TaskBase & { kind: 'shell'; output: string | null })
-  | (TaskBase & { kind: 'agent'; agentPath: string | null; open: boolean; role: string | null; model: string | null; activeTurnId: string | null; tokens: number | null; reconciling?: boolean })
+  | (TaskBase & { kind: 'agent'; agentPath: string | null; open: boolean; role: string | null; model: string | null; activeTurnId: string | null; activeSince: string | null; workedMs: number | null; tokens: number | null; reconciling?: boolean })
   | (TaskBase & { kind: 'workflow'; agents: number })
   | (TaskBase & { kind: 'custom'; displayName: string })
+
+export type AgentTask = Extract<BackgroundTask, { kind: 'agent' }>
 
 export type TaskSources = Partial<Record<TaskSource, BackgroundTask[]>>
 
@@ -71,7 +80,7 @@ export function terminalTask(terminal: BackgroundTerminalSnapshot): BackgroundTa
   }
 }
 
-export function agentTask({ edge, thread }: SubAgentChild, lastTurnStatus: string | null = null, tokens: number | null = null): BackgroundTask | null {
+export function agentTask({ edge, thread }: SubAgentChild, turns: AgentTurns | null = null): AgentTask | null {
   const id = edge?.childThreadId
   if (!id || !edge?.parentThreadId) return null
   const runtime = thread?.runtime
@@ -83,15 +92,38 @@ export function agentTask({ edge, thread }: SubAgentChild, lastTurnStatus: strin
     ownerThreadId: edge.parentThreadId,
     open: edge.status !== 'closed',
     title: edge.agentNickname || thread?.displayName || edge.taskName || id,
-    status: running ? 'running' : edge.status === 'closed' ? 'stopped' : (AGENT_TURN_STATUS[lastTurnStatus ?? ''] ?? 'completed'),
+    status: running ? 'running' : edge.status === 'closed' ? 'stopped' : (AGENT_TURN_STATUS[turns?.status ?? ''] ?? 'completed'),
     startedAt: edge.createdAt ?? thread?.createdAt ?? null,
-    endedAt: running ? null : (edge.updatedAt ?? thread?.lastActiveAt ?? null),
+    endedAt: running ? null : (turns?.endedAt ?? thread?.lastActiveAt ?? null),
     stop: running ? id : null,
     role: [edge.agentRole, edge.profileName].filter(Boolean).join(' · ') || null,
     model: thread?.configuration?.model || null,
     activeTurnId: running ? (runtime?.activeTurnId ?? null) : null,
-    tokens,
+    activeSince: running ? (runtime?.activeTurnStartedAt ?? null) : null,
+    workedMs: turns?.workedMs ?? null,
+    tokens: turns?.tokens ?? null,
   }
+}
+
+export function idleAgent(task: AgentTask): AgentTask {
+  const now = Date.now()
+  return {
+    ...task,
+    activeTurnId: null,
+    activeSince: null,
+    stop: null,
+    workedMs: taskElapsed(task, now),
+    endedAt: task.activeSince ? new Date(now).toISOString() : task.endedAt,
+  }
+}
+
+export function taskElapsed(task: BackgroundTask, now: number): number | null {
+  if (task.kind === 'agent') {
+    return task.activeSince ? (task.workedMs ?? 0) + Math.max(0, now - Date.parse(task.activeSince)) : task.workedMs
+  }
+  const start = Date.parse(task.startedAt ?? '')
+  const end = task.status === 'running' ? now : Date.parse(task.endedAt ?? '')
+  return Number.isFinite(start) && Number.isFinite(end) ? end - start : null
 }
 
 export function workflowTask(run: WorkflowRunSummary): BackgroundTask {
@@ -134,8 +166,7 @@ export function mergeAgents(previous: BackgroundTask[] | undefined, listed: Back
   const gone = (previous ?? [])
     .filter((task) => !ids.has(task.id))
     .map((task): BackgroundTask => ({
-      ...task,
-      ...(task.kind === 'agent' ? { open: false } : {}),
+      ...(task.kind === 'agent' ? { ...idleAgent(task), open: false } : task),
       ...(task.status === 'running' ? { status: 'stopped', stop: null } : {}),
     }))
   return [...listed, ...gone]

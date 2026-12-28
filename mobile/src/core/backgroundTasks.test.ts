@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createStudio } from '../demo/seed'
 import { createHarness, waitFor, type Harness } from '../test/harness'
-import { chatTasks } from './backgroundTasks'
+import { chatTasks, taskElapsed, type BackgroundTask } from './backgroundTasks'
 
 const harnesses: Harness[] = []
 
@@ -103,6 +103,34 @@ describe('background tasks', () => {
       { threadId: 'thread_schema_auditor', turnId: 'turn_thread_schema_auditor' },
     ])
     expect(computer.calls.some((call) => call.method === 'subagent/close')).toBe(false)
+  })
+
+  it('adds up the time a subagent worked and lists the latest to finish first', async () => {
+    const computer = createStudio(new Date())
+    computer.streamDelayMs = 1
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+    const parentThreadId = 'thread_api_checks'
+    const { project, thread } = computer.thread(parentThreadId)
+    project.threads.push({ ...thread, id: 'thread_returning', source: 'subagent', items: [], turns: [], pending: [] })
+    computer.background.agents.push({
+      childThreadId: 'thread_returning', parentThreadId, nickname: 'Returning', role: 'worker', running: true, updatedAt: ago(1),
+      createdAt: ago(30), earlierTurns: [{ startedAt: ago(30), completedAt: ago(28) }], activeSince: ago(1),
+    })
+    const harness = createHarness([computer])
+    harnesses.push(harness)
+    const state = () => harness.computerState()
+    await harness.session.boot()
+    await waitFor(() => state().link === 'online' && !state().syncing)
+    const key = Object.values(state().chats).find((chat) => chat.threadId === parentThreadId)!.key
+    harness.link().openChat(key)
+    const listed = (status: 'running' | 'completed') => chatTasks(state().tasks[key])[status]
+    const minutes = (task: BackgroundTask) => Math.round(taskElapsed(task, Date.now())! / 60_000)
+    await waitFor(() => listed('running').some((task) => task.id === 'thread_returning'))
+    expect(minutes(listed('running').find((task) => task.id === 'thread_returning')!)).toBe(3)
+
+    computer.background.finishAgent('thread_returning')
+    await waitFor(() => { const task = listed('completed')[0]; return task?.kind === 'agent' && task.id === 'thread_returning' && task.reconciling === false })
+    expect(minutes(listed('completed')[0])).toBe(3)
   })
 
   it('keeps a running workflow that falls past the first page of runs', async () => {
