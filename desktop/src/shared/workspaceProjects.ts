@@ -2,6 +2,10 @@ export type WorkspaceProjectState = 'foreground' | 'secondary' | 'cold' | 'conne
 export type WorkspaceProjectKind = 'local' | 'remote' | 'chat'
 export type WorkspaceRemoteProjectSource = 'servers' | 'ssh' | 'device' | 'manual' | 'cli' | 'plugin'
 
+export function supportsRemoteThreadTools(source: WorkspaceRemoteProjectSource | undefined): boolean {
+  return source === 'ssh' || source === 'device' || source === 'plugin'
+}
+
 export interface WorkspaceSwitchOptions {
   existingProjectOnly?: boolean
 }

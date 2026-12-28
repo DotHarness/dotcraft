@@ -85,7 +85,6 @@ interface RichInputAreaProps {
   onHistoryNavigate?: (direction: 'previous' | 'next') => boolean
   historyNavigationActive?: boolean
   onSubmit: (options?: ComposerSubmitOptions) => void
-  /** Omitted on welcome screen (no @ popover). */
   onAtQuery?: (query: string | null) => void
   onSlashQuery?: (query: string | null) => void
   onCommandQuery?: (query: string | null) => void

@@ -5,9 +5,7 @@ import { parseUserMessageSegments } from '../components/conversation/parseUserMe
 import { createOptimisticUserMessage, projectInputParts } from '../utils/inputPresentation'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { replaceInlineEditText } from '../utils/inlineMessageEdit'
-import { searchThreadMentions } from '../utils/threadReferences'
 import type { ConversationTurn } from '../types/conversation'
-import type { ThreadSummary } from '../types/thread'
 
 const segments = [
   { type: 'text' as const, value: 'Compare ' },
@@ -71,32 +69,6 @@ describe('thread references', () => {
 
     expect(entry!.segments).toEqual(segments)
     expect(entry!.contexts).toEqual([])
-  })
-})
-
-describe('thread mention search', () => {
-  const chat = (id: string, displayName: string, extra: Partial<ThreadSummary> = {}): ThreadSummary => ({
-    id,
-    displayName,
-    status: 'active',
-    originChannel: 'dotcraft-desktop',
-    createdAt: '2026-09-26T00:00:00Z',
-    lastActiveAt: '2026-09-26T00:00:00Z',
-    ...extra
-  })
-
-  it('lists loaded title matches before content matches, each chat once, never an excluded one', () => {
-    const loaded = [chat('thread_billing', 'Billing'), chat('thread_login', 'Fix login'), chat('thread_current', 'Login current')]
-    const contentMatches = [
-      chat('thread_billing', 'Billing'),
-      chat('thread_login', 'Fix login'),
-      chat('thread_unloaded', 'Session cookies'),
-      chat('thread_current', 'Login current'),
-      chat('thread_mentioned', 'Retry budget')
-    ]
-
-    expect(searchThreadMentions(loaded, 'login', ['thread_current', 'thread_mentioned'], contentMatches).map((thread) => thread.id))
-      .toEqual(['thread_login', 'thread_billing', 'thread_unloaded'])
   })
 })
 

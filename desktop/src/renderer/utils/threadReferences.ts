@@ -1,11 +1,9 @@
 import type { ThreadReferencesContext } from '../../shared/composerContext'
 import type { ComposerDraftSegment } from '../types/composerDraft'
 import type { ThreadSummary } from '../types/thread'
-import { isSubAgentThread } from './subAgentThreads'
 
 export const THREAD_DRAG_MIME = 'application/x-dotcraft-thread'
 const THREAD_MENTION_PATTERN = /\[@((?:\\.|[^\\\]])*)\]\(thread:\/\/([A-Za-z0-9_-]+)(?:\?project=([^)\s]+))?\)/g
-const MAX_THREAD_MENTION_RESULTS = 8
 
 export type ThreadMentionSegment = Extract<ComposerDraftSegment, { type: 'thread' }>
 
@@ -84,24 +82,4 @@ export function buildThreadReferencesContext(references: ReadonlyArray<ThreadRef
 
 export function threadMentionTitle(thread: ThreadSummary): string {
   return thread.displayName?.trim() || thread.id
-}
-
-export function searchThreadMentions(
-  threads: ThreadSummary[],
-  query: string,
-  excludedThreadIds: string[],
-  contentMatches: ThreadSummary[] = []
-): ThreadSummary[] {
-  const q = query.trim().toLowerCase()
-  if (!q) return []
-  const titleMatches = threads.filter((thread) => threadMentionTitle(thread).toLowerCase().includes(q))
-  const skipped = new Set(excludedThreadIds)
-  const out: ThreadSummary[] = []
-  for (const thread of [...titleMatches, ...contentMatches]) {
-    if (out.length === MAX_THREAD_MENTION_RESULTS) break
-    if (thread.status === 'archived' || isSubAgentThread(thread) || skipped.has(thread.id)) continue
-    skipped.add(thread.id)
-    out.push(thread)
-  }
-  return out
 }

@@ -2,19 +2,6 @@ import { useLayoutEffect, useState, type CSSProperties, type JSX, type ReactNode
 import { SIDEBAR_ROW_MIN_HEIGHT } from '../sidebar/sidebarNavRowStyles'
 import { useReportComposerOverlayLift } from './composerOverlayLift'
 
-/**
- * Shared visual language for the composer mention popovers (`@` files and `/`
- * commands·skills·system). Both render the same row shape — a standalone
- * type-colored icon, a bold name, and dimmed secondary text — under uppercase
- * section headers, inside one glass overlay with inset rounded highlight rows.
- * Keeping the styles here (rather than per popover) is what makes the two
- * surfaces read as one control.
- *
- * Per DESIGN.md: the overlay is the shared opaque elevated surface, rows are
- * borderless at rest, and the highlighted row uses neutral background elevation
- * (`--bg-tertiary`) — semantic color lives only in the small leading icon.
- */
-
 export const MENTION_POPOVER_GAP = 8
 
 /** The list's own padding is inside its max-height, so only the border adds to it. */

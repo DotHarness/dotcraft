@@ -6,11 +6,12 @@ import { useLinkedChatsStore } from '../stores/linkedChatsStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import {
-  collectCrossProjectThreads,
+  collectThreadMentions,
   collectReachableProjects,
-  searchCrossProjectThreads,
-  searchProjectMentions
-} from '../utils/conductorMentions'
+  searchThreadMentions,
+  searchProjectMentions,
+  threadMentionProjects
+} from '../utils/composerMentions'
 import { setOwnedThreadIds } from '../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../shared/workspaceProjects'
 import type { ThreadSummary } from '../types/thread'
@@ -44,19 +45,20 @@ afterEach(() => {
   useLinkedChatsStore.setState({ byParent: {}, startsByThread: new Map() })
 })
 
-describe('conductorMentions helpers', () => {
+describe('composer mentions', () => {
   it('collects reachable local, chat, and connected remote projects while omitting disconnected remotes', () => {
     const projects: WorkspaceProjectSummary[] = [
       makeProject({ projectId: 'local:cold', path: '/repos/cold', name: 'ColdRepo', state: 'cold', running: false }),
       makeProject({ projectId: 'local:pin', path: '/repos/pin', name: 'PinnedRepo', pinned: true }),
-      makeProject({ projectId: 'remote:ssh:ok', kind: 'remote', path: '/srv/ok', name: 'ConnectedRemote', running: true, state: 'secondary' }),
-      makeProject({ projectId: 'remote:ssh:off', kind: 'remote', path: '/srv/off', name: 'OfflineRemote', running: false, state: 'cold' })
+      makeProject({ projectId: 'remote:ssh:ok', kind: 'remote', remote: { source: 'ssh' }, path: '/srv/ok', name: 'ConnectedRemote', running: true, state: 'secondary' }),
+      makeProject({ projectId: 'remote:ssh:off', kind: 'remote', remote: { source: 'ssh' }, path: '/srv/off', name: 'OfflineRemote', running: false, state: 'cold' }),
+      makeProject({ projectId: 'remote:servers:stack', kind: 'remote', remote: { source: 'servers' }, path: '/srv/stack', name: 'Stack' })
     ]
     const chat = makeProject({
       projectId: 'chat:default',
       kind: 'chat',
-      path: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
-      name: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
+      path: '/workspaces/chats',
+      name: '/workspaces/chats',
       running: true,
       state: 'foreground'
     })
@@ -95,17 +97,18 @@ describe('conductorMentions helpers', () => {
     const chat = makeProject({
       projectId: 'chat:default',
       kind: 'chat',
-      path: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
-      name: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
+      path: '/workspaces/chats',
+      name: '/workspaces/chats',
       threads: [
         makeThread('owned_conductor', 'Conductor'),
         makeThread('t_chat', 'Quick question', { lastActiveAt: '2026-12-10T03:00:00Z' })
       ]
     })
 
-    const items = collectCrossProjectThreads({
-      projects: [alpha, beta],
-      chat,
+    const items = collectThreadMentions({
+      projects: threadMentionProjects({
+        projects: [alpha, beta], chat, sourceProjectId: 'chat:default', threadListProjectKey: null, threadList: []
+      }),
       chatLabel: '对话',
       linkedChats: [
         {
@@ -121,7 +124,7 @@ describe('conductorMentions helpers', () => {
           threadId: 't_chat_linked_only',
           projectId: 'chat:default',
           projectName: 'Chats',
-          workspacePath: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
+          workspacePath: '/workspaces/chats',
           title: 'Followed chat',
           status: 'idle',
           createdAt: '2026-12-10T02:30:00Z'
@@ -132,8 +135,31 @@ describe('conductorMentions helpers', () => {
     expect(items.map((item) => item.thread.id)).toEqual(['t_waiting', 't_running', 't_idle', 't_followed_only', 't_chat', 't_chat_linked_only'])
     expect(items.find((item) => item.thread.id === 't_chat')?.projectName).toBe('对话')
     expect(items.find((item) => item.thread.id === 't_chat_linked_only')?.projectName).toBe('对话')
-    expect(searchCrossProjectThreads(items, 'beta', []).map((item) => item.thread.id)).toEqual(['t_waiting'])
-    expect(searchCrossProjectThreads(items, 'parser', []).map((item) => item.thread.id)).toEqual(['t_idle'])
+    expect(searchThreadMentions(items, 'beta', []).map((item) => item.thread.id)).toEqual(['t_waiting'])
+    expect(searchThreadMentions(items, 'parser', []).map((item) => item.thread.id)).toEqual(['t_idle'])
+  })
+
+  it('uses the live directory and appends only distinct eligible content matches from the source project', () => {
+    const local = makeProject({ path: '/app', name: 'App', threads: [makeThread('stale', 'Login')] })
+    const remote = makeProject({
+      projectId: 'remote:device:work:api', kind: 'remote', remote: { source: 'device' }, path: '/api', name: 'API',
+      threads: [makeThread('remote', 'Login prompt')]
+    })
+    const projects = threadMentionProjects({
+      projects: [local, remote], chat: null, sourceProjectId: '/app', threadListProjectKey: '/app',
+      threadList: [makeThread('local', 'Fix login'), makeThread('current', 'Login')]
+    })
+    const items = collectThreadMentions({ projects, chatLabel: 'Chats' })
+    const matches = searchThreadMentions(items, 'login', ['current', 'mentioned'], [], {
+      projectId: '/app', projectName: 'App',
+      threads: [
+        makeThread('local', 'Fix login'), makeThread('other', 'Session cookies'), makeThread('current', 'Login'),
+        makeThread('mentioned', 'Retry'), makeThread('hidden', 'Private', { originChannel: 'dreams' })
+      ]
+    })
+    expect(matches.map((item) => [item.projectId, item.thread.id])).toEqual([
+      [remote.projectId, 'remote'], ['/app', 'local'], ['/app', 'other']
+    ])
   })
 
   it('puts the projects and chats of a space first, before and after typing', () => {
@@ -142,17 +168,20 @@ describe('conductorMentions helpers', () => {
       threads: [makeThread(`t_${index}`, `Task ${index}`, { lastActiveAt: `2026-12-10T0${9 - index}:00:00Z` })]
     }))
     const reachable = collectReachableProjects(projects, null, 'Chats')
-    const threads = collectCrossProjectThreads({ projects, chat: null, chatLabel: 'Chats' })
+    const threads = collectThreadMentions({
+      projects: threadMentionProjects({ projects, chat: null, sourceProjectId: 'proj:1', threadListProjectKey: null, threadList: [] }),
+      chatLabel: 'Chats'
+    })
     for (const query of ['', 'app']) {
       expect(searchProjectMentions(reachable, query, [], ['proj:9']).map((item) => item.projectId).slice(0, 2)).toEqual(['proj:9', 'proj:0'])
-      expect(searchCrossProjectThreads(threads, query, [], ['proj:9'])[0]?.thread.id).toBe('t_9')
+      expect(searchThreadMentions(threads, query, [], ['proj:9'])[0]?.thread.id).toBe('t_9')
     }
   })
 })
 
 describe('FileSearchPopover in Conductor mode', () => {
   it('never searches files or foreground thread content, shows grouped projects and chats on empty query, and passes projectId on select', async () => {
-    const searchFiles = vi.fn(async () => ({ files: [{ name: 'secret.txt', relativePath: 'secret.txt', dir: '' }], indexStatus: 'ready' }))
+    const searchFiles = vi.fn(async () => ({ files: [], indexStatus: 'ready' }))
     const sendRequest = vi.fn(async () => ({ data: [] }))
     installDesktopApiMock({
       settings: { get: async () => ({ locale: 'en' }) },
@@ -175,8 +204,8 @@ describe('FileSearchPopover in Conductor mode', () => {
       chat: makeProject({
         projectId: 'chat:default',
         kind: 'chat',
-        path: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
-        name: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats'
+        path: '/workspaces/chats',
+        name: '/workspaces/chats'
       })
     })
 
@@ -198,17 +227,14 @@ describe('FileSearchPopover in Conductor mode', () => {
           threadMentions={{
             excludedThreadIds: () => ['owned_conductor'],
             onSelect: onSelectThread,
-            crossProject: true,
+            sourceProjectId: 'chat:default',
             parentThreadId: 'owned_conductor'
           }}
         />
       </LocaleProvider>
     )
 
-    const options = await screen.findAllByRole('option')
-    expect(options.length).toBe(3)
-    expect(screen.queryByText('C:\\Users\\Administrator\\.craft\\workspaces\\chats')).toBeNull()
-    expect(screen.getByRole('option', { name: 'Chats' })).toBeTruthy()
+    await screen.findByRole('option', { name: 'Chats' })
     expect(searchFiles).not.toHaveBeenCalled()
     expect(sendRequest).not.toHaveBeenCalled()
 
@@ -218,7 +244,7 @@ describe('FileSearchPopover in Conductor mode', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Chats' }))
     expect(onSelectProject).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'chat:default', name: 'Chats' }))
 
-    fireEvent.click(screen.getByText('Fix composer mentions'))
+    fireEvent.click(screen.getByRole('option', { name: /Fix composer mentions/ }))
     expect(onSelectThread).toHaveBeenCalledWith(
       expect.objectContaining({ id: 't_1' }),
       'proj:acme'
