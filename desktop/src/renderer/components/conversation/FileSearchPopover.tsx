@@ -141,8 +141,8 @@ export function FileSearchPopover({
   }), [sourceProjectId, threadList, threadListProjectKey, workspaceChat, workspaceProjects])
 
   const chats = useMemo(() => collectThreadMentions({
-    projects, chatLabel: chatWorkspaceLabel, linkedChats, runningTurnThreadIds, waitingThreadIds
-  }), [chatWorkspaceLabel, linkedChats, projects, runningTurnThreadIds, waitingThreadIds])
+    projects, chatLabel: chatWorkspaceLabel, linkedChats, threadListProjectKey, runningTurnThreadIds, waitingThreadIds
+  }), [chatWorkspaceLabel, linkedChats, projects, runningTurnThreadIds, threadListProjectKey, waitingThreadIds])
 
   const chatEntries = useMemo(() => {
     if (sourceProjectId === undefined) return []

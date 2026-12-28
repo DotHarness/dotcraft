@@ -3,6 +3,7 @@ import { isOwnedThreadId } from '../../shared/ownedThreads'
 import { isRemoteProjectKey, normalizeWorkspaceProjectKey, sameWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
 import { supportsRemoteThreadTools, type WorkspaceProjectKind, type WorkspaceProjectSummary } from '../../shared/workspaceProjects'
 import { isRemoteProject, projectIdentity, visibleProjectThreads } from '../components/sidebar/projectThreads'
+import { getThreadConnection } from '../stores/threadConnectionStore'
 import type { ThreadSummary } from '../types/thread'
 import { fuzzyScore } from './fuzzyMatch'
 import { threadMentionKey, threadMentionTitle } from './threadReferences'
@@ -125,20 +126,19 @@ export function searchProjectMentions(
 function deriveThreadStatus(
   thread: ThreadSummary,
   linked?: LinkedChatSummary,
-  runningIds?: ReadonlySet<string>,
-  waitingIds?: ReadonlySet<string>
+  liveStatus?: ThreadMentionItem['status']
 ): 'running' | 'waiting' | undefined {
   if (
     linked?.waitingFor ||
     linked?.status === 'waitingForInput' ||
-    waitingIds?.has(thread.id) ||
+    liveStatus === 'waiting' ||
     thread.runtime?.waitingOnApproval ||
     thread.runtime?.waitingOnInput ||
     thread.runtime?.waitingOnPlanConfirmation
   ) {
     return 'waiting'
   }
-  if (linked?.status === 'running' || runningIds?.has(thread.id) || isThreadRuntimeActive(thread.runtime)) {
+  if (linked?.status === 'running' || liveStatus === 'running' || isThreadRuntimeActive(thread.runtime)) {
     return 'running'
   }
   return undefined
@@ -192,6 +192,7 @@ interface CollectThreadMentionsOptions {
   projects: readonly ThreadMentionProject[]
   chatLabel: string
   linkedChats?: readonly LinkedChatSummary[]
+  threadListProjectKey?: string | null
   runningTurnThreadIds?: ReadonlySet<string>
   waitingThreadIds?: ReadonlySet<string>
 }
@@ -200,9 +201,17 @@ export function collectThreadMentions({
   projects,
   chatLabel,
   linkedChats = [],
+  threadListProjectKey,
   runningTurnThreadIds,
   waitingThreadIds
 }: CollectThreadMentionsOptions): ThreadMentionItem[] {
+  function liveStatus(projectId: string, threadId: string): ThreadMentionItem['status'] {
+    const waiting = waitingThreadIds?.has(threadId)
+    if (!waiting && !runningTurnThreadIds?.has(threadId)) return
+    const owner = getThreadConnection(threadId)?.connectionKey ?? threadListProjectKey
+    if (sameWorkspaceProjectKey(owner, projectId)) return waiting ? 'waiting' : 'running'
+  }
+
   const linkedByThread = new Map(linkedChats.map((linked) => [threadMentionKey(linked.projectId, linked.threadId), linked]))
   const byKey = new Map<string, ThreadMentionItem>()
   const names = new Map<string, string>()
@@ -217,7 +226,7 @@ export function collectThreadMentions({
         thread,
         projectId,
         projectName,
-        status: deriveThreadStatus(thread, linkedByThread.get(key), runningTurnThreadIds, waitingThreadIds),
+        status: deriveThreadStatus(thread, linkedByThread.get(key), liveStatus(projectId, thread.id)),
         lastActiveMs: Math.max(parseTimestamp(thread.lastActiveAt), parseTimestamp(thread.createdAt))
       })
     }
@@ -242,7 +251,7 @@ export function collectThreadMentions({
       thread: synthetic,
       projectId: linked.projectId,
       projectName: names.get(projectKey) ?? linked.projectName,
-      status: deriveThreadStatus(synthetic, linked, runningTurnThreadIds, waitingThreadIds),
+      status: deriveThreadStatus(synthetic, linked, liveStatus(linked.projectId, linked.threadId)),
       lastActiveMs: parseTimestamp(linked.createdAt)
     })
   }

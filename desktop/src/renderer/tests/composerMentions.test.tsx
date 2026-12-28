@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { FileSearchPopover } from '../components/conversation/FileSearchPopover'
 import { useLinkedChatsStore } from '../stores/linkedChatsStore'
+import { registerThreadConnection, releaseThreadConnection } from '../stores/threadConnectionStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import {
@@ -169,12 +170,17 @@ describe('composer mentions', () => {
     const review = makeThread('review', 'Review')
     const waiting = normalizeThreadRuntime({ waitingOnApproval: true })
     const running = normalizeThreadRuntime({ running: true })
+    useThreadStore.getState().setThreadList([{ ...review, runtime: waiting }], '/other')
+    const live = useThreadStore.getState()
     const items = collectThreadMentions({
       projects: [
-        { projectId: '/other', name: 'Other', threads: [{ ...review, runtime: waiting }] },
+        { projectId: '/other', name: 'Other', threads: live.threadList },
         { projectId: '/app', name: 'App', threads: [{ ...review, runtime: running }] }
       ],
-      chatLabel: 'Chats'
+      chatLabel: 'Chats',
+      threadListProjectKey: live.threadListProjectKey,
+      waitingThreadIds: live.pendingApprovalThreadIds,
+      runningTurnThreadIds: live.runningTurnThreadIds
     })
 
     const matches = searchThreadMentions(items, 'keyword', [], [], {
@@ -184,6 +190,30 @@ describe('composer mentions', () => {
 
     expect(matches.map(({ thread, status }) => [thread.id, status])).toEqual([
       ['review', 'running'], ['deploy', 'waiting']
+    ])
+  })
+
+  it('applies a retained turn only to its linked chat, not a same-ID foreground chat', () => {
+    const review = makeThread('review', 'Review')
+    useThreadStore.getState().setThreadList([review], '/other')
+    registerThreadConnection(review.id, {
+      threadId: review.id, workspaceKey: '/app', connectionKey: '/app', connectionId: 'app-1', capabilities: null
+    })
+    onTestFinished(() => releaseThreadConnection(review.id))
+    useThreadStore.getState().markTurnStarted(review.id)
+    const live = useThreadStore.getState()
+    const items = collectThreadMentions({
+      projects: [{ projectId: '/other', name: 'Other', threads: live.threadList }],
+      chatLabel: 'Chats',
+      threadListProjectKey: live.threadListProjectKey,
+      runningTurnThreadIds: live.runningTurnThreadIds,
+      linkedChats: [{
+        threadId: review.id, projectId: '/app', projectName: 'App', workspacePath: '/app',
+        title: 'Followed review', status: 'idle', createdAt: review.createdAt
+      }]
+    })
+    expect(items.map(({ projectId, status }) => [projectId, status])).toEqual([
+      ['/app', 'running'], ['/other', undefined]
     ])
   })
 
