@@ -492,30 +492,44 @@ function ThemeModeCard({
 }): JSX.Element {
   return (
     <button type="button" aria-pressed={selected} onClick={onSelect} style={themeCardStyle}>
-      <span style={themeThumbStyle(selected)}>
-        {kind === 'dark' ? <ThemeMock tone="dark" /> : <ThemeMock tone="light" />}
-        {kind === 'system' && (
-          <span style={systemDarkOverlayStyle}>
-            <ThemeMock tone="dark" />
-          </span>
-        )}
+      <span aria-hidden style={themeThumbStyle}>
+        <span style={themeArtStyle}>
+          {kind === 'system' ? (
+            <>
+              <ThemeMock tone="light" half />
+              <ThemeMock tone="dark" half />
+            </>
+          ) : (
+            <ThemeMock tone={kind} />
+          )}
+        </span>
+        <span style={themeRingStyle(selected)} />
       </span>
       <span style={themeCapStyle(selected)}>{label}</span>
     </button>
   )
 }
 
-function ThemeMock({ tone }: { tone: 'light' | 'dark' }): JSX.Element {
-  const colors =
-    tone === 'light'
-      ? { bg: '#f9f9f9', side: '#ececec', bar: '#cfcfcf' }
-      : { bg: '#141515', side: '#202020', bar: '#3a3a3a' }
+const THEME_MOCK_COLORS = {
+  light: { desk: '#f4f4f4', window: '#ffffff', side: '#f7f7f7', line: 'rgba(0, 0, 0, 0.1)' },
+  dark: { desk: '#262626', window: '#0d0d0d', side: '#3a3a3a', line: 'rgba(255, 255, 255, 0.2)' }
+}
+
+function ThemeMock({ tone, half = false }: { tone: 'light' | 'dark'; half?: boolean }): JSX.Element {
+  const colors = THEME_MOCK_COLORS[tone]
+  const bar = (width: string, color: string, alignSelf = 'flex-start'): JSX.Element => (
+    <span style={{ width, height: 4, borderRadius: 2, background: color, alignSelf }} />
+  )
   return (
-    <span style={{ position: 'absolute', inset: 0, display: 'flex', background: colors.bg }}>
-      <span style={{ width: '34%', background: colors.side }} />
-      <span style={{ flex: 1, padding: '9px 8px' }}>
-        <span style={{ display: 'block', height: 5, borderRadius: 3, marginBottom: 6, background: colors.bar }} />
-        <span style={{ display: 'block', height: 5, width: '60%', borderRadius: 3, background: colors.bar }} />
+    <span style={{ position: 'relative', flex: 1, overflow: 'hidden', background: colors.desk }}>
+      <span style={{ ...themeMockWindowStyle, right: half ? 'calc(-100% + 14px)' : 14, background: colors.window, borderColor: colors.line }}>
+        <span style={{ width: '22%', background: colors.side }} />
+        <span style={themeMockChatStyle}>
+          {bar('46%', 'var(--accent)', 'flex-end')}
+          {bar('62%', colors.line)}
+          {bar('40%', colors.line)}
+          <span style={{ height: 11, marginTop: 'auto', borderRadius: 6, border: `1px solid ${colors.line}` }} />
+        </span>
       </span>
     </span>
   )
@@ -575,21 +589,44 @@ const themeCardStyle: CSSProperties = {
   background: 'transparent'
 }
 
-function themeThumbStyle(selected: boolean): CSSProperties {
+const themeThumbStyle: CSSProperties = { position: 'relative', height: 96 }
+
+// Ends under the middle of the ring, so no light edge shows around the rounded corners.
+const themeArtStyle: CSSProperties = {
+  position: 'absolute',
+  inset: 1,
+  display: 'flex',
+  borderRadius: 9,
+  overflow: 'hidden'
+}
+
+function themeRingStyle(selected: boolean): CSSProperties {
   return {
-    position: 'relative',
-    height: 80,
+    position: 'absolute',
+    inset: 0,
     borderRadius: 10,
-    overflow: 'hidden',
     border: `2px solid ${selected ? 'var(--accent)' : 'var(--border-default)'}`,
     transition: 'border-color 140ms ease'
   }
 }
 
-const systemDarkOverlayStyle: CSSProperties = {
+const themeMockWindowStyle: CSSProperties = {
   position: 'absolute',
-  inset: 0,
-  clipPath: 'polygon(100% 0, 100% 100%, 0 100%)'
+  inset: 14,
+  display: 'flex',
+  borderRadius: 6,
+  borderWidth: 1,
+  borderStyle: 'solid',
+  overflow: 'hidden',
+  boxShadow: '0 4px 10px rgba(0, 0, 0, 0.08)'
+}
+
+const themeMockChatStyle: CSSProperties = {
+  flex: 1,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 5,
+  padding: 8
 }
 
 function themeCapStyle(selected: boolean): CSSProperties {
