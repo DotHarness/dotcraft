@@ -114,6 +114,9 @@ internal sealed class RawRecordingHttpServer : IAsyncDisposable
         catch (OperationCanceledException)
         {
         }
+        catch (SocketException) when (_stop.IsCancellationRequested)
+        {
+        }
         catch (ObjectDisposedException)
         {
         }

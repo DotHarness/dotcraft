@@ -272,6 +272,9 @@ public sealed partial class McpStreamableHttpSessionRecoveryIntegrationTests
             catch (OperationCanceledException)
             {
             }
+            catch (SocketException) when (_stop.IsCancellationRequested)
+            {
+            }
             catch (ObjectDisposedException)
             {
             }

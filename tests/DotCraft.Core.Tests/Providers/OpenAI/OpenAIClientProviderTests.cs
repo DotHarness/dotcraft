@@ -1294,6 +1294,9 @@ public sealed partial class OpenAIClientProviderTests : IDisposable
             catch (OperationCanceledException)
             {
             }
+            catch (SocketException) when (_stop.IsCancellationRequested)
+            {
+            }
             catch (ObjectDisposedException)
             {
             }
@@ -1462,6 +1465,9 @@ public sealed partial class OpenAIClientProviderTests : IDisposable
                 }
             }
             catch (OperationCanceledException)
+            {
+            }
+            catch (SocketException) when (_stop.IsCancellationRequested)
             {
             }
             catch (ObjectDisposedException)
