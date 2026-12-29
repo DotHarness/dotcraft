@@ -19,7 +19,7 @@ import { useAvatarCatalog, useOutfit, type AvatarCatalog } from './pack.js'
 import { useMotionEnvironment, useOnscreen, useTransitionPause } from './environment.js'
 import { useGesture } from './useGesture.js'
 import { useEventReplay } from './useEventReplay.js'
-import { useWorkStory, type WorkStoryKind } from './useWorkStory.js'
+import { useWorkStory, useWorkWave, type WorkStoryKind } from './useWorkStory.js'
 import { useClip } from './useClip.js'
 import { ClipFx, type AvatarClip } from './motionClips.js'
 import { ToolStoryFx, toolVerbOf } from './toolStories.js'
@@ -40,6 +40,7 @@ export interface AppearanceAvatarProps {
   className?: string
   paused?: boolean
   projected?: boolean
+  workWave?: boolean
   label?: string
   eventSequence?: number
   expression?: AvatarExpression
@@ -50,7 +51,7 @@ export interface AppearanceAvatarProps {
   clipSequence?: number
   onClipComplete?: (sequence: number) => void
 }
-export function AppearanceAvatar({ appearance: storedAppearance, catalog, state = 'idle', size = 44, motion = 'off', paused = false, projected = false, label, eventSequence = 0, className, expression, gesture, gestureSequence = 0, onGestureComplete, clip, clipSequence = 0, onClipComplete }: AppearanceAvatarProps) {
+export function AppearanceAvatar({ appearance: storedAppearance, catalog, state = 'idle', size = 44, motion = 'off', paused = false, projected = false, workWave = false, label, eventSequence = 0, className, expression, gesture, gestureSequence = 0, onGestureComplete, clip, clipSequence = 0, onClipComplete }: AppearanceAvatarProps) {
   const { appearance: dressed, catalog: activeCatalog } = useOutfit(storedAppearance, useAvatarCatalog(catalog))
   const appearance = visibleAppearance(dressed)
   const { registry } = activeCatalog
@@ -105,7 +106,9 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
   }, [state, displayed, animated, paused, visible, identity, eventSequence, displayedSequence, exiting, captureHandoff, heldStory])
 
   const pose = animated ? displayed : state
-  useWorkStory(ref, animated && pose === 'working' && !exiting, paused || !visible, heldStory ?? 'laptop', handId)
+  const working = animated && pose === 'working' && !exiting
+  useWorkStory(ref, working, paused || !visible, heldStory ?? 'laptop', handId)
+  useWorkWave(ref, working && workWave, paused || !visible, identity)
   useClip(ref, clip, clipSequence, displayed === state && !exiting, animated, paused || !visible, onClipComplete)
   const fullMotion = animated && tier === 'full'
   const effects = compact ? 'off' : tier === 'full' && animated ? 'live' : 'static'

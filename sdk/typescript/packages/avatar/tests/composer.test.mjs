@@ -3,7 +3,7 @@ import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ComposerMascot } from '../dist/react.js'
+import { ComposerMascot, MASCOT_WAVE_DURATION_MS } from '../dist/react.js'
 import { clipDuration } from '../dist/motionClips.js'
 
 test('Composer swaps only at the midpoint, cancels superseded names and disposes timers', async () => {
@@ -75,6 +75,33 @@ function idleComposer(t) {
   })
   return { render, advance, mascot }
 }
+
+test('clicking while working waves without stopping or restarting the work story', async t => {
+  const { render, advance } = idleComposer(t)
+  const playing = new Set()
+  window.Element.prototype.animate = function (_, { id }) {
+    const animation = { id, cancel: () => playing.delete(animation) }
+    playing.add(animation)
+    return animation
+  }
+  const work = () => [...playing].filter(a => a.id === 'dca-work-story')
+  const wave = () => [...playing].filter(a => a.id === 'dca-work-wave')
+  const click = () => act(async () => document.querySelector('.composer-mascot-jelly').click())
+  await render({ interaction: { expression: 'operator' } })
+  const original = work()
+  assert.ok(original.length)
+  await click()
+  assert.ok(wave().length)
+  assert.deepEqual(work(), original)
+  await advance(MASCOT_WAVE_DURATION_MS)
+  assert.equal(wave().length, 0)
+  assert.deepEqual(work(), original)
+  await click()
+  assert.ok(wave().length)
+  await render({ motion: 'off', interaction: { expression: 'operator' } })
+  assert.equal(wave().length, 0)
+  assert.equal(work().length, 0)
+})
 
 test('Composer skips the stop on focus and waits for the accelerated return before working', async t => {
   const { render, advance, mascot } = idleComposer(t)

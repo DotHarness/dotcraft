@@ -24,7 +24,8 @@ export function DesktopPet(): JSX.Element | null {
   const drag = useRef(false)
   const press = useRef<{ x: number; y: number; lastX: number } | null>(null)
   const pointer = useRef<PetPoint | null>(null)
-  const reaction = usePetReaction(snapshot?.reducedMotion ?? false)
+  const petState = petActivity(snapshot?.activity)
+  const reaction = usePetReaction(snapshot?.reducedMotion ?? false, petState === 'working')
   const sourceDrag = useRef<number | null>(null)
   const gaze = useRef<HTMLSpanElement>(null)
   const character = useRef<HTMLDivElement>(null)
@@ -37,7 +38,7 @@ export function DesktopPet(): JSX.Element | null {
   const frames = usePetFrames(gaze, !!snapshot)
   const idle = usePetIdle({
     projected: !!frames.port,
-    activity: petActivity(snapshot?.activity),
+    activity: petState,
     available: settled && !open && !dictating && !reaction.dragging && reaction.state === 'idle',
     reduced: snapshot?.reducedMotion ?? false,
     position
@@ -49,12 +50,13 @@ export function DesktopPet(): JSX.Element | null {
   useAvatarGaze(gaze, { enabled: gazeEnabled })
   const direction = reaction.dragging && idle.pose === 'idle' ? reaction.direction : undefined
   const state = reaction.state !== 'idle' && idle.pose === 'idle' ? reaction.state : idle.pose
+  const { workWave } = reaction
   const ambient = gazeEnabled && !open && !dictating
   const breathe = !snapshot?.reducedMotion && state === 'idle' && !tripping
   useSharedAnimationClock(frames.display, breathe && !!snapshot)
   useEffect(() => {
-    frames.port?.postMessage({ type: 'pose', pose: { pose: state, direction, sequence: reaction.sequence, ambient } })
-  }, [frames.port, state, direction, reaction.sequence, ambient])
+    frames.port?.postMessage({ type: 'pose', pose: { pose: state, direction, sequence: reaction.sequence, ambient, workWave } })
+  }, [frames.port, state, direction, reaction.sequence, ambient, workWave])
   const revision = useRef(0)
   const t = useT()
   const setUiLocale = useSetUiLocale()
@@ -161,7 +163,7 @@ export function DesktopPet(): JSX.Element | null {
             <span className="desktop-pet-scale" style={{ width: position.size, height: position.size, '--desktop-pet-scale': position.size / MASCOT_SIZE } as CSSProperties}>
               <span className="composer-mascot-fast-echo">
                 {frames.fallback ? (
-                  <AppearanceAvatar appearance={look} size={MASCOT_SIZE} state={state} eventSequence={reaction.sequence}
+                  <AppearanceAvatar appearance={look} size={MASCOT_SIZE} state={state} workWave={workWave} eventSequence={reaction.sequence}
                     expression={direction ? 'operator' : state === 'greeting' ? 'happy' : undefined}
                     gesture={direction ?? idle.gesture} gestureSequence={direction ? reaction.sequence : idle.gestureSequence}
                     onGestureComplete={idle.completeGesture} motion={snapshot.reducedMotion ? 'off' : 'on'} />

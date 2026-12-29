@@ -3,9 +3,9 @@ import { readColor } from './paints'
 import { rigParts } from './atlas'
 import type { Sample } from './scene'
 
-export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
+export function liveMotion(svg: SVGSVGElement, loops: Animation[], sync: (animation: Animation) => void) {
   const indices = new Map(Array.from(svg.querySelectorAll('*'), (el, i) => [el, i]))
-  const driven = new Set(loops.map(a => (a.effect as KeyframeEffect).target))
+  const driven = new Map(loops.map(a => [(a.effect as KeyframeEffect).target, a]))
   const finite = new Set<Element>()
   const changed = new Set<Element>()
   const targets = new Set<Element>()
@@ -37,13 +37,13 @@ export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
     }
     for (const el of changed) targets.add(el)
     changed.clear()
-    for (const el of finite) if (!driven.has(el)) targets.add(el)
+    for (const el of finite) targets.add(el)
     finite.clear()
+    const samples: Sample[] = []
     for (const animation of svg.getAnimations({ subtree: true })) {
       if (animation.effect?.getTiming().iterations === Infinity) continue
       const el = (animation.effect as KeyframeEffect).target
       if (!el || !indices.has(el) || !el.isConnected) continue
-      targets.add(el)
       if (animation.playState === 'running' && projected) {
         const now = performance.now()
         const start = starts.get(animation) ?? now - Number(animation.currentTime)
@@ -53,10 +53,19 @@ export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
         else animation.currentTime = elapsed
       }
       if (animation.pending || animation.playState === 'running') finite.add(el)
+      if (finite.has(el) || !driven.has(el)) targets.add(el)
     }
-    const samples: Sample[] = []
     for (const el of targets) {
-      if (el.isConnected && indices.has(el)) samples.push(sample(el))
+      if (!el.isConnected || !indices.has(el)) continue
+      const loop = driven.get(el)
+      if (loop && !finite.has(el)) {
+        samples.push({ index: indices.get(el)!, override: false })
+        continue
+      }
+      if (loop) sync(loop)
+      const value = sample(el)
+      if (loop) value.override = true
+      samples.push(value)
     }
     if (finite.size) schedule()
     return samples
@@ -85,6 +94,7 @@ export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
       observer.observe(svg, { subtree: true, attributes: true, attributeFilter: ['transform', 'style', 'opacity', 'rx'] })
       svg.addEventListener('transitionrun', schedule)
       svg.addEventListener('animationstart', schedule)
+      svg.addEventListener('dca-work-wave', schedule)
       post(capture(true))
     },
     stop() {
@@ -95,6 +105,7 @@ export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
       observer.disconnect()
       svg.removeEventListener('transitionrun', schedule)
       svg.removeEventListener('animationstart', schedule)
+      svg.removeEventListener('dca-work-wave', schedule)
     }
   }
 }

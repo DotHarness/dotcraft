@@ -1,4 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { upR } from './clipKit.js'
+import { MASCOT_WAVE_DURATION_MS } from './composer/constants.js'
 import { preparePoseSnapshot } from './sharedClock.js'
 import { CONDUCT_STORY_CHANNELS, CONDUCT_STORY_DURATION, conductStoryKeyframes, type ConductStoryChannel } from './conductStory.js'
 import { CRAFT_STORY_CHANNELS, CRAFT_STORY_DURATION, craftStoryKeyframes, type CraftStoryChannel } from './craftStory.js'
@@ -6,6 +8,32 @@ import { toolStoryTimeline } from './toolStories.js'
 import { WORK_STORY_CHANNELS, WORK_STORY_DURATION, workStoryKeyframes, type WorkStoryChannel } from './workStory.js'
 
 const EXIT_MS = 160
+const waveFrames = [122, 92, 122, 92, 114].map((angle, index) => ({
+  transform: upR(angle), offset: (index + 1) * 0.16, easing: 'ease-in-out'
+}))
+
+export function useWorkWave(ref: RefObject<Element | null>, active: boolean, paused: boolean, identity: string) {
+  const wave = useRef<Animation[]>([])
+  useEffect(() => {
+    const svg = ref.current?.querySelector('.dca-canvas')
+    if (!active || !svg?.animate) return
+    const arms = svg.querySelectorAll(WORK_STORY_CHANNELS.armR.selector)
+    wave.current = Array.from(arms, arm => arm.animate(waveFrames, {
+      id: 'dca-work-wave', duration: MASCOT_WAVE_DURATION_MS
+    }))
+    svg.dispatchEvent(new window.Event('dca-work-wave'))
+    return () => {
+      for (const animation of wave.current) animation.cancel()
+      wave.current = []
+    }
+  }, [ref, active, identity])
+  useEffect(() => {
+    for (const animation of wave.current) {
+      if (paused) animation.pause()
+      else if (animation.playState === 'paused') animation.play()
+    }
+  }, [active, paused, identity])
+}
 
 export type WorkStoryKind = 'laptop' | 'conduct' | 'craft' | 'tool'
 

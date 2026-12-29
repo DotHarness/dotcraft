@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.27.0 |
+| **Version** | 0.28.0 |
 | **Status** | Draft |
 | **Date** | 2026-12-29 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
@@ -254,8 +254,9 @@ items the agent runs, and leaving the pose ends it at once.
 - A pose change never jumps a frame. When it starts or ends a keyframe loop, such as the wave or the
   working loop, the body and arms blend from where they are into the new motion. The CSS working
   loop is phased so the story takes over on its first frame.
-- A click wave during a turn plays to its last frame, then the avatar returns to the laptop. The
-  composer keeps the working pose's host motion for the length of the wave.
+- Clicking the working mascot in the composer or on the desktop layers a wave onto the screen-right
+  arm. The work clock, expression, props, and other movements continue. The hand rejoins the current
+  beat, not the start of the story. A change of activity ends the wave.
 
 A hand item that declares `workStory: "conduct"` stays in hand while working and plays the
 conducting story instead, with no laptop.
@@ -364,8 +365,8 @@ The composer mascot layers its motion: an event reaction outranks a state loop, 
 idle fidget, and a higher layer takes over at once.
 
 - A click on an idle mascot plays one of four reactions, never the same twice in a row: the greeting
-  wave, `hop-wave`, `nod`, or `bow`. While it holds the question sign a click plays `sign-wave`,
-  and in any other pose it plays the greeting wave.
+  wave, `hop-wave`, `nod`, or `bow`. A click while holding the question sign plays `sign-wave`.
+  While working it waves with one arm (section 8.1). Other poses use the greeting wave.
 - While the sign is held, `sign-wave` also plays after every 20 s of waiting, so the sign never
   drops while the mascot asks for attention.
 - The host marks a finished turn as long when it worked for at least 2 minutes. A long finish plays

@@ -24,6 +24,7 @@ let failed = false
 let scale = 1
 let frame = 0
 let samples: Sample[] = []
+const overrides = new Map<number, Sample>()
 let ready = false
 
 function fail() {
@@ -32,21 +33,22 @@ function fail() {
   postMessage({ type: 'failed' })
 }
 
-function apply(scene: Scene, updates: Sample[]) {
-  for (const { index, pose, color } of updates) {
-    if (pose) scene.nodes.get(index)?.set(pose)
-    if (color) scene.paints.get(index)?.set(color)
-  }
+function apply(scene: Scene, { index, pose, color }: Sample) {
+  if (pose) scene.nodes.get(index)?.set(pose)
+  if (color) scene.paints.get(index)?.set(color)
 }
 
 function draw(prepared: Prepared) {
   const { scene } = prepared
   updateMotion(scene.tracks, performance.timeOrigin + performance.now())
   if (scene.veil) for (const pose of scene.veiled) pose[6] = scene.veil[0]
-  if (samples.length) {
-    apply(scene, samples)
-    samples = []
+  for (const sample of samples) {
+    if (sample.override) overrides.set(sample.index, sample)
+    else if (sample.override === false) overrides.delete(sample.index)
+    else apply(scene, sample)
   }
+  samples.length = 0
+  for (const sample of overrides.values()) apply(scene, sample)
   renderer.draw(prepared, output && !mirror ? remoteScale : scale)
   if (!output) return
   dirty = true
@@ -110,6 +112,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
     if (data.type === 'prepare') {
       cancelAnimationFrame(frame)
       frame = 0
+      overrides.clear()
       activeId = data.id
       current = renderer.prepare(data.key, data.atlas)
       if (!current) {
@@ -131,6 +134,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
         current = undefined
         activeId = undefined
         samples = []
+        overrides.clear()
         return
       }
       if (data.type === 'scale') scale = data.scale

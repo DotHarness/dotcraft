@@ -58,6 +58,7 @@ export interface Scene {
 
 export interface Sample {
   index: number
+  override?: boolean
   pose?: Pose
   color?: Float32Array
 }

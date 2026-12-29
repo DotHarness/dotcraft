@@ -27,7 +27,8 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
   const [ambientSleeping, setSleeping] = useState(false)
   const sleeping = ambientSleeping || interaction?.expression === 'sleep'
-  const [waving, setWaving] = useState(false)
+  const [wave, setWave] = useState<'greeting' | 'working' | null>(null)
+  const waving = wave === 'greeting'
   const [greetingSequence, setGreetingSequence] = useState(0)
   const [startled, setStartled] = useState(false)
   const [launching, setLaunching] = useState(false)
@@ -296,7 +297,11 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   }, [reaction?.key])
 
   const react = (): void => {
-    if (reduced || waving || playingRef.current?.layer === 'reaction') return
+    if (reduced || wave || playingRef.current?.layer === 'reaction') return
+    if (semanticAvatarPose === 'working') {
+      setWave('working')
+      return
+    }
     if (semanticAvatarPose === 'waiting') {
       play('sign-wave', 'reaction')
       return
@@ -310,16 +315,21 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
       return
     }
     setPlaying(null)
-    setWaving(true)
+    setWave('greeting')
     setGreetingSequence((value) => value + 1)
   }
 
+  const waveInterrupted = wave === 'working' && !laptopActive
   useEffect(() => {
-    if (!waving) return
-    // Fallback for when the arm's animationend never fires, such as a paused avatar.
-    const timer = window.setTimeout(() => setWaving(false), MASCOT_WAVE_DURATION_MS + MASCOT_WAVE_SETTLE_MS)
+    if (!wave) return
+    if (waveInterrupted || reduced) {
+      setWave(null)
+      return
+    }
+    const duration = MASCOT_WAVE_DURATION_MS + (wave === 'greeting' ? MASCOT_WAVE_SETTLE_MS : 0)
+    const timer = window.setTimeout(() => setWave(null), duration)
     return () => window.clearTimeout(timer)
-  }, [waving])
+  }, [wave, waveInterrupted, reduced])
 
   useEffect(() => {
     if (!focused || reduced || traveling) return
@@ -335,7 +345,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
     idle.onAnimationEnd(event)
     switch (event.animationName) {
       case 'dca-action-wave-arm':
-        setWaving(false)
+        setWave(null)
         break
       case 'composer-mascot-launch':
         setLaunching(false)
@@ -418,6 +428,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const pose = clip ? clipPose(clip) : waving ? avatarBehavior.pose : projection?.pose ?? avatarBehavior.pose
   const reactionSequence = projection?.pose === 'greeting' || projection?.pose === 'acknowledge' ? projection.sequence : 0
   const character = <AppearanceAvatar appearance={look} catalog={activeCatalog} size={MASCOT_SIZE} state={pose} projected={!!projection}
+    workWave={wave === 'working' || projection?.workWave}
     expression={projection?.direction ? 'operator' : projection?.pose === 'greeting' ? 'happy' : avatarBehavior.expression}
     gesture={projection?.direction ?? avatarBehavior.gesture}
     gestureSequence={avatarBehavior.gestureSequence} onGestureComplete={avatarBehavior.completeGesture}

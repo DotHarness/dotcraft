@@ -122,7 +122,10 @@ export class PetSurface {
     }
     const offsets = animations.map(a => this.clocks.get(a) ??
       performance.timeOrigin + Number(a.startTime ?? performance.now() - Number(a.currentTime)))
-    const request = { id: ++this.sequence, svg, key, offsets, animations, seat, live: liveMotion(svg, animations) }
+    const live = liveMotion(svg, animations, animation => {
+      if (this.owns(animation)) this.syncClock(animation)
+    })
+    const request = { id: ++this.sequence, svg, key, offsets, animations, seat, live }
     if (!this.active) seat.addEventListener('dca-before-pose-snapshot', this.syncClocks)
     this.active = request
     try {

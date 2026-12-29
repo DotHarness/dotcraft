@@ -25,6 +25,7 @@ export interface ComposerMascotProps {
     pose: AvatarPose
     sequence: number
     direction?: AvatarGesture
+    workWave?: boolean
     ambient: boolean
   }
   theme?: 'light' | 'dark'
