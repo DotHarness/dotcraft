@@ -141,6 +141,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   newTaskPrompt?: NewTaskPromptMode
   newChatApprovalPolicy?: 'prompt' | 'autoApprove'
   visibleReasoningEfforts?: VisibleReasoningEffort[]
+  tokenHudVisible?: boolean
   lastWorkspacePath?: string
   lastForegroundEntry?: LastForegroundEntry
   startScreen?: StartScreenMode

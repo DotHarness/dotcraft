@@ -1176,7 +1176,13 @@ disappears on the next pointer move, and is never a place the user travels to.
 
 The Token HUD usage card shares the tooltip frame, surface, and shadow to remain
 distinct where it overlaps the composer card. It keeps the compact card's `10px`
-corners and `10px 12px` padding.
+corners and `10px 12px` padding. Figures are never joined into one line of text.
+Tokens, turns, and cost lead the card as three equal columns, each a `--type-ui`
+medium value over an 11px `--text-secondary` label. Models and followed chats are
+rows whose figures sit in shared right-aligned tabular columns: tokens in
+`--text-primary`, share and cost in `--text-secondary`. Totals across followed chats
+close the list as a row above a `--border-subtle` hairline. A chat that used one
+model names it beside the title and shows no bar.
 
 ### Keyboard shortcuts
 

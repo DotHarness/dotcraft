@@ -337,6 +337,7 @@ export interface ComposerPreferencesChangedPayload {
   newTaskPrompt?: NewTaskPromptMode
   newChatApprovalPolicy?: 'prompt' | 'autoApprove'
   visibleReasoningEfforts?: VisibleReasoningEffort[]
+  tokenHudVisible?: boolean
 }
 
 export interface PinnedThreadIdsChangedPayload {
@@ -1726,6 +1727,7 @@ const api = {
       newTaskPrompt?: NewTaskPromptMode
       newChatApprovalPolicy?: 'prompt' | 'autoApprove'
       visibleReasoningEfforts?: VisibleReasoningEffort[]
+      tokenHudVisible?: boolean
       projectsSectionCollapsed?: boolean
       pinnedSectionCollapsed?: boolean
       chatsSectionCollapsed?: boolean
@@ -1831,6 +1833,7 @@ const api = {
       newTaskPrompt?: NewTaskPromptMode
       newChatApprovalPolicy?: 'prompt' | 'autoApprove'
       visibleReasoningEfforts?: VisibleReasoningEffort[]
+      tokenHudVisible?: boolean
       projectsSectionCollapsed?: boolean
       pinnedSectionCollapsed?: boolean
       chatsSectionCollapsed?: boolean

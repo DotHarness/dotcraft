@@ -89,6 +89,7 @@ import { ImageGenerationSettingsGroup } from './panels/imageGeneration/ImageGene
 import { WebSearchSettingsGroup } from './panels/webSearch/WebSearchSettingsGroup'
 import { AgentSettingsGroup } from './panels/agent/AgentSettingsGroup'
 import { PromptSuggestionsRow } from './panels/PromptSuggestionsRow'
+import { TokenHudRow } from './panels/TokenHudRow'
 import { InstantInterruptRow } from './panels/instantInterrupt/InstantInterruptRow'
 import { SubAgentDefaultModelField } from './panels/subAgentModels/SubAgentDefaultModelField'
 import { ProviderListGroup } from './providers/ProviderListGroup'
@@ -1426,6 +1427,7 @@ export function SettingsView({
                   <InstantInterruptRow />
                   <ReasoningLevelsRows />
                   {configManagementEnabled && <PromptSuggestionsRow />}
+                  <TokenHudRow />
                 </SettingsGroup>
 
                 <AgentSettingsGroup

@@ -1,4 +1,4 @@
-export const MIN_SAMPLE_MS = 300
+const MIN_SAMPLE_MS = 300
 
 export interface RequestTiming {
   readonly firstOutputLatencyMs: number

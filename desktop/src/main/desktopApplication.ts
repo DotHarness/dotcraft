@@ -338,12 +338,13 @@ export class DesktopApplication implements DesktopApplicationServices {
     Object.assign(this.settings, mergeUpdatedSettings(this.settings, partial))
     saveSettings(this.settings)
     if ('followUpQueueMode' in partial || 'newTaskPrompt' in partial || 'newChatApprovalPolicy' in partial
-      || 'visibleReasoningEfforts' in partial) {
+      || 'visibleReasoningEfforts' in partial || 'tokenHudVisible' in partial) {
       this.broadcast('settings:composer-preferences-changed', {
         followUpQueueMode: this.settings.followUpQueueMode,
         newTaskPrompt: this.settings.newTaskPrompt,
         newChatApprovalPolicy: this.settings.newChatApprovalPolicy,
-        visibleReasoningEfforts: this.settings.visibleReasoningEfforts
+        visibleReasoningEfforts: this.settings.visibleReasoningEfforts,
+        tokenHudVisible: this.settings.tokenHudVisible
       })
     }
     const quietOnly =

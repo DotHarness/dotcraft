@@ -2,7 +2,9 @@ import type { DesktopPluginComposerSurfaceContext } from '@dotcraft/plugin'
 import { useIsConductorThread } from '../conductor/conductorThread'
 import type { CSSProperties, ReactNode } from 'react'
 
+import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
+import { TokenHud } from './tokenHud/TokenHud'
 import styles from './ComposerSurfaceSlots.module.css'
 
 interface ComposerToolbarLeadingSlotsProps {
@@ -91,6 +93,7 @@ export function ComposerStatusContent({
   workspace,
   subscription
 }: ComposerStatusContentProps): JSX.Element {
+  const tokenHudVisible = useComposerPreferencesStore((state) => state.tokenHudVisible)
   return (
     <div className={styles.status}>
       <div className={styles.workspace}>
@@ -102,7 +105,9 @@ export function ComposerStatusContent({
         </DesktopPluginSurface>
       </div>
       <div className={styles.trailing}>
-        <DesktopPluginSurface name="composer.status.trailing" context={context} />
+        <DesktopPluginSurface name="composer.status.trailing" context={context}>
+          {tokenHudVisible && <TokenHud context={context} />}
+        </DesktopPluginSurface>
       </div>
     </div>
   )

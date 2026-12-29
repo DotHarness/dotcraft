@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { useCountedValue, useSpeedTrend, type SpeedComparison } from './speedTrend'
+import { useCountedValue, useSpeedTrend, type SpeedComparison } from '../components/conversation/tokenHud/speedTrend'
 
 describe('speed trend', () => {
   it('shows a cue only for a comparison that crosses the threshold', () => {

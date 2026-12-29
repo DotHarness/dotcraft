@@ -32,6 +32,7 @@ const SECTION_ENTRIES: SectionEntry[] = [
   { panel: 'general', key: 'settings.personalization.promptSuggestions' },
   { panel: 'general', key: 'settings.general.reasoningLevels', keywords: 'effort intelligence ultra max' },
   { panel: 'general', key: 'settings.general.persistentMode', keywords: 'reasoning effort long running' },
+  { panel: 'general', key: 'settings.general.tokenHud', keywords: 'usage speed cache cost readout' },
   { panel: 'general', key: 'settings.group.agent', keywords: 'permissions approval code mode skills' },
   { panel: 'general', key: 'settings.permissions.workspaceDefault.label', keywords: 'approval permissions full access' },
   { panel: 'general', key: 'settings.codeMode.label', keywords: 'tools' },

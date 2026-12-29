@@ -13,6 +13,7 @@ import {
   shouldInstallDefaultBrowserPlugin,
   type PluginListEntry
 } from '../plugins/defaultBrowserPlugin'
+import { hasReplacedTokenHudPlugin, removeReplacedTokenHudPlugin } from '../plugins/replacedTokenHudPlugin'
 import type { DesktopWindowRuntime } from './windowRuntime'
 import type { WorkspaceConnectionEntry } from './windowTypes'
 
@@ -23,6 +24,7 @@ interface WorkspaceNodeReplState {
   syncPromise: Promise<void> | null
   hasSynced: boolean
   browserInstallTried: boolean
+  tokenHudRemovalTried: boolean
   disposed: boolean
 }
 
@@ -60,6 +62,7 @@ export function registerWorkspaceNodeReplClient(
     syncPromise: null,
     hasSynced: false,
     browserInstallTried: false,
+    tokenHudRemovalTried: false,
     disposed: false
   }
   states.set(entry.client, state)
@@ -164,6 +167,12 @@ async function syncWorkspaceNodeReplPlugins(
     try {
       let plugins = await listPlugins(entry)
       if (state.disposed) return
+      if (!state.tokenHudRemovalTried && hasReplacedTokenHudPlugin(plugins)) {
+        state.tokenHudRemovalTried = true
+        void removeReplacedTokenHudPlugin(entry.client).catch((error) => {
+          if (!state.disposed) console.warn('[desktop] failed to remove the replaced Token HUD plugin', error)
+        })
+      }
       if (await installMissingBrowserPlugin(ctx, entry, state, plugins)) plugins = await listPlugins(entry)
       if (state.disposed) return
 

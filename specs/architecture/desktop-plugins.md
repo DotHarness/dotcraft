@@ -4,7 +4,7 @@
 | --- | --- |
 | Version | 0.26.0 |
 | Status | Living |
-| Date | 2026-12-27 |
+| Date | 2026-12-29 |
 | Parent Specs | [Plugin Architecture](plugin-architecture.md), [Tool Architecture](tools-architecture.md) |
 
 ## Overview
@@ -210,7 +210,7 @@ The Core surfaces are:
 | `composer.status.workspace` | The context row: project, work location, branch, worktree, changelist, and contributed execution-location controls. |
 | `composer.status.workspace.run-on` | An empty execution-location seat in the workspace row. Its dedicated context carries thread and workspace identity, busy state, visibility eligibility, and coordinated menu state. |
 | `composer.status.subscription` | The provider usage indicator (subscription windows or account balance) when applicable. |
-| `composer.status.trailing` | The trailing end of the status row, reserved for compact persistent readouts. Empty by default. |
+| `composer.status.trailing` | The trailing end of the status row, reserved for compact persistent readouts. Core supplies the Token HUD. |
 | `thread.header.actions` | The action group in the active thread header, between the overflow menu and the Detail Panel toggle. Empty by default. |
 | `conversation.aside.leading` | A seat beside the leading edge of the conversation reading column. Empty by default. |
 | `conversation.aside.trailing` | A seat beside the trailing edge of the conversation reading column, for panels that accompany the conversation. Core supplies the pinned Summary card. |

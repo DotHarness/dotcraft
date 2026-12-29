@@ -256,6 +256,8 @@ A client that displays multiple workspaces routes each notification with the wor
 | `item/completed` | The final item replaces any in-progress representation. A trusted presentation descriptor may select a local renderer, and an eligible terminal `mcpToolCall` may advertise a live MCP Apps View; generic fallback remains available. |
 | `item/usage/delta` | Context usage indicators refresh; deltas accumulate for the active turn and are reconciled by `turn/completed.tokenUsage`. |
 
+- The Token HUD is a built-in readout at the trailing end of the Composer's status row. It shows by default, and **Settings › General › Composer** turns it off for every Composer. While it is off, Desktop does not request usage for it.
+- Pointing at the Token HUD opens the thread's usage: total tokens, turns, and cost, then each model's share, tokens, and cost when more than one model was used. A thread that follows other chats also lists the chats that used the most tokens, with totals across all of them, and choosing one opens it.
 - The Token HUD uses available request timing for speed and first-token latency. Each Composer's readout follows that Composer's own thread, so a side chat and the main thread show separate numbers, and a Composer without a thread shows none. The window remembers recent timing readouts per workspace and thread. Reopening a thread restores its own readout only, and threads without a readout show no number. A previous readout for the same thread may remain while awaiting the first usage sample, but it clears when the active turn has no applicable timing or ends without a sample. Missing timing does not hide token or cache usage. The window also restores the thread’s last known cache hit rate when reopened. Live usage takes precedence over completed-turn statistics, and missing usage does not clear a known rate. A thread with input tokens but no cache hits shows 0%.
 - The working line's title comes from the turn's latest reasoning that yields one: its latest heading line (a line that is entirely bold or a Markdown heading), or without one, the first line of its latest paragraph whose first line is complete. A new reasoning block keeps the previous title until it yields its own; with none yet the title is a localized Thinking label. A changing title replaces its text in place; the label fades only as it appears or hides. When thinking content is shown, each reasoning is a static Thought row from the moment it starts, expandable to its text as it streams, and reasoning between tool calls is listed in order inside the tool group without splitting it; only the working line shows that reasoning is in progress.
 - Remote Tool Host transfers render as a tool row naming the item, direction, machine, and state, with the source and destination route, live byte and file progress, and final counts. Failure preserves the last progress and reason. Historical results without totals show known statistics only and never borrow the current route. Raw JSON is not rendered.
@@ -1016,6 +1018,15 @@ Desktop installs the bundled Browser plugin without asking, so the agent can use
 - A failed install leaves the chat usable without browser control. Desktop tries again on the next connection.
 - Remote workspaces never receive the install, and uninstalling Browser there does not record the choice.
 - The plugin alone does not touch Chrome or Edge. The extension and its connection component are still set up from Settings › Computer use.
+
+#### 6.1.4 Replaced Token HUD Plugin
+
+The Token HUD is part of Desktop, so an installed copy of the former bundled plugin would show a second readout. This release removes that copy, and the next release drops the cleanup.
+
+- When a local workspace connects and lists an installed `token-hud@dotcraft-bundled`, Desktop sends `plugin/remove` for it. It shows no dialog or toast, and the first chat does not wait for it.
+- A plugin the user added under the same id is never removed.
+- A failed removal is tried again on the next connection.
+- Remote workspaces are left alone.
 
 ### 6.2 Automations
 

@@ -15,6 +15,7 @@ import { openThread } from '../../utils/desktopNavigation'
 import { isThreadRuntimeActive } from '../../utils/threadRuntime'
 import { isForegroundThreadListForProject, projectIdentity, visibleProjectThreads } from '../sidebar/projectThreads'
 import { formatCompactCount } from '../../utils/formatCompactCount'
+import { formatShare } from '../../utils/formatShare'
 import { localTzOffsetMinutes } from '../../utils/localDay'
 import { FileDiffStats } from '../conversation/FileDiffStats'
 import { TokenActivityHeatmap } from '../settings/profile/TokenActivityHeatmap'
@@ -237,9 +238,4 @@ function Figure({ label, children }: { label: string; children: ReactNode }): JS
       <dd>{children}</dd>
     </div>
   )
-}
-
-function formatShare(value: number, total: number): string {
-  const percent = total > 0 ? (value / total) * 100 : 0
-  return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`
 }

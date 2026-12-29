@@ -1,5 +1,5 @@
-import type { DesktopPluginHost } from '@dotcraft/plugin'
-import { invalidateFollowedUsage, setFollowedUsageHost } from './followedUsage'
+import type { ServerNotificationMethods } from '@dotcraft/sdk/contracts'
+import { invalidateFollowedUsage, numberOrNull } from './followedUsage'
 import type { SpeedComparison } from './speedTrend'
 import { ThroughputMeter, type RequestTiming } from './throughput'
 
@@ -30,20 +30,18 @@ export interface UsageState extends TimingReadout {
 
 export interface ThreadUsageGroup {
   readonly model: string | null
-  readonly turns: number
   readonly totalTokens: number
   readonly costUsd: number | null
 }
 
 export interface ThreadUsageSnapshot {
-  readonly threadId: string
   readonly turns: number
   readonly totalTokens: number
   readonly costUsd: number | null
   readonly groups: readonly ThreadUsageGroup[]
 }
 
-export const EMPTY_USAGE: UsageState = {
+const EMPTY_USAGE: UsageState = {
   tokensPerSecond: null,
   firstTokenLatencyMs: null,
   speedComparison: null,
@@ -56,7 +54,8 @@ const MAX_CACHED_THREADS = 100
 
 const metricsByScope = new Map<string, ThreadMetrics>()
 const listeners = new Set<() => void>()
-let feedHost: DesktopPluginHost
+let watchers = 0
+let stopFeed = (): void => undefined
 
 export function usageScope(workspacePath: string | null, threadId: string | null): string | null {
   return workspacePath && threadId ? JSON.stringify([workspacePath, threadId]) : null
@@ -79,6 +78,8 @@ function update(metrics: ThreadMetrics, patch: Partial<UsageState>): void {
 }
 
 export function watchUsage(workspacePath: string, threadId: string, busy: boolean): () => void {
+  if (watchers === 0) stopFeed = startUsageFeed()
+  watchers += 1
   const metrics = selectMetrics(workspacePath, threadId)
   metrics.watchers += 1
   if (metrics.watchers === 1) {
@@ -88,6 +89,8 @@ export function watchUsage(workspacePath: string, threadId: string, busy: boolea
   }
   return () => {
     metrics.watchers -= 1
+    watchers -= 1
+    if (watchers === 0) stopFeed()
   }
 }
 
@@ -117,7 +120,7 @@ function selectMetrics(workspacePath: string, threadId: string): ThreadMetrics {
 async function refreshThreadUsage(metrics: ThreadMetrics): Promise<void> {
   try {
     const { workspacePath, threadId } = metrics
-    const result = await feedHost.appServer.request('usage/thread', { workspacePath, threadId })
+    const result = await window.api.appServer.sendRequest('usage/thread', { workspacePath, threadId })
     metrics.completedCacheHitRate = toCacheHitRate(result) ?? metrics.completedCacheHitRate
     update(metrics, {
       threadUsage: toThreadUsage(result),
@@ -154,10 +157,16 @@ function watched(threadId: string | undefined): ThreadMetrics[] {
   return [...metricsByScope.values()].filter((metrics) => metrics.watchers > 0 && metrics.threadId === threadId)
 }
 
-export function startUsageFeed(host: DesktopPluginHost): () => void {
-  feedHost = host
-  setFollowedUsageHost(host)
+function onNotification<M extends keyof ServerNotificationMethods>(
+  method: M,
+  listener: (params: ServerNotificationMethods[M]['params']) => void
+): () => void {
+  return window.api.appServer.onNotificationRaw((notification) => {
+    if (notification.method === method) listener(notification.params as ServerNotificationMethods[M]['params'])
+  })
+}
 
+function startUsageFeed(): () => void {
   const finishTurn = ({ turn }: { turn: { id: string, threadId: string } }): void => {
     invalidateFollowedUsage(turn.threadId)
     for (const metrics of watched(turn.threadId)) {
@@ -170,14 +179,14 @@ export function startUsageFeed(host: DesktopPluginHost): () => void {
   }
 
   const stops = [
-    host.appServer.onNotification('turn/started', ({ turn }) => {
+    onNotification('turn/started', ({ turn }) => {
       for (const metrics of watched(turn.threadId)) {
         metrics.activeTurnId = turn.id
         setMeterTurn(metrics, turn.id)
         update(metrics, { waitingForSample: true })
       }
     }),
-    host.appServer.onNotification('item/usage/delta', (params) => {
+    onNotification('item/usage/delta', (params) => {
       for (const metrics of watched(params.threadId)) {
         if (metrics.activeTurnId !== null && params.turnId != null && params.turnId !== metrics.activeTurnId) continue
         setMeterTurn(metrics, params.turnId)
@@ -189,7 +198,7 @@ export function startUsageFeed(host: DesktopPluginHost): () => void {
         showThroughput(metrics)
       }
     }),
-    host.appServer.onNotification('thread/tokenUsage/updated', (params) => {
+    onNotification('thread/tokenUsage/updated', (params) => {
       const rate = toCacheHitRate(params.tokenUsage?.total)
       if (rate === null) return
       for (const metrics of watched(params.threadId)) {
@@ -197,18 +206,14 @@ export function startUsageFeed(host: DesktopPluginHost): () => void {
         update(metrics, { cacheHitRate: rate })
       }
     }),
-    host.appServer.onNotification('turn/completed', finishTurn),
-    host.appServer.onNotification('turn/failed', finishTurn),
-    host.appServer.onNotification('turn/cancelled', finishTurn)
+    onNotification('turn/completed', finishTurn),
+    onNotification('turn/failed', finishTurn),
+    onNotification('turn/cancelled', finishTurn)
   ]
 
   return () => {
     for (const stop of stops) stop()
   }
-}
-
-function numberOrNull(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
 }
 
 function positiveNumber(value: unknown): number | null {
@@ -238,13 +243,11 @@ function toThreadUsage(result: unknown): ThreadUsageSnapshot | null {
   if (!value || typeof value.threadId !== 'string') return null
   const groups = Array.isArray(value.groups) ? value.groups : []
   return {
-    threadId: value.threadId,
     turns: numberOrNull(value.turns) ?? 0,
     totalTokens: numberOrNull(value.totalTokens) ?? 0,
     costUsd: numberOrNull(value.costUsd),
     groups: groups.map((group: Record<string, unknown>) => ({
       model: textOrNull(group?.model),
-      turns: numberOrNull(group?.turns) ?? 0,
       totalTokens: numberOrNull(group?.totalTokens) ?? 0,
       costUsd: numberOrNull(group?.costUsd)
     }))

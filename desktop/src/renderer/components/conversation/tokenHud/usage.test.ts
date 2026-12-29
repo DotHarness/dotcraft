@@ -1,45 +1,46 @@
-import type { DesktopPluginHost } from '@dotcraft/plugin'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getUsage, startUsageFeed, usageScope, watchUsage, type UsageState } from './usage'
+import { getUsage, usageScope, watchUsage, type UsageState } from './usage'
 
 const WORKSPACE = '/workspace/example'
-const notifications = new Map<string, (params: any) => void>()
 const request = vi.fn()
 let threadNumber = 0
-let stopFeed: () => void
+const listeners = new Set<(notification: { method: string, params: any }) => void>()
+const receive = (method: string, params: any): void => listeners.forEach((listener) => listener({ method, params }))
 
 beforeEach(() => {
   vi.useFakeTimers()
   request.mockReset().mockResolvedValue({ inputTokens: 0, cachedInputTokens: 0 })
-  stopFeed = startUsageFeed({
-    appServer: {
-      request,
-      onNotification: (method: string, listener: (params: any) => void) => {
-        notifications.set(method, listener)
-        return () => notifications.delete(method)
+  vi.stubGlobal('window', {
+    api: {
+      appServer: {
+        sendRequest: request,
+        onNotificationRaw: (listener: (notification: { method: string, params: any }) => void) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        }
       }
     }
-  } as unknown as DesktopPluginHost)
+  })
 })
 
 afterEach(() => {
-  stopFeed()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
 const newThread = (): string => `thread-${++threadNumber}`
 const usageOf = (threadId: string, workspacePath = WORKSPACE): UsageState => getUsage(usageScope(workspacePath, threadId))
 const turnEvent = (event: string, threadId: string, id: string): void => {
-  notifications.get(event)?.({ turn: { id, threadId } })
+  receive(event, { turn: { id, threadId } })
 }
 const sample = (threadId: string, turnId: string, outputTokens: number, latency?: number, llmCall = 1): void => {
-  notifications.get('item/usage/delta')?.({
+  receive('item/usage/delta', {
     threadId, turnId, turnLlmCalls: llmCall, outputTokens,
     requestTiming: latency === undefined ? null : { firstOutputLatencyMs: latency, generationMs: 1_000 }
   })
 }
 const tokenUsage = (threadId: string, inputTokens: number, cachedInputTokens: number): void => {
-  notifications.get('thread/tokenUsage/updated')?.({ threadId, tokenUsage: { total: { inputTokens, cachedInputTokens } } })
+  receive('thread/tokenUsage/updated', { threadId, tokenUsage: { total: { inputTokens, cachedInputTokens } } })
 }
 
 describe('Token HUD usage', () => {

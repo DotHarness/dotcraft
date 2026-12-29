@@ -14,17 +14,20 @@ interface ComposerPreferencesState {
   newTaskPrompt: NewTaskPromptMode
   newChatApprovalPolicy: NewChatApprovalPolicy | null
   visibleReasoningEfforts: readonly VisibleReasoningEffort[]
+  tokenHudVisible: boolean
   saving: boolean
   hydrate: (settings: {
     followUpQueueMode?: unknown
     newTaskPrompt?: unknown
     newChatApprovalPolicy?: unknown
     visibleReasoningEfforts?: unknown
+    tokenHudVisible?: unknown
   }) => void
   saveFollowUpQueueMode: (mode: FollowUpQueueMode) => Promise<void>
   saveNewTaskPrompt: (mode: NewTaskPromptMode) => Promise<void>
   saveNewChatApprovalPolicy: (policy: NewChatApprovalPolicy | null) => Promise<void>
   saveVisibleReasoningEfforts: (efforts: readonly VisibleReasoningEffort[]) => Promise<void>
+  saveTokenHudVisible: (visible: boolean) => Promise<void>
 }
 
 export const useComposerPreferencesStore = create<ComposerPreferencesState>((set, get) => ({
@@ -32,6 +35,7 @@ export const useComposerPreferencesStore = create<ComposerPreferencesState>((set
   newTaskPrompt: 'ask',
   newChatApprovalPolicy: null,
   visibleReasoningEfforts: DEFAULT_VISIBLE_REASONING_EFFORTS,
+  tokenHudVisible: true,
   saving: false,
   hydrate: (settings) => {
     set({
@@ -41,7 +45,8 @@ export const useComposerPreferencesStore = create<ComposerPreferencesState>((set
         ? settings.newChatApprovalPolicy
         : null,
       visibleReasoningEfforts: normalizeVisibleReasoningEfforts(settings.visibleReasoningEfforts)
-        ?? DEFAULT_VISIBLE_REASONING_EFFORTS
+        ?? DEFAULT_VISIBLE_REASONING_EFFORTS,
+      tokenHudVisible: settings.tokenHudVisible !== false
     })
   },
   saveFollowUpQueueMode: async (mode) => {
@@ -75,6 +80,16 @@ export const useComposerPreferencesStore = create<ComposerPreferencesState>((set
       await window.api.settings.set({ visibleReasoningEfforts: [...efforts] })
     } catch (error) {
       set({ visibleReasoningEfforts: previous })
+      throw error
+    }
+  },
+  saveTokenHudVisible: async (visible) => {
+    const previous = get().tokenHudVisible
+    set({ tokenHudVisible: visible })
+    try {
+      await window.api.settings.set({ tokenHudVisible: visible })
+    } catch (error) {
+      set({ tokenHudVisible: previous })
       throw error
     }
   }

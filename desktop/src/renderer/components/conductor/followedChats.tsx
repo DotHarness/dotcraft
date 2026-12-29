@@ -19,6 +19,7 @@ import { projectIdentity } from '../sidebar/projectThreads'
 import { ThreadEntryDetailsContent } from '../sidebar/ThreadEntryDetails'
 import { ThreadWaitingBadge } from '../sidebar/ThreadWaitingBadge'
 import { Spinner } from '../ui/Spinner'
+import { isConductorThread } from './conductorThread'
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
@@ -47,6 +48,11 @@ export function openFollowedChat(parentThreadId: string, chat: LinkedChatSummary
     .catch((error: unknown) => {
       addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
     })
+}
+
+export function openLinkedChat(parentThreadId: string, chat: LinkedChatSummary, t: Translate): void {
+  if (isConductorThread(parentThreadId)) openFollowedChat(parentThreadId, chat, t)
+  else openFollowedChatInProject(chat)
 }
 
 export function canArchiveFollowedChat(chat: LinkedChatSummary): boolean {

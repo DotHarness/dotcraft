@@ -214,6 +214,27 @@ describe('workspace NodeRepl MCP mounting and source-bound routing', () => {
     warn.mockRestore()
   })
 
+  it('removes only the Token HUD copy DotCraft installed, once and never on a remote workspace', async () => {
+    const { ctx } = fixture()
+    const local = entry('old-hud', 'local', ['browser', 'token-hud'])
+    const remote = entry('old-hud-remote', 'remote', ['browser', 'token-hud'])
+    const custom = entry('custom-hud')
+    vi.mocked(custom.client.sendRequest).mockResolvedValue({ plugins: [{ id: 'token-hud', key: 'token-hud', installed: true, enabled: true }] })
+    for (const source of [local, remote, custom]) {
+      ctx.workspaceConnections.set(source.key, source)
+      registerWorkspaceNodeReplClient(ctx, source)
+      await prepareClientAdditionalMcpServers(source.client)
+    }
+    handleWorkspaceNodeReplNotification(ctx, local, 'plugin/snapshot/updated', {})
+    await prepareClientAdditionalMcpServers(local.client)
+
+    const removals = (source: WorkspaceConnectionEntry) =>
+      vi.mocked(source.client.sendRequest).mock.calls.filter(([method]) => method === 'plugin/remove')
+    expect(removals(local)).toEqual([['plugin/remove', { id: 'token-hud' }]])
+    expect(removals(remote)).toEqual([])
+    expect(removals(custom)).toEqual([])
+  })
+
   it('restores the node_repl MCP provider after a transient close and reconnect on the same client', async () => {
     const { a, ctx } = fixture()
     registerWorkspaceNodeReplClient(ctx, a)
