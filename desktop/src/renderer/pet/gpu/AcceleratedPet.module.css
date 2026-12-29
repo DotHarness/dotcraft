@@ -15,6 +15,11 @@
   opacity: 0;
 }
 
+:global(.composer-mascot-breathe) .seat canvas {
+  /* Avoid pixel snapping on axis-aligned canvases in Chromium. */
+  transform: rotate(0.001deg);
+}
+
 .seat[data-pet-gpu='active'] canvas {
   opacity: 1;
 }
