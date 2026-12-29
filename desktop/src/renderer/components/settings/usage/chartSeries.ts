@@ -1,9 +1,13 @@
-import type { UsageHistoryWire } from '../../../stores/usageStore'
-
 export const OTHER_KEY = 'other'
 export const UNKNOWN_KEY = 'unknown'
 export const CHART_SERIES_LIMIT = 3
 export const TOKEN_TYPE_ORDER = ['uncached', 'cached', 'cacheWrite', 'output'] as const
+
+export interface ChartHistory {
+  groupBy: string
+  days: Array<{ date: string; total: number; values: Array<{ key: string; value: number }> }>
+  series: Array<{ key: string; total: number }>
+}
 
 export interface ChartSeries {
   key: string
@@ -22,7 +26,7 @@ function seriesColor(index: number): string {
 }
 
 /** Token types keep their fixed slots; every other dimension keeps the top series and folds the rest. */
-export function buildChartSeries(history: UsageHistoryWire | null, limit = CHART_SERIES_LIMIT): ChartSeries[] {
+export function buildChartSeries(history: ChartHistory | null, limit = CHART_SERIES_LIMIT): ChartSeries[] {
   if (!history) return []
   if (history.groupBy === 'tokenType') {
     const totals = new Map(history.series.map((series) => [series.key, series.total]))
@@ -46,7 +50,7 @@ export function buildChartSeries(history: UsageHistoryWire | null, limit = CHART
 
 /** One point per requested day so gaps render as zero instead of vanishing from the axis. */
 export function buildChartPoints(
-  history: UsageHistoryWire | null,
+  history: ChartHistory | null,
   dayKeys: string[],
   series: ChartSeries[]
 ): ChartPoint[] {

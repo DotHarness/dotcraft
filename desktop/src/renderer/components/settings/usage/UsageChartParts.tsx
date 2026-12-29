@@ -1,10 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import type { UsageRange } from '../../../stores/usageStore'
 import { Button } from '../../ui/Button'
-import { SegmentedControl, type SegmentedOption } from '../ui/SegmentedControl'
 import type { ChartPoint, ChartSeries } from './chartSeries'
-import type { TFn } from './usageLabels'
 import styles from './usage.module.css'
 
 export const AXIS_TICK = { fill: 'var(--text-dimmed)', fontSize: 11 } as const
@@ -60,22 +57,6 @@ export function AxisTick({ x, y, payload, index, visibleTicksCount, tickFormatte
       {tickFormatter ? tickFormatter(value, index) : value}
     </text>
   )
-}
-
-export function RangeToggle({
-  value,
-  onChange,
-  t
-}: {
-  value: UsageRange
-  onChange: (range: UsageRange) => void
-  t: TFn
-}): JSX.Element {
-  const options: SegmentedOption<UsageRange>[] = [
-    { value: '7d', label: t('settings.usage.range.7d') },
-    { value: '30d', label: t('settings.usage.range.30d') }
-  ]
-  return <SegmentedControl value={value} options={options} onChange={onChange} ariaLabel={t('settings.usage.range.label')} />
 }
 
 export function ChartLegend({

@@ -39,7 +39,7 @@ import { ViewedImagesRow } from './ViewedImagesRow'
 import { planToolRunRender } from '../../utils/toolCallAggregation'
 import type { AggregatedToolCall } from '../../utils/toolCallAggregation'
 import { isToolItemLive } from '../../utils/toolCallAggregation'
-import { getToolRowIcon, isToolExecutionFailure, type ToolRowIcon } from '../../utils/toolCallDisplay'
+import { getToolRowIcon, isToolExecutionFailure } from '../../utils/toolCallDisplay'
 import { isCodeModeExecItem } from '../../utils/codeModeExec'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -70,6 +70,7 @@ import { TurnFailureNotice } from './TurnFailureNotice'
 import { TurnWorkLoader, type TurnItemsExpansionLoader } from './TurnWorkLoader'
 import { TaskWakeLine } from './ResponseLeadingTurn'
 import { responseStartedAt } from './responseRuns'
+import type { ToolRowIcon } from './ToolRowGlyph'
 
 interface AgentResponseBlockProps {
   turn: ConversationTurn

@@ -3,13 +3,14 @@ import { translate } from '../../../shared/locales'
 import { useLocale } from '../../contexts/LocaleContext'
 import type { ConversationItem } from '../../types/conversation'
 import { collectMemoryFileNames, formatMemoryUpdatedLabel } from '../../utils/memoryToolDisplay'
-import { getToolRowIcon, type ToolRowIcon } from '../../utils/toolCallDisplay'
+import { getToolRowIcon } from '../../utils/toolCallDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { FileToolDiff, hasRenderableDiff } from './DeferredFileDiff'
 import { FileDiffStats } from './FileDiffStats'
 import { ToolDisclosure } from './ToolDisclosure'
 import { useTranscriptItemDiffs } from './transcriptDiffs'
 import styles from './MemoryUpdateCard.module.css'
+import type { ToolRowIcon } from './ToolRowGlyph'
 
 interface MemoryUpdateCardProps {
   items: readonly ConversationItem[]

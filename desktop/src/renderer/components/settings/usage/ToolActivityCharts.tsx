@@ -15,10 +15,10 @@ import {
   ChartFrame,
   ChartLegend,
   ChartTooltip,
-  RangeToggle,
   SECTION_STYLE,
   axisTicks
 } from './UsageChartParts'
+import { RangeToggle } from './RangeToggle'
 import { usageKeyLabel, type TFn, type UsageDimension } from './usageLabels'
 import styles from './usage.module.css'
 

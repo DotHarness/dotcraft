@@ -1,10 +1,9 @@
 import { useState, type JSX } from 'react'
 import { useLinkPreferencesStore } from '../../stores/linkPreferencesStore'
 import type { ConversationItem } from '../../types/conversation'
-import type { ToolRowIcon } from '../../utils/toolCallDisplay'
 import { useToolPluginIconUrl } from '../../utils/mcpPluginIcon'
 import { resolveNodeReplBrowserIcon } from '../../utils/nodeReplToolDisplay'
-import { ToolRowGlyph } from './ToolRowGlyph'
+import { ToolRowGlyph, type ToolRowIcon } from './ToolRowGlyph'
 
 export type ToolRowPluginIconItem = Pick<ConversationItem, 'type' | 'source'>
   & Partial<Pick<ConversationItem, 'toolName' | 'structuredResult' | 'executionStatus' | 'success'>>

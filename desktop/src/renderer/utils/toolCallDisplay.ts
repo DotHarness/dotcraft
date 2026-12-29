@@ -15,8 +15,7 @@ import {
   Send,
   ShieldAlert,
   Split,
-  Wrench,
-  type LucideIcon
+  Wrench
 } from 'lucide-react'
 import { BrowserCursorGlyph } from '../components/ui/BrowserCursorGlyph'
 import { TerminalGlyph } from '../components/ui/TerminalGlyph'
@@ -38,7 +37,7 @@ import {
 } from './toolKind'
 import { formatInvocationDisplay, invocationNeedsCallingPrefix } from './webToolDisplay'
 import { formatNodeReplLabel, getNodeReplSurface } from './nodeReplToolDisplay'
-import type { ToolActivityMotion } from '../components/conversation/ToolActivityGlyph'
+import type { ToolRowIcon } from '../components/conversation/ToolRowGlyph'
 
 type ToolArgs = Record<string, unknown> | undefined
 
@@ -315,12 +314,6 @@ export function formatCollapsedToolLabel(
     }
   }
   return translate(locale, 'toolCall.called', { toolName })
-}
-
-export interface ToolRowIcon {
-  icon: LucideIcon
-  tone?: 'warning'
-  motion?: ToolActivityMotion
 }
 
 export function getToolRowIcon(

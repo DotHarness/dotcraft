@@ -1,6 +1,12 @@
 import type { JSX } from 'react'
-import type { ToolRowIcon } from '../../utils/toolCallDisplay'
-import { ToolActivityGlyph } from './ToolActivityGlyph'
+import type { LucideIcon } from 'lucide-react'
+import { ToolActivityGlyph, type ToolActivityMotion } from './ToolActivityGlyph'
+
+export interface ToolRowIcon {
+  icon: LucideIcon
+  tone?: 'warning'
+  motion?: ToolActivityMotion
+}
 
 export function ToolRowGlyph({ icon, live = false }: { icon: ToolRowIcon; live?: boolean }): JSX.Element {
   if (live && icon.motion) return <ToolActivityGlyph className="dc-tool-row-icon" motion={icon.motion} />

@@ -1,7 +1,6 @@
 import { useRef, type JSX, type ReactNode } from 'react'
 import { DisclosureChevron } from '../ui/DisclosureChevron'
-import type { ToolRowIcon } from '../../utils/toolCallDisplay'
-import { ToolRowGlyph } from './ToolRowGlyph'
+import { ToolRowGlyph, type ToolRowIcon } from './ToolRowGlyph'
 
 interface ToolDisclosureProps {
   expanded: boolean

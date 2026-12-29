@@ -5,11 +5,12 @@ import { translate } from '../../../shared/locales'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { openConversationLink } from '../../utils/conversationDeepLink'
-import { getToolRowIcon, type ToolRowIcon } from '../../utils/toolCallDisplay'
+import { getToolRowIcon } from '../../utils/toolCallDisplay'
 import { getWebSearchDisplay, getWebSearchToolDisplay, type WebSearchDisplay } from '../../utils/webSearchDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { ToolDisclosure } from './ToolDisclosure'
 import { AnsiPre } from './AnsiPre'
+import type { ToolRowIcon } from './ToolRowGlyph'
 
 function WebSearchSummaryRow({ display, icon }: { display: WebSearchDisplay; icon: ToolRowIcon }): JSX.Element {
   const locale = useLocale()

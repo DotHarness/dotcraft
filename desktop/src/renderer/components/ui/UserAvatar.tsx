@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { User } from 'lucide-react'
-import { useProfileStore } from '../../stores/profileStore'
 
 export function UserAvatar({
   name,
@@ -48,27 +47,6 @@ export function UserAvatar({
       {initials || <User size={Math.round(size * 0.6)} />}
     </div>
   )
-}
-
-let identityRequest: Promise<void> | null = null
-
-export function CurrentUserAvatar({ size }: { size: number }): JSX.Element {
-  const identityLoaded = useProfileStore((s) => s.identityLoaded)
-  const githubUsername = useProfileStore((s) => s.githubUsername)
-  const githubProfile = useProfileStore((s) => s.githubProfile)
-
-  useEffect(() => {
-    if (identityLoaded || identityRequest) return
-    identityRequest = useProfileStore
-      .getState()
-      .loadIdentity()
-      .finally(() => {
-        identityRequest = null
-      })
-  }, [identityLoaded])
-
-  const name = githubProfile?.name ?? (githubUsername ? `@${githubUsername}` : '')
-  return <UserAvatar name={name} avatarUrl={githubProfile?.avatarUrl ?? null} size={size} neutral />
 }
 
 function deriveInitials(name: string): string {

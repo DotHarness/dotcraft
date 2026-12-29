@@ -13,12 +13,13 @@ import {
   type BoardLabel,
   type BoardOperation
 } from '../../utils/boardToolDisplay'
-import { extractBoardArguments, getToolRowIcon, type ToolRowIcon } from '../../utils/toolCallDisplay'
+import { extractBoardArguments, getToolRowIcon } from '../../utils/toolCallDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { BoardAgentList, BoardAgentName, BoardTopicLinkButton, renderWithNode, type BoardAgentContext } from './BoardAgentName'
 import { BoardToolDetail, hasBoardToolDetail } from './BoardToolDetail'
 import { ToolDisclosure } from './ToolDisclosure'
 import styles from './BoardToolCard.module.css'
+import type { ToolRowIcon } from './ToolRowGlyph'
 
 const QUOTE_CHARS = 140
 
