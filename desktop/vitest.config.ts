@@ -5,12 +5,16 @@ import { bundledScriptPlugin } from './bundledScriptPlugin'
 export default defineConfig({
   plugins: [bundledScriptPlugin(), react()],
   test: {
+    // Tests that start real processes time out when the workers take every core.
+    maxWorkers: '50%',
     projects: [
       {
         // Node environment for main-process and pure utility/store tests
         test: {
           name: 'node',
           environment: 'node',
+          // Each pool type gets its own maxWorkers, so both projects share one.
+          pool: 'threads',
           // Worker and child process tests outlast the default under a full parallel run.
           testTimeout: 20_000,
           hookTimeout: 20_000,

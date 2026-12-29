@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -36,22 +36,25 @@ function userDataDir(extensionSetting: Record<string, unknown> | null, id = exte
   return root
 }
 
-function runScript(script: string, args: string[], env: Record<string, string> = {}) {
-  const child = spawnSync(process.execPath, [path.join(scriptsRoot, script), ...args, '--json'], {
-    encoding: 'utf8',
-    env: { ...process.env, ...env }
+function runScript(script: string, args: string[], env: Record<string, string> = {}): Promise<{ status: number; result: Record<string, unknown> }> {
+  return new Promise((resolve) => {
+    const child = execFile(process.execPath, [path.join(scriptsRoot, script), ...args, '--json'], {
+      encoding: 'utf8',
+      env: { ...process.env, ...env }
+    }, (_error, stdout) => resolve({ status: child.exitCode!, result: JSON.parse(stdout) }))
   })
-  return { status: child.status, result: JSON.parse(child.stdout) as Record<string, unknown> }
 }
 
 describe('browser setup scripts', () => {
-  it('checks store and development DotCraft extension ids in Chrome and Edge profiles', () => {
-    const chromeStoreEnabled = runScript('check-extension-installed.js', ['--browser', 'chrome'], { DOTCRAFT_CHROME_USER_DATA_DIR: userDataDir({ state: 1 }, chromeStoreExtensionId) })
-    const storeEnabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }, edgeStoreExtensionId) })
-    const enabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }) })
-    const disabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 0 }) })
-    const disabledByReason = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ disable_reasons: [1] }) })
-    const missing = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir(null) })
+  it('checks store and development DotCraft extension ids in Chrome and Edge profiles', async () => {
+    const [chromeStoreEnabled, storeEnabled, enabled, disabled, disabledByReason, missing] = await Promise.all([
+      runScript('check-extension-installed.js', ['--browser', 'chrome'], { DOTCRAFT_CHROME_USER_DATA_DIR: userDataDir({ state: 1 }, chromeStoreExtensionId) }),
+      runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }, edgeStoreExtensionId) }),
+      runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }) }),
+      runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 0 }) }),
+      runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ disable_reasons: [1] }) }),
+      runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir(null) })
+    ])
 
     expect(chromeStoreEnabled).toMatchObject({ status: 0, result: { ok: true, browser: 'chrome', installed: true, enabled: true, extensionId: chromeStoreExtensionId, profile: 'Profile 2' } })
     expect(storeEnabled).toMatchObject({ status: 0, result: { ok: true, browser: 'edge', installed: true, enabled: true, extensionId: edgeStoreExtensionId, profile: 'Profile 2' } })
@@ -61,17 +64,19 @@ describe('browser setup scripts', () => {
     expect(missing).toMatchObject({ status: 2, result: { ok: false, installed: false } })
   }, SCRIPT_TIMEOUT_MS)
 
-  it('opens only the selected browser\'s extension page in its last used profile', () => {
+  it('opens only the selected browser\'s extension page in its last used profile', async () => {
     const env = { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }) }
 
-    const edgePage = runScript('open-chrome-window.js', ['--browser', 'edge', '--dry-run', 'edge://extensions/?id=x'], env)
-    const chromePage = runScript('open-chrome-window.js', ['--browser', 'edge', '--dry-run', 'chrome://extensions'], env)
+    const [edgePage, chromePage] = await Promise.all([
+      runScript('open-chrome-window.js', ['--browser', 'edge', '--dry-run', 'edge://extensions/?id=x'], env),
+      runScript('open-chrome-window.js', ['--browser', 'edge', '--dry-run', 'chrome://extensions'], env)
+    ])
 
     expect(edgePage.result).toMatchObject({ browser: 'edge', url: 'edge://extensions/?id=x', profile: 'Profile 2', opened: false })
     expect(chromePage.result).toMatchObject({ url: 'about:blank' })
   }, SCRIPT_TIMEOUT_MS)
 
-  it('rejects an unsupported browser family', () => {
-    expect(runScript('chrome-is-running.js', ['--browser', 'firefox'])).toMatchObject({ status: 2, result: { ok: false } })
+  it('rejects an unsupported browser family', async () => {
+    expect(await runScript('chrome-is-running.js', ['--browser', 'firefox'])).toMatchObject({ status: 2, result: { ok: false } })
   }, SCRIPT_TIMEOUT_MS)
 })
