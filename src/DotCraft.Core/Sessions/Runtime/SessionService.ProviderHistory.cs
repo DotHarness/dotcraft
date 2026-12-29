@@ -111,7 +111,14 @@ public sealed partial class SessionService
                 opaque,
                 ct)
             .ConfigureAwait(false);
-        return canReuse ? new NativeCompactedTurnBaseline(snapshot, [.. uncoveredTail]) : null;
+        if (!canReuse)
+            return null;
+
+        await RestoreWorldStateBaselineAsync(thread, ct).ConfigureAwait(false);
+        return _runtimeRegistry.TryGetRuntime(thread.Id, out var threadRuntime)
+            && threadRuntime.WorldStateBaseline is not null
+                ? new NativeCompactedTurnBaseline(snapshot, [.. uncoveredTail])
+                : null;
     }
 
     private async Task<IProviderConversationHistory?> CreateResponsesProviderHistoryContextAsync(

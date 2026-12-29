@@ -40,13 +40,14 @@ public sealed partial class SessionService
                     continue;
                 persistence.ReleaseResidentHistory(runtime.Thread.Id);
                 await persistence.CloseRolloutWriterAsync(runtime.Thread.Id).ConfigureAwait(false);
-                agentFactory.RemoteToolHostClient?.ForgetThread(runtime.Thread.Id);
                 await runtime.DisposeAsync().ConfigureAwait(false);
                 if (runtime.Thread.Ephemeral)
                 {
-                    ToolDispatchPolicyRegistry?.Remove(runtime.Thread.Id);
-                    ForgetContextPages(runtime.Thread.Id);
-                    _runtimeRegistry.ForgetBroker(runtime.Thread.Id);
+                    await ReleaseEphemeralThreadResourcesAsync(runtime.Thread).ConfigureAwait(false);
+                }
+                else
+                {
+                    agentFactory.RemoteToolHostClient?.ForgetThread(runtime.Thread.Id);
                 }
                 unloaded++;
                 continue;
@@ -82,6 +83,17 @@ public sealed partial class SessionService
         if (released || unloaded > 0)
             ThreadMemoryReleased?.Invoke();
         return unloaded;
+    }
+
+    private async Task ReleaseEphemeralThreadResourcesAsync(SessionThread thread)
+    {
+        await ContributionLifecycle.ThreadDeletingAsync(thread, CancellationToken.None).ConfigureAwait(false);
+        await agentFactory.ReleaseThreadToolResourcesAsync(thread.Id, CancellationToken.None).ConfigureAwait(false);
+        agentFactory.RemoteToolHostClient?.ForgetThread(thread.Id);
+        ToolDispatchPolicyRegistry?.Remove(thread.Id);
+        ForgetContextPages(thread.Id);
+        ContributionLifecycle.ReleaseThreadContributions(thread.Id);
+        _runtimeRegistry.ForgetBroker(thread.Id);
     }
 
     private bool CanTrimSubscribedIdle(ThreadRuntime runtime, DateTimeOffset now) =>

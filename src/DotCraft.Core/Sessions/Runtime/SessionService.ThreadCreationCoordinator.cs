@@ -245,7 +245,7 @@ public sealed partial class SessionService
             {
                 if (owner._runtimeRegistry.TryRemove(forkRuntime))
                     await forkRuntime.DisposeAsync();
-                owner._runtimeRegistry.ForgetBroker(forked.Id);
+                await owner.ReleaseEphemeralThreadResourcesAsync(forked);
                 throw;
             }
         }

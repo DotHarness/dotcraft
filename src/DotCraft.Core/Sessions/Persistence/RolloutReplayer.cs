@@ -610,7 +610,7 @@ internal sealed class RolloutReplayer : IRolloutReplayer
 
             if (string.Equals(kind, RolloutKinds.ProviderHistoryReplaced, StringComparison.Ordinal)
                 && record.ProviderHistoryReplaced is { } providerReplacement
-                && ProviderHistoryReasons.IsNativeCompacted(providerReplacement.Reason)
+                && string.Equals(providerReplacement.Reason, ProviderHistoryReasons.RemoteCompaction, StringComparison.Ordinal)
                 && ProviderHistoryReplayer.IsValidReplacement(
                     providerReplacement, expectedThreadId ?? providerReplacement.ThreadId, survivingIdSet))
             {
@@ -623,6 +623,18 @@ internal sealed class RolloutReplayer : IRolloutReplayer
                 && (expectedThreadId == null || string.Equals(checkpoint.ThreadId, expectedThreadId, StringComparison.Ordinal))
                 && survivingIdSet.Contains(checkpoint.CoveredThroughTurnId))
             {
+                try
+                {
+                    var contextMessages = checkpoint.ReplacementHistory
+                        .Select(codec.Decode)
+                        .Where(CompactionHistoryPreparation.IsContext)
+                        .ToList();
+                    if (contextMessages.Count > 0)
+                        reverseBatches.Add(contextMessages);
+                }
+                catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+                {
+                }
                 break;
             }
 
