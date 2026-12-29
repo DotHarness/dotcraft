@@ -36,6 +36,15 @@ public sealed class OpenAIResponsesWebSocketTransport : IAsyncDisposable
 
         try
         {
+            // StreamContent rewinds a seekable source on its next send if buffering exceeds the limit.
+            if (content.Headers.ContentLength is null)
+            {
+                if (content is not StreamContent)
+                    return null;
+                var source = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                if (!source.CanSeek)
+                    return null;
+            }
             await content.LoadIntoBufferAsync(limit, cancellationToken).ConfigureAwait(false);
             var bytes = await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
             if (encodings.Count != 0)
@@ -55,7 +64,8 @@ public sealed class OpenAIResponsesWebSocketTransport : IAsyncDisposable
                 return null;
             return body;
         }
-        catch (Exception ex) when (ex is JsonException or ZstdException)
+        catch (Exception ex) when (ex is JsonException or ZstdException
+            or HttpRequestException { HttpRequestError: HttpRequestError.ConfigurationLimitExceeded })
         {
             return null;
         }

@@ -9,17 +9,19 @@ namespace DotCraft.ModelService;
 
 internal sealed class ModelServiceResponses : IDisposable
 {
-    // Metadata may arrive after SSE headers have gone out, so the next call cannot rely on an echoed header.
+    // Keeping WebSocket state here prevents a worker from carrying it across credential changes.
     private readonly MemoryCache _turns = new(new MemoryCacheOptions { SizeLimit = 4096 });
+
+    public static bool Supports(Uri target, bool subscription)
+    {
+        var endpoint = subscription ? ModelProviderDefaults.ChatGptBackendEndpoint : ModelProviderDefaults.DefaultOpenAIEndpoint;
+        return target.AbsoluteUri == endpoint + "/responses";
+    }
 
     public void Configure(HttpRequestMessage request, ModelServiceCaller caller, ModelServiceProvider provider,
         ProviderConversationIdentity? conversation)
     {
         var subscription = provider.Runtime.IsChatGptOAuth;
-        var endpoint = subscription ? ModelProviderDefaults.ChatGptBackendEndpoint : ModelProviderDefaults.DefaultOpenAIEndpoint;
-        if (request.RequestUri?.AbsoluteUri != endpoint + "/responses")
-            return;
-
         var identity = JsonSerializer.SerializeToUtf8Bytes(new[]
         {
             caller.Id, provider.Description.Id, conversation?.CurrentThreadId, conversation?.RootThreadId,

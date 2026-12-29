@@ -153,6 +153,60 @@ public sealed class ResponsesWebSocketIntegrationTests : IAsyncLifetime, IModelS
     }
 
     [Fact]
+    public async Task EarlyMetadataStaysOnTheServiceRouteWhenCredentialsRotate()
+    {
+        _upstream.Respond = async (connection, frame) =>
+        {
+            if (_upstream.Frames.Count == 1)
+                await connection.SendAsync(new JsonObject
+                {
+                    ["type"] = "response.metadata",
+                    ["headers"] = new JsonObject { [TurnState] = "first-credential" }
+                });
+            await FakeResponsesWebSocketServer.RespondWithMessageAsync(connection, frame);
+        };
+
+        var workerState = new ProviderConversationState(Child);
+        await StreamOAuthAsync(_first, Child, workerState: workerState);
+        await StreamOAuthAsync(_first, Child, workerState: workerState);
+        Assert.Equal("first-credential", _upstream.Frames[1]["client_metadata"]![TurnState]!.GetValue<string>());
+
+        RotateAccessToken();
+        await StreamOAuthAsync(_first, Child, workerState: workerState);
+
+        Assert.Equal(2, _upstream.Handshakes.Count);
+        Assert.Contains(_upstream.Handshakes[1], pair => pair.Key == "Authorization" && pair.Value == "Bearer rotated-token");
+        Assert.False(_upstream.Frames[2]["client_metadata"]!.AsObject().ContainsKey(TurnState));
+        Assert.Null(workerState.ContinuationState);
+    }
+
+    [Fact]
+    public async Task OversizedChunkedRequestReachesHttpUpstreamIntact()
+    {
+        var body = new byte[32 * 1024 * 1024 + 1024];
+        body.AsSpan().Fill((byte)'a');
+        "{\"model\":\"gpt-test\",\"stream\":true,\"input\":[{\"role\":\"user\",\"content\":\""u8.CopyTo(body);
+        ReadOnlySpan<byte> end = "\"}]}"u8;
+        end.CopyTo(body.AsSpan(body.Length - end.Length));
+        _httpUpstream = async (request, ct) =>
+        {
+            Assert.Null(request.Content!.Headers.ContentLength);
+            var forwarded = await request.Content.ReadAsByteArrayAsync(ct);
+            Assert.True(body.AsSpan().SequenceEqual(forwarded));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+        };
+
+        using var context = ProviderRequestContextScope.Push(new(Child));
+        var client = _first.CreateClient("public", new Uri(ApiEndpoint));
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentLength = null;
+        content.Headers.ContentType = new("application/json");
+        using var response = await client.PostAsync(ApiEndpoint + "/responses", content);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(_upstream.Handshakes);
+    }
+
+    [Fact]
     public async Task ApiKeyStreamsWithoutHttpFlagsOrSubscriptionMetadata()
     {
         await SendApiAsync(_first, User("one"));
@@ -204,10 +258,7 @@ public sealed class ResponsesWebSocketIntegrationTests : IAsyncLifetime, IModelS
         {
             if (index != 0)
                 return null;
-            var store = new OpenAITokenStore(Path.Combine(_directory, "credentials"));
-            var auth = store.Load()!;
-            auth.Tokens!.AccessToken = "rotated-token";
-            store.Save(auth);
+            RotateAccessToken();
             return 401;
         };
 
@@ -264,8 +315,16 @@ public sealed class ResponsesWebSocketIntegrationTests : IAsyncLifetime, IModelS
         Assert.Single(_upstream.Frames);
     }
 
+    private void RotateAccessToken()
+    {
+        var store = new OpenAITokenStore(Path.Combine(_directory, "credentials"));
+        var auth = store.Load()!;
+        auth.Tokens!.AccessToken = "rotated-token";
+        store.Save(auth);
+    }
+
     private async Task StreamOAuthAsync(RemoteProviderTransport? remote, ProviderConversationIdentity identity,
-        bool lite = true, FakeResponsesWebSocketServer? direct = null)
+        bool lite = true, FakeResponsesWebSocketServer? direct = null, ProviderConversationState? workerState = null)
     {
         Assert.True(ChatGptResponsesWebSocketHandler.IsEnabledByEnvironment(),
             "Unset DOTCRAFT_CHATGPT_OAUTH_TRANSPORT=http before running WebSocket tests.");
@@ -280,7 +339,8 @@ public sealed class ResponsesWebSocketIntegrationTests : IAsyncLifetime, IModelS
             AuthMethod: ModelProviderAuthMethods.ChatGptOAuth, AccountId: "acct-test",
             UseResponsesLite: lite, IsRemote: remote is not null);
         using var pipeline = ProviderPipelineOptionsScope.Push(new(runtime, null, null, false, "standard", true, "5m"));
-        using var context = ProviderRequestContextScope.Push(new(identity, ConversationState: new ProviderConversationState(identity)));
+        using var context = ProviderRequestContextScope.Push(new(
+            identity, ConversationState: workerState ?? new ProviderConversationState(identity)));
         using var client = provider.CreateChatClient(runtime);
         var options = new ChatOptions { Tools = [AIFunctionFactory.Create((string value) => value, "lookup")] };
         ChatMessage[] messages =

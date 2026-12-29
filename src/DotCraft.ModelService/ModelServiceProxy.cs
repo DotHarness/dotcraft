@@ -245,8 +245,6 @@ internal sealed class ModelServiceProxy(
         HttpContext context, ModelServiceCaller caller, ModelServiceProvider provider, string operation,
         ModelServiceRequestContext requestContext, CancellationToken cancellationToken)
     {
-        if (provider.Authentication is not null)
-            context.Request.EnableBuffering();
         var token = provider.Authentication is null ? provider.Runtime.ApiKey
             : await provider.Authentication.GetAccessTokenAsync(false, cancellationToken).ConfigureAwait(false);
         var endpoint = new Uri(provider.Runtime.EndPoint.TrimEnd('/') + "/");
@@ -256,9 +254,12 @@ internal sealed class ModelServiceProxy(
               && ProviderWebSearchBackend.Resolve(provider.Runtime.EndPoint, provider.Runtime.AuthMethod) == ProviderWebSearchBackend.DeepSeek
                 ? ProviderWebSearchBackend.DeepSeekModelsEndpoint
             : new Uri(endpoint, operation + context.Request.QueryString);
-        Action<HttpRequestMessage>? configure = operation == "responses"
+        var supportsWebSocket = operation == "responses" && ModelServiceResponses.Supports(target, provider.Runtime.IsChatGptOAuth);
+        Action<HttpRequestMessage>? configure = supportsWebSocket
             ? request => responses.Configure(request, caller, provider, requestContext.Conversation)
             : null;
+        if (provider.Authentication is not null || (supportsWebSocket && context.Request.ContentLength is null))
+            context.Request.EnableBuffering();
 
         Task<HttpResponseMessage> SendNativeAsync(string accessToken) =>
             SendAsync(context, target, NativeAuthHeaders(provider.Runtime.Protocol, accessToken, provider.Authentication),
@@ -294,7 +295,8 @@ internal sealed class ModelServiceProxy(
                 request.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
         if (context.Request.Method == "POST")
         {
-            request.Content = new StreamContent(new NonDisposingStream(context.Request.Body));
+            var replayable = configure is not null && context.Request.ContentLength is null;
+            request.Content = new StreamContent(new NonDisposingStream(context.Request.Body, replayable));
             if (configure is not null)
                 request.Content.Headers.ContentLength = context.Request.ContentLength;
             foreach (var header in context.Request.Headers)

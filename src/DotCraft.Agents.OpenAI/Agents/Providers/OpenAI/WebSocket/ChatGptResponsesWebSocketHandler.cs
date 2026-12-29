@@ -422,14 +422,11 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                 OfferFallback(first.Headers);
             var content = new StreamContent(new ChatGptResponsesWebSocketResponseStream(exchange, first));
             content.Headers.ContentType = new MediaTypeHeaderValue("text/event-stream");
-            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = content,
                 RequestMessage = request
             };
-            if (route?.State?.ContinuationState is { } state)
-                response.Headers.TryAddWithoutValidation(OpenAIAuthConstants.TurnStateHeader, state);
-            return response;
         }
 
         private HttpResponseMessage CreateErrorResponse(

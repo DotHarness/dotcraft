@@ -102,8 +102,10 @@ routes use HTTP.
 ChatGPT uses the [subscription transport](openai-subscription-auth.md), including its handshake,
 subagent identity, Lite marker and per-Turn state. The service builds frames from the unencoded
 worker request without remapping history, instructions or tools. HTTP fallback uses the original
-encoded body. Turn state from WebSocket metadata applies only to the same caller, provider,
-credential, thread and Turn, including when metadata arrives after streaming starts.
+encoded body, including when a request without a declared length exceeds the inspection limit.
+The service keeps WebSocket turn state on the authenticated route instead of returning it to the
+worker. Only the same caller, provider, credential, thread and Turn can reuse that state, whether
+metadata arrives before or after streaming starts.
 
 For `wss://api.openai.com/v1/responses`, a `response.create` frame omits HTTP streaming and
 background flags and subscription-only metadata. The service uses one active response per
