@@ -45,7 +45,8 @@ internal static class KeenableSearch
             items.Add(new WebSearchResult(
                 GetString(result, "title") is { Length: > 0 } title ? title : url,
                 url,
-                GetString(result, "snippet")?.Trim() ?? string.Empty));
+                GetString(result, "snippet")?.Trim() ?? string.Empty,
+                PublishedDate: GetString(result, "published_at")));
             if (items.Count == count)
                 break;
         }

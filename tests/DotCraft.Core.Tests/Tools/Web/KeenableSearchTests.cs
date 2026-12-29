@@ -15,7 +15,7 @@ public sealed class KeenableSearchTests
     {
         const string body = """
             {"query":"dotcraft","results":[
-              {"title":"Keenable","url":"https://keenable.ai/","snippet":"Search built for agents."},
+              {"title":"Keenable","url":"https://keenable.ai/","snippet":"Search built for agents.","published_at":"2026-10-30T00:00:00Z"},
               {"title":null,"url":"https://example.org/untitled","snippet":""}
             ]}
             """;
@@ -40,6 +40,9 @@ public sealed class KeenableSearchTests
         Assert.Equal("https://keenable.ai/", results[0].GetProperty("url").GetString());
         Assert.Equal("Search built for agents.", results[0].GetProperty("snippet").GetString());
         Assert.Equal("https://example.org/untitled", results[1].GetProperty("title").GetString());
+        Assert.Equal("2026-10-30T00:00:00Z", results[0].GetProperty("publishedDate").GetString());
+        Assert.Equal(JsonValueKind.Null, results[1].GetProperty("publishedDate").ValueKind);
+        Assert.Contains("(2026-10-30T00:00:00Z)", output.Content);
     }
 
     [Fact]
