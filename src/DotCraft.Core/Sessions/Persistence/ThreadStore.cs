@@ -173,10 +173,7 @@ public sealed partial class ThreadStore : IAsyncDisposable
     internal async Task<ModelHistoryRevision> CommitTurnAsync(TurnPersistenceCommit commit, CancellationToken ct = default)
     {
         using var writeLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, commit.Thread.Id, ct);
-        var codec = new ModelHistoryCodec();
-        var modelHistory = commit.ModelHistory
-            .Select(message => codec.Encode(message, commit.Turn.Id))
-            .ToList();
+        var modelHistory = ModelHistoryCodec.EncodeRollout(BlobStore, commit.ModelHistory, commit.Turn.Id);
         var compaction = commit.Compaction == null
             ? null
             : new TurnCompactionCommit(
@@ -185,7 +182,7 @@ public sealed partial class ThreadStore : IAsyncDisposable
                 commit.Compaction.TokensBefore,
                 commit.Compaction.TokensAfter,
                 DateTimeOffset.UtcNow,
-                commit.Compaction.ReplacementHistory.Select(message => codec.Encode(message)).ToList());
+                ModelHistoryCodec.EncodeRollout(BlobStore, commit.Compaction.ReplacementHistory));
 
         var previous = await ResolvePersistedBaselineAsync(commit.Thread, ct);
         Task<RolloutAppendResult> Append() => TrackPersistedAsync(commit.Thread.Id, () => _rolloutStore.AppendTurnCommitAsync(
@@ -195,7 +192,7 @@ public sealed partial class ThreadStore : IAsyncDisposable
             modelHistory,
             compaction,
             ct), commit.Thread.Turns);
-        var result = modelHistory.Count > 0 || compaction != null
+        var result = modelHistory.Messages.Count > 0 || compaction != null
             ? await WriteModelHistoryAsync(commit.Thread.Id, Append, checkpoint: compaction != null)
             : await Append();
         if (compaction != null)
@@ -217,8 +214,7 @@ public sealed partial class ThreadStore : IAsyncDisposable
     {
         ct.ThrowIfCancellationRequested();
         using var writeLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct);
-        var codec = new ModelHistoryCodec();
-        var replacementMessages = replacementHistory.Select(message => codec.Encode(message)).ToList();
+        var replacementMessages = ModelHistoryCodec.EncodeRollout(BlobStore, replacementHistory);
         var createdAt = DateTimeOffset.UtcNow;
 
         var result = await WriteModelHistoryAsync(
@@ -304,18 +300,7 @@ public sealed partial class ThreadStore : IAsyncDisposable
             throw new InvalidOperationException($"Invalid model-history prefix length for thread '{threadId}'.");
         }
 
-        using var writeLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct);
-        var codec = new ModelHistoryCodec();
-        var appended = history
-            .Skip(persistedPrefixLength)
-            .Select(message => codec.Encode(message, turnId))
-            .ToList();
-        var result = appended.Count == 0
-            ? await _rolloutStore.AppendModelHistoryAsync(threadId, turnId, appended, ct)
-            : await WriteModelHistoryAsync(
-                threadId,
-                () => TrackPersistedAsync(threadId, () => _rolloutStore.AppendModelHistoryAsync(threadId, turnId, appended, ct)));
-        await TryProjectHistoryAsync(threadId, result, ct);
+        await AppendModelHistoryAsync(threadId, history.Skip(persistedPrefixLength), turnId, ct);
     }
 
     internal async Task AppendWorldStateAsync(
@@ -337,14 +322,13 @@ public sealed partial class ThreadStore : IAsyncDisposable
 
     internal async Task AppendModelHistoryAsync(
         string threadId,
-        IReadOnlyList<ChatMessage> history,
+        IEnumerable<ChatMessage> history,
         string turnId,
         CancellationToken ct = default)
     {
         using var writeLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct);
-        var codec = new ModelHistoryCodec();
-        var encoded = history.Select(message => codec.Encode(message, turnId)).ToList();
-        var result = encoded.Count == 0
+        var encoded = ModelHistoryCodec.EncodeRollout(BlobStore, history, turnId);
+        var result = encoded.Messages.Count == 0
             ? await _rolloutStore.AppendModelHistoryAsync(threadId, turnId, encoded, ct)
             : await WriteModelHistoryAsync(
                 threadId,

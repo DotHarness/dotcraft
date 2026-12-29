@@ -20,7 +20,7 @@ internal interface IRolloutReplayer
 }
 
 #pragma warning disable MEAI001 // Persist the complete runtime usage contract, including preview counters.
-internal sealed class ModelHistoryCodec
+internal sealed class ModelHistoryCodec(RolloutImageBlobStore? blobStore = null)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -32,9 +32,27 @@ internal sealed class ModelHistoryCodec
     private static readonly JsonSerializerOptions JsonOptions = SessionPersistenceJsonOptions.Default;
     private static readonly JsonSerializerOptions PayloadJsonOptions = new(JsonSerializerOptions.Web);
 
+    private HashSet<string>? _imageRefs;
+    private Dictionary<string, byte[]>? _replayedImages;
+
+    public static RolloutModelHistory EncodeRollout(
+        RolloutImageBlobStore store, IEnumerable<ChatMessage> messages, string? turnId = null)
+    {
+        var codec = new ModelHistoryCodec(store);
+        var encoded = messages.Select(message => codec.Encode(message, turnId)).ToList();
+        return new RolloutModelHistory(encoded, codec._imageRefs);
+    }
+
     public ModelHistoryMessage Encode(ChatMessage message, string? turnId = null)
     {
         ArgumentNullException.ThrowIfNull(message);
+
+        var contents = new List<ModelHistoryContent>(message.Contents.Count);
+        foreach (var content in message.Contents)
+        {
+            if (content is not ToolCallArgumentsDeltaContent)
+                contents.Add(EncodeContent(content));
+        }
 
         return new ModelHistoryMessage
         {
@@ -45,10 +63,7 @@ internal sealed class ModelHistoryCodec
             AuthorName = message.AuthorName,
             CreatedAt = message.CreatedAt,
             AdditionalProperties = SerializeAdditionalProperties(message.AdditionalProperties),
-            Contents = message.Contents
-                .Where(static content => content is not ToolCallArgumentsDeltaContent)
-                .Select(EncodeContent)
-                .ToList()
+            Contents = contents
         };
     }
 
@@ -62,9 +77,11 @@ internal sealed class ModelHistoryCodec
             if (message.SchemaVersion != CurrentSchemaVersion)
                 throw new NotSupportedException($"Unsupported model history schema version '{message.SchemaVersion}'.");
 
-            var decoded = new ChatMessage(
-                new ChatRole(message.Role),
-                message.Contents!.Select(DecodeContent).ToList())
+            var contents = new List<AIContent>(message.Contents.Count);
+            foreach (var content in message.Contents)
+                contents.Add(DecodeContent(content));
+
+            var decoded = new ChatMessage(new ChatRole(message.Role), contents)
             {
                 MessageId = message.MessageId,
                 AuthorName = message.AuthorName,
@@ -93,7 +110,7 @@ internal sealed class ModelHistoryCodec
             throw new JsonException("Model history message contains a null content entry.");
     }
 
-    private static ModelHistoryContent EncodeContent(AIContent content)
+    private ModelHistoryContent EncodeContent(AIContent content, bool toolResult = false)
     {
         return content switch
         {
@@ -117,13 +134,7 @@ internal sealed class ModelHistoryCodec
                 ProtectedData = value.ProtectedData,
                 AdditionalProperties = SerializeAdditionalProperties(value.AdditionalProperties)
             }),
-            DataContent value => CreateContent("data", new PersistedDataContent
-            {
-                Base64Data = value.Base64Data.ToString(),
-                MediaType = value.MediaType,
-                Name = value.Name,
-                AdditionalProperties = SerializeAdditionalProperties(value.AdditionalProperties)
-            }),
+            DataContent value => EncodeData(value, toolResult),
             FunctionCallContent value => EncodeFunctionCall(value),
             FunctionResultContent value => CreateContent("function_result", new PersistedFunctionResultContent
             {
@@ -141,7 +152,7 @@ internal sealed class ModelHistoryCodec
             WebSearchToolResultContent value => CreateContent("web_search_result", new PersistedWebSearchResultContent
             {
                 CallId = value.CallId,
-                Outputs = value.Outputs?.Select(EncodeContent).ToList(),
+                Outputs = value.Outputs?.Select(output => EncodeContent(output)).ToList(),
                 AdditionalProperties = SerializeAdditionalProperties(value.AdditionalProperties)
             }),
             ErrorContent value => CreateContent("error", new PersistedErrorContent
@@ -206,7 +217,7 @@ internal sealed class ModelHistoryCodec
         });
     }
 
-    private static AIContent DecodeContent(ModelHistoryContent content)
+    private AIContent DecodeContent(ModelHistoryContent content, bool toolResult = false)
     {
         ArgumentNullException.ThrowIfNull(content);
         if (string.IsNullOrWhiteSpace(content.Kind))
@@ -222,7 +233,7 @@ internal sealed class ModelHistoryCodec
             "text_boundary" => new AIContent(),
             "model_fallback" => DecodeModelFallback(content),
             "reasoning" => DecodeReasoning(content),
-            "data" => DecodeData(content),
+            "data" => DecodeData(content, toolResult),
             "function_call" => DecodeFunctionCall(content),
             "function_result" => DecodeFunctionResult(content),
             "web_search_call" => DecodeWebSearchCall(content),
@@ -257,17 +268,42 @@ internal sealed class ModelHistoryCodec
             payload.AdditionalProperties);
     }
 
-    private static AIContent DecodeData(ModelHistoryContent content)
+    private ModelHistoryContent EncodeData(DataContent value, bool toolResult)
+    {
+        var reference = toolResult && value.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+            ? blobStore?.TryStore(value.Data.Span)
+            : null;
+        if (reference is not null)
+            (_imageRefs ??= new(StringComparer.Ordinal)).Add(reference);
+
+        return CreateContent("data", new PersistedDataContent
+        {
+            Base64Data = reference ?? value.Base64Data.ToString(),
+            MediaType = value.MediaType,
+            Name = value.Name,
+            AdditionalProperties = SerializeAdditionalProperties(value.AdditionalProperties)
+        });
+    }
+
+    private AIContent DecodeData(ModelHistoryContent content, bool toolResult)
     {
         var payload = DeserializePayload<PersistedDataContent>(content);
-        byte[] bytes;
-        try
+        var data = payload.Base64Data;
+        byte[]? bytes;
+        if (toolResult && blobStore is not null
+            && payload.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+            && data.StartsWith(RolloutImageBlobStore.RefPrefix, StringComparison.Ordinal))
         {
-            bytes = Convert.FromBase64String(payload.Base64Data);
+            _replayedImages ??= new(StringComparer.Ordinal);
+            if (!_replayedImages.TryGetValue(data, out bytes))
+            {
+                bytes = blobStore.TryReadBytes(data) ?? throw new JsonException("Missing model history image.");
+                _replayedImages.Add(data, bytes);
+            }
         }
-        catch (FormatException ex)
+        else
         {
-            throw new JsonException("Model history data content has invalid base64 data.", ex);
+            bytes = Convert.FromBase64String(data);
         }
 
         return ApplyAdditionalProperties(
@@ -292,7 +328,7 @@ internal sealed class ModelHistoryCodec
         };
     }
 
-    private static AIContent DecodeFunctionResult(ModelHistoryContent content)
+    private AIContent DecodeFunctionResult(ModelHistoryContent content)
     {
         var payload = DeserializePayload<PersistedFunctionResultContent>(content);
         return ApplyAdditionalProperties(
@@ -311,7 +347,7 @@ internal sealed class ModelHistoryCodec
             payload.AdditionalProperties);
     }
 
-    private static AIContent DecodeWebSearchResult(ModelHistoryContent content)
+    private AIContent DecodeWebSearchResult(ModelHistoryContent content)
     {
         var payload = DeserializePayload<PersistedWebSearchResultContent>(content);
         if (payload.Outputs?.Any(static output => output is null) == true)
@@ -319,7 +355,7 @@ internal sealed class ModelHistoryCodec
         return ApplyAdditionalProperties(
             new WebSearchToolResultContent(payload.CallId)
             {
-                Outputs = payload.Outputs?.Select(DecodeContent).ToList()
+                Outputs = payload.Outputs?.Select(output => DecodeContent(output)).ToList()
             },
             payload.AdditionalProperties);
     }
@@ -383,7 +419,7 @@ internal sealed class ModelHistoryCodec
         content.Payload.Deserialize<TPayload>(PayloadJsonOptions)
         ?? throw new JsonException($"Model history content '{content.Kind}' deserialized to null.");
 
-    private static PersistedFunctionResult EncodeFunctionResult(object? result)
+    private PersistedFunctionResult EncodeFunctionResult(object? result)
     {
         if (result is IEnumerable<AIContent> contents)
         {
@@ -392,7 +428,7 @@ internal sealed class ModelHistoryCodec
                 SchemaVersion = CurrentResultSchemaVersion,
                 Kind = "contents",
                 Json = null,
-                Contents = contents.Select(EncodeContent).ToList()
+                Contents = contents.Select(part => EncodeContent(part, toolResult: true)).ToList()
             };
         }
 
@@ -405,7 +441,7 @@ internal sealed class ModelHistoryCodec
         };
     }
 
-    private static object? DecodeFunctionResult(PersistedFunctionResult result)
+    private object? DecodeFunctionResult(PersistedFunctionResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.SchemaVersion != CurrentResultSchemaVersion)
@@ -416,7 +452,7 @@ internal sealed class ModelHistoryCodec
             "json" when result.Json is { } json => DeserializeJsonValue(json),
             "json" => throw new JsonException("Model history JSON result is missing its value."),
             "contents" when result.Contents is not null && !result.Contents.Any(static content => content is null)
-                => result.Contents.Select(DecodeContent).ToList(),
+                => result.Contents.Select(part => DecodeContent(part, toolResult: true)).ToList(),
             "contents" when result.Contents is not null
                 => throw new JsonException("Model history content result contains a null content entry."),
             "contents" => throw new JsonException("Model history content result is missing contents."),

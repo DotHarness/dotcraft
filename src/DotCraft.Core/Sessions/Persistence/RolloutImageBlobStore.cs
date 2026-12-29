@@ -79,10 +79,27 @@ internal sealed class RolloutImageBlobStore(string botPath)
             return base64;
         }
 
-        if (bytes.Length == 0)
-            return base64;
+        return TryStore(bytes) ?? base64;
+    }
 
-        var sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    public string? TryStore(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty)
+            return null;
+
+        try
+        {
+            return Store(bytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private string Store(ReadOnlySpan<byte> bytes)
+    {
+        var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
         var targetPath = GetBlobPath(sha256);
         if (!File.Exists(targetPath))
         {

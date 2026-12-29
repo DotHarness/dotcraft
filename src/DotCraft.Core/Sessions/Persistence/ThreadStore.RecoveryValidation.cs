@@ -219,7 +219,7 @@ public sealed partial class ThreadStore
             "snapshot",
             0,
             0,
-            snapshot.ModelHistory,
+            new RolloutModelHistory(snapshot.ModelHistory, null),
             restoredAt,
             ct);
         await rolloutStore.AppendProviderHistoryReplacementAsync(CreateProviderReplacement(snapshot), ct);

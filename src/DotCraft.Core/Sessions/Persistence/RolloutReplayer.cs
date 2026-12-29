@@ -50,7 +50,8 @@ internal sealed class RolloutReplayer : IRolloutReplayer
         var nativeWorldStateBoundary = false;
         var fallbackTurnIds = new HashSet<string>(StringComparer.Ordinal);
         var warnings = new List<ModelHistoryReplayWarning>();
-        var codec = new ModelHistoryCodec();
+        var blobStore = RolloutImageBlobStore.FromRolloutPath(rolloutPath);
+        var codec = new ModelHistoryCodec(blobStore);
         var hasRecords = false;
         var recordsDecoded = 0;
         var rejectedRecords = 0;
@@ -243,7 +244,6 @@ internal sealed class RolloutReplayer : IRolloutReplayer
         var fallbackTurns = tailFallbackIds.Count == 0
             ? new Dictionary<string, SessionTurn>(StringComparer.Ordinal)
             : (await readTurns(tailFallbackIds, ct)).ToDictionary(static turn => turn.Id, StringComparer.Ordinal);
-        var blobStore = RolloutImageBlobStore.FromRolloutPath(rolloutPath);
         for (var turnIndex = Math.Max(0, firstTailTurnIndex); turnIndex < orderedTurnIds.Count; turnIndex++)
         {
             var turnId = orderedTurnIds[turnIndex];

@@ -480,7 +480,9 @@ internal sealed partial class ThreadHistoryProjectionStore(
     {
         if (Utf8JsonlReader.IsWhiteSpace(line))
             return;
-        var kind = RolloutJsonEnvelopeReader.ReadKind(line);
+        var kind = RolloutJsonEnvelopeReader.ReadKind(line, out var images);
+        if (images is not null && kind is (RolloutKinds.ModelHistoryMessagesAppended or RolloutKinds.ContextCompacted))
+            projector.ApplyModelImages(images);
         if (kind is not null && RolloutKinds.IsIgnoredByProjection(kind))
             return;
         if (kind is not null && !RolloutKinds.Domain.Contains(kind))

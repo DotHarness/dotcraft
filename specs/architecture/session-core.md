@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.20.0 |
+| **Version** | 0.21.0 |
 | **Status** | Living |
-| **Date** | 2026-12-19 |
+| **Date** | 2026-12-29 |
 
 Purpose: Define the **server-managed** session model (Thread / Turn / Item), including lifecycle, persistence, event semantics, approval semantics, and adapter boundaries.
 
@@ -796,7 +796,7 @@ A successful context replacement has one recoverable commit boundary: the compac
 
 Current rollouts require `thread_opened.providerHistorySchemaVersion = 1` and may persist protocol-native provider history (for OpenAI Responses, the source of the future wire `input` array). Append and replacement records retain their producing provider/protocol/model origin; replay preserves this ownership rather than assigning the current selection. A changed or unattributed origin requires a target-projected replacement before native sampling. Session Core stores the item payloads opaquely and never exposes them through display history; the generic model history remains the cross-provider representation.
 
-Workspace-managed attachments under `.craft/attachments/`, referenced by persisted `localImage`, `fileRef`, or `contextRef` input parts and content-addressed image blobs under `.craft/attachments/blobs/` extracted from persisted `ImageGeneration`, `ToolResult`, `McpToolCall`, and `DynamicToolCall` image payloads, are indexed in SQLite. Identical image bytes are deduplicated by SHA-256 digest and stored in rollouts only by lightweight blob references, then rehydrated into bytes when rebuilding model history. Attachment bytes are independent assets: the rollout stores references only. A file stays available while any active or archived thread references it. Permanent deletion removes the thread's references and best-effort deletes now-unreferenced files. Attachments that never enter history (unsent drafts, inputs dropped before a Turn, failed sends) are removed by an orphan sweep once a day old. The sweep runs at most hourly, only after a discovery pass in which every rollout's projection is current, and is skipped while any rollout is unreadable.
+Workspace-managed attachments under `.craft/attachments/`, referenced by persisted `localImage`, `fileRef`, or `contextRef` input parts and content-addressed image blobs under `.craft/attachments/blobs/` extracted from persisted `ImageGeneration`, `ToolResult`, `McpToolCall`, and `DynamicToolCall` image payloads, are indexed in SQLite. Model history shares the same store for tool images. Identical bytes share one SHA-256 digest. Rollouts use lightweight references that replay resolves to the original bytes. When an image blob cannot be written, the record keeps the inline bytes. A file stays available while any active or archived thread references it. Permanent deletion removes the thread's references and best-effort deletes now-unreferenced files. Attachments that never enter history (unsent drafts, inputs dropped before a Turn, failed sends) are removed by an orphan sweep once a day old. The sweep runs at most hourly, only after a discovery pass in which every rollout's projection is current, and is skipped while any rollout is unreadable.
 
 Per-thread plans are stored in SQLite; archive and unarchive keep them, and permanent deletion cascades. Native agent trees own durable shared discussion state independently of transcript projections.
 
@@ -823,7 +823,8 @@ Every content value is `{ kind, payload }` with schema version 1. The payload un
 | `deferred_tool_reference` | `toolName` |
 
 - Only version 1 is written or read; unknown versions are rejected through bounded replay. Rollout records are never migrated or rewritten.
-- A function result is either `json` (any JSON value) or `contents` (an ordered list from the same content union). Binary data is stored once as base64; derived data URIs are not duplicated.
+- A function result is either `json` (any JSON value) or `contents` (an ordered list from the same content union). In local model batches and compaction checkpoints, an image `data` part in a function result may carry a `dotcraft-blob:sha256:<digest>` reference in `base64Data`. Store the bytes before the reference. Replay restores the original bytes and metadata. An unreadable reference invalidates the batch or checkpoint under the usual replay rules. Other data stays inline. Standalone model JSON and recovery snapshots keep their inline data.
+- The optional `modelImages` rollout envelope lists the owning Thread, the batch Turn or checkpoint's covered Turn, and its distinct image references. Attachment projection tracks these separately from Items and queued inputs. References survive Item replacement, archival and later compaction so rollback can restore earlier history. Rolling back the owning Turn or deleting the Thread releases its references. Forks record their own references.
 - Hosted web-search calls and results are informational assistant content, not client function calls. Their queries, outputs, and extension properties round-trip without executing a local tool or synthesizing a function result. The provider adapter owns any native replay metadata stored in their extension properties.
 - Function-call `namespace` and `providerFlatName` are strong fields even when also present in extension properties. A conflict between them makes the content invalid, and replay applies its whole-Turn fallback rather than choosing one.
 - Message- and content-level extension properties round-trip as JSON; runtime object identity is not preserved. Raw provider representations and runtime exception objects are never persisted.
@@ -939,7 +940,7 @@ Record application:
 - `item_appended` inserts or replaces an Item id while keeping its original ordinal.
 - `turn_state_replaced` replaces the Turn row and its exact Item set; absent Items are deleted.
 - `thread_rolled_back` removes the visible Turn tail and its Items.
-- Model-history, compaction, and provider-history records contribute no rows; only their outer envelope is read to advance the checkpoint, and provider-history item JSON is never decoded, stored, searched, logged, or exposed. Malformed provider history never makes display pages unavailable.
+- Model-history, compaction, and provider-history records contribute no display rows. The projection indexes image references from the model-history and compaction envelopes. For provider history, the projection reads only the outer envelope to advance the checkpoint. It never decodes, stores, searches, logs, or exposes provider item JSON. Malformed provider history never makes display pages unavailable.
 
 Persistent forks project their own rollout and share no rows with the source. Archive moves the rollout and records its new status without changing the last activity time. Concurrent Turn writes observe the same archive transition in live state and on disk. If the status write fails, the rollout remains active and the operation can be retried. It advances a current history projection with the status and path change and leaves a missing or stale history projection for the next history read. Unarchive moves the rollout and projects its status and path without rebuilding existing Turn, Item, or attachment rows. Permanent deletion cascades all rows. Ephemeral threads have no paged history.
 

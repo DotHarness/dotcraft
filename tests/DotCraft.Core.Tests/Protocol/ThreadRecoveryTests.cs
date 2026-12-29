@@ -67,7 +67,11 @@ public sealed class ThreadRecoveryTests : IAsyncLifetime
             ]),
             new(ChatRole.Tool,
             [
-                new FunctionResultContent("call_recovery", preview),
+                new FunctionResultContent("call_recovery", new List<AIContent>
+                {
+                    new TextContent(preview),
+                    new DataContent(new byte[] { 9, 8, 7 }, "image/png") { Name = "tool.png" }
+                }),
                 new DataContent(new byte[] { 1, 2, 3, 4, 5 }, "image/png") { Name = "inline.png" }
             ]),
             new(ChatRole.Assistant, "summary answer")

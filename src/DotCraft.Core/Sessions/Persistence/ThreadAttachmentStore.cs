@@ -42,7 +42,30 @@ internal sealed class ThreadAttachmentStore(
             InsertReference(connection, transaction, CreateReference(threadId, turnId, item.Id, path, item.CreatedAt, "image_blob"));
     }
 
-    public void DeleteTurnReferences(
+    public void AddModelImages(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ModelImageReferences images)
+    {
+        foreach (var reference in images.References)
+        {
+            if (_blobStore.TryResolveBlobPath(reference, out var path))
+                InsertReference(connection, transaction,
+                    CreateReference(images.ThreadId, images.TurnId, null, path, default, "model_image"));
+        }
+    }
+
+    public static void DeleteTurnReferences(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string threadId,
+        string turnId,
+        ISet<string> removedPaths) =>
+        DeleteReferences(connection, transaction,
+            "thread_id = $thread_id AND turn_id = $turn_id AND (item_id IS NOT NULL OR kind = 'model_image')",
+            [("$thread_id", threadId), ("$turn_id", turnId)], removedPaths);
+
+    public static void DeleteRemovedItemReferences(
         SqliteConnection connection,
         SqliteTransaction transaction,
         string threadId,
@@ -75,7 +98,7 @@ internal sealed class ThreadAttachmentStore(
         DeleteReferences(
             connection,
             transaction,
-            "thread_id = $thread_id AND item_id IS NULL",
+            "thread_id = $thread_id AND item_id IS NULL AND kind = 'attachment'",
             [("$thread_id", threadId)],
             removedPaths);
         foreach (var queued in queuedInputs)
