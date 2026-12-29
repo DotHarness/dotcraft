@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { preparePoseSnapshot } from './sharedClock.js'
 import { CONDUCT_STORY_CHANNELS, CONDUCT_STORY_DURATION, conductStoryKeyframes, type ConductStoryChannel } from './conductStory.js'
 import { CRAFT_STORY_CHANNELS, CRAFT_STORY_DURATION, craftStoryKeyframes, type CraftStoryChannel } from './craftStory.js'
 import { toolStoryTimeline } from './toolStories.js'
@@ -54,6 +55,7 @@ export function useWorkStory(ref: RefObject<Element | null>, active: boolean, pa
     running.current = created.map(({ animation }) => animation)
     return () => {
       running.current = []
+      preparePoseSnapshot(root)
       for (const { animation, element, property } of created) {
         const started = Number(animation.currentTime ?? 0) > story.delay
         const from = started && element.isConnected ? getComputedStyle(element).getPropertyValue(property) : ''

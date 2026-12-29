@@ -29,6 +29,11 @@ function paintsOnly(animation: Animation): boolean {
     .every(frame => Object.keys(frame).every(property => KEYFRAME_META.has(property) || PAINT.has(property))) ?? false
 }
 
+// External renderers can advance paused source animations before the browser samples the pose.
+export function preparePoseSnapshot(root: Element): void {
+  root.dispatchEvent(new window.Event('dca-before-pose-snapshot', { bubbles: true }))
+}
+
 export function lockSharedAnimationClock(root: Element): void {
   if (typeof root.getAnimations !== 'function') return
   const now = Date.now()

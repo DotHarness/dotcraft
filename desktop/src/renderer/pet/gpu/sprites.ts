@@ -9,6 +9,7 @@ const props = ['fill', 'stroke', 'opacity', 'fill-opacity', 'stroke-opacity', 's
 const localUrl = (s: string) => s.replace(/url\(["']?[^#)]*#/g, 'url("#')
 
 function pack(sprites: Array<{ tile: Tile; width: number; height: number }>) {
+  if (!sprites.length) throw new Error('No drawable pet sprites.')
   sprites.sort((a, b) => b.height - a.height)
   let width = 0, height = 0
   const min = Math.max(...sprites.map(s => s.width))

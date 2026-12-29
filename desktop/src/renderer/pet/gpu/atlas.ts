@@ -28,6 +28,8 @@ export async function compileAtlas(svg: SVGSVGElement, animations: Animation[]):
   const moving = new Set<Element>(svg.querySelectorAll(rigParts))
   const split = new Set<Element>()
   const painted = new Map<Element, { fill?: Paint; stroke?: Paint }>()
+  // The moving arms live in a clipPath outside the material group, even when the paint is static.
+  for (const el of svg.querySelectorAll('.dca-part-material > rect')) moving.add(el)
   for (const el of motion.byNode.keys()) moving.add(el)
   for (const animation of svg.getAnimations({ subtree: true })) {
     const target = (animation.effect as KeyframeEffect).target

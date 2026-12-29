@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { preparePoseSnapshot } from './sharedClock.js'
 
 const HANDOFF_SELECTOR = '.dca-body-motion, .dca-action-jelly, .dca-part-arm-l-w, .dca-part-arm-l-b, .dca-part-arm-l, .dca-part-arm-r-w, .dca-part-arm-r-b'
 const BLEND_MS = 240
@@ -20,6 +21,7 @@ export function usePoseHandoff(ref: RefObject<Element | null>, enabled: boolean)
   const capture = useCallback(() => {
     const root = ref.current
     if (!enabled || !root || typeof root.animate !== 'function') return
+    preparePoseSnapshot(root)
     const values = new Map<Element, string>()
     root.querySelectorAll(HANDOFF_SELECTOR).forEach(element => values.set(element, transformOf(element)))
     snapshot.current = { at: performance.now(), values }

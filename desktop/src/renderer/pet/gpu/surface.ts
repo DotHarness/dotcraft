@@ -97,10 +97,11 @@ export class PetSurface {
     if (this.failed || (this.active && this.active.seat !== seat)) return
     this.active?.live.stop()
     for (const animation of this.clocks.keys()) {
-      if (!animations.includes(animation)) this.resume(animation)
+      if (!animations.includes(animation)) this.syncClock(animation, true)
     }
     const offsets = animations.map(a => this.clocks.get(a) ?? performance.timeOrigin + Number(a.startTime))
     const request = { id: ++this.sequence, svg, key, offsets, animations, seat, live: liveMotion(svg, animations) }
+    if (!this.active) seat.addEventListener('dca-before-pose-snapshot', this.syncClocks)
     this.active = request
     try {
       const cold = !this.session
@@ -118,12 +119,17 @@ export class PetSurface {
     }
   }
 
-  private resume(animation: Animation) {
+  private syncClocks = () => {
+    for (const animation of this.clocks.keys()) this.syncClock(animation)
+  }
+
+  private syncClock(animation: Animation, resume = false) {
     const offset = this.clocks.get(animation)!
-    this.clocks.delete(animation)
+    if (resume) this.clocks.delete(animation)
     if (animation.playState === 'idle' || (animation.effect as KeyframeEffect).target?.isConnected === false) return
-    animation.currentTime = performance.timeOrigin + Number(document.timeline.currentTime) - offset
-    animation.play()
+    const now = performance.timeOrigin + Number(document.timeline.currentTime)
+    animation.currentTime = (now - offset) * animation.playbackRate
+    if (resume) animation.play()
   }
 
   private detach() {
@@ -131,9 +137,10 @@ export class PetSurface {
     const request = this.active
     this.active = undefined
     if (!request) return
+    request.seat.removeEventListener('dca-before-pose-snapshot', this.syncClocks)
     request.live.stop()
     delete request.seat.dataset.petGpu
-    for (const animation of this.clocks.keys()) this.resume(animation)
+    for (const animation of this.clocks.keys()) this.syncClock(animation, true)
   }
 
   resize = () => {

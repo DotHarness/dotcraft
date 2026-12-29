@@ -7,7 +7,7 @@ vi.mock('../pet/gpu/atlas', () => ({ compileAtlas: vi.fn(), rigParts: '.dca-part
 
 function loop(startTime: number) {
   return {
-    startTime, currentTime: 0, playState: 'running', effect: { target: null },
+    startTime, currentTime: 0, playbackRate: 1, playState: 'running', effect: { target: null },
     pause: vi.fn(), play: vi.fn()
   } as unknown as Animation
 }
@@ -66,6 +66,21 @@ describe('Composer pet handoff', () => {
     expect(clock.currentTime).toBe(525)
     expect(clock.play).toHaveBeenCalledOnce()
     expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('seeks paused source animations to the visible frame before a pose snapshot', async () => {
+    const { worker, seat, svg, surface } = setup()
+    const clock = loop(100)
+    vi.mocked(compileAtlas).mockResolvedValueOnce(atlas())
+    surface.attach(svg, 'working', [clock], seat)
+    await Promise.resolve()
+    const { id } = worker.postMessage.mock.calls.at(-1)![0]
+    worker.onmessage({ data: { type: 'ready', id } })
+    Object.assign(document.timeline, { currentTime: 2100 })
+    svg.dispatchEvent(new Event('dca-before-pose-snapshot', { bubbles: true }))
+    expect(clock.currentTime).toBe(2000)
+    expect(clock.play).not.toHaveBeenCalled()
+    surface.dispose()
   })
 
   it('preserves the animation phase across suspension and ignores stale detach callbacks', async () => {
