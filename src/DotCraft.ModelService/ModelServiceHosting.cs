@@ -67,8 +67,11 @@ public static class ModelServiceHosting
     public static IServiceCollection AddDotCraftModelService(this IServiceCollection services)
     {
         services.TryAddSingleton<ModelServiceProxy>();
+        services.TryAddSingleton<OpenAIResponsesWebSocketTransport>();
+        services.TryAddSingleton<ModelServiceResponses>();
         services.AddHttpClient("DotCraft.ModelService.Upstream", client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+            .AddHttpMessageHandler(sp => sp.GetRequiredService<OpenAIResponsesWebSocketTransport>().CreateHandler());
         return services;
     }
 

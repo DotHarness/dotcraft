@@ -4,7 +4,6 @@ namespace DotCraft.Agents;
 internal sealed class ChatGptResponsesWebSocketPool(TimeProvider? time = null) : IAsyncDisposable
 {
     internal static readonly TimeSpan FallbackCooldown = TimeSpan.FromMinutes(5);
-    // Bounds open sockets held for threads that are no longer active.
     internal static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(1);
 
@@ -62,9 +61,7 @@ internal sealed class ChatGptResponsesWebSocketPool(TimeProvider? time = null) :
             {
                 _idle.Remove(routeKey, out replaced);
                 _idle[routeKey] = connection;
-                using (ExecutionContext.SuppressFlow())
-                    _sweeper ??= _time.CreateTimer(static state => ((ChatGptResponsesWebSocketPool)state!).Sweep(),
-                        this, SweepInterval, SweepInterval);
+                StartSweeper();
             }
         }
 
@@ -101,6 +98,8 @@ internal sealed class ChatGptResponsesWebSocketPool(TimeProvider? time = null) :
                         || current is { } currentUntil && currentUntil <= Now;
             if (activated || current is not null && until is null)
                 _fallback[sessionKey] = until;
+            if (until is not null && !_disposed)
+                StartSweeper();
             foreach (var (key, connection) in _idle.ToArray())
             {
                 if (RouteBelongsToSession(key, sessionKey))
@@ -125,12 +124,24 @@ internal sealed class ChatGptResponsesWebSocketPool(TimeProvider? time = null) :
     private static bool IsReusable(ChatGptResponsesWebSocketConnection connection, DateTimeOffset now) =>
         connection.IsAlive && now - connection.LastUsedAt < IdleLimit;
 
+    private void StartSweeper()
+    {
+        if (_sweeper is not null)
+            return;
+        using (ExecutionContext.SuppressFlow())
+            _sweeper = _time.CreateTimer(static state => ((ChatGptResponsesWebSocketPool)state!).Sweep(),
+                this, SweepInterval, SweepInterval);
+    }
+
     private void Sweep()
     {
         List<ChatGptResponsesWebSocketConnection> expired = [];
         var now = Now;
         lock (_gate)
         {
+            foreach (var (key, until) in _fallback)
+                if (until <= now)
+                    _fallback.Remove(key);
             foreach (var (key, connection) in _idle.ToArray())
             {
                 if (!IsReusable(connection, now))

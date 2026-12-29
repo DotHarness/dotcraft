@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace DotCraft.Agents;
 
-/// <summary>Carries shaped OAuth streaming Responses requests over the Responses WebSocket and returns the stream as an SSE HTTP response.</summary>
+/// <summary>Presents a Responses WebSocket exchange to the HTTP pipeline as an SSE response.</summary>
 internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
 {
     internal const string TransportEnvironmentVariable = "DOTCRAFT_CHATGPT_OAUTH_TRANSPORT";
@@ -47,6 +47,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
     private readonly ChatGptResponsesWebSocketPool _pool;
     private readonly IChatGptResponsesWebSocketConnector _connector;
     private readonly ILogger? _logger;
+    private readonly bool _requiresServiceRoute;
 
     public ChatGptResponsesWebSocketHandler(
         HttpMessageHandler innerHandler,
@@ -60,6 +61,13 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         _logger = logger;
     }
 
+    internal ChatGptResponsesWebSocketHandler(ChatGptResponsesWebSocketPool pool, IChatGptResponsesWebSocketConnector connector)
+    {
+        _pool = pool;
+        _connector = connector;
+        _requiresServiceRoute = true;
+    }
+
     internal static bool IsEnabledByEnvironment() =>
         !string.Equals(
             Environment.GetEnvironmentVariable(TransportEnvironmentVariable)?.Trim(),
@@ -70,7 +78,8 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        if (!IsResponsesPost(request))
+        request.Options.TryGetValue(OpenAIResponsesWebSocketTransport.RouteKey, out var route);
+        if ((_requiresServiceRoute && route is null) || !IsResponsesPost(request))
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
         var diagnostics = new ChatGptResponsesTransportDiagnostics();
@@ -81,10 +90,10 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             return base.SendAsync(request, cancellationToken);
         }
 
-        if (!IsEnabledByEnvironment())
+        if ((route?.Subscription ?? true) && !IsEnabledByEnvironment())
             return await SendHttpAsync("forced_http").ConfigureAwait(false);
 
-        var sessionKey = ReadHeader(request, OpenAIAuthConstants.SessionIdHeader) ?? string.Empty;
+        var sessionKey = route?.SessionKey ?? ReadHeader(request, OpenAIAuthConstants.SessionIdHeader) ?? string.Empty;
         if (diagnostics.Attempt is { UsesFallbackTransport: true } attempt)
             return attempt.IsFirstFallbackAttempt
                 ? await SendHttpAsync("retries_exhausted", fallback: true).ConfigureAwait(false)
@@ -92,13 +101,19 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         if (_pool.ActiveFallbackReason(sessionKey) is { } reason)
             return await SendHttpAsync(reason).ConfigureAwait(false);
 
-        if (!request.Options.TryGetValue(ChatGptResponsesPipelineTransport.BodyKey, out var json))
-            json = await request.Content!.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        var body = ResponsesRequestBody.Parse(json);
-        if (!body.IsStreaming)
+        ResponsesRequestBody? body;
+        if (route is not null)
+            body = await OpenAIResponsesWebSocketTransport.ReadBodyAsync(request.Content!, cancellationToken).ConfigureAwait(false);
+        else
+        {
+            if (!request.Options.TryGetValue(ChatGptResponsesPipelineTransport.BodyKey, out var json))
+                json = await request.Content!.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            body = ResponsesRequestBody.Parse(json);
+        }
+        if (body is not { IsStreaming: true })
             return await SendHttpAsync("non_streaming").ConfigureAwait(false);
 
-        var exchange = new WebSocketRequest(this, request, body, sessionKey, diagnostics);
+        var exchange = new WebSocketRequest(this, request, body, sessionKey, diagnostics, route);
         diagnostics.StartWebSocket();
         try
         {
@@ -128,16 +143,20 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         return builder.Uri;
     }
 
-    internal static List<KeyValuePair<string, string>> BuildHandshakeHeaders(HttpRequestMessage request)
+    private static List<KeyValuePair<string, string>> BuildHandshakeHeaders(HttpRequestMessage request, bool subscription)
     {
         var headers = new List<KeyValuePair<string, string>>();
         foreach (var (name, values) in request.Headers.NonValidated)
         {
-            if (!ExcludedHandshakeHeaders.Contains(name))
-                headers.Add(new(name, string.Join(name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase) ? " " : ", ", values)));
+            var userAgent = name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase);
+            if (subscription ? ExcludedHandshakeHeaders.Contains(name)
+                : !userAgent && !name.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
+                continue;
+            headers.Add(new(name, string.Join(userAgent ? " " : ", ", values)));
         }
 
-        headers.Add(new(OpenAIBetaHeader, WebSocketsBetaValue));
+        if (subscription)
+            headers.Add(new(OpenAIBetaHeader, WebSocketsBetaValue));
         return headers;
     }
 
@@ -166,13 +185,12 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
     private static bool IsRetryableStatus(int status, bool sampling) =>
         status == 408 || status >= 500 || (sampling && status == 429);
 
-    private static Action<string>? CreateTurnStateSink()
+    private static Action<string>? CreateTurnStateSink(OpenAIResponsesWebSocketTransport.Route? route)
     {
-        var state = ProviderRequestContextScope.Current?.ConversationState;
-        var context = OpenAIResponsesCodexRuntimeScope.Current;
+        var state = route is null ? ProviderRequestContextScope.Current?.ConversationState : route.State;
         if (state is not null)
             return value => state.TryCaptureContinuationState(value);
-        if (context is not null)
+        if (route is null && OpenAIResponsesCodexRuntimeScope.Current is { } context)
             return value => context.TryCaptureTurnState(value);
         return null;
     }
@@ -202,7 +220,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
 
     private void ActivateSessionFallback(string sessionKey, string reason)
     {
-        if (_pool.ActivateFallback(sessionKey, until: null))
+        if (_pool.ActivateFallback(sessionKey, _requiresServiceRoute ? _pool.Now + ChatGptResponsesWebSocketPool.IdleLimit : null))
             _logger?.LogWarning("Responses WebSocket is unavailable; using HTTP for this session ({Reason}).", reason);
     }
 
@@ -211,15 +229,17 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         HttpRequestMessage request,
         ResponsesRequestBody body,
         string sessionKey,
-        ChatGptResponsesTransportDiagnostics diagnostics)
+        ChatGptResponsesTransportDiagnostics diagnostics,
+        OpenAIResponsesWebSocketTransport.Route? route)
     {
+        private readonly bool _subscription = route?.Subscription ?? true;
         private readonly Uri _uri = ToWebSocketUri(request.RequestUri!);
         private readonly string? _turnState = ReadHeader(request, OpenAIAuthConstants.TurnStateHeader);
         private readonly bool _responsesLite = string.Equals(
             ReadHeader(request, OpenAIResponsesLiteHeadersPipelinePolicy.ResponsesLiteHeader),
             "true",
             StringComparison.OrdinalIgnoreCase);
-        private readonly Action<string>? _turnStateSink = CreateTurnStateSink();
+        private readonly Action<string>? _turnStateSink = CreateTurnStateSink(route);
 
         public async Task<HttpResponseMessage> SendAsync(CancellationToken cancellationToken)
         {
@@ -242,7 +262,8 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                     connection.Continuation,
                     _turnState,
                     _responsesLite,
-                    owner._pool.Now.ToUnixTimeMilliseconds());
+                    owner._pool.Now.ToUnixTimeMilliseconds(),
+                    _subscription);
                 if (connection.MaxMessageBytes is { } maxBytes && frame.Utf8.Length > maxBytes)
                 {
                     owner._pool.Return(routeKey, connection);
@@ -257,7 +278,8 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                     connection,
                     frame.Continuation,
                     _turnStateSink,
-                    diagnostics.Attempt is null ? () => owner.ActivateCooldown(sessionKey, "retries_exhausted") : null);
+                    diagnostics.Attempt is null ? () => owner.ActivateCooldown(sessionKey, "retries_exhausted") : null,
+                    _subscription);
                 ChatGptResponsesWebSocketEvent first;
                 try
                 {
@@ -335,7 +357,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                     // The socket outlives the request, so it must not hold the request's ambient context.
                     Task<ChatGptResponsesWebSocketHandshake> connecting;
                     using (ExecutionContext.SuppressFlow())
-                        connecting = owner._connector.ConnectAsync(_uri, BuildHandshakeHeaders(request), null, timeout.Token);
+                        connecting = owner._connector.ConnectAsync(_uri, BuildHandshakeHeaders(request, _subscription), null, timeout.Token);
                     handshake = await connecting.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
@@ -400,11 +422,14 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                 OfferFallback(first.Headers);
             var content = new StreamContent(new ChatGptResponsesWebSocketResponseStream(exchange, first));
             content.Headers.ContentType = new MediaTypeHeaderValue("text/event-stream");
-            return new HttpResponseMessage(HttpStatusCode.OK)
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = content,
                 RequestMessage = request
             };
+            if (route?.State?.ContinuationState is { } state)
+                response.Headers.TryAddWithoutValidation(OpenAIAuthConstants.TurnStateHeader, state);
+            return response;
         }
 
         private HttpResponseMessage CreateErrorResponse(

@@ -14,6 +14,7 @@ namespace DotCraft.ModelService;
 internal sealed class ModelServiceProxy(
     IModelServiceAccess access,
     IHttpClientFactory clients,
+    ModelServiceResponses responses,
     IEnumerable<IModelServiceObserver> observers,
     ILogger<ModelServiceProxy> logger,
     IHostApplicationLifetime hostLifetime)
@@ -150,7 +151,7 @@ internal sealed class ModelServiceProxy(
         {
             upstreamToken.ThrowIfCancellationRequested();
             using var response = router is null
-                ? await SendWithAuthenticationAsync(context, provider, operation, upstreamToken).ConfigureAwait(false)
+                ? await SendWithAuthenticationAsync(context, caller, provider, operation, requestContext, upstreamToken).ConfigureAwait(false)
                 : await SendAsync(context, backendTarget!,
                     await router.AuthenticateAsync(provider.Runtime, upstreamToken).ConfigureAwait(false), upstreamToken).ConfigureAwait(false);
             context.Response.StatusCode = (int)response.StatusCode;
@@ -241,7 +242,8 @@ internal sealed class ModelServiceProxy(
     }
 
     private async Task<HttpResponseMessage> SendWithAuthenticationAsync(
-        HttpContext context, ModelServiceProvider provider, string operation, CancellationToken cancellationToken)
+        HttpContext context, ModelServiceCaller caller, ModelServiceProvider provider, string operation,
+        ModelServiceRequestContext requestContext, CancellationToken cancellationToken)
     {
         if (provider.Authentication is not null)
             context.Request.EnableBuffering();
@@ -254,13 +256,21 @@ internal sealed class ModelServiceProxy(
               && ProviderWebSearchBackend.Resolve(provider.Runtime.EndPoint, provider.Runtime.AuthMethod) == ProviderWebSearchBackend.DeepSeek
                 ? ProviderWebSearchBackend.DeepSeekModelsEndpoint
             : new Uri(endpoint, operation + context.Request.QueryString);
-        var response = await SendAsync(context, target, NativeAuthHeaders(provider.Runtime.Protocol, token, provider.Authentication), cancellationToken).ConfigureAwait(false);
+        Action<HttpRequestMessage>? configure = operation == "responses"
+            ? request => responses.Configure(request, caller, provider, requestContext.Conversation)
+            : null;
+
+        Task<HttpResponseMessage> SendNativeAsync(string accessToken) =>
+            SendAsync(context, target, NativeAuthHeaders(provider.Runtime.Protocol, accessToken, provider.Authentication),
+                cancellationToken, configure);
+
+        var response = await SendNativeAsync(token).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.Unauthorized || provider.Authentication is null)
             return response;
         response.Dispose();
         token = await provider.Authentication.RecoverUnauthorizedAsync(token, cancellationToken).ConfigureAwait(false);
         context.Request.Body.Position = 0;
-        return await SendAsync(context, target, NativeAuthHeaders(provider.Runtime.Protocol, token, provider.Authentication), cancellationToken).ConfigureAwait(false);
+        return await SendNativeAsync(token).ConfigureAwait(false);
     }
 
     private static IReadOnlyDictionary<string, string> NativeAuthHeaders(string protocol, string token, OpenAIAuthManager? authentication)
@@ -275,7 +285,8 @@ internal sealed class ModelServiceProxy(
     }
 
     private async Task<HttpResponseMessage> SendAsync(
-        HttpContext context, Uri target, IReadOnlyDictionary<string, string> authentication, CancellationToken cancellationToken)
+        HttpContext context, Uri target, IReadOnlyDictionary<string, string> authentication,
+        CancellationToken cancellationToken, Action<HttpRequestMessage>? configure = null)
     {
         using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), target);
         foreach (var header in context.Request.Headers)
@@ -284,6 +295,8 @@ internal sealed class ModelServiceProxy(
         if (context.Request.Method == "POST")
         {
             request.Content = new StreamContent(new NonDisposingStream(context.Request.Body));
+            if (configure is not null)
+                request.Content.Headers.ContentLength = context.Request.ContentLength;
             foreach (var header in context.Request.Headers)
                 if (header.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)
                     || header.Key.Equals("Content-Encoding", StringComparison.OrdinalIgnoreCase))
@@ -299,6 +312,7 @@ internal sealed class ModelServiceProxy(
                 || !request.Headers.TryAddWithoutValidation(name, value))
                 throw new ProviderAuthenticationException("InvalidUpstreamAuthentication", "The provider returned an invalid authentication header.");
         }
+        configure?.Invoke(request);
         using var client = clients.CreateClient("DotCraft.ModelService.Upstream");
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
     }

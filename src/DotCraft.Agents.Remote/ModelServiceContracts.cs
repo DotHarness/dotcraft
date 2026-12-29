@@ -73,6 +73,7 @@ public static class ModelServiceProtocol
         || name.Equals("anthropic-beta", StringComparison.OrdinalIgnoreCase)
         || name.Equals("Api-Revision", StringComparison.OrdinalIgnoreCase)
         || name.Equals("originator", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("x-openai-subagent", StringComparison.OrdinalIgnoreCase)
         || name.Equals("session-id", StringComparison.OrdinalIgnoreCase)
         || name.Equals("thread-id", StringComparison.OrdinalIgnoreCase)
         || name.Equals("x-client-request-id", StringComparison.OrdinalIgnoreCase)

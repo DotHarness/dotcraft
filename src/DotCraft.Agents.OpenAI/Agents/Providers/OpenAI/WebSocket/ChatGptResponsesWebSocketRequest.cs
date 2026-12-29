@@ -49,7 +49,8 @@ internal static class ChatGptResponsesWebSocketRequest
         ChatGptResponsesWebSocketContinuation? previous,
         string? turnState,
         bool responsesLite,
-        long requestStartUnixMs)
+        long requestStartUnixMs,
+        bool subscription)
     {
         var requestProperties = new JsonObject();
         foreach (var (name, value) in body.Fields)
@@ -72,17 +73,24 @@ internal static class ChatGptResponsesWebSocketRequest
             writer.WriteStartObject();
             writer.WriteString("type", ResponseCreateType);
             foreach (var field in LeadingFields)
-                WriteFields(writer, body, name => name == field);
+            {
+                if (subscription || field != "stream")
+                    WriteFields(writer, body, name => name == field);
+            }
             if (incremental)
                 writer.WriteString("previous_response_id", previous!.ResponseId);
             writer.WriteStartArray("input");
             for (var i = inputStart; i < body.Input.Count; i++)
                 writer.WriteRawValue(body.Input[i].Span, skipInputValidation: true);
             writer.WriteEndArray();
-            WriteFields(writer, body, static name => !NonContextFields.Contains(name) && !LeadingFields.Contains(name));
-            WriteFields(writer, body, static name => name == StreamOptionsField);
-            writer.WritePropertyName(ClientMetadataField);
-            BuildClientMetadata(body, turnState, responsesLite, requestStartUnixMs).WriteTo(writer);
+            WriteFields(writer, body, name => !NonContextFields.Contains(name) && !LeadingFields.Contains(name)
+                && (subscription || name != "background"));
+            if (subscription)
+            {
+                WriteFields(writer, body, static name => name == StreamOptionsField);
+                writer.WritePropertyName(ClientMetadataField);
+                BuildClientMetadata(body, turnState, responsesLite, requestStartUnixMs).WriteTo(writer);
+            }
             writer.WriteEndObject();
         }
 

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.25.0 |
+| Version | 0.26.0 |
 | Status | Living |
-| Date | 2026-12-26 |
+| Date | 2026-12-29 |
 
 DotCraft can authenticate outgoing model requests against a user's ChatGPT subscription (Plus,
 Pro, Team, Business, Enterprise, Edu) as an alternative to a pay-as-you-go OpenAI API key. This
@@ -288,9 +288,10 @@ retries. Retry waits honor server deadlines and cancellation. Failed attempts di
 ChatGPT OAuth streaming `POST /responses` requests (sampling and compaction) prefer the Responses
 WebSocket at the same endpoint (`wss://chatgpt.com/backend-api/codex/responses`). The transport
 sits below every OAuth pipeline policy, so headers, body shaping, `client_metadata`, 401 recovery,
-retry, and diagnostics are identical to HTTP. Non-streaming requests, `/models`, remote
-model-service clients, and API-key runtimes stay on HTTP. `DOTCRAFT_CHATGPT_OAUTH_TRANSPORT=http`
-disables the WebSocket path.
+retry, and diagnostics are identical to HTTP. Non-streaming requests, `/models`, and local API-key
+runtimes stay on HTTP. Remote workers use HTTP to the [model service](model-service.md), which
+owns its upstream WebSocket and OAuth recovery. `DOTCRAFT_CHATGPT_OAUTH_TRANSPORT=http` disables
+the subscription WebSocket path on the host making the upstream connection.
 
 ### Handshake
 
@@ -354,6 +355,9 @@ background. The connection returns to the pool (without continuation) only after
 otherwise it is closed.
 
 ### HTTP fallback
+
+The table describes direct subscription calls. The [model service](model-service.md) scopes
+fallback to an authenticated upstream route and bounds its lifetime.
 
 | Condition | Effect |
 |---|---|
