@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DotCraft.Context.Compaction;
 using DotCraft.Context.WorldState;
 using Microsoft.Extensions.AI;
 
@@ -308,6 +309,437 @@ internal sealed class RolloutReplayer : IRolloutReplayer
 
             kind = reader.ValueSpan;
             return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public async Task<WorldStateSnapshot?> ReplayWorldStateAsync(
+        string rolloutPath,
+        IReadOnlyList<string> survivingTurnIds,
+        CancellationToken ct = default,
+        string? expectedThreadId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rolloutPath);
+        ArgumentNullException.ThrowIfNull(survivingTurnIds);
+
+        if (!File.Exists(rolloutPath))
+            return null;
+
+        var survivingIdSet = survivingTurnIds.ToHashSet(StringComparer.Ordinal);
+        var reverseWorldStates = new List<WorldStatePayload>();
+        var turnsWithModelHistory = new HashSet<string>(StringComparer.Ordinal);
+        var neededModelHistoryTurns = new HashSet<string>(StringComparer.Ordinal);
+        var fullWorldStateTurnIds = new HashSet<string>(StringComparer.Ordinal);
+        var nativeWorldStateBoundary = false;
+        var reader = new ReverseJsonlReader(rolloutPath);
+
+        await foreach (var line in reader.ReadLinesAsync(ct))
+        {
+            if (Utf8JsonlReader.IsWhiteSpace(line.Span))
+                continue;
+
+            var hasPeekedKind = TryPeekRolloutKind(line.Span, out var peekedKind);
+            if (hasPeekedKind && !IsModelHistoryReplayKind(peekedKind))
+                continue;
+
+            if (hasPeekedKind && peekedKind.SequenceEqual("model_history_messages_appended"u8))
+            {
+                if (TryPeekModelHistoryTurnId(line.Span, expectedThreadId, out var historyTurnId)
+                    && survivingIdSet.Contains(historyTurnId))
+                {
+                    turnsWithModelHistory.Add(historyTurnId);
+                    neededModelHistoryTurns.Remove(historyTurnId);
+                    if (neededModelHistoryTurns.Count == 0
+                        && (nativeWorldStateBoundary || fullWorldStateTurnIds.Contains(historyTurnId)))
+                    {
+                        break;
+                    }
+                }
+                continue;
+            }
+
+            if (nativeWorldStateBoundary && hasPeekedKind && peekedKind.SequenceEqual("world_state"u8))
+                continue;
+
+            ThreadRolloutRecord? record;
+            try
+            {
+                record = JsonSerializer.Deserialize<ThreadRolloutRecord>(line.Span, JsonOptions);
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+            {
+                continue;
+            }
+
+            var kind = record?.Kind;
+            if (record == null || string.IsNullOrWhiteSpace(kind))
+                continue;
+
+            if (string.Equals(kind, RolloutKinds.ContextCompacted, StringComparison.Ordinal))
+            {
+                var checkpoint = record.ContextCompacted;
+                if (TryValidateCheckpoint(checkpoint, out _)
+                    && (expectedThreadId == null || string.Equals(checkpoint!.ThreadId, expectedThreadId, StringComparison.Ordinal))
+                    && survivingIdSet.Contains(checkpoint!.CoveredThroughTurnId))
+                {
+                    turnsWithModelHistory.Add(checkpoint!.CoveredThroughTurnId);
+                    break;
+                }
+            }
+            else if (string.Equals(kind, RolloutKinds.ProviderHistoryReplaced, StringComparison.Ordinal)
+                     && record.ProviderHistoryReplaced is { } providerReplacement
+                     && ProviderHistoryReasons.IsNativeCompacted(providerReplacement.Reason)
+                     && ProviderHistoryReplayer.IsValidReplacement(
+                         providerReplacement, expectedThreadId ?? providerReplacement.ThreadId, survivingIdSet))
+            {
+                nativeWorldStateBoundary = true;
+                if (neededModelHistoryTurns.Count == 0)
+                    break;
+            }
+            else if (string.Equals(kind, RolloutKinds.WorldState, StringComparison.Ordinal)
+                     && !nativeWorldStateBoundary)
+            {
+                var worldStateRecord = record.WorldState;
+                if (!TryValidateWorldState(worldStateRecord, out _))
+                    continue;
+                if (expectedThreadId == null
+                    || string.Equals(worldStateRecord!.ThreadId, expectedThreadId, StringComparison.Ordinal))
+                {
+                    reverseWorldStates.Add(worldStateRecord!);
+                    if (survivingIdSet.Contains(worldStateRecord!.TurnId))
+                    {
+                        if (!turnsWithModelHistory.Contains(worldStateRecord.TurnId))
+                            neededModelHistoryTurns.Add(worldStateRecord.TurnId);
+                        if (worldStateRecord.Full)
+                        {
+                            fullWorldStateTurnIds.Add(worldStateRecord.TurnId);
+                            if (neededModelHistoryTurns.Count == 0)
+                                break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (reverseWorldStates.Count == 0)
+            return null;
+
+        var fallbackTurnIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var ws in reverseWorldStates)
+        {
+            if (!turnsWithModelHistory.Contains(ws.TurnId))
+                fallbackTurnIds.Add(ws.TurnId);
+        }
+
+        return FoldWorldState(reverseWorldStates, survivingIdSet, fallbackTurnIds);
+    }
+
+    public async Task<List<ChatMessage>> ReplayModelHistoryForTurnsAsync(
+        string rolloutPath,
+        IReadOnlyList<string> targetTurnIds,
+        Func<IReadOnlyCollection<string>, CancellationToken, Task<IReadOnlyList<SessionTurn>>> readTurns,
+        string? stopAtTurnId = null,
+        CancellationToken ct = default,
+        string? expectedThreadId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rolloutPath);
+        ArgumentNullException.ThrowIfNull(targetTurnIds);
+
+        if (targetTurnIds.Count == 0 || !File.Exists(rolloutPath))
+            return [];
+
+        var targetSet = targetTurnIds.ToHashSet(StringComparer.Ordinal);
+        var boundarySet = string.IsNullOrWhiteSpace(stopAtTurnId)
+            ? targetSet
+            : new HashSet<string>(targetSet, StringComparer.Ordinal) { stopAtTurnId };
+        var reverseBatches = new List<DecodedModelBatch>();
+        var blobStore = RolloutImageBlobStore.FromRolloutPath(rolloutPath);
+        var codec = new ModelHistoryCodec(blobStore);
+        var reader = new ReverseJsonlReader(rolloutPath);
+
+        await foreach (var line in reader.ReadLinesAsync(ct))
+        {
+            if (Utf8JsonlReader.IsWhiteSpace(line.Span))
+                continue;
+
+            var hasPeekedKind = TryPeekRolloutKind(line.Span, out var peekedKind);
+            if (hasPeekedKind
+                && !peekedKind.SequenceEqual("model_history_messages_appended"u8)
+                && !peekedKind.SequenceEqual("context_compacted"u8)
+                && !peekedKind.SequenceEqual("provider_history_replaced"u8))
+            {
+                continue;
+            }
+
+            if (hasPeekedKind && peekedKind.SequenceEqual("model_history_messages_appended"u8))
+            {
+                if (!TryPeekModelHistoryTurnId(line.Span, expectedThreadId, out var historyTurnId)
+                    || !targetSet.Contains(historyTurnId))
+                {
+                    continue;
+                }
+            }
+
+            ThreadRolloutRecord? record;
+            try
+            {
+                record = JsonSerializer.Deserialize<ThreadRolloutRecord>(line.Span, JsonOptions);
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+            {
+                continue;
+            }
+
+            var kind = record?.Kind;
+            if (record == null || string.IsNullOrWhiteSpace(kind))
+                continue;
+
+            if (string.Equals(kind, RolloutKinds.ModelHistoryMessagesAppended, StringComparison.Ordinal))
+            {
+                var batch = record.ModelHistoryMessagesAppended;
+                if (!TryValidateModelBatch(batch, out _)
+                    || (expectedThreadId != null && !string.Equals(batch!.ThreadId, expectedThreadId, StringComparison.Ordinal))
+                    || !targetSet.Contains(batch!.TurnId))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var decoded = batch.Messages
+                        .Select(message => codec.Decode(WithTurnId(message, batch.TurnId)))
+                        .ToList();
+                    reverseBatches.Add(new DecodedModelBatch(batch.TurnId, decoded));
+                }
+                catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+                {
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(stopAtTurnId)
+                     && string.Equals(kind, RolloutKinds.ProviderHistoryReplaced, StringComparison.Ordinal)
+                     && record.ProviderHistoryReplaced is { } providerReplacement
+                     && ProviderHistoryReasons.IsNativeCompacted(providerReplacement.Reason)
+                     && string.Equals(providerReplacement.CoveredThroughTurnId, stopAtTurnId, StringComparison.Ordinal)
+                     && ProviderHistoryReplayer.IsValidReplacement(
+                         providerReplacement, expectedThreadId ?? providerReplacement.ThreadId, boundarySet))
+            {
+                break;
+            }
+            else if (!string.IsNullOrWhiteSpace(stopAtTurnId)
+                     && string.Equals(kind, RolloutKinds.ContextCompacted, StringComparison.Ordinal)
+                     && record.ContextCompacted is { } checkpoint
+                     && TryValidateCheckpoint(checkpoint, out _)
+                     && (expectedThreadId == null || string.Equals(checkpoint.ThreadId, expectedThreadId, StringComparison.Ordinal))
+                     && string.Equals(checkpoint.CoveredThroughTurnId, stopAtTurnId, StringComparison.Ordinal))
+            {
+                break;
+            }
+        }
+
+        reverseBatches.Reverse();
+        var batchesByTurn = reverseBatches.ToLookup(static batch => batch.TurnId, StringComparer.Ordinal);
+        var missingIds = targetTurnIds.Where(id => !batchesByTurn.Contains(id)).ToList();
+        var fallbackTurns = missingIds.Count == 0
+            ? new Dictionary<string, SessionTurn>(StringComparer.Ordinal)
+            : (await readTurns(missingIds, ct)).ToDictionary(static turn => turn.Id, StringComparer.Ordinal);
+
+        var messages = new List<ChatMessage>();
+        foreach (var turnId in targetTurnIds)
+        {
+            if (fallbackTurns.TryGetValue(turnId, out var turn))
+            {
+                messages.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn, blobStore));
+                continue;
+            }
+
+            foreach (var batch in batchesByTurn[turnId])
+                messages.AddRange(batch.Messages);
+        }
+
+        return messages;
+    }
+
+    public async Task<List<ChatMessage>> ReplayContextSinceLatestNativeCompactionAsync(
+        string rolloutPath,
+        IReadOnlyList<string> survivingTurnIds,
+        CancellationToken ct = default,
+        string? expectedThreadId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rolloutPath);
+        ArgumentNullException.ThrowIfNull(survivingTurnIds);
+
+        if (!File.Exists(rolloutPath))
+            return [];
+
+        var survivingIdSet = survivingTurnIds.ToHashSet(StringComparer.Ordinal);
+        var reverseBatches = new List<List<ChatMessage>>();
+        var blobStore = RolloutImageBlobStore.FromRolloutPath(rolloutPath);
+        var codec = new ModelHistoryCodec(blobStore);
+        var reader = new ReverseJsonlReader(rolloutPath);
+
+        await foreach (var line in reader.ReadLinesAsync(ct))
+        {
+            if (Utf8JsonlReader.IsWhiteSpace(line.Span))
+                continue;
+
+            var hasPeekedKind = TryPeekRolloutKind(line.Span, out var peekedKind);
+            if (hasPeekedKind
+                && !peekedKind.SequenceEqual("model_history_messages_appended"u8)
+                && !peekedKind.SequenceEqual("context_compacted"u8)
+                && !peekedKind.SequenceEqual("provider_history_replaced"u8))
+            {
+                continue;
+            }
+
+            ThreadRolloutRecord? record;
+            try
+            {
+                record = JsonSerializer.Deserialize<ThreadRolloutRecord>(line.Span, JsonOptions);
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+            {
+                continue;
+            }
+
+            var kind = record?.Kind;
+            if (record == null || string.IsNullOrWhiteSpace(kind))
+                continue;
+
+            if (string.Equals(kind, RolloutKinds.ProviderHistoryReplaced, StringComparison.Ordinal)
+                && record.ProviderHistoryReplaced is { } providerReplacement
+                && string.Equals(providerReplacement.Reason, ProviderHistoryReasons.RemoteCompaction, StringComparison.Ordinal)
+                && ProviderHistoryReplayer.IsValidReplacement(
+                    providerReplacement, expectedThreadId ?? providerReplacement.ThreadId, survivingIdSet))
+            {
+                break;
+            }
+
+            if (string.Equals(kind, RolloutKinds.ContextCompacted, StringComparison.Ordinal)
+                && record.ContextCompacted is { } checkpoint
+                && TryValidateCheckpoint(checkpoint, out _)
+                && (expectedThreadId == null || string.Equals(checkpoint.ThreadId, expectedThreadId, StringComparison.Ordinal))
+                && survivingIdSet.Contains(checkpoint.CoveredThroughTurnId))
+            {
+                try
+                {
+                    var contextMessages = checkpoint.ReplacementHistory
+                        .Select(codec.Decode)
+                        .Where(CompactionHistoryPreparation.IsContext)
+                        .ToList();
+                    if (contextMessages.Count > 0)
+                        reverseBatches.Add(contextMessages);
+                }
+                catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+                {
+                }
+                break;
+            }
+
+            if (!string.Equals(kind, RolloutKinds.ModelHistoryMessagesAppended, StringComparison.Ordinal))
+                continue;
+
+            var batch = record.ModelHistoryMessagesAppended;
+            if (!TryValidateModelBatch(batch, out _)
+                || (expectedThreadId != null && !string.Equals(batch!.ThreadId, expectedThreadId, StringComparison.Ordinal))
+                || !survivingIdSet.Contains(batch!.TurnId))
+            {
+                continue;
+            }
+
+            try
+            {
+                var contextMessages = batch.Messages
+                    .Select(message => codec.Decode(WithTurnId(message, batch.TurnId)))
+                    .Where(CompactionHistoryPreparation.IsContext)
+                    .ToList();
+                if (contextMessages.Count > 0)
+                    reverseBatches.Add(contextMessages);
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+            {
+            }
+        }
+
+        reverseBatches.Reverse();
+        return reverseBatches.SelectMany(static messages => messages).ToList();
+    }
+
+    private static bool TryPeekModelHistoryTurnId(
+        ReadOnlySpan<byte> line,
+        string? expectedThreadId,
+        out string turnId)
+    {
+        turnId = string.Empty;
+        try
+        {
+            var reader = new Utf8JsonReader(line, isFinalBlock: true, state: default);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                return false;
+
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    return false;
+                var isPayload = reader.ValueTextEquals("modelHistoryMessagesAppended"u8);
+                if (!reader.Read())
+                    return false;
+                if (!isPayload)
+                {
+                    reader.Skip();
+                    continue;
+                }
+                if (reader.TokenType != JsonTokenType.StartObject)
+                    return false;
+
+                string? threadId = null;
+                string? parsedTurnId = null;
+                var hasMessages = false;
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                {
+                    if (reader.TokenType != JsonTokenType.PropertyName)
+                        return false;
+                    if (reader.ValueTextEquals("threadId"u8))
+                    {
+                        if (!reader.Read())
+                            return false;
+                        threadId = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                    }
+                    else if (reader.ValueTextEquals("turnId"u8))
+                    {
+                        if (!reader.Read())
+                            return false;
+                        parsedTurnId = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                    }
+                    else if (reader.ValueTextEquals("messages"u8))
+                    {
+                        if (!reader.Read())
+                            return false;
+                        hasMessages = reader.TokenType == JsonTokenType.StartArray;
+                        reader.Skip();
+                    }
+                    else
+                    {
+                        if (!reader.Read())
+                            return false;
+                        reader.Skip();
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(threadId)
+                    || string.IsNullOrWhiteSpace(parsedTurnId)
+                    || !hasMessages
+                    || (expectedThreadId != null && !string.Equals(threadId, expectedThreadId, StringComparison.Ordinal)))
+                {
+                    return false;
+                }
+
+                turnId = parsedTurnId;
+                return true;
+            }
+            return false;
         }
         catch (JsonException)
         {

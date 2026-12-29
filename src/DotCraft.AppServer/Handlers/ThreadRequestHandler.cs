@@ -149,6 +149,8 @@ internal sealed partial class ThreadRequestHandler(
         return AppServerTypedResult<Contract.ThreadStartResult>.Written;
     }
 
+    internal static readonly TimeSpan PromptSuggestionForkTimeout = TimeSpan.FromSeconds(30);
+
     private async Task<AppServerTypedResult<Contract.ThreadForkResult>> HandleThreadForkAsync(
         AppServerTypedRequest<Contract.ThreadForkParams> request,
         CancellationToken ct)
@@ -175,51 +177,68 @@ internal sealed partial class ThreadRequestHandler(
         if (identity is not null)
             identity = NormalizeIdentityWorkspace(identity);
         var destinationThreadId = SessionIdGenerator.NewThreadId();
+        using var forkTimeoutCts = promptSuggestion ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
+        forkTimeoutCts?.CancelAfter(PromptSuggestionForkTimeout);
+        var forkCt = forkTimeoutCts?.Token ?? ct;
         using var startup = connection.BufferMcpUntilSubscribed(destinationThreadId, transport);
-        var thread = await sessionService.ForkThreadAsync(
-            threadId,
-            new ThreadForkOptions
-            {
-                DestinationThreadId = destinationThreadId,
-                Path = ValueOrDefault(p.Path),
-                ForkPoint = WorktreeContractMapper.ToDomain(ValueOrDefault(p.ForkPoint)),
-                Identity = identity,
-                Config = config,
-                Cwd = ValueOrDefault(p.Cwd),
-                RuntimeWorkspaceRoots = ValueOrDefault(p.RuntimeWorkspaceRoots),
-                DisplayName = ValueOrDefault(p.DisplayName),
-                Ephemeral = ValueOrDefault(p.Ephemeral) ?? false,
-                Purpose = promptSuggestion ? ThreadForkPurpose.PromptSuggestion
-                    : sideChat ? ThreadForkPurpose.SideChat
-                    : null
-            },
-            ct);
-
-        if (promptSuggestion || sideChat)
-            threadBinder.ForkAdditionalContext(threadId, thread.Id);
-        if (dynamicTools is null)
-            threadBinder.ForkDynamicToolClients(threadId, thread.Id);
-        else
-            threadBinder.ClearForkDynamicToolClients(thread.Id);
-
-        await threadBinder.BindThreadRuntimeAsync(thread, dynamicTools, additionalContext, ct,
-            additionalMcpServers: additionalMcpServers);
-
-        var instructionSources = await sessionService.GetInstructionSourcesAsync(thread.Id, ct);
-        await AttachCreatedThreadAsync(thread, async responseWire =>
+        SessionThread? thread = null;
+        var responseSent = false;
+        try
         {
-            await responseWriter.SendNotificationAfterResponseAsync(
-                msg.Id,
-                new Contract.ThreadForkResult
+            thread = await sessionService.ForkThreadAsync(
+                threadId,
+                new ThreadForkOptions
                 {
-                    Thread = Protocol.Optional<Contract.SessionThread>.FromValue(
-                        AppServerContractMapper.ToContract(responseWire)),
-                    InstructionSources = instructionSources
+                    DestinationThreadId = destinationThreadId,
+                    Path = ValueOrDefault(p.Path),
+                    ForkPoint = WorktreeContractMapper.ToDomain(ValueOrDefault(p.ForkPoint)),
+                    Identity = identity,
+                    Config = config,
+                    Cwd = ValueOrDefault(p.Cwd),
+                    RuntimeWorkspaceRoots = ValueOrDefault(p.RuntimeWorkspaceRoots),
+                    DisplayName = ValueOrDefault(p.DisplayName),
+                    Ephemeral = ValueOrDefault(p.Ephemeral) ?? false,
+                    Purpose = promptSuggestion ? ThreadForkPurpose.PromptSuggestion
+                        : sideChat ? ThreadForkPurpose.SideChat
+                        : null
                 },
-                Contract.AppServerRpc.ThreadStarted,
-                new Contract.ThreadNotification { Thread = AppServerContractMapper.ToContract(responseWire) },
-                ct);
-        }, ct);
+                forkCt);
+
+            if (promptSuggestion || sideChat)
+                threadBinder.ForkAdditionalContext(threadId, thread.Id);
+            if (dynamicTools is null)
+                threadBinder.ForkDynamicToolClients(threadId, thread.Id);
+            else
+                threadBinder.ClearForkDynamicToolClients(thread.Id);
+
+            await threadBinder.BindThreadRuntimeAsync(thread, dynamicTools, additionalContext, forkCt,
+                additionalMcpServers: additionalMcpServers);
+
+            var instructionSources = await sessionService.GetInstructionSourcesAsync(thread.Id, forkCt);
+            await AttachCreatedThreadAsync(thread, async responseWire =>
+            {
+                await responseWriter.SendNotificationAfterResponseAsync(
+                    msg.Id,
+                    new Contract.ThreadForkResult
+                    {
+                        Thread = Protocol.Optional<Contract.SessionThread>.FromValue(
+                            AppServerContractMapper.ToContract(responseWire)),
+                        InstructionSources = instructionSources
+                    },
+                    Contract.AppServerRpc.ThreadStarted,
+                    new Contract.ThreadNotification { Thread = AppServerContractMapper.ToContract(responseWire) },
+                    forkCt);
+                responseSent = true;
+            }, forkCt);
+        }
+        catch (Exception ex) when (promptSuggestion && !responseSent)
+        {
+            if (thread is not null)
+                await sessionService.DeleteThreadPermanentlyAsync(thread.Id, CancellationToken.None);
+            if (ex is OperationCanceledException && !ct.IsCancellationRequested)
+                throw AppServerErrors.InternalError("Prompt suggestion thread fork timed out.");
+            throw;
+        }
 
         return AppServerTypedResult<Contract.ThreadForkResult>.Written;
     }

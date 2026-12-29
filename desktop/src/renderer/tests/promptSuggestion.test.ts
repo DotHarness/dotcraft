@@ -64,7 +64,7 @@ describe('prompt suggestions', () => {
       forkPoint: { turnId: 'completed-turn', position: 'after' },
       ephemeral: true,
       promptSuggestion: true
-    }), 30_000)
+    }), 60_000)
     expect(sendRequest).toHaveBeenCalledWith('thread/delete', { threadId: 'fork-1' })
   })
 
@@ -109,5 +109,39 @@ describe('prompt suggestions', () => {
     }))
     expect(sendRequest).toHaveBeenCalledWith('turn/interrupt', { threadId: 'fork-timeout', turnId: 'turn-timeout' })
     expect(sendRequest).toHaveBeenCalledWith('thread/delete', { threadId: 'fork-timeout' })
+  })
+
+  it('deletes an ephemeral fork when a pending fork succeeds after the suggestion deadline', async () => {
+    vi.useFakeTimers()
+    const late: { resolve: ((result: { thread: { id: string } }) => void) | null } = { resolve: null }
+    const sendRequest = vi.fn(async () => ({}))
+    const appServer = {
+      getConnectionKey: async () => 'prediction-workspace',
+      sendConnectionRequest: (
+        _key: string, method: string, params: unknown, timeout?: number,
+        options?: { onResponse?(result: unknown): void }
+      ) => {
+        if (method === 'thread/fork') {
+          expect(timeout).toBeGreaterThan(30_000)
+          return new Promise(resolve => {
+            late.resolve = result => {
+              options?.onResponse?.(result)
+              resolve(result)
+            }
+          })
+        }
+        return sendRequest(method, params)
+      },
+      onNotification: () => () => {}
+    }
+    vi.stubGlobal('window', { setTimeout, clearTimeout, api: { appServer } })
+
+    const pending = generatePromptSuggestion('parent', 'turn-1', new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await pending).toBeNull()
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/delete', expect.anything())
+
+    late.resolve?.({ thread: { id: 'fork-late' } })
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/delete', { threadId: 'fork-late' }))
   })
 })

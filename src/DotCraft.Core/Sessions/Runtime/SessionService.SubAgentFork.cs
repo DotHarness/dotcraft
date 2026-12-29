@@ -17,8 +17,30 @@ public sealed partial class SessionService
 
         var model = ResolveForkModel(childThread);
         var parentRequest = TryGetLastPromptRequestSnapshot(parentThread.Id);
+        IReadOnlyList<ChatMessage> sourceHistory = parentRequest is { Messages.Count: > 0 }
+            ? parentRequest.Messages
+            : parentModelHistory;
+        if (!parentThread.Ephemeral
+            && _runtimeRegistry.TryGetRuntime(parentThread.Id, out var parentRuntime)
+            && !string.IsNullOrWhiteSpace(parentRuntime.OmittedNeutralPrefixThroughTurnId))
+        {
+            var persistedParent = await persistence.LoadModelHistoryAsync(parentThread, excludedTurnId: parentRequest?.TurnId, ct);
+            if (persistedParent.Count > 0)
+            {
+                IReadOnlyList<ChatMessage> coveredPrefix = persistedParent;
+                var uncoveredTail = await persistence.LoadModelHistoryAfterTurnAsync(
+                    parentThread, parentRuntime.OmittedNeutralPrefixThroughTurnId, parentRequest?.TurnId, ct);
+                if (uncoveredTail.Count > 0
+                    && TryTrimCoveredBaseline(persistedParent, uncoveredTail, out var trimmedPrefix))
+                {
+                    coveredPrefix = trimmedPrefix;
+                }
+                sourceHistory = [.. coveredPrefix, .. sourceHistory];
+            }
+        }
+
         var forkHistory = BuildNativeSubAgentForkHistory(
-            parentRequest is { Messages.Count: > 0 } ? parentRequest.Messages : parentModelHistory,
+            sourceHistory,
             ToProviderMessageOrigin(model));
         if (forkHistory.Count == 0)
             return false;

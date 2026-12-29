@@ -155,7 +155,12 @@ machine.
   provider-native replacement installs the client-built Responses replacement without changing
   MEAI history. Both atomically install a new provider-history generation and context-window identity.
   A replacement produced by pre-turn compaction covers the newest terminal Turn, the same Turn as its neutral checkpoint, so
-  rolling back the Turn that triggered it keeps the generation.
+  rolling back the Turn that triggered it keeps the generation. When a thread already has a valid
+  natively compacted generation covering the newest terminal Turn (or only pre-sampling failed tail
+  Turns) on the same provider and protocol, same-protocol execution and same-protocol ephemeral
+  forks may run directly from that canonical baseline plus any uncovered tail without replaying
+  pre-compaction neutral MEAI history into memory. Per-turn neutral history continues to persist on
+  commit for cross-provider recovery.
 - **Protocol change:** leaving Responses leaves the generation untouched. Returning after
   non-Responses turns creates a replacement from current MEAI history and advances the context
   window before the next Responses request.

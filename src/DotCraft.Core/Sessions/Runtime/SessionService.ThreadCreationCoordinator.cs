@@ -150,7 +150,8 @@ public sealed partial class SessionService
             {
                 throw new ArgumentException("An internal fork must be ephemeral and taken after the latest completed Turn.", nameof(options));
             }
-            if (source.OmittedTurnCount > 0)
+            var isPromptSuggestion = options.Purpose == ThreadForkPurpose.PromptSuggestion;
+            if (!isPromptSuggestion && source.OmittedTurnCount > 0)
                 source = source.WithTurns(await owner.ReadAllTurnsAsync(source, ct));
             var identity = ResolveForkIdentity(source, options.Identity);
             var now = DateTimeOffset.UtcNow;
@@ -171,8 +172,9 @@ public sealed partial class SessionService
                 options.RuntimeWorkspaceRoots);
             var forkedThreadId = options.DestinationThreadId ?? SessionIdGenerator.NewThreadId();
             var sourceRequest = owner.TryGetLastPromptRequestSnapshot(source.Id);
-            var (forkedTurns, activeSourceTurnId, completedActiveItems) = CloneForkTurns(
-                source, options.ForkPoint, forkedThreadId, source.Id, now);
+            var (forkedTurns, activeSourceTurnId, completedActiveItems) = isPromptSuggestion
+                ? CreatePromptSuggestionAnchorTurns(source, forkedThreadId)
+                : CloneForkTurns(source, options.ForkPoint, forkedThreadId, source.Id, now);
             var metadata = CopyForkMetadata(source, identity);
             if (options.Purpose is { } purpose)
             {
@@ -243,7 +245,7 @@ public sealed partial class SessionService
             {
                 if (owner._runtimeRegistry.TryRemove(forkRuntime))
                     await forkRuntime.DisposeAsync();
-                owner._runtimeRegistry.ForgetBroker(forked.Id);
+                await owner.ReleaseEphemeralThreadResourcesAsync(forked);
                 throw;
             }
         }
@@ -310,6 +312,28 @@ public sealed partial class SessionService
                 metadata["channelContext"] = identity.ChannelContext;
 
             return metadata;
+        }
+
+        private static (List<SessionTurn> Turns, string? ActiveSourceTurnId, IReadOnlyList<SessionItem> CompletedActiveItems)
+            CreatePromptSuggestionAnchorTurns(SessionThread source, string forkedThreadId)
+        {
+            var boundary = source.Turns[^1];
+            return (
+                [
+                    new SessionTurn
+                    {
+                        Id = boundary.Id,
+                        ThreadId = forkedThreadId,
+                        Status = TurnStatus.Completed,
+                        StartedAt = boundary.StartedAt,
+                        CompletedAt = boundary.CompletedAt,
+                        OriginChannel = boundary.OriginChannel,
+                        Initiator = boundary.Initiator,
+                        Items = []
+                    }
+                ],
+                null,
+                []);
         }
 
         private static ThreadSource CloneThreadSourceForFork(ThreadSource source)

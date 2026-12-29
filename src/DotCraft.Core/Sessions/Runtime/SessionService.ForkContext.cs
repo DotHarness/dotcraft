@@ -19,6 +19,13 @@ public sealed partial class SessionService
     {
         var forkTurns = fork.Turns.ToArray();
         var lastTurn = forkTurns.LastOrDefault();
+        var model = ResolveForkModel(fork);
+        if (fork.Ephemeral && CacheSharingFork.PurposeOf(fork) == ThreadForkPurpose.PromptSuggestion)
+        {
+            await MaterializePromptSuggestionForkContextAsync(source, fork, lastTurn?.Id, model, ct);
+            return;
+        }
+
         var activeForkTurn = lastTurn?.Id == activeSourceTurnId ? lastTurn : null;
         var interruption = activeForkTurn?.Input is not null && InterruptMessageEnabled
             ? TurnInterruption.Create(activeForkTurn.Id, ResolveThreadContextCarrier(fork))
@@ -28,17 +35,43 @@ public sealed partial class SessionService
 
         var history = materialization.History;
         var providerTail = history.Skip(materialization.WholeTurnMessageCount).ToArray();
-        var model = ResolveForkModel(fork);
         OpaqueProviderHistorySnapshot? providerHistory;
+        var activePrefixMatches = false;
+        var activePrefixLength = 0;
+        var activeCoveredPrefixCount = 0;
         if (activeForkTurn is not null && wholeTurnBoundary
-            && sourceRequest is { CompletedTurnItemIds: { } coveredItems }
-            && sourceRequest.TurnId == activeForkTurn.Id
-            && ExtendsForkPrefix(sourceRequest, history.Take(materialization.WholeTurnMessageCount).ToArray(), ToProviderMessageOrigin(model), out var prefixLength))
+            && sourceRequest is { CompletedTurnItemIds: not null }
+            && sourceRequest.TurnId == activeForkTurn.Id)
+        {
+            var fullWholePrefix = history.Take(materialization.WholeTurnMessageCount).ToArray();
+            if (!source.Ephemeral
+                && _runtimeRegistry.TryGetRuntime(source.Id, out var sourceRuntime)
+                && !string.IsNullOrWhiteSpace(sourceRuntime.OmittedNeutralPrefixThroughTurnId))
+            {
+                var uncoveredTail = await persistence.LoadModelHistoryAfterTurnAsync(
+                    source, sourceRuntime.OmittedNeutralPrefixThroughTurnId, activeForkTurn.Id, ct);
+                if (ExtendsForkPrefix(sourceRequest, uncoveredTail, ToProviderMessageOrigin(model), out activePrefixLength))
+                {
+                    activePrefixMatches = true;
+                    activeCoveredPrefixCount = TryTrimCoveredBaseline(fullWholePrefix, uncoveredTail, out var trimmedPrefix)
+                        ? trimmedPrefix.Count
+                        : fullWholePrefix.Length;
+                }
+            }
+            else if (ExtendsForkPrefix(sourceRequest, fullWholePrefix, ToProviderMessageOrigin(model), out activePrefixLength))
+            {
+                activePrefixMatches = true;
+            }
+        }
+
+        if (activePrefixMatches && activeForkTurn is not null && sourceRequest is { CompletedTurnItemIds: { } coveredItems })
         {
             var completedTail = ThreadStore.BuildModelVisibleHistoryFromItems(completedActiveItems, coveredItems, Persistence.BlobStore);
             providerTail = interruption is null ? [.. completedTail] : [.. completedTail, interruption];
-            materialization.TurnHistories[activeForkTurn.Id] = [.. sourceRequest.Messages.Skip(prefixLength), .. providerTail];
-            history = [.. sourceRequest.Messages, .. providerTail];
+            materialization.TurnHistories[activeForkTurn.Id] = [.. sourceRequest.Messages.Skip(activePrefixLength), .. providerTail];
+            history = activeCoveredPrefixCount > 0
+                ? [.. history.Take(activeCoveredPrefixCount), .. sourceRequest.Messages, .. providerTail]
+                : [.. sourceRequest.Messages, .. providerTail];
             providerHistory = sourceRequest.ProviderHistory;
         }
         else
@@ -74,6 +107,69 @@ public sealed partial class SessionService
                 materialization.Checkpoint is not null ? "compacted_estimate" : "history_estimate",
                 isEstimate: true, ct);
         }
+    }
+
+    private async Task MaterializePromptSuggestionForkContextAsync(
+        SessionThread source,
+        SessionThread fork,
+        string? boundaryTurnId,
+        EffectiveModelRuntime model,
+        CancellationToken ct)
+    {
+        OpaqueProviderHistorySnapshot? nativePrefix = null;
+        if (model.IsOpenAIResponses && SupportsServerManagedProviderHistory(source) && !string.IsNullOrWhiteSpace(boundaryTurnId))
+        {
+            if (source.Ephemeral
+                && _runtimeRegistry.TryGetRuntime(source.Id, out var sourceRuntime)
+                && sourceRuntime.ResponsesProviderHistorySnapshot is { Items.Count: > 0 } live
+                && string.Equals(live.CoveredThroughTurnId, boundaryTurnId, StringComparison.Ordinal)
+                && string.Equals(live.Identity.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(live.Identity.Protocol, model.Protocol, StringComparison.Ordinal)
+                && string.Equals(live.Identity.Model, model.Model, StringComparison.Ordinal))
+            {
+                nativePrefix = live;
+            }
+            else if (!source.Ephemeral)
+            {
+                var window = GetOrCreateResponsesContextWindow(source.Id).CurrentWindowId;
+                var snapshot = await persistence.LoadResidentProviderHistoryAsync(source, window, ct);
+                if (snapshot.Entries.Count > 0
+                    && string.Equals(snapshot.CoveredThroughTurnId, boundaryTurnId, StringComparison.Ordinal))
+                {
+                    var candidate = ToOpaqueHistory(
+                        model,
+                        ThreadConversationIdentity.Create(source, null, window, ProviderRequestKind.Turn),
+                        snapshot);
+                    if (string.Equals(candidate.Identity.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(candidate.Identity.Protocol, model.Protocol, StringComparison.Ordinal)
+                        && string.Equals(candidate.Identity.Model, model.Model, StringComparison.Ordinal))
+                    {
+                        nativePrefix = candidate;
+                    }
+                }
+            }
+        }
+
+        if (nativePrefix is not null)
+        {
+            var forkRuntime = _runtimeRegistry.SetThread(fork);
+            forkRuntime.EphemeralHistory = [];
+            await RestoreWorldStateBaselineAsync(source, ct);
+            if (_runtimeRegistry.TryGetRuntime(source.Id, out var sourceRuntime)
+                && sourceRuntime.WorldStateBaseline is { } sourceBaseline)
+            {
+                forkRuntime.WorldStateBaseline = sourceBaseline;
+                forkRuntime.WorldStateBaselineRestored = true;
+                forkRuntime.WorldStateBaselineOrigin = "fork";
+            }
+            InheritPromptCacheState(source, fork, model);
+            await InstallForkProviderHistoryAsync(fork, model, nativePrefix, [], [], ct);
+            return;
+        }
+
+        var neutralHistory = await persistence.LoadModelHistoryAsync(source, excludedTurnId: null, ct);
+        _runtimeRegistry.SetThread(fork).EphemeralHistory = neutralHistory;
+        InheritPromptCacheState(source, fork, model);
     }
 
     private static bool ExtendsForkPrefix(

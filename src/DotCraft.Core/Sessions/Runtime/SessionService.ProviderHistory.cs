@@ -69,6 +69,58 @@ public sealed partial class SessionService
         thread.HistoryMode == HistoryMode.Server
         && thread.ProviderHistorySchemaVersion == ProviderHistorySchema.CurrentSchemaVersion;
 
+    private sealed record NativeCompactedTurnBaseline(
+        ProviderHistorySnapshot Snapshot,
+        List<ChatMessage> UncoveredTail);
+
+    private async Task<NativeCompactedTurnBaseline?> TryLoadNativeCompactedTurnBaselineAsync(
+        SessionThread thread,
+        string? excludedTurnId,
+        EffectiveModelRuntime? runtime,
+        CancellationToken ct)
+    {
+        if (thread.Ephemeral
+            || runtime is not { IsOpenAIResponses: true }
+            || !SupportsServerManagedProviderHistory(thread)
+            || thread.Source.SubAgent is not null
+            || CacheSharingFork.PurposeOf(thread) == ThreadForkPurpose.SideChat)
+        {
+            return null;
+        }
+
+        var windowId = GetOrCreateResponsesContextWindow(thread.Id).CurrentWindowId;
+        var snapshot = await persistence.LoadResidentProviderHistoryAsync(thread, windowId, ct)
+            .ConfigureAwait(false);
+
+        if (!snapshot.IsNativeCompacted
+            || snapshot.Entries.Count == 0
+            || snapshot.Origin is not { } origin
+            || !string.Equals(origin.ProviderId, runtime.ProviderId, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(origin.Protocol, runtime.Protocol, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var opaque = ToOpaqueHistory(
+            runtime,
+            ThreadConversationIdentity.Create(thread, null, windowId, ProviderRequestKind.Turn),
+            snapshot);
+        var (canReuse, uncoveredTail) = await TryResolvePendingPreSamplingTailAsync(
+                thread,
+                excludedTurnId,
+                opaque,
+                ct)
+            .ConfigureAwait(false);
+        if (!canReuse)
+            return null;
+
+        await RestoreWorldStateBaselineAsync(thread, ct).ConfigureAwait(false);
+        return _runtimeRegistry.TryGetRuntime(thread.Id, out var threadRuntime)
+            && threadRuntime.WorldStateBaseline is not null
+                ? new NativeCompactedTurnBaseline(snapshot, [.. uncoveredTail])
+                : null;
+    }
+
     private async Task<IProviderConversationHistory?> CreateResponsesProviderHistoryContextAsync(
         SessionThread thread,
         SessionTurn? turn,
@@ -76,7 +128,8 @@ public sealed partial class SessionService
         CancellationToken ct,
         string? coveredThroughTurnIdOverride = null,
         string? forceReplacementReason = null,
-        EffectiveModelRuntime? modelRuntime = null)
+        EffectiveModelRuntime? modelRuntime = null,
+        ProviderHistorySnapshot? preloadedNativeCompactedSnapshot = null)
     {
         if (!SupportsServerManagedProviderHistory(thread))
             return null;
@@ -102,7 +155,7 @@ public sealed partial class SessionService
             : ToOpaqueHistory(
                 runtime,
                 activeIdentity,
-                await persistence.LoadResidentProviderHistoryAsync(
+                preloadedNativeCompactedSnapshot ?? await persistence.LoadResidentProviderHistoryAsync(
                         thread,
                         activeIdentity.ContextWindowId,
                         ct)
@@ -127,17 +180,24 @@ public sealed partial class SessionService
         var requiresReplacement = originChanged || !string.IsNullOrWhiteSpace(forceReplacementReason);
         if (!requiresReplacement)
         {
-            var resolvedBaseline = await ResolveCoveredBaselineForSnapshotAsync(
-                    thread,
-                    turn?.Id,
-                    snapshot,
-                    baselineHistory,
-                    ct)
-                .ConfigureAwait(false);
-            if (resolvedBaseline is null)
-                requiresReplacement = true;
+            if (preloadedNativeCompactedSnapshot is not null)
+            {
+                coveredBaseline = [];
+            }
             else
-                coveredBaseline = resolvedBaseline;
+            {
+                var resolvedBaseline = await ResolveCoveredBaselineForSnapshotAsync(
+                        thread,
+                        turn?.Id,
+                        snapshot,
+                        baselineHistory,
+                        ct)
+                    .ConfigureAwait(false);
+                if (resolvedBaseline is null)
+                    requiresReplacement = true;
+                else
+                    coveredBaseline = resolvedBaseline;
+            }
         }
         if (requiresReplacement)
         {

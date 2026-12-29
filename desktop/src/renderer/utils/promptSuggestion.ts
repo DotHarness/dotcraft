@@ -2,6 +2,7 @@ import type { ClientRequestMethods } from '@dotcraft/sdk/contracts'
 import type { AppServerResponseOptions } from '../../shared/appServerBoundary'
 
 const SUGGESTION_TIMEOUT_MS = 30_000
+const FORK_REQUEST_TIMEOUT_MS = SUGGESTION_TIMEOUT_MS * 2
 
 const SUGGESTION_PROMPT = `Predict the user's next message in DotCraft from their original request and recent messages. Choose what they are already likely to type. Avoid steering them toward what you think they should do.
 
@@ -56,6 +57,7 @@ export async function generatePromptSuggestion(
   let forkTurnId: string | null = null
   let terminal = false
   let expired = false
+  let cleanedUp = false
   let resolveTerminal!: (turn: TerminalTurn | null) => void
   const terminalPromise = new Promise<TerminalTurn | null>((resolve) => { resolveTerminal = resolve })
   const record = (outcome: string, textLength?: number): void => {
@@ -94,15 +96,26 @@ export async function generatePromptSuggestion(
 
   try {
     record('requested')
-    await request('thread/fork', {
+    const forkPromise = request('thread/fork', {
       threadId,
       forkPoint: { turnId, position: 'after' },
       ephemeral: true,
       promptSuggestion: true,
       displayName: '[internal] Prompt suggestion'
-    }, SUGGESTION_TIMEOUT_MS, result => { forkId = result.thread?.id ?? null })
+    }, FORK_REQUEST_TIMEOUT_MS, result => {
+      const id = result.thread?.id ?? null
+      if (cleanedUp) {
+        if (id != null) void request('thread/delete', { threadId: id }).catch(() => {})
+        return
+      }
+      forkId = id
+    })
+    const forked = await Promise.race([
+      forkPromise.then(() => true),
+      terminalPromise.then(() => false)
+    ])
+    if (!forked || forkId == null || signal.aborted || expired) return null
     record('forked')
-    if (forkId == null || signal.aborted || expired) return null
 
     await request('turn/start', {
       threadId: forkId,
@@ -121,6 +134,7 @@ export async function generatePromptSuggestion(
     if (!signal.aborted && !expired) record('failed')
     return null
   } finally {
+    cleanedUp = true
     unsubscribe()
     window.clearTimeout(timeout)
     signal.removeEventListener('abort', onAbort)

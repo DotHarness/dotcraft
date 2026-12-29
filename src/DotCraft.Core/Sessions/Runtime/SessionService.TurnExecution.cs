@@ -496,7 +496,8 @@ public sealed partial class SessionService
                 ContextHandoff? handoffWindow = null,
                 bool handoffFallback = false)
             {
-                if (isExplicit || isPromptSuggestion || session is null || tokenTracker is null || modelVisibleHistory.Count == 0)
+                if (isExplicit || isPromptSuggestion || session is null || tokenTracker is null
+                    || (modelVisibleHistory.Count == 0 && ProviderRequestContextScope.Current?.History is not { IsNativeCompacted: true }))
                     return null;
 
                 var preparedEstimate = PrepareContextTokenEstimate(
@@ -628,8 +629,14 @@ public sealed partial class SessionService
                     case CompactionOutcome.Micro:
                     case CompactionOutcome.Partial:
                         var isProviderNative = result.Replacement is CompactionReplacement.ProviderNative;
+                        var previousNativeContext = isProviderNative
+                            ? await ResolvePreviousNativeCompactionContextAsync(thread, modelVisibleHistory, CancellationToken.None)
+                            : null;
+                        IReadOnlyList<ChatMessage> compactionContextHistory = previousNativeContext is { Count: > 0 }
+                            ? [.. previousNativeContext, .. modelVisibleHistory]
+                            : modelVisibleHistory;
                         var compactionContext = await BuildCompactionContextAsync(
-                            thread, turn.Id, modelVisibleHistory, turnRuntime?.ToolLocation?.Current ?? turnContext.Workspace, compactionCt,
+                            thread, turn.Id, compactionContextHistory, turnRuntime?.ToolLocation?.Current ?? turnContext.Workspace, compactionCt,
                             phase == CompactionPhase.PreTurn ? null : sessionStartHookContext, turnContext.Channel?.Surface, modelRuntime,
                             turnContinues: phase != CompactionPhase.PostTurn);
                         var coveredTurnId = phase == CompactionPhase.PreTurn
@@ -713,7 +720,7 @@ public sealed partial class SessionService
                                     providerReplacement,
                                     CancellationToken.None,
                                     compactionContext.Items,
-                                    modelVisibleHistory.Where(CompactionHistoryPreparation.IsContext).ToArray(),
+                                    previousNativeContext ?? [],
                                     phase == CompactionPhase.PreTurn ? (coveredTurnId, compactHistory) : null);
                             }
                             catch (Exception ex)
@@ -970,6 +977,8 @@ public sealed partial class SessionService
                 tokenTracker = agentFactory.GetOrCreateTokenTracker(threadId);
                 TokenTracker.Current = tokenTracker;
 
+                NativeCompactedTurnBaseline? nativeCompactedBaseline = null;
+                admittedRuntime.OmittedNeutralPrefixThroughTurnId = null;
                 if (thread.HistoryMode == HistoryMode.Client && messages != null)
                 {
                     session = [.. messages];
@@ -978,6 +987,14 @@ public sealed partial class SessionService
                 else if (thread.Ephemeral && admittedRuntime.EphemeralHistory is { } ephemeralHistory)
                 {
                     session = ephemeralHistory.Select(message => message.Clone()).ToList();
+                }
+                else if (!isExplicit
+                    && await TryLoadNativeCompactedTurnBaselineAsync(thread, turn.Id, modelRuntime, executionCt) is { } nativeBaseline)
+                {
+                    nativeCompactedBaseline = nativeBaseline;
+                    admittedRuntime.OmittedNeutralPrefixThroughTurnId = nativeBaseline.Snapshot.CoveredThroughTurnId;
+                    session = nativeBaseline.UncoveredTail;
+                    turnCommitter.ResidentBaseline = null;
                 }
                 else
                 {
@@ -1250,6 +1267,7 @@ public sealed partial class SessionService
                         ConversationState: providerConversationState));
                 var handoffFallback = false;
                 if (!isExplicit
+                    && nativeCompactedBaseline is null
                     && await ResolveContextHandoffWindowAsync(
                         thread, turn, modelRuntime ?? ResolveForkModel(thread), executionCt) is { } window
                     && TrySnapshotInMemoryHistory(session, out var handoffHistory)
@@ -1274,7 +1292,8 @@ public sealed partial class SessionService
                         forceReplacementReason: replacesPersistedHistory
                             ? "subagent_role_instructions_changed"
                             : null,
-                        modelRuntime: modelRuntime);
+                        modelRuntime: modelRuntime,
+                        preloadedNativeCompactedSnapshot: nativeCompactedBaseline?.Snapshot);
                 preparation = CreateCompactionPreparation(admittedRuntime, admittedCompactionPipeline, modelRuntime,
                     turnContext.Configuration, triggerInfo?.Kind);
                 PromptRequestSnapshot? pendingPromptRequest = null;
@@ -1304,7 +1323,7 @@ public sealed partial class SessionService
                 if (!isExplicit && thread.HistoryMode != HistoryMode.Client
                     && (handoffFallback || !inheritsForkContext || admittedRuntime.LastPromptRequest is not null)
                     && TrySnapshotInMemoryHistory(session, out var preTurnHistory)
-                    && preTurnHistory.Count > 0)
+                    && (preTurnHistory.Count > 0 || responsesProviderHistoryContext is { IsNativeCompacted: true }))
                 {
                     var preTurnSnapshot = handoffFallback ? null : TryPrepareManualPromptRequestSnapshot(
                         threadId,
@@ -1351,8 +1370,10 @@ public sealed partial class SessionService
                 try
                 {
                     // Context-only history still counts as the first conversational turn.
-                    if (!TrySnapshotInMemoryHistory(session, out var preflightHistory)
-                        || !preflightHistory.Any(static message => ThreadContextItems.GetKind(message) == null))
+                    if (!isPromptSuggestion
+                        && responsesProviderHistoryContext is not { IsNativeCompacted: true }
+                        && (!TrySnapshotInMemoryHistory(session, out var preflightHistory)
+                            || !preflightHistory.Any(static message => ThreadContextItems.GetKind(message) == null)))
                     {
                         var preflightEstimate = PrepareContextTokenEstimate(
                             threadId,
@@ -1842,8 +1863,14 @@ public sealed partial class SessionService
                                 var installedProviderNative =
                                     compactExecution.Replacement is CompactionReplacement.ProviderNative;
                                 var compactionHistory = reactiveCompaction.GetHistory(session);
+                                var previousNativeContext = installedProviderNative
+                                    ? await ResolvePreviousNativeCompactionContextAsync(thread, compactionHistory, CancellationToken.None)
+                                    : null;
+                                IReadOnlyList<ChatMessage> reactiveContextHistory = previousNativeContext is { Count: > 0 }
+                                    ? [.. previousNativeContext, .. compactionHistory]
+                                    : compactionHistory;
                                 var compactionContext = await BuildCompactionContextAsync(
-                                    thread, turn.Id, compactionHistory, turnContext.Workspace, CancellationToken.None,
+                                    thread, turn.Id, reactiveContextHistory, turnContext.Workspace, CancellationToken.None,
                                     modelRuntime: modelRuntime);
                                 if (compactExecution.Replacement is CompactionReplacement.Neutral neutralReplacement)
                                 {
@@ -1885,7 +1912,7 @@ public sealed partial class SessionService
                                         nativeReplacement,
                                         CancellationToken.None,
                                         compactionContext.Items,
-                                        compactionHistory.Where(CompactionHistoryPreparation.IsContext).ToArray());
+                                        previousNativeContext ?? []);
                                     await AppendNativeCompactionContextAsync(
                                         thread, nativeReplacement.CoveredThroughTurnId!, session, compactionContext, CancellationToken.None);
                                     turnCommitter.PersistedModelHistoryCount = session.Count;

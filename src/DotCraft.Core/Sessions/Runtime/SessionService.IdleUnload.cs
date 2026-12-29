@@ -6,6 +6,7 @@ public sealed partial class SessionService
 {
     internal static readonly TimeSpan ThreadIdleUnloadDelay = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan SubscribedIdleTrimDelay = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan PromptSuggestionIdleUnloadDelay = TimeSpan.FromMinutes(2);
 
     public Action? ThreadMemoryReleased { get; set; }
 
@@ -39,8 +40,23 @@ public sealed partial class SessionService
                     continue;
                 persistence.ReleaseResidentHistory(runtime.Thread.Id);
                 await persistence.CloseRolloutWriterAsync(runtime.Thread.Id).ConfigureAwait(false);
-                agentFactory.RemoteToolHostClient?.ForgetThread(runtime.Thread.Id);
-                await runtime.DisposeAsync().ConfigureAwait(false);
+                await runtime.DisposeAsync(closeSubscribers: !runtime.Thread.Ephemeral).ConfigureAwait(false);
+                if (runtime.Thread.Ephemeral)
+                {
+                    try
+                    {
+                        agentFactory.ModelRequestEvents.Forget(runtime.Thread.Id);
+                        ThreadDeletedForBroadcast?.Invoke(runtime.Thread.Id);
+                    }
+                    finally
+                    {
+                        await ReleaseEphemeralThreadResourcesAsync(runtime.Thread).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    agentFactory.RemoteToolHostClient?.ForgetThread(runtime.Thread.Id);
+                }
                 unloaded++;
                 continue;
             }
@@ -77,6 +93,17 @@ public sealed partial class SessionService
         return unloaded;
     }
 
+    private async Task ReleaseEphemeralThreadResourcesAsync(SessionThread thread)
+    {
+        await ContributionLifecycle.ThreadDeletingAsync(thread, CancellationToken.None).ConfigureAwait(false);
+        await agentFactory.ReleaseThreadToolResourcesAsync(thread.Id, CancellationToken.None).ConfigureAwait(false);
+        agentFactory.RemoteToolHostClient?.ForgetThread(thread.Id);
+        ToolDispatchPolicyRegistry?.Remove(thread.Id);
+        ForgetContextPages(thread.Id);
+        ContributionLifecycle.ReleaseThreadContributions(thread.Id);
+        _runtimeRegistry.ForgetBroker(thread.Id);
+    }
+
     private bool CanTrimSubscribedIdle(ThreadRuntime runtime, DateTimeOffset now) =>
         runtime.Broker.HasSubscribers
         && (runtime.LastPromptRequest is not null
@@ -85,15 +112,21 @@ public sealed partial class SessionService
         && runtime.Precomputer?.HasPendingOrIdle != true
         && IsIdleFor(runtime, now, SubscribedIdleTrimDelay);
 
-    private bool CanUnload(ThreadRuntime runtime, DateTimeOffset now, TimeSpan idleFor) =>
-        !runtime.Broker.HasSubscribers
-        && IsIdleFor(runtime, now, idleFor);
+    private bool CanUnload(ThreadRuntime runtime, DateTimeOffset now, TimeSpan idleFor)
+    {
+        if (runtime.Thread.Ephemeral)
+        {
+            return CacheSharingFork.PurposeOf(runtime.Thread) == ThreadForkPurpose.PromptSuggestion
+                && IsIdleFor(runtime, now, PromptSuggestionIdleUnloadDelay);
+        }
+
+        return !runtime.Broker.HasSubscribers && IsIdleFor(runtime, now, idleFor);
+    }
 
     private bool IsIdleFor(ThreadRuntime runtime, DateTimeOffset now, TimeSpan idleFor)
     {
         var thread = runtime.Thread;
-        if (!runtime.Materialized
-            || thread.Ephemeral
+        if ((!runtime.Materialized && CacheSharingFork.PurposeOf(thread) != ThreadForkPurpose.PromptSuggestion)
             || IsPendingPermanentDeletion(thread.Id)
             || !runtime.Turns.IsEmpty
             || runtime.Maintenance != null

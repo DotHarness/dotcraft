@@ -115,7 +115,7 @@ Queue execution: when a Turn completes successfully and no blocking maintenance 
 
 A fork creates a new conversation branch from a source thread and leaves the source unchanged.
 
-- A persistent fork gets a new id, its own rollout, and `ForkedFromId`. An ephemeral fork gets the same identity fields but stays process-local and unlisted.
+- A persistent fork gets a new id, its own rollout, and `ForkedFromId`. An ephemeral fork gets the same identity fields but stays process-local and unlisted. Ordinary ephemeral threads remain exempt from idle unloading because they cannot be restored from disk, whereas idle internal `promptSuggestion` ephemeral forks are unloaded after a short idle TTL even if a stale subscription remains.
 - History is copied, not linked; later source edits, archive, delete, rollback, or compaction never rewrite the fork.
 - The fork copies the selected turn/item prefix. A `forkPoint` targets a whole turn or an item boundary; `"after"` includes the target and `"before"` excludes it.
 - A copied active or partial source Turn ends at an explicit interrupted boundary. When a whole active Turn retains a compatible sampling request, the fork reuses that input and appends the retained model-visible items completed after it. Otherwise it rebuilds the selected part of the Turn from its copied items.

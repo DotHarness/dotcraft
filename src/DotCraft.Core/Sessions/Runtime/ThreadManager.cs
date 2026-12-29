@@ -196,6 +196,8 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
 
     public ResidentModelHistory? ResidentModelHistory { get; set; }
 
+    public string? OmittedNeutralPrefixThroughTurnId { get; set; }
+
     public McpClientManager? McpManager { get; set; }
 
     public ThreadMcpRefresh McpRefresh { get; set; } = new();
