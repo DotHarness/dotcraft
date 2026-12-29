@@ -1,117 +1,127 @@
-import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { StatusBadge, StateMessage } from '../components/common'
-import { EventCard } from '../components/EventCard'
-import { Waterfall, orderSpans } from '../components/Waterfall'
-import type { SpanRow, TurnDetail } from '../lib/api'
-import { formatDuration, formatTime, formatTokens, formatUsd } from '../lib/format'
-import { useApi } from '../lib/useApi'
+import { useEffect, useMemo, useState } from 'react'
+import { MessageSquare, X } from 'lucide-react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Button } from '@renderer/components/ui/Button'
+import { getChannelVisualMeta } from '@renderer/components/ui/channelMeta'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { Skeleton } from '@renderer/components/ui/Skeleton'
+import { StatusIndicator } from '@renderer/components/ui/StatusIndicator'
+import { formatCompactCount } from '@renderer/utils/formatCompactCount'
+import { formatUsd } from '@renderer/utils/formatUsd'
+import { BackToTurns, Hint, LoadError, Member, Message, promptText } from '../components/parts'
+import { SpanInspector } from '../components/SpanInspector'
+import { orderSpans, Timeline } from '../components/Timeline'
+import { hasFailed, RequestError, type TurnDetail } from '../lib/api'
+import { useObservatory } from '../lib/context'
+import { useHref } from '../lib/filters'
+import { formatDateTime, formatDuration } from '../lib/format'
+import { useLoad } from '../lib/useLoad'
 
 export function TurnDetailPage() {
   const { traceId = '' } = useParams()
-  const state = useApi<TurnDetail>(`/api/turns/${encodeURIComponent(traceId)}`)
-  return (
-    <StateMessage state={state} empty="">
-      {(detail) => <TurnView detail={detail} />}
-    </StateMessage>
-  )
+  const [params] = useSearchParams()
+  const turnId = params.get('turn')
+  return <TurnDetail key={`${traceId}/${turnId}`} traceId={traceId} turnId={turnId} />
 }
 
-function TurnView({ detail }: { detail: TurnDetail }) {
-  const ordered = useMemo(() => orderSpans(detail.spans), [detail.spans])
-  const root = ordered[0]?.span
-  const [selectedId, setSelectedId] = useState(root?.spanId)
-  const selected = detail.spans.find((s) => s.spanId === selectedId) ?? root
-  if (!root || !selected) return <div className="state-message">这个 trace 没有 span。</div>
-
-  const a = root.attributes
-  const conversationId = a['gen_ai.conversation.id']
-  const cost = a['dotcraft.cost_usd'] !== undefined ? Number(a['dotcraft.cost_usd']) : null
-  const status = a['dotcraft.turn.status'] ?? root.status
-
+function TurnDetail({ traceId, turnId }: { traceId: string; turnId: string | null }) {
+  const { copy, request } = useObservatory()
+  const { data, error, retry } = useLoad(traceId, (signal) => request<TurnDetail>(`/api/turns/${encodeURIComponent(traceId)}`, signal))
+  if (data) return <TurnContent detail={data} turnId={turnId} />
   return (
     <>
-      <div className="breadcrumb">
-        <Link to="/turns">Turns</Link>
-        <span>/</span>
-        <span className="mono">{a['dotcraft.turn.id'] ?? detail.traceId}</span>
-      </div>
-      <div className="page-heading">
-        <h1 className="page-title">{root.name}</h1>
-        <StatusBadge status={status} />
-      </div>
-      <dl className="facts">
-        <Fact label="成员" value={root.user} />
-        <Fact label="开始" value={formatTime(root.startedAt)} />
-        <Fact label="耗时" value={formatDuration(root.durationMs)} />
-        <Fact label="模型" value={a['gen_ai.request.model']} />
-        <Fact label="入口" value={a['dotcraft.channel']} />
-        <Fact
-          label="token（入/出）"
-          value={`${formatTokens(Number(a['gen_ai.usage.input_tokens'] ?? 0))} / ${formatTokens(Number(a['gen_ai.usage.output_tokens'] ?? 0))}`}
-        />
-        <Fact label="成本" value={formatUsd(cost)} />
-        {conversationId && (
-          <div className="fact">
-            <dt>对话</dt>
-            <dd>
-              <Link to={`/conversations/${encodeURIComponent(conversationId)}`}>查看完整对话</Link>
-            </dd>
-          </div>
-        )}
-      </dl>
-
-      <div className="detail-grid">
-        <Waterfall ordered={ordered} root={root} selectedId={selected.spanId} onSelect={setSelectedId} />
-        <SpanPanel span={selected} events={detail.events.filter((e) => e.spanId === selected.spanId)} />
+      <header className="obs-header" data-detail="">
+        <BackToTurns />
+        {error ? null : <Skeleton width={320} height={16} />}
+      </header>
+      <div className="obs-body">
+        {!error
+          ? Array.from({ length: 9 }, (_, index) => <Skeleton key={index} width={`${40 + (index % 5) * 11}%`} height={14} />)
+          : error instanceof RequestError && error.status === 404 ? <Message>{copy.turnMissing}</Message> : <LoadError retry={retry} />}
       </div>
     </>
   )
 }
 
-function Fact({ label, value }: { label: string; value?: string }) {
-  if (!value) return null
-  return (
-    <div className="fact">
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
+function TurnContent({ detail, turnId }: { detail: TurnDetail; turnId: string | null }) {
+  const { copy, locale } = useObservatory()
+  const href = useHref()
+  const navigate = useNavigate()
+  const ordered = useMemo(() => orderSpans(detail.spans), [detail])
+  const root = ordered[0].span
+  const turn = root.attributes
+  const status = turn['dotcraft.turn.status']
+  // A subagent's turn shares its parent's trace, so opening it lands on its own part.
+  const nested = turnId && turnId !== turn['dotcraft.turn.id']
+    ? detail.spans.find((span) => span.attributes['dotcraft.turn.id'] === turnId && span.attributes['gen_ai.operation.name'] === 'invoke_agent')
+    : undefined
+  // The last failed step is the one that ended the turn.
+  const failure = status === 'failed' ? ordered.findLast(({ span, depth }) => depth > 0 && hasFailed(span)) : undefined
+  const [selectedId, setSelectedId] = useState<string | null>(nested?.spanId ?? failure?.span.spanId ?? root.spanId)
+  // Where the inspector replaces the timeline, only a step the reader chose may cover it.
+  const [chosen, setChosen] = useState(false)
+  const select = (id: string) => {
+    setSelectedId(id)
+    setChosen(true)
+  }
+  const selected = detail.spans.find((span) => span.spanId === selectedId)
+  const prompt = promptText(
+    detail.events.find((event) => event.name === 'dotcraft.user_prompt' && event.spanId === root.spanId)?.attributes.prompt,
+    copy,
   )
-}
 
-const HIDDEN_SPAN_ATTRIBUTES = new Set(['gen_ai.conversation.id', 'dotcraft.turn.id'])
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedId(null)
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [])
 
-function SpanPanel({ span, events }: { span: SpanRow; events: TurnDetail['events'] }) {
-  const attributes = Object.entries(span.attributes)
-    .filter(([key]) => !HIDDEN_SPAN_ATTRIBUTES.has(key))
-    .sort(([x], [y]) => x.localeCompare(y))
+  const figures: Array<[string, string]> = [
+    [copy.duration, formatDuration(root.durationMs)],
+    [copy.input, formatCompactCount(Number(turn['gen_ai.usage.input_tokens'] ?? 0))],
+    [copy.output, formatCompactCount(Number(turn['gen_ai.usage.output_tokens'] ?? 0))],
+    [copy.cost, turn['dotcraft.cost_usd'] ? formatUsd(Number(turn['dotcraft.cost_usd']), locale) : '—'],
+    [copy.model, turn['gen_ai.request.model'] ?? '—'],
+    [copy.entry, turn['dotcraft.channel'] ? getChannelVisualMeta(turn['dotcraft.channel']).label : '—'],
+    [copy.started, formatDateTime(root.startedAt, locale)],
+  ]
+
   return (
-    <aside className="span-panel">
-      <header>
-        <h2>{span.name}</h2>
-        <span className="dimmed">
-          {formatDuration(span.durationMs)} · {formatTime(span.startedAt)}
-        </span>
+    <>
+      <header className="obs-header" data-detail="">
+        <BackToTurns />
+        <h1 className="obs-title obs-truncate" data-placeholder={prompt.placeholder || undefined} title={prompt.text}>{prompt.text}</h1>
+        {status === 'failed' || status === 'cancelled' ? (
+          <Hint label={copy.statuses[status]}>
+            <span className="obs-mark"><StatusIndicator tone={status === 'failed' ? 'error' : 'neutral'} label={copy.statuses[status]} /></span>
+          </Hint>
+        ) : null}
+        <span className="obs-header__spacer" />
+        <Button
+          variant="secondary"
+          iconLeft={<MessageSquare size={14} aria-hidden="true" />}
+          onClick={() => void navigate(href(`/conversations/${encodeURIComponent(turn['gen_ai.conversation.id'])}`))}
+        >
+          {copy.openChat}
+        </Button>
       </header>
-      {events.length > 0 && (
-        <div className="panel-block">
-          <h3>事件</h3>
-          {events.map((event, i) => (
-            <EventCard key={`${event.at}-${i}`} event={event} />
-          ))}
-        </div>
-      )}
-      <div className="panel-block">
-        <h3>属性</h3>
-        <dl className="attributes">
-          {attributes.map(([key, value]) => (
-            <div key={key}>
-              <dt>{key}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+      <dl className="obs-facts">
+        <div><dd><Member name={root.user} size={16} /></dd><dt>{copy.member}</dt></div>
+        {figures.map(([label, value]) => <div key={label}><dd>{value}</dd><dt>{label}</dt></div>)}
+      </dl>
+      <div className="obs-trace" data-inspecting={selected ? (chosen ? 'chosen' : 'initial') : undefined}>
+        <Timeline ordered={ordered} events={detail.events} selectedId={selectedId} onSelect={select} />
+        {selected ? (
+          <SpanInspector
+            key={selected.spanId}
+            span={selected}
+            events={detail.events.filter((event) => event.spanId === selected.spanId)}
+            close={<IconButton icon={<X size={16} aria-hidden="true" />} label={copy.close} onClick={() => setSelectedId(null)} />}
+          />
+        ) : null}
       </div>
-    </aside>
+    </>
   )
 }

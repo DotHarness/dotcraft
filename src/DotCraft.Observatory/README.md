@@ -8,7 +8,7 @@ design contract is [specs/features/team-observatory.md](../../specs/features/tea
 | `Endpoints/` | The read-only HTTP API; the only reader of ClickHouse |
 | `Queries/` | One class per view, each a parameterized ClickHouse query |
 | `ClickHouse/` | ClickHouse HTTP client |
-| `web/` | React + Vite UI; imports the Desktop tokens and logo from `desktop/` |
+| `web/` | React + Vite UI; imports the Desktop renderer's components and styles from `desktop/` |
 | `../../docker/observatory/` | Compose stack, Collector configuration, Dockerfile |
 | `../../tools/ObservatorySeed/Seed.cs` | Sends sample DotCraft telemetry |
 | `../../tests/DotCraft.Observatory.Tests/` | Tests |

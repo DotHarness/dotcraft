@@ -2,10 +2,10 @@
 
 FROM node:22-bookworm-slim AS web
 WORKDIR /src
-COPY desktop/src/renderer/styles/foundations/tokens.css desktop/src/renderer/styles/foundations/themes.css ./desktop/src/renderer/styles/foundations/
-COPY desktop/resources/dotcraft.svg ./desktop/resources/
 COPY src/DotCraft.Observatory/web/package.json src/DotCraft.Observatory/web/package-lock.json ./src/DotCraft.Observatory/web/
 RUN cd src/DotCraft.Observatory/web && npm ci --no-audit --no-fund
+COPY desktop/resources/dotcraft.svg ./desktop/resources/
+COPY desktop/src/renderer ./desktop/src/renderer
 COPY src/DotCraft.Observatory/web ./src/DotCraft.Observatory/web
 RUN cd src/DotCraft.Observatory/web && npm run build
 

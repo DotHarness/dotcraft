@@ -1,36 +1,48 @@
-
-export interface Filters {
-  range: RangeKey
-  user?: string
-  model?: string
-}
-
-export type RangeKey = '24h' | '7d' | '30d' | '90d'
-
-export const RANGES: { key: RangeKey; label: string; hours: number }[] = [
-  { key: '24h', label: '24 小时', hours: 24 },
-  { key: '7d', label: '7 天', hours: 24 * 7 },
-  { key: '30d', label: '30 天', hours: 24 * 30 },
-  { key: '90d', label: '90 天', hours: 24 * 90 },
-]
-
 export interface Facets {
   users: string[]
   models: string[]
 }
 
 export interface UsageRow {
-  day: string
+  /** A local day, or a local hour when the range is one day. */
+  bucket: string
   user: string
   model: string
+  channel: string
+  purpose: string
   calls: number
   failedCalls: number
   inputTokens: number
   outputTokens: number
   cachedInputTokens: number
+  cacheWriteInputTokens: number
   reasoningOutputTokens: number
   costUsd: number
   unpricedCalls: number
+}
+
+export interface ActivityRow {
+  bucket: string
+  user: string
+  turns: number
+}
+
+export interface ModelStatsRow {
+  model: string
+  calls: number
+  failures: number
+  p50Ms: number | null
+  p95Ms: number | null
+  users: number
+}
+
+export interface ModelFailureRow {
+  bucket: string
+  model: string
+  user: string
+  statusCode: string
+  error: string
+  failures: number
 }
 
 export interface TurnRow {
@@ -73,7 +85,6 @@ export interface EventRow {
   spanId: string
   name: string
   attributes: Record<string, string>
-  content: number
 }
 
 export interface TurnDetail {
@@ -90,14 +101,27 @@ export interface ToolStatsRow {
   p50Ms: number
   p95Ms: number
   users: number
+  /** Calls a member was asked to approve. */
+  asked: number
+  denied: number
 }
 
-export interface SkillStatsRow {
-  skill: string
-  source: string
-  invocations: number
-  explicitInvocations: number
+export interface PluginPart {
+  kind: 'skill' | 'tool' | 'hook'
+  name: string
+  origin: string
+  uses: number
+  /** Null for a skill, which loads or does not exist. */
+  failures: number | null
+  explicitUses: number
+}
+
+/** `plugin` is empty for skills and hooks that belong to no plugin. */
+export interface PluginStats {
+  plugin: string
   users: number
+  lastUsedAt: string
+  parts: PluginPart[]
 }
 
 export interface ContentEntry {
@@ -109,20 +133,30 @@ export interface ContentEntry {
   attributes: Record<string, string>
 }
 
-export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, { signal, headers: { Accept: 'application/json' } })
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
-  return (await response.json()) as T
+export const REDACTED = '[REDACTED]'
+
+const STOPPED = new Set([
+  'System.OperationCanceledException',
+  'System.Threading.Tasks.TaskCanceledException',
+  'tool_cancelled',
+  'tool_approval_rejected',
+])
+
+/** A step someone stopped or refused also ends with an error status, but nothing went wrong. */
+export function hasFailed(span: SpanRow): boolean {
+  return span.status === 'Error' && !STOPPED.has(span.attributes['error.type'])
 }
 
-// Rounding `to` up to the minute keeps the query string stable across renders.
-export function filterQuery(filters: Filters, extra: Record<string, string | undefined> = {}): string {
-  const hours = RANGES.find((r) => r.key === filters.range)?.hours ?? 24 * 7
-  const to = new Date(Math.ceil(Date.now() / 60_000) * 60_000)
-  const from = new Date(to.getTime() - hours * 3600_000)
-  const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })
-  if (filters.user) params.set('user', filters.user)
-  if (filters.model) params.set('model', filters.model)
-  for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value)
-  return params.toString()
+export class RequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Request failed with status ${status}`)
+  }
+}
+
+export type JsonRequest = <T>(path: string, signal: AbortSignal) => Promise<T>
+
+export const requestJson: JsonRequest = async (path, signal) => {
+  const response = await fetch(path, { signal, headers: { Accept: 'application/json' } })
+  if (!response.ok) throw new RequestError(response.status)
+  return await response.json()
 }

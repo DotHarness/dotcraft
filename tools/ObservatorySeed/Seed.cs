@@ -26,15 +26,25 @@ string[] users = ["aki", "lin", "chen", "wei"];
 ];
 (string Name, string Source, double FailRate, int MedianMs)[] tools =
 [
-    ("Read", "builtin", 0.01, 40),
-    ("Edit", "builtin", 0.06, 120),
+    ("ReadFile", "builtin", 0.01, 40),
+    ("EditFile", "builtin", 0.06, 120),
     ("Exec", "builtin", 0.12, 2400),
-    ("Grep", "builtin", 0.02, 300),
+    ("GrepFiles", "builtin", 0.02, 300),
     ("WebFetch", "builtin", 0.09, 1800),
     ("create_issue", "mcp:github", 0.15, 900),
     ("search_docs", "plugin:docs-search", 0.04, 650),
 ];
-(string Name, string Source)[] skills = [("dotcraft-guide", "builtin"), ("code-review", "workspace"), ("release-notes", "plugin")];
+(string Name, string Source, string? PluginId)[] skills =
+    [("dotcraft-guide", "builtin", null), ("code-review", "workspace", null), ("release-notes", "plugin", "docs-search")];
+(string Event, string Source, string? PluginId)[] hooks = [("PreToolUse", "plugin", "secret-guard"), ("Stop", "workspace", null)];
+(string Error, int? StatusCode)[] callErrors =
+[
+    ("System.ClientModel.ClientResultException", 429),
+    ("System.ClientModel.ClientResultException", 503),
+    ("System.Net.Http.HttpRequestException", null),
+    ("content_filter", null),
+    ("System.Threading.Tasks.TaskCanceledException", null),
+];
 string[] channels = ["dotcraft-desktop", "dotcraft-desktop", "cli", "vscode"];
 string[] prompts =
 [
@@ -138,14 +148,20 @@ void EmitTurn(ILogger events, string user, string threadId, DateTime start, bool
     {
         var skill = skills[random.Next(skills.Length)];
         Emit(events, cursor, "dotcraft.skill_invocation", common, turn,
-            ("skill.name", skill.Name), ("skill.source", skill.Source), ("invocation_type", random.NextDouble() < 0.6 ? "implicit" : "explicit"));
+            ("skill.name", skill.Name), ("skill.source", skill.Source), ("skill.plugin_id", skill.PluginId),
+            ("invocation_type", random.NextDouble() < 0.6 ? "implicit" : "explicit"));
     }
+
+    if (random.NextDouble() < 0.05)
+        EmitMaintenanceCall(events, common, turn, cursor, model.Model, "cache_warm");
+    if (random.NextDouble() < 0.08)
+        EmitMaintenanceCall(events, common, turn, cursor, model.Model, "compaction");
 
     long totalIn = 0, totalOut = 0, totalCached = 0, totalReasoning = 0, toolCalls = 0;
     double totalCost = 0;
-    var failed = false;
+    string? turnError = null;
     var steps = 1 + random.Next(5);
-    for (var step = 0; step < steps && !failed; step++)
+    for (var step = 0; step < steps && turnError is null; step++)
     {
         var callStart = cursor;
         var callMs = 1500 + random.Next(9000);
@@ -153,7 +169,7 @@ void EmitTurn(ILogger events, string user, string threadId, DateTime start, bool
         var cached = step == 0 ? random.Next(input / 3) : (int)(input * (0.6 + random.NextDouble() * 0.3));
         var output = 200 + random.Next(2_500);
         var reasoning = effort == "high" ? random.Next(output) : random.Next(output / 3);
-        var callFailed = random.NextDouble() < 0.02;
+        (string Error, int? StatusCode)? callError = random.NextDouble() < 0.03 ? callErrors[random.Next(callErrors.Length)] : null;
         var cost = ((input - cached) * model.InPerM + cached * model.InPerM * 0.1 + output * model.OutPerM) / 1_000_000;
 
         using (var chat = source.StartActivity($"chat {model.Model}", ActivityKind.Client, turn.Context, startTime: callStart)!)
@@ -166,24 +182,24 @@ void EmitTurn(ILogger events, string user, string threadId, DateTime start, bool
             chat.SetTag("gen_ai.usage.input_tokens", input);
             chat.SetTag("gen_ai.usage.output_tokens", output);
             chat.SetTag("gen_ai.usage.cache_read.input_tokens", cached);
-            if (callFailed)
+            if (callError is not null)
             {
                 chat.SetStatus(ActivityStatusCode.Error);
-                chat.SetTag("error.type", "rate_limited");
+                chat.SetTag("error.type", callError.Value.Error);
             }
             chat.SetEndTime(callStart.AddMilliseconds(callMs));
             Emit(events, callStart.AddMilliseconds(callMs), "dotcraft.api_request", common, chat,
-                ("request_kind", "turn"), ("success", !callFailed), ("status_code", callFailed ? 429 : null), ("duration_ms", (double)callMs),
+                ("request_kind", "turn"), ("success", callError is null), ("status_code", callError?.StatusCode), ("duration_ms", (double)callMs),
                 ("input_tokens", input), ("output_tokens", output), ("cached_input_tokens", cached), ("cache_write_input_tokens", step == 0 ? input / 4 : 0),
                 ("reasoning_output_tokens", reasoning), ("cost_usd", model.Provider == "openai" && random.NextDouble() < 0.1 ? null : cost),
-                ("error", callFailed ? "rate_limited" : null));
+                ("error", callError?.Error));
         }
 
         cursor = callStart.AddMilliseconds(callMs + 20);
         totalIn += input; totalOut += output; totalCached += cached; totalReasoning += reasoning; totalCost += cost;
-        if (callFailed)
+        if (callError is not null)
         {
-            failed = true;
+            turnError = callError.Value.Error;
             break;
         }
 
@@ -192,7 +208,12 @@ void EmitTurn(ILogger events, string user, string threadId, DateTime start, bool
         {
             var tool = tools[random.Next(tools.Length)];
             var toolMs = (int)(tool.MedianMs * Math.Exp(random.NextDouble() * 1.6 - 0.8));
-            var ok = random.NextDouble() >= tool.FailRate;
+            var asked = tool.Name is "Exec" or "EditFile" && random.NextDouble() < 0.5;
+            var denied = asked && random.NextDouble() < 0.1;
+            var ok = !denied && random.NextDouble() >= tool.FailRate;
+            if (denied)
+                toolMs = 0;
+            var toolError = denied ? "tool_approval_rejected" : "execution_failed";
             var callId = NewId("call");
             using (var exec = source.StartActivity($"execute_tool {tool.Name}", ActivityKind.Internal, turn.Context, startTime: cursor)!)
             {
@@ -206,16 +227,17 @@ void EmitTurn(ILogger events, string user, string threadId, DateTime start, bool
                 if (!ok)
                 {
                     exec.SetStatus(ActivityStatusCode.Error);
-                    exec.SetTag("error.type", "tool_error");
+                    exec.SetTag("error.type", toolError);
                 }
                 exec.SetEndTime(cursor.AddMilliseconds(toolMs));
-                if (tool.Name is "Exec" or "Edit" && random.NextDouble() < 0.5)
+                EmitHook(events, common, exec, cursor, hooks[0]);
+                if (asked)
                     Emit(events, cursor, "dotcraft.tool_decision", common, exec,
-                        ("tool_name", tool.Name), ("call_id", callId), ("decision", random.NextDouble() < 0.9 ? "approved" : "denied"),
+                        ("tool_name", tool.Name), ("call_id", callId), ("decision", denied ? "denied" : "approved"),
                         ("source", random.NextDouble() < 0.6 ? "config" : "user"));
                 Emit(events, cursor.AddMilliseconds(toolMs), "dotcraft.tool_result", common, exec,
                     ("tool_name", tool.Name), ("tool_source", tool.Source), ("call_id", callId), ("success", ok), ("duration_ms", (double)toolMs),
-                    ("result_size_bytes", ok ? 200 + random.Next(30_000) : 120), ("error", ok ? null : "exit code 1"),
+                    ("result_size_bytes", ok ? 200 + random.Next(30_000) : 120), ("error", ok ? null : toolError),
                     ("tool_arguments", ToolArguments(tool.Name)), ("tool_output", ok ? ToolOutput(tool.Name) : "error: exit code 1"));
             }
             cursor = cursor.AddMilliseconds(toolMs + 15);
@@ -223,7 +245,7 @@ void EmitTurn(ILogger events, string user, string threadId, DateTime start, bool
         }
     }
 
-    var status = failed ? "failed" : random.NextDouble() < 0.04 ? "cancelled" : "completed";
+    var status = turnError == "System.Threading.Tasks.TaskCanceledException" ? "cancelled" : turnError is not null ? "failed" : random.NextDouble() < 0.04 ? "cancelled" : "completed";
     if (status == "completed")
     {
         var response = "已完成。我修改了 3 个文件，并补充了对应的测试；运行 dotnet test 全部通过。";
@@ -231,14 +253,16 @@ void EmitTurn(ILogger events, string user, string threadId, DateTime start, bool
             ("item.id", NewId("item")), ("response_length", response.Length), ("response", response), ("response_truncated", false));
     }
 
+    EmitHook(events, common, turn, cursor, hooks[1]);
+
     turn.SetTag("dotcraft.turn.status", status);
     turn.SetTag("gen_ai.usage.input_tokens", totalIn);
     turn.SetTag("gen_ai.usage.output_tokens", totalOut);
     turn.SetTag("dotcraft.cost_usd", totalCost);
-    if (failed)
+    if (status == "failed")
     {
         turn.SetStatus(ActivityStatusCode.Error);
-        turn.SetTag("error.type", "rate_limited");
+        turn.SetTag("error.type", turnError);
     }
     turn.SetEndTime(cursor.AddMilliseconds(40));
     Emit(events, cursor.AddMilliseconds(40), "dotcraft.turn_completed", common, turn,
@@ -246,6 +270,30 @@ void EmitTurn(ILogger events, string user, string threadId, DateTime start, bool
         ("input_tokens", totalIn), ("output_tokens", totalOut), ("cached_input_tokens", totalCached), ("cache_write_input_tokens", 0L),
         ("reasoning_output_tokens", totalReasoning), ("cost_usd", totalCost), ("tool_call_count", toolCalls));
     turn.Stop();
+}
+
+void EmitMaintenanceCall(ILogger events, List<KeyValuePair<string, object?>> common, Activity turn, DateTime at, string model, string kind)
+{
+    var durationMs = 1200 + random.Next(6000);
+    using var chat = source.StartActivity($"chat {model}", ActivityKind.Client, turn.Context, startTime: at)!;
+    foreach (var (k, v) in common)
+        chat.SetTag(k, v);
+    chat.SetTag("gen_ai.operation.name", "chat");
+    chat.SetTag("dotcraft.request_kind", kind);
+    chat.SetEndTime(at.AddMilliseconds(durationMs));
+    Emit(events, at.AddMilliseconds(durationMs), "dotcraft.api_request", common, chat,
+        ("request_kind", kind), ("success", true), ("duration_ms", (double)durationMs),
+        ("input_tokens", 60_000), ("output_tokens", kind == "compaction" ? 1_800 : 1), ("cached_input_tokens", 54_000),
+        ("cache_write_input_tokens", 0), ("reasoning_output_tokens", 0), ("cost_usd", 0.05));
+}
+
+void EmitHook(ILogger events, List<KeyValuePair<string, object?>> common, Activity span, DateTime at, (string Event, string Source, string? PluginId) hook)
+{
+    var roll = random.NextDouble();
+    var status = roll < 0.01 ? "failed" : roll < 0.03 ? "blocked" : "completed";
+    Emit(events, at, "dotcraft.hook_execution", common, span,
+        ("hook_event", hook.Event), ("hook_source", hook.Source), ("hook.plugin_id", hook.PluginId), ("status", status),
+        ("duration_ms", (double)(20 + random.Next(200))), ("exit_code", status switch { "completed" => 0, "blocked" => 2, _ => 1 }));
 }
 
 void Emit(ILogger events, DateTime at, string name, List<KeyValuePair<string, object?>> common, Activity span, params (string Key, object? Value)[] fields)
@@ -266,10 +314,10 @@ void Emit(ILogger events, DateTime at, string name, List<KeyValuePair<string, ob
 
 string ToolArguments(string tool) => tool switch
 {
-    "Read" => """{"path":"src/DotCraft.Core/Telemetry/RuntimeTelemetry.cs"}""",
-    "Edit" => """{"path":"src/DotCraft.Dashboard/DashBoard/DashBoardAuth.cs","old":"…","new":"…"}""",
+    "ReadFile" => """{"path":"src/DotCraft.Core/Telemetry/RuntimeTelemetry.cs"}""",
+    "EditFile" => """{"path":"src/DotCraft.Dashboard/DashBoard/DashBoardAuth.cs","old":"…","new":"…"}""",
     "Exec" => """{"command":"dotnet test tests/DotCraft.Core.Tests"}""",
-    "Grep" => """{"pattern":"event.name","path":"src"}""",
+    "GrepFiles" => """{"pattern":"event.name","path":"src"}""",
     "WebFetch" => """{"url":"https://opentelemetry.io/docs/specs/semconv/gen-ai/"}""",
     _ => """{"query":"telemetry retention"}""",
 };
@@ -277,7 +325,7 @@ string ToolArguments(string tool) => tool switch
 string ToolOutput(string tool) => tool switch
 {
     "Exec" => "Passed!  - Failed: 0, Passed: 412, Skipped: 3, Total: 415",
-    "Grep" => "src/DotCraft.Telemetry/OpenTelemetryEventSink.cs:23: new(\"event.name\", name)",
+    "GrepFiles" => "src/DotCraft.Telemetry/OpenTelemetryEventSink.cs:23: new(\"event.name\", name)",
     _ => "ok",
 };
 

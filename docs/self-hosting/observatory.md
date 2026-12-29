@@ -1,6 +1,6 @@
 # Team Observatory
 
-The Team Observatory collects [team telemetry](./telemetry) from every developer's DotCraft and shows it on one internal page: what the team spends by person and model, every Turn with its model and tool calls on a timeline, which tools and skills fail, and, when content collection is on, the full text of each chat.
+The Team Observatory collects [team telemetry](./telemetry) from every developer's DotCraft and shows it on one internal page: what the team spends by person and model, every Turn with its model and tool calls on a timeline, why model calls fail, how tools and plugins are used, and, when content collection is on, the full text of each chat.
 
 It runs as one Docker Compose stack on a server your team can reach. The local [Dashboard](./observability) still answers what one machine just did. The observatory answers what the whole team is doing over the past weeks.
 
@@ -34,12 +34,14 @@ To read prompts, tool details, and responses in the observatory, developers also
 
 ## What you can see
 
-- **Usage and cost**: daily cost by model, and tokens, cache hit rate, and cost by person and by model. When some calls have no known price, the total says so and is a lower bound.
-- **Turns**: every Turn with its person, request, model, status, duration, tool calls, tokens, and cost. Open one to see its model and tool calls on a timeline, with each call's attributes and events.
-- **Tools and skills**: call counts, failure rates, and typical and slow durations for each tool, and how often each skill is loaded.
-- **Chats**: from a Turn, open its whole chat to read prompts, tool calls with their arguments and output, and final replies in order.
+- **Overview**: the team's cost, tokens, active members, Turns, and failed model calls, each with its trend and its change from the previous period, and the latest failed Turns.
+- **Usage**: cost, tokens, or model calls over time, by model, member, purpose, source, or token type. When some calls have no known price, the total says so and is a lower bound.
+- **Reliability**: failed model calls by reason, such as rate limits or an unavailable service, and the failure rate and latency of each model.
+- **Turns**: every Turn with its person, request, model, status, duration, tool calls, tokens, and cost. Open one to follow its model and tool calls on a timeline, and choose a step to read its arguments and output. From there, open the whole chat to read prompts, tool calls, and replies in order.
+- **Tools**: calls, failure rate, latency, approvals, and denials for each tool.
+- **Plugins**: skill loads, tool calls, and hook runs for each plugin, how many members use it, and when it was last used. Tools from a plugin's MCP server are listed on the Tools page only.
 
-Filter every list by time range, person, and model. The filters stay in the page address, so you can share a filtered view as a link.
+Filter every page by time range, person, and model. The filters stay in the page address, so you can share a filtered view as a link.
 
 ## Change retention and the port
 
@@ -49,7 +51,7 @@ Set these variables in the environment of `docker compose`:
 |---|---|---|
 | `OBSERVATORY_CONTENT_TTL` | `720h` | How long prompts, tool details, and responses are kept |
 | `OBSERVATORY_TRACES_TTL` | `2160h` | How long Turn timelines and tool statistics are kept |
-| `OBSERVATORY_METADATA_TTL` | `8760h` | How long usage, cost, Turn lists, and skill statistics are kept |
+| `OBSERVATORY_METADATA_TTL` | `8760h` | How long usage, cost, Turn lists, and skill and hook statistics are kept |
 | `OBSERVATORY_PORT` | `8080` | The port of the page |
 
 The retention variables take effect when the stack first starts. To change retention later, change it on the table in the database. For example, to keep content for 14 days:

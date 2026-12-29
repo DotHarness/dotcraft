@@ -1,169 +1,187 @@
-import { useMemo } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { InlineBar, Section, StatTile, StateMessage } from '../components/common'
-import { filterQuery, type UsageRow } from '../lib/api'
+import { useMemo, useState } from 'react'
+import { SegmentedControl } from '@renderer/components/settings/ui/SegmentedControl'
+import { buildChartPoints, buildChartSeries } from '@renderer/components/settings/usage/chartSeries'
+import { CHART_HEIGHT, ChartLegend } from '@renderer/components/settings/usage/UsageChartParts'
+import usageStyles from '@renderer/components/settings/usage/usage.module.css'
+import { getChannelVisualMeta } from '@renderer/components/ui/channelMeta'
+import { Select } from '@renderer/components/ui/Select'
+import { Skeleton } from '@renderer/components/ui/Skeleton'
+import { formatCompactCount } from '@renderer/utils/formatCompactCount'
+import { formatCompactUsd, formatUsd } from '@renderer/utils/formatUsd'
+import { StackedChart } from '../components/charts'
+import { Hint, Member, RangePage, Section, ShareBar } from '../components/parts'
+import type { UsageRow } from '../lib/api'
+import { useObservatory } from '../lib/context'
 import { useFilters } from '../lib/filters'
-import { formatCount, formatDay, formatPercent, formatTokens, formatUsd } from '../lib/format'
-import { useApi } from '../lib/useApi'
+import { formatBucket, formatPercent } from '../lib/format'
+import { groupTotals, historyFrom, sumUsage, type UsageGroup, type UsageMetric, type UsageTotals } from '../lib/usage'
+import { useRangeLoad } from '../lib/useLoad'
 
-const SERIES = ['var(--chart-series-1)', 'var(--chart-series-2)', 'var(--chart-series-3)', 'var(--chart-series-4)']
-const OTHER = 'var(--chart-series-other)'
-
-interface Totals {
-  calls: number
-  failedCalls: number
-  inputTokens: number
-  outputTokens: number
-  cachedInputTokens: number
-  costUsd: number
-  unpricedCalls: number
-}
-
-function sum(rows: UsageRow[]): Totals {
-  const totals: Totals = { calls: 0, failedCalls: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, costUsd: 0, unpricedCalls: 0 }
-  for (const row of rows) {
-    totals.calls += row.calls
-    totals.failedCalls += row.failedCalls
-    totals.inputTokens += row.inputTokens
-    totals.outputTokens += row.outputTokens
-    totals.cachedInputTokens += row.cachedInputTokens
-    totals.costUsd += row.costUsd
-    totals.unpricedCalls += row.unpricedCalls
-  }
-  return totals
-}
-
-function groupBy(rows: UsageRow[], key: (row: UsageRow) => string): [string, Totals][] {
-  const groups = new Map<string, UsageRow[]>()
-  for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row])
-  return [...groups].map(([name, group]) => [name, sum(group)] as [string, Totals]).sort((a, b) => b[1].costUsd - a[1].costUsd)
-}
+const NO_BUCKETS: string[] = []
 
 export function UsagePage() {
-  const [filters] = useFilters()
-  const path = useMemo(() => `/api/usage?${filterQuery(filters)}`, [filters])
-  const state = useApi<UsageRow[]>(path)
+  const { copy } = useObservatory()
+  const state = useRangeLoad(async ({ get }) => ({ rows: await get<UsageRow[]>('usage') }))
+  return (
+    <RangePage title={copy.nav.usage} state={state}>
+      {(data) => <UsageContent rows={data?.rows} buckets={data?.buckets ?? NO_BUCKETS} />}
+    </RangePage>
+  )
+}
+
+function UsageContent({ rows, buckets }: { rows?: UsageRow[]; buckets: string[] }) {
+  const { copy, locale } = useObservatory()
+  const [metric, setMetric] = useState<UsageMetric>('cost')
+  const [chosenGroup, setGroup] = useState<UsageGroup>('model')
+  const group = metric !== 'tokens' && chosenGroup === 'tokenType' ? 'model' : chosenGroup
+  const history = useMemo(() => (rows ? historyFrom(rows, metric, group) : null), [rows, metric, group])
+  const series = useMemo(() => buildChartSeries(history, group === 'purpose' ? 4 : undefined), [history, group])
+  const points = useMemo(() => buildChartPoints(history, buckets, series), [history, buckets, series])
+  const totals = useMemo(() => sumUsage(rows ?? []), [rows])
+
+  const formatValue = metric === 'cost' ? (value: number) => formatUsd(value, locale) : formatCompactCount
+  const total = metric === 'cost' ? totals.costUsd : metric === 'calls' ? totals.calls : totals.inputTokens + totals.outputTokens
+  const priced = totals.unpricedCalls < totals.calls
+  const heroValue = !rows || rows.length === 0 || (metric === 'cost' && !priced) ? '—' : formatValue(total)
+  const labelFor = (key: string) => (key === 'other' ? copy.other : group === 'tokenType' ? copy.tokenTypes[key] : group === 'purpose' ? copy.purposes[key] ?? key : group === 'channel' ? getChannelVisualMeta(key).label : key)
+  const colors = new Map(series.map((entry) => [entry.key, entry.color]))
+  const colorFor = (dimension: UsageGroup, key: string) =>
+    dimension === group ? colors.get(key) ?? 'var(--chart-series-other)' : 'var(--chart-series-other)'
+
+  const figures: Array<[string, string]> = [
+    [copy.input, formatCompactCount(totals.inputTokens)],
+    [copy.output, formatCompactCount(totals.outputTokens)],
+    [copy.reasoning, formatCompactCount(totals.reasoningOutputTokens)],
+    [copy.cacheHit, formatPercent(totals.cachedInputTokens / totals.inputTokens)],
+    [copy.calls, formatCompactCount(totals.calls)],
+  ]
 
   return (
     <>
-      <h1 className="page-title">用量与成本</h1>
-      <StateMessage state={state} isEmpty={(rows) => rows.length === 0} empty="这段时间内没有模型调用记录。">
-        {(rows) => <UsageView rows={rows} />}
-      </StateMessage>
+      <div className={`${usageStyles.frame} ${usageStyles.card}`} aria-busy={!rows}>
+        <div className={usageStyles.cardHeader}>
+          <SegmentedControl
+            value={metric}
+            ariaLabel={copy.metric}
+            options={(['cost', 'tokens', 'calls'] as const).map((value) => ({ value, label: copy.metrics[value] }))}
+            onChange={setMetric}
+          />
+          <Select
+            appearance="frameless"
+            value={group}
+            ariaLabel={copy.groupBy}
+            options={(['model', 'user', 'purpose', 'channel', 'tokenType'] as const).map((value) => ({
+              value,
+              label: copy.groups[value],
+              disabled: value === 'tokenType' && metric !== 'tokens',
+            }))}
+            onValueChange={setGroup}
+          />
+        </div>
+        <div className="obs-summary">
+          <div className={usageStyles.hero}>
+            <span className={usageStyles.heroLabel}>{copy.hero[metric]}</span>
+            <span className={usageStyles.heroValue}>{heroValue}</span>
+            <span className="obs-summary__note">
+              {metric === 'cost' && totals.unpricedCalls > 0 ? copy.unpriced(totals.unpricedCalls.toLocaleString(locale)) : ''}
+            </span>
+          </div>
+          <dl className="obs-figures">
+            {figures.map(([label, value]) => (
+              <div key={label}>
+                <dd>{rows && rows.length > 0 ? value : '—'}</dd>
+                <dt>{label}</dt>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className={usageStyles.chart}>
+          {!rows ? (
+            <Skeleton height={CHART_HEIGHT} radius={8} />
+          ) : rows.length === 0 || total <= 0 ? (
+            <div className={usageStyles.empty}>{rows.length === 0 ? copy.usageEmpty : copy.noPrice}</div>
+          ) : (
+            <StackedChart
+              points={points}
+              series={series}
+              labelFor={labelFor}
+              totalLabel={copy.total}
+              formatDate={(bucket) => formatBucket(bucket, locale)}
+              formatValue={formatValue}
+              formatAxis={metric === 'cost' ? (value) => formatCompactUsd(value, locale) : formatCompactCount}
+              allowDecimals={metric === 'cost'}
+            />
+          )}
+        </div>
+        <div className={usageStyles.historyLegend}>
+          {rows && total > 0 ? <ChartLegend series={series} labelFor={labelFor} /> : null}
+        </div>
+      </div>
+
+      {rows && rows.length === 0 ? null : (
+        <div className="obs-columns">
+          <Breakdown dimension="user" rows={rows} colorFor={colorFor} />
+          <Breakdown dimension="model" rows={rows} colorFor={colorFor} />
+        </div>
+      )}
     </>
   )
 }
 
-function UsageView({ rows }: { rows: UsageRow[] }) {
-  const totals = sum(rows)
-  const byUser = groupBy(rows, (r) => r.user || '（未知）')
-  const byModel = groupBy(rows, (r) => r.model || '（未知）')
-  const cacheRate = totals.inputTokens > 0 ? totals.cachedInputTokens / totals.inputTokens : NaN
-
+function Breakdown({
+  dimension,
+  rows,
+  colorFor,
+}: {
+  dimension: 'user' | 'model'
+  rows?: UsageRow[]
+  colorFor: (dimension: UsageGroup, key: string) => string
+}) {
+  const { copy, locale } = useObservatory()
+  const [filters, setFilters] = useFilters()
+  const groups = useMemo(() => (rows ? groupTotals(rows, dimension) : []), [rows, dimension])
+  const max = Math.max(0, ...groups.map(([, totals]) => totals.costUsd))
+  const cost = (totals: UsageTotals) =>
+    totals.unpricedCalls === totals.calls
+      ? <Hint label={copy.noPrice}><span tabIndex={0}>—</span></Hint>
+      : formatUsd(totals.costUsd, locale)
   return (
-    <>
-      <div className="stat-row">
-        <StatTile
-          label="成本"
-          value={formatUsd(totals.costUsd)}
-          note={totals.unpricedCalls > 0 ? `下限：${formatCount(totals.unpricedCalls)} 次调用没有价格` : undefined}
-        />
-        <StatTile label="输入 token" value={formatTokens(totals.inputTokens)} note={`缓存命中 ${formatPercent(cacheRate)}`} />
-        <StatTile label="输出 token" value={formatTokens(totals.outputTokens)} />
-        <StatTile
-          label="模型调用"
-          value={formatCount(totals.calls)}
-          note={totals.failedCalls > 0 ? `失败 ${formatCount(totals.failedCalls)} 次（${formatPercent(totals.failedCalls / totals.calls)}）` : '无失败'}
-        />
+    <Section title={dimension === 'user' ? copy.members : copy.models}>
+      <div className={usageStyles.frame}>
+        <div className="obs-table obs-breakdown" role="table" aria-label={dimension === 'user' ? copy.members : copy.models}>
+          <div className="obs-table__head" role="row">
+            <span role="columnheader">{dimension === 'user' ? copy.member : copy.model}</span>
+            <span role="columnheader">{copy.cost}</span>
+            <span role="columnheader">{copy.input}</span>
+            <span role="columnheader">{copy.output}</span>
+            <span role="columnheader">{copy.cacheHit}</span>
+            <span role="columnheader">{copy.calls}</span>
+          </div>
+          {!rows
+            ? Array.from({ length: 5 }, (_, index) => <div key={index} className="obs-table__row"><Skeleton width={120 + (index % 3) * 24} height={12} /></div>)
+            : groups.map(([key, totals]) => (
+                <div
+                  key={key}
+                  className="obs-table__row"
+                  role="row"
+                  data-interactive=""
+                  onClick={() => setFilters({ [dimension]: filters[dimension] === key ? '' : key })}
+                >
+                  <span role="cell" className="obs-breakdown__name">
+                    <button type="button" className="obs-row-button" aria-pressed={filters[dimension] === key}>
+                      {dimension === 'user' ? <Member name={key} /> : <span className="obs-truncate">{key}</span>}
+                    </button>
+                    <ShareBar value={totals.costUsd} max={max} color={colorFor(dimension, key)} />
+                  </span>
+                  <span role="cell">{cost(totals)}</span>
+                  <span role="cell">{formatCompactCount(totals.inputTokens)}</span>
+                  <span role="cell">{formatCompactCount(totals.outputTokens)}</span>
+                  <span role="cell">{formatPercent(totals.cachedInputTokens / totals.inputTokens)}</span>
+                  <span role="cell">{totals.calls.toLocaleString(locale)}</span>
+                </div>
+              ))}
+        </div>
       </div>
-
-      <Section title="每日成本，按模型">
-        <DailyCostChart rows={rows} models={byModel.map(([name]) => name)} />
-      </Section>
-
-      <div className="two-column">
-        <Section title="按成员">
-          <BreakdownTable groups={byUser} nameLabel="成员" />
-        </Section>
-        <Section title="按模型">
-          <BreakdownTable groups={byModel} nameLabel="模型" />
-        </Section>
-      </div>
-    </>
-  )
-}
-function DailyCostChart({ rows, models }: { rows: UsageRow[]; models: string[] }) {
-  const shown = models.slice(0, SERIES.length)
-  const folded = models.length > shown.length
-  const days = new Map<string, Record<string, number | string>>()
-  for (const row of rows) {
-    const day = days.get(row.day) ?? { day: row.day }
-    const series = shown.includes(row.model) ? row.model : '其他'
-    day[series] = ((day[series] as number | undefined) ?? 0) + row.costUsd
-    days.set(row.day, day)
-  }
-  const data = [...days.values()].sort((a, b) => String(a.day).localeCompare(String(b.day)))
-  const series = folded ? [...shown, '其他'] : shown
-
-  return (
-    <div className="chart">
-      <ResponsiveContainer width="100%" height={260}>
-        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke="var(--border-default)" />
-          <XAxis dataKey="day" tickFormatter={formatDay} tick={{ fill: 'var(--text-dimmed)', fontSize: 12 }} axisLine={false} tickLine={false} />
-          <YAxis
-            tickFormatter={(v: number) => `$${v}`}
-            tick={{ fill: 'var(--text-dimmed)', fontSize: 12 }}
-            axisLine={false}
-            tickLine={false}
-            width={48}
-          />
-          <Tooltip
-            cursor={{ fill: 'var(--bg-hover)' }}
-            contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', borderRadius: 8, fontSize: 12 }}
-            labelStyle={{ color: 'var(--text-primary)' }}
-            labelFormatter={(day) => String(day)}
-            formatter={(value) => formatUsd(Number(value))}
-          />
-          <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
-          {series.map((name, i) => (
-            <Bar key={name} dataKey={name} stackId="cost" fill={SERIES[i] ?? OTHER} maxBarSize={36} />
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  )
-}
-
-function BreakdownTable({ groups, nameLabel }: { groups: [string, Totals][]; nameLabel: string }) {
-  const maxCost = Math.max(...groups.map(([, t]) => t.costUsd))
-  return (
-    <table className="table">
-      <thead>
-        <tr>
-          <th>{nameLabel}</th>
-          <th className="num">成本</th>
-          <th className="num">输入</th>
-          <th className="num">输出</th>
-          <th className="num">缓存命中</th>
-          <th className="num">调用</th>
-        </tr>
-      </thead>
-      <tbody>
-        {groups.map(([name, t]) => (
-          <tr key={name}>
-            <td>{name}</td>
-            <td className="num bar-cell">
-              <InlineBar value={t.costUsd} max={maxCost} />
-              <span>{formatUsd(t.costUsd)}</span>
-            </td>
-            <td className="num">{formatTokens(t.inputTokens)}</td>
-            <td className="num">{formatTokens(t.outputTokens)}</td>
-            <td className="num">{formatPercent(t.inputTokens > 0 ? t.cachedInputTokens / t.inputTokens : NaN)}</td>
-            <td className="num">{formatCount(t.calls)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    </Section>
   )
 }

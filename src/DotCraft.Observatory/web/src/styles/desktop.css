@@ -1,0 +1,33 @@
+@import "../../../../../desktop/src/renderer/styles/foundations/tokens.css";
+@import "../../../../../desktop/src/renderer/styles/foundations/themes.css";
+@import "../../../../../desktop/src/renderer/styles/foundations/base.css";
+@import "../../../../../desktop/src/renderer/components/conversation/styles/tool-disclosure.css";
+@import "../../../../../desktop/src/renderer/styles/shared/animations.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/select.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/button.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/quiet-action.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/icon-button.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/disclosure-chevron.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/status-indicator.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/spinner.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/field.css";
+@import "../../../../../desktop/src/renderer/styles/primitives/shortcut-key.css";
+@import "../../../../../desktop/src/renderer/styles/shared/action-tooltip.css";
+@import "../../../../../desktop/src/renderer/styles/shared/accessibility.css";
+@import "../../../../../desktop/src/renderer/styles/shared/reduced-motion.css";
+@import "../../../../../desktop/src/renderer/styles/shared/pointer.css";
+
+@layer base {
+  *, *::before, *::after { border: 0 solid; }
+  button, input, select, textarea { border-radius: 0; background-color: transparent; color: inherit; font: inherit; }
+  h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
+  a { color: inherit; text-decoration: inherit; }
+  ol, ul { list-style: none; }
+  table { border-collapse: collapse; }
+  svg { display: block; vertical-align: middle; }
+}
+
+body {
+  background: var(--shell-chrome-tone);
+  user-select: text;
+}

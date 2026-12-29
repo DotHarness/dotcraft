@@ -9,8 +9,10 @@ builder.Services.Configure<ClickHouseOptions>(builder.Configuration.GetSection(C
 builder.Services.AddHttpClient<ClickHouseClient>((sp, http) =>
     http.BaseAddress = new Uri(sp.GetRequiredService<IOptions<ClickHouseOptions>>().Value.Endpoint));
 builder.Services.AddTransient<UsageQueries>();
+builder.Services.AddTransient<ModelCallQueries>();
 builder.Services.AddTransient<TurnQueries>();
 builder.Services.AddTransient<ToolQueries>();
+builder.Services.AddTransient<PluginQueries>();
 builder.Services.AddTransient<ConversationQueries>();
 
 var app = builder.Build();

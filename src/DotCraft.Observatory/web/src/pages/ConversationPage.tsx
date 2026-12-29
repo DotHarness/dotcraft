@@ -1,96 +1,95 @@
-import { Bot, User, Wrench } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { StateMessage } from '../components/common'
-import { ContentBlock } from '../components/EventCard'
-import type { ContentEntry } from '../lib/api'
-import { formatDuration, formatTime } from '../lib/format'
-import { useApi } from '../lib/useApi'
+import { ToolDisclosure } from '@renderer/components/conversation/ToolDisclosure'
+import { Skeleton } from '@renderer/components/ui/Skeleton'
+import { StatusIndicator } from '@renderer/components/ui/StatusIndicator'
+import { Markdown } from '../components/Markdown'
+import { BackToTurns, LoadError, Member, Message, promptText } from '../components/parts'
+import { ContentText } from '../components/SpanInspector'
+import { ToolIcon } from '../components/ToolIcon'
+import { REDACTED, type ContentEntry } from '../lib/api'
+import { useObservatory } from '../lib/context'
+import { useHref } from '../lib/filters'
+import { argumentSummary, formatDateTime, formatDuration } from '../lib/format'
+import { useLoad } from '../lib/useLoad'
+
 export function ConversationPage() {
   const { id = '' } = useParams()
-  const state = useApi<ContentEntry[]>(`/api/conversations/${encodeURIComponent(id)}/content`)
+  return <Conversation key={id} id={id} />
+}
 
+function groupByTurn(entries: ContentEntry[]): ContentEntry[][] {
+  const turns: ContentEntry[][] = []
+  for (const entry of entries) {
+    const last = turns.at(-1)
+    if (last && last[0].turnId === entry.turnId) last.push(entry)
+    else turns.push([entry])
+  }
+  return turns
+}
+
+function Conversation({ id }: { id: string }) {
+  const { copy, request } = useObservatory()
+  const { data: turns, error, retry } = useLoad(id, async (signal) =>
+    groupByTurn(await request<ContentEntry[]>(`/api/conversations/${encodeURIComponent(id)}/content`, signal)))
   return (
     <>
-      <div className="breadcrumb">
-        <Link to="/turns">Turns</Link>
-        <span>/</span>
-        <span>对话</span>
-        <span className="mono dimmed">{id}</span>
+      <header className="obs-header" data-detail="">
+        <BackToTurns />
+        <h1 className="obs-title">{copy.chat}</h1>
+        {turns?.[0] ? <Member name={turns[0][0].user} /> : null}
+      </header>
+      <div className="obs-body">
+        {turns
+          ? turns.length === 0
+            ? <Message>{copy.conversationEmpty}</Message>
+            : <div className="obs-chat">{turns.map((turn, index) => <ChatTurn key={index} entries={turn} />)}</div>
+          : error ? <LoadError retry={retry} /> : <Skeleton width="60%" height={14} />}
       </div>
-      <StateMessage
-        state={state}
-        isEmpty={(entries) => entries.length === 0}
-        empty="这个对话没有内容记录：可能超出了内容保留期，或发送方没有开启内容采集。"
-      >
-        {(entries) => <Timeline entries={entries} />}
-      </StateMessage>
     </>
   )
 }
 
-function Timeline({ entries }: { entries: ContentEntry[] }) {
-  const turns: { turnId: string; traceId: string; items: ContentEntry[] }[] = []
-  for (const entry of entries) {
-    const last = turns.at(-1)
-    if (last && last.turnId === entry.turnId) last.items.push(entry)
-    else turns.push({ turnId: entry.turnId, traceId: entry.traceId, items: [entry] })
-  }
-
+function ChatTurn({ entries }: { entries: ContentEntry[] }) {
+  const { copy, locale } = useObservatory()
+  const href = useHref()
   return (
-    <div className="conversation">
-      {turns.map((turn) => (
-        <section key={turn.turnId} className="conversation-turn">
-          <div className="conversation-turn-head">
-            <span className="dimmed">{formatTime(turn.items[0].at)}</span>
-            <Link to={`/turns/${turn.traceId}`} className="dimmed">
-              查看 trace
-            </Link>
-          </div>
-          {turn.items.map((item, i) => (
-            <Entry key={`${item.at}-${i}`} entry={item} />
-          ))}
-        </section>
-      ))}
-    </div>
+    <section className="obs-chat__turn">
+      <div className="obs-chat__line">
+        <span>{formatDateTime(entries[0].at, locale)}</span>
+        <Link to={href(`/turns/${entries[0].traceId}`, { turn: entries[0].turnId })}>{copy.showTurn}</Link>
+      </div>
+      {entries.map((entry, index) => <ChatEntry key={index} entry={entry} />)}
+    </section>
   )
 }
 
-function Entry({ entry }: { entry: ContentEntry }) {
+function ChatEntry({ entry }: { entry: ContentEntry }) {
+  const { copy } = useObservatory()
+  const [expanded, setExpanded] = useState(false)
   const a = entry.attributes
-  switch (entry.name) {
-    case 'dotcraft.user_prompt':
-      return (
-        <div className="message user">
-          <div className="message-head">
-            <User size={14} aria-hidden /> {entry.user}
-          </div>
-          <ContentBlock label="" value={a.prompt ?? ''} />
-        </div>
-      )
-    case 'dotcraft.tool_result':
-      return (
-        <details className={`tool-call${a.success === 'false' ? ' failed' : ''}`}>
-          <summary>
-            <Wrench size={14} aria-hidden />
-            <span className="mono">{a.tool_name}</span>
-            <span className="dimmed">{a.tool_source}</span>
-            <span className="dimmed">{formatDuration(Number(a.duration_ms ?? 0))}</span>
-            {a.success === 'false' && <span className="badge badge-error">失败</span>}
-          </summary>
-          {a.tool_arguments !== undefined && <ContentBlock label="参数" value={a.tool_arguments} />}
-          {a.tool_output !== undefined && <ContentBlock label="输出" value={a.tool_output} />}
-        </details>
-      )
-    case 'dotcraft.agent_response':
-      return (
-        <div className="message agent">
-          <div className="message-head">
-            <Bot size={14} aria-hidden /> DotCraft
-          </div>
-          <ContentBlock label="" value={a.response ?? ''} />
-        </div>
-      )
-    default:
-      return null
+  if (entry.name === 'dotcraft.user_prompt') {
+    const prompt = promptText(a.prompt, copy)
+    return <div className="obs-bubble" data-placeholder={prompt.placeholder || undefined}>{prompt.text}</div>
   }
+  if (entry.name === 'dotcraft.agent_response') {
+    return a.response === REDACTED ? <p className="obs-quiet">{copy.redacted}</p> : <Markdown content={a.response ?? ''} />
+  }
+  const summary = argumentSummary(a.tool_arguments)
+  return (
+    <ToolDisclosure
+      expanded={expanded}
+      onToggle={() => setExpanded((value) => !value)}
+      iconNode={<ToolIcon tool={a.tool_name} source={a.tool_source} className="dc-tool-row-icon" />}
+      title={<>{a.tool_name}{summary ? <span className="obs-chat__argument">{summary}</span> : null}</>}
+      accessory={a.success === 'false' ? <StatusIndicator tone="error" label={copy.statuses.failed} /> : undefined}
+    >
+      <div className="obs-chat__panel">
+        <h3>{copy.arguments}</h3>
+        <ContentText value={a.tool_arguments} />
+        <h3>{copy.result}<span>{formatDuration(Number(a.duration_ms))}</span></h3>
+        <ContentText value={a.tool_output} tone={a.success === 'false' ? 'error' : undefined} />
+      </div>
+    </ToolDisclosure>
+  )
 }
