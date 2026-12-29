@@ -110,4 +110,30 @@ describe('prompt suggestions', () => {
     expect(sendRequest).toHaveBeenCalledWith('turn/interrupt', { threadId: 'fork-timeout', turnId: 'turn-timeout' })
     expect(sendRequest).toHaveBeenCalledWith('thread/delete', { threadId: 'fork-timeout' })
   })
+
+  it('deletes an ephemeral fork if its response arrives after a fork timeout', async () => {
+    const late: { fire: ((result: { thread: { id: string } }) => void) | null } = { fire: null }
+    const sendRequest = vi.fn(async () => ({}))
+    const appServer = {
+      getConnectionKey: async () => 'prediction-workspace',
+      sendConnectionRequest: async (
+        _key: string, method: string, params: unknown, _timeout?: number,
+        options?: { onResponse?(result: unknown): void }
+      ) => {
+        if (method === 'thread/fork') {
+          late.fire = result => options?.onResponse?.(result)
+          throw new Error('Request timed out')
+        }
+        return sendRequest(method, params)
+      },
+      onNotification: () => () => {}
+    }
+    vi.stubGlobal('window', { setTimeout, clearTimeout, api: { appServer } })
+
+    expect(await generatePromptSuggestion('parent', 'turn-1', new AbortController().signal)).toBeNull()
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/delete', expect.anything())
+
+    late.fire?.({ thread: { id: 'fork-late' } })
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/delete', { threadId: 'fork-late' }))
+  })
 })

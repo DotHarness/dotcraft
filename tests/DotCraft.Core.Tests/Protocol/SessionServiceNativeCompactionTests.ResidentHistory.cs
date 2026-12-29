@@ -379,6 +379,49 @@ public sealed partial class SessionServiceNativeCompactionTests
         }
     }
 
+    [Fact]
+    public async Task NativeCompactedThread_ColdTurnAndPromptSuggestionSkipNeutralModelHistoryReplay()
+    {
+        await using var factory = CreateFactory();
+        var store = new ThreadStore(Path.Combine(_workspace, ".craft"));
+        var service = CreateResidentService(factory, store);
+        await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        }, threadId: ResidentThreadId);
+        await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("before-compact")]));
+        await CompactAsync(service, ResidentThreadId);
+        await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("after-compact")]));
+
+        await service.UnloadIdleThreadsAsync(DateTimeOffset.UtcNow + SessionService.ThreadIdleUnloadDelay, SessionService.ThreadIdleUnloadDelay);
+        Assert.Null(service.TryGetLoadedThread(ResidentThreadId));
+
+        await service.ResumeThreadAsync(ResidentThreadId);
+        var replaysBeforeColdTurn = store.RolloutReplayCount;
+        await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("cold-native-turn")]));
+        Assert.Equal(replaysBeforeColdTurn + 1, store.RolloutReplayCount);
+        AssertContainsOnce(_provider.Requests[^1], "encrypted-test");
+        AssertContainsOnce(_provider.Requests[^1], "cold-native-turn");
+
+        var latestTurnId = (await service.GetThreadAsync(ResidentThreadId)).Turns[^1].Id;
+        var replaysBeforeSuggestionFork = store.RolloutReplayCount;
+        var suggestionFork = await service.ForkThreadAsync(ResidentThreadId, new ThreadForkOptions
+        {
+            Ephemeral = true,
+            Purpose = ThreadForkPurpose.PromptSuggestion,
+            ForkPoint = new ThreadForkPoint { TurnId = latestTurnId, Position = "after" }
+        });
+        Assert.Equal(replaysBeforeSuggestionFork, store.RolloutReplayCount);
+        var anchor = Assert.Single(suggestionFork.Turns);
+        Assert.Equal(latestTurnId, anchor.Id);
+        Assert.Empty(anchor.Items);
+
+        await DrainAsync(service.SubmitInputAsync(suggestionFork.Id, [new TextContent("predict next")]));
+        AssertContainsOnce(_provider.Requests[^1], "encrypted-test");
+        AssertContainsOnce(_provider.Requests[^1], "cold-native-turn");
+        AssertContainsOnce(_provider.Requests[^1], "predict next");
+    }
+
     private static SessionService CreateResidentService(AgentFactory factory, ThreadStore store)
     {
         var agent = factory.CreateAgentWithTools(

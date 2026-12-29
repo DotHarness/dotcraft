@@ -166,7 +166,10 @@ public sealed partial class SessionServiceInterruptionTests
         Assert.Equal("opaque-compaction", input[0]!["encrypted_content"]!.GetValue<string>());
         var marker = Assert.Single(input, item => item!.ToJsonString().Contains("turn_aborted"));
         Assert.Equal("developer", marker!["role"]!.GetValue<string>());
-        Assert.Single(client.Messages, IsMarker);
+        if (ephemeral)
+            Assert.Single(client.Messages, IsMarker);
+        else
+            Assert.Single(await new ThreadStore(root).LoadModelHistoryAsync(target.Id), IsMarker);
     }
 
     [Fact]

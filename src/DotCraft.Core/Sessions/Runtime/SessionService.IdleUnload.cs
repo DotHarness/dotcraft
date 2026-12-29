@@ -6,6 +6,7 @@ public sealed partial class SessionService
 {
     internal static readonly TimeSpan ThreadIdleUnloadDelay = TimeSpan.FromSeconds(60);
     internal static readonly TimeSpan SubscribedIdleTrimDelay = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan PromptSuggestionIdleUnloadDelay = TimeSpan.FromMinutes(2);
 
     public Action? ThreadMemoryReleased { get; set; }
 
@@ -41,6 +42,8 @@ public sealed partial class SessionService
                 await persistence.CloseRolloutWriterAsync(runtime.Thread.Id).ConfigureAwait(false);
                 agentFactory.RemoteToolHostClient?.ForgetThread(runtime.Thread.Id);
                 await runtime.DisposeAsync().ConfigureAwait(false);
+                if (runtime.Thread.Ephemeral)
+                    _runtimeRegistry.ForgetBroker(runtime.Thread.Id);
                 unloaded++;
                 continue;
             }
@@ -85,15 +88,21 @@ public sealed partial class SessionService
         && runtime.Precomputer?.HasPendingOrIdle != true
         && IsIdleFor(runtime, now, SubscribedIdleTrimDelay);
 
-    private bool CanUnload(ThreadRuntime runtime, DateTimeOffset now, TimeSpan idleFor) =>
-        !runtime.Broker.HasSubscribers
-        && IsIdleFor(runtime, now, idleFor);
+    private bool CanUnload(ThreadRuntime runtime, DateTimeOffset now, TimeSpan idleFor)
+    {
+        if (runtime.Thread.Ephemeral)
+        {
+            return CacheSharingFork.PurposeOf(runtime.Thread) == ThreadForkPurpose.PromptSuggestion
+                && IsIdleFor(runtime, now, PromptSuggestionIdleUnloadDelay);
+        }
+
+        return !runtime.Broker.HasSubscribers && IsIdleFor(runtime, now, idleFor);
+    }
 
     private bool IsIdleFor(ThreadRuntime runtime, DateTimeOffset now, TimeSpan idleFor)
     {
         var thread = runtime.Thread;
-        if (!runtime.Materialized
-            || thread.Ephemeral
+        if ((!runtime.Materialized && CacheSharingFork.PurposeOf(thread) != ThreadForkPurpose.PromptSuggestion)
             || IsPendingPermanentDeletion(thread.Id)
             || !runtime.Turns.IsEmpty
             || runtime.Maintenance != null

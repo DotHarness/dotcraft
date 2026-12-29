@@ -137,15 +137,11 @@ public sealed partial class ThreadStore
         if (rolloutPath == null)
             return null;
 
-        Interlocked.Increment(ref _rolloutReplayCount);
-        var replayed = await _rolloutReplayer.ReplayModelHistoryAsync(
+        return await _rolloutReplayer.ReplayWorldStateAsync(
             rolloutPath,
             await ReadVisibleTurnIdsAsync(thread, ct),
-            (ids, token) => ReadVisibleTurnsAsync(thread, ids, token),
-            excludedTurnId: null,
             ct,
             thread.Id);
-        return replayed.WorldState;
     }
 
     private async Task<(List<ChatMessage> History, bool Projected, WorldStateSnapshot? WorldState)> RebuildModelHistoryFromRolloutAsync(

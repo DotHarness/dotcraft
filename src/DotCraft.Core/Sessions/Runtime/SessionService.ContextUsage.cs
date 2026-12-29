@@ -473,14 +473,21 @@ public sealed partial class SessionService
                 preparedSnapshot is null ? null : MaintenanceForkRunner.BuildOptions(preparedSnapshot),
                 out var providerNativeTokens))
         {
+            var isMeasuredProviderFallback = estimate.Source is "unverified_provider_context" or "persisted_provider_context";
+            var effectiveTokens = isMeasuredProviderFallback
+                ? Math.Max(estimate.Tokens, providerNativeTokens)
+                : providerNativeTokens;
             return new PreparedContextTokenEstimate(
                 preparedHistory,
                 preparedSnapshot,
                 new ContextTokenUsageEstimate(
-                    providerNativeTokens,
-                    "provider_compacted_estimate",
+                    effectiveTokens,
+                    isMeasuredProviderFallback && effectiveTokens > providerNativeTokens
+                        ? estimate.Source
+                        : "provider_compacted_estimate",
                     EligibleForAutoCompact: true,
-                    IsEstimate: true));
+                    IsEstimate: !(isMeasuredProviderFallback && effectiveTokens > providerNativeTokens),
+                    PreserveMeasuredDisplay: estimate.PreserveMeasuredDisplay));
         }
         return new PreparedContextTokenEstimate(preparedHistory, preparedSnapshot, estimate);
     }

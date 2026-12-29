@@ -462,17 +462,51 @@ public sealed partial class SessionServiceInterruptedTurnRecoveryTests : IDispos
     }
 
     [Fact]
-    public async Task EphemeralThread_IsNeverUnloaded()
+    public async Task EphemeralThread_IsNeverUnloaded_WhilePromptSuggestionForkUnloadsAfterTtlEvenWhenSubscribed()
     {
         var chatClient = new StaticChatClient("done");
         await using var agentFactory = CreateAgentFactory(chatClient);
         var service = CreateService(agentFactory, chatClient);
-        var thread = await service.CreateThreadAsync(CreateIdentity(), ephemeral: true);
-        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
         var delay = SessionService.ThreadIdleUnloadDelay;
 
-        Assert.Equal(0, await service.UnloadIdleThreadsAsync(DateTimeOffset.UtcNow + delay, delay));
-        Assert.NotNull(service.TryGetLoadedThread(thread.Id));
+        var ordinaryEphemeral = await service.CreateThreadAsync(CreateIdentity(), ephemeral: true);
+        await DrainAsync(service.SubmitInputAsync(ordinaryEphemeral.Id, [new TextContent("hello")]));
+        Assert.Equal(0, await service.UnloadIdleThreadsAsync(
+            DateTimeOffset.UtcNow + SessionService.PromptSuggestionIdleUnloadDelay + TimeSpan.FromMinutes(10),
+            delay));
+        Assert.NotNull(service.TryGetLoadedThread(ordinaryEphemeral.Id));
+
+        var source = await service.CreateThreadAsync(CreateIdentity());
+        await DrainAsync(service.SubmitInputAsync(source.Id, [new TextContent("parent")]));
+        var suggestionFork = await service.ForkThreadAsync(source.Id, new ThreadForkOptions
+        {
+            Ephemeral = true,
+            Purpose = ThreadForkPurpose.PromptSuggestion,
+            ForkPoint = new ThreadForkPoint { TurnId = source.Turns[^1].Id, Position = "after" }
+        });
+        using var staleSub = new CancellationTokenSource();
+        await using var staleEvents = service.SubscribeThreadAsync(suggestionFork.Id, ct: staleSub.Token)
+            .GetAsyncEnumerator(staleSub.Token);
+        var stalePending = staleEvents.MoveNextAsync();
+        try
+        {
+            await service.UnloadIdleThreadsAsync(DateTimeOffset.UtcNow + delay, delay);
+            Assert.NotNull(service.TryGetLoadedThread(ordinaryEphemeral.Id));
+            Assert.NotNull(service.TryGetLoadedThread(suggestionFork.Id));
+
+            Assert.Equal(
+                1,
+                await service.UnloadIdleThreadsAsync(
+                    DateTimeOffset.UtcNow + SessionService.PromptSuggestionIdleUnloadDelay + TimeSpan.FromSeconds(1),
+                    delay));
+            Assert.NotNull(service.TryGetLoadedThread(ordinaryEphemeral.Id));
+            Assert.Null(service.TryGetLoadedThread(suggestionFork.Id));
+        }
+        finally
+        {
+            await staleSub.CancelAsync();
+            try { await stalePending; } catch (OperationCanceledException) { }
+        }
     }
 
     private async Task<(string ThreadId, string[] ItemIds, TokenUsageInfo Usage, string Error)> SeedThreadAsync(

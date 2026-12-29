@@ -56,6 +56,7 @@ export async function generatePromptSuggestion(
   let forkTurnId: string | null = null
   let terminal = false
   let expired = false
+  let cleanedUp = false
   let resolveTerminal!: (turn: TerminalTurn | null) => void
   const terminalPromise = new Promise<TerminalTurn | null>((resolve) => { resolveTerminal = resolve })
   const record = (outcome: string, textLength?: number): void => {
@@ -100,7 +101,14 @@ export async function generatePromptSuggestion(
       ephemeral: true,
       promptSuggestion: true,
       displayName: '[internal] Prompt suggestion'
-    }, SUGGESTION_TIMEOUT_MS, result => { forkId = result.thread?.id ?? null })
+    }, SUGGESTION_TIMEOUT_MS, result => {
+      const id = result.thread?.id ?? null
+      if (cleanedUp) {
+        if (id != null) void request('thread/delete', { threadId: id }).catch(() => {})
+        return
+      }
+      forkId = id
+    })
     record('forked')
     if (forkId == null || signal.aborted || expired) return null
 
@@ -121,6 +129,7 @@ export async function generatePromptSuggestion(
     if (!signal.aborted && !expired) record('failed')
     return null
   } finally {
+    cleanedUp = true
     unsubscribe()
     window.clearTimeout(timeout)
     signal.removeEventListener('abort', onAbort)

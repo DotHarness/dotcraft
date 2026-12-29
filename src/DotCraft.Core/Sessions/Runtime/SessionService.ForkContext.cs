@@ -19,6 +19,13 @@ public sealed partial class SessionService
     {
         var forkTurns = fork.Turns.ToArray();
         var lastTurn = forkTurns.LastOrDefault();
+        var model = ResolveForkModel(fork);
+        if (fork.Ephemeral && CacheSharingFork.PurposeOf(fork) == ThreadForkPurpose.PromptSuggestion)
+        {
+            await MaterializePromptSuggestionForkContextAsync(source, fork, lastTurn?.Id, sourceRequest, model, ct);
+            return;
+        }
+
         var activeForkTurn = lastTurn?.Id == activeSourceTurnId ? lastTurn : null;
         var interruption = activeForkTurn?.Input is not null && InterruptMessageEnabled
             ? TurnInterruption.Create(activeForkTurn.Id, ResolveThreadContextCarrier(fork))
@@ -28,7 +35,6 @@ public sealed partial class SessionService
 
         var history = materialization.History;
         var providerTail = history.Skip(materialization.WholeTurnMessageCount).ToArray();
-        var model = ResolveForkModel(fork);
         OpaqueProviderHistorySnapshot? providerHistory;
         if (activeForkTurn is not null && wholeTurnBoundary
             && sourceRequest is { CompletedTurnItemIds: { } coveredItems }
@@ -74,6 +80,59 @@ public sealed partial class SessionService
                 materialization.Checkpoint is not null ? "compacted_estimate" : "history_estimate",
                 isEstimate: true, ct);
         }
+    }
+
+    private async Task MaterializePromptSuggestionForkContextAsync(
+        SessionThread source,
+        SessionThread fork,
+        string? boundaryTurnId,
+        PromptRequestSnapshot? sourceRequest,
+        EffectiveModelRuntime model,
+        CancellationToken ct)
+    {
+        OpaqueProviderHistorySnapshot? nativePrefix = null;
+        if (model.IsOpenAIResponses && SupportsServerManagedProviderHistory(source) && !string.IsNullOrWhiteSpace(boundaryTurnId))
+        {
+            if (sourceRequest?.ProviderHistory is { Items.Count: > 0 } live
+                && string.Equals(live.CoveredThroughTurnId, boundaryTurnId, StringComparison.Ordinal)
+                && string.Equals(live.Identity.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(live.Identity.Protocol, model.Protocol, StringComparison.Ordinal)
+                && string.Equals(live.Identity.Model, model.Model, StringComparison.Ordinal))
+            {
+                nativePrefix = live;
+            }
+            else
+            {
+                var window = GetOrCreateResponsesContextWindow(source.Id).CurrentWindowId;
+                var snapshot = await persistence.LoadResidentProviderHistoryAsync(source, window, ct);
+                if (snapshot.Entries.Count > 0
+                    && string.Equals(snapshot.CoveredThroughTurnId, boundaryTurnId, StringComparison.Ordinal))
+                {
+                    var candidate = ToOpaqueHistory(
+                        model,
+                        ThreadConversationIdentity.Create(source, null, window, ProviderRequestKind.Turn),
+                        snapshot);
+                    if (string.Equals(candidate.Identity.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(candidate.Identity.Protocol, model.Protocol, StringComparison.Ordinal)
+                        && string.Equals(candidate.Identity.Model, model.Model, StringComparison.Ordinal))
+                    {
+                        nativePrefix = candidate;
+                    }
+                }
+            }
+        }
+
+        if (nativePrefix is not null)
+        {
+            _runtimeRegistry.SetThread(fork).EphemeralHistory = [];
+            InheritPromptCacheState(source, fork, model);
+            await InstallForkProviderHistoryAsync(fork, model, nativePrefix, [], [], ct);
+            return;
+        }
+
+        var neutralHistory = await persistence.LoadModelHistoryAsync(source, excludedTurnId: null, ct);
+        _runtimeRegistry.SetThread(fork).EphemeralHistory = neutralHistory;
+        InheritPromptCacheState(source, fork, model);
     }
 
     private static bool ExtendsForkPrefix(

@@ -368,7 +368,7 @@ Create a thread from a source thread's persisted history. Requires `capabilities
 
 **Params**: `threadId`; optional `path` (restricted diagnostic rollout path that must resolve under the workspace `.craft/threads` tree and match `threadId`); `forkPoint` (`turnId`, optional `itemId`, `position` `after` (default) or `before`); `identity` (omitted fields inherit); `config` overrides applied after copying the source configuration; `displayName` (defaults to the source display name, else the first retained user message); `ephemeral`; `promptSuggestion`; `sideChat`.
 
-- `promptSuggestion` marks an ephemeral fork that predicts the next user message. It requires `ephemeral` and a full `after` boundary at the latest completed Turn with no `itemId`, and keeps the source's tool-planning role and provider cache routing identity.
+- `promptSuggestion` marks an ephemeral fork that predicts the next user message. It requires `ephemeral` and a full `after` boundary at the latest completed Turn with no `itemId`, keeps the source's tool-planning role and provider cache routing identity, omits historical UI Items from the fork's copied Turns (retaining only the boundary Turn anchor), skips fork context-usage projection and auto-compaction, enforces a bounded server-side fork timeout, and is automatically unloaded if it stays idle without an active Turn even while a stale subscription remains.
 - `sideChat` requires `capabilities.sideChat`, no `ephemeral`, no `forkPoint`, no `promptSuggestion`, and a persistent top-level source: not a SubAgent child and not itself a side chat.
 
 Semantics:

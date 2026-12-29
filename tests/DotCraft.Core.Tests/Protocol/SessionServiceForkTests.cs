@@ -318,7 +318,7 @@ public sealed partial class SessionServiceForkTests : IDisposable
     }
 
     [Fact]
-    public async Task ForkThreadAsync_PromptSuggestionIsolatesPayloadsAcrossDifferentTurnSizes()
+    public async Task ForkThreadAsync_EphemeralForkIsolatesPayloadsAcrossDifferentTurnSizes()
     {
         await using var factory = CreateAgentFactory();
         var service = CreateService(factory);
@@ -340,7 +340,6 @@ public sealed partial class SessionServiceForkTests : IDisposable
         var fork = await service.ForkThreadAsync(source.Id, new ThreadForkOptions
         {
             Ephemeral = true,
-            Purpose = ThreadForkPurpose.PromptSuggestion,
             ForkPoint = new ThreadForkPoint { TurnId = "turn_003", Position = "after" }
         });
 
@@ -350,6 +349,29 @@ public sealed partial class SessionServiceForkTests : IDisposable
         Assert.Equal("original", arguments["path"]!.GetValue<string>());
         Assert.Equal(text, fork.Turns[1].Items[1].AsAgentMessage!.Text);
         Assert.Equal("end", fork.Turns[2].Items[1].AsAgentMessage!.Text);
+    }
+
+    [Fact]
+    public async Task ForkThreadAsync_PromptSuggestionOmitsHistoricalUiItemsAndKeepsBoundaryAnchor()
+    {
+        await using var factory = CreateAgentFactory();
+        var service = CreateService(factory);
+        var source = await service.CreateThreadAsync(MakeIdentity());
+        AddCompletedTurn(source, "turn_001", "first", "done");
+        AddCompletedTurn(source, "turn_002", "second", new string('x', 64 * 1024));
+        AddCompletedTurn(source, "turn_003", "third", "end");
+
+        var fork = await service.ForkThreadAsync(source.Id, new ThreadForkOptions
+        {
+            Ephemeral = true,
+            Purpose = ThreadForkPurpose.PromptSuggestion,
+            ForkPoint = new ThreadForkPoint { TurnId = "turn_003", Position = "after" }
+        });
+
+        var anchor = Assert.Single(fork.Turns);
+        Assert.Equal("turn_003", anchor.Id);
+        Assert.Equal(TurnStatus.Completed, anchor.Status);
+        Assert.Empty(anchor.Items);
     }
 
     [Theory]

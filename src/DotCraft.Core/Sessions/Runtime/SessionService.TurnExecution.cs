@@ -496,7 +496,8 @@ public sealed partial class SessionService
                 ContextHandoff? handoffWindow = null,
                 bool handoffFallback = false)
             {
-                if (isExplicit || isPromptSuggestion || session is null || tokenTracker is null || modelVisibleHistory.Count == 0)
+                if (isExplicit || isPromptSuggestion || session is null || tokenTracker is null
+                    || (modelVisibleHistory.Count == 0 && ProviderRequestContextScope.Current?.History is not { IsNativeCompacted: true }))
                     return null;
 
                 var preparedEstimate = PrepareContextTokenEstimate(
@@ -970,6 +971,7 @@ public sealed partial class SessionService
                 tokenTracker = agentFactory.GetOrCreateTokenTracker(threadId);
                 TokenTracker.Current = tokenTracker;
 
+                NativeCompactedTurnBaseline? nativeCompactedBaseline = null;
                 if (thread.HistoryMode == HistoryMode.Client && messages != null)
                 {
                     session = [.. messages];
@@ -978,6 +980,13 @@ public sealed partial class SessionService
                 else if (thread.Ephemeral && admittedRuntime.EphemeralHistory is { } ephemeralHistory)
                 {
                     session = ephemeralHistory.Select(message => message.Clone()).ToList();
+                }
+                else if (!isExplicit
+                    && await TryLoadNativeCompactedTurnBaselineAsync(thread, turn.Id, modelRuntime, executionCt) is { } nativeBaseline)
+                {
+                    nativeCompactedBaseline = nativeBaseline;
+                    session = nativeBaseline.UncoveredTail;
+                    turnCommitter.ResidentBaseline = null;
                 }
                 else
                 {
@@ -1250,6 +1259,7 @@ public sealed partial class SessionService
                         ConversationState: providerConversationState));
                 var handoffFallback = false;
                 if (!isExplicit
+                    && nativeCompactedBaseline is null
                     && await ResolveContextHandoffWindowAsync(
                         thread, turn, modelRuntime ?? ResolveForkModel(thread), executionCt) is { } window
                     && TrySnapshotInMemoryHistory(session, out var handoffHistory)
@@ -1274,7 +1284,8 @@ public sealed partial class SessionService
                         forceReplacementReason: replacesPersistedHistory
                             ? "subagent_role_instructions_changed"
                             : null,
-                        modelRuntime: modelRuntime);
+                        modelRuntime: modelRuntime,
+                        preloadedNativeCompactedSnapshot: nativeCompactedBaseline?.Snapshot);
                 preparation = CreateCompactionPreparation(admittedRuntime, admittedCompactionPipeline, modelRuntime,
                     turnContext.Configuration, triggerInfo?.Kind);
                 PromptRequestSnapshot? pendingPromptRequest = null;
@@ -1304,7 +1315,7 @@ public sealed partial class SessionService
                 if (!isExplicit && thread.HistoryMode != HistoryMode.Client
                     && (handoffFallback || !inheritsForkContext || admittedRuntime.LastPromptRequest is not null)
                     && TrySnapshotInMemoryHistory(session, out var preTurnHistory)
-                    && preTurnHistory.Count > 0)
+                    && (preTurnHistory.Count > 0 || responsesProviderHistoryContext is { IsNativeCompacted: true }))
                 {
                     var preTurnSnapshot = handoffFallback ? null : TryPrepareManualPromptRequestSnapshot(
                         threadId,
@@ -1351,8 +1362,10 @@ public sealed partial class SessionService
                 try
                 {
                     // Context-only history still counts as the first conversational turn.
-                    if (!TrySnapshotInMemoryHistory(session, out var preflightHistory)
-                        || !preflightHistory.Any(static message => ThreadContextItems.GetKind(message) == null))
+                    if (!isPromptSuggestion
+                        && responsesProviderHistoryContext is not { IsNativeCompacted: true }
+                        && (!TrySnapshotInMemoryHistory(session, out var preflightHistory)
+                            || !preflightHistory.Any(static message => ThreadContextItems.GetKind(message) == null)))
                     {
                         var preflightEstimate = PrepareContextTokenEstimate(
                             threadId,
