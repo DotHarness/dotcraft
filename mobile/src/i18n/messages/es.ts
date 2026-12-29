@@ -445,7 +445,6 @@ export const MESSAGES_ES: Catalog = {
   'update.update': 'Actualizar',
   'update.check': 'Buscar',
   'update.download': 'Descargar',
-  'update.latest': 'Actualizado',
   'update.checkFailed': 'No se pudieron buscar actualizaciones',
   'update.failed': 'No se pudo actualizar a {{version}}',
   'update.available': '{{version}} disponible',

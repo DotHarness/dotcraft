@@ -445,7 +445,6 @@ export const MESSAGES_KO: Catalog = {
   'update.update': '업데이트',
   'update.check': '확인',
   'update.download': '다운로드',
-  'update.latest': '최신 버전입니다',
   'update.checkFailed': '업데이트를 확인할 수 없습니다',
   'update.failed': '{{version}}(으)로 업데이트할 수 없습니다',
   'update.available': '{{version}} 사용 가능',

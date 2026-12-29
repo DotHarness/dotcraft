@@ -443,7 +443,6 @@ export const MESSAGES_EN = {
   'update.update': 'Update',
   'update.check': 'Check',
   'update.download': 'Download',
-  'update.latest': 'Up to date',
   'update.checkFailed': "Couldn't check for updates",
   'update.failed': "Couldn't update to {{version}}",
   'update.available': '{{version}} available',

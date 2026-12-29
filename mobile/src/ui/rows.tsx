@@ -93,8 +93,8 @@ export function ChatRow({
       trail={
         <>
           {done ? (
-            <Txt variant="caption" tone="dimmed">
-              {ago(chat.updatedAt)}
+            <Txt variant="caption" tone="dimmed" numberOfLines={1} ellipsizeMode="clip" style={styles.time}>
+              {ago(chat.updatedAt).replace(/ /g, '\u00A0')}
             </Txt>
           ) : null}
           <StateMark state={state} live={live} unread={chat.readState?.firstUnread != null} />
@@ -132,5 +132,6 @@ const styles = StyleSheet.create({
   single: { minHeight: 48 },
   lead: { width: 24, alignItems: 'center' },
   text: { flex: 1, minWidth: 0, gap: 1 },
-  trail: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  trail: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  time: { flexShrink: 0, textAlign: 'right', includeFontPadding: false },
 })

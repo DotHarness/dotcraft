@@ -445,7 +445,6 @@ export const MESSAGES_ZH_HANS: Catalog = {
   'update.update': '更新',
   'update.check': '检查更新',
   'update.download': '下载',
-  'update.latest': '已是最新版本',
   'update.checkFailed': '无法检查更新',
   'update.failed': '无法更新到 {{version}}',
   'update.available': '{{version}} 可用',

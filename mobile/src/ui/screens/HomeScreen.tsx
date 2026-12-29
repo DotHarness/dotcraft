@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
-import Animated, { useAnimatedRef, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { useAnimatedRef, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ComputerProvider, useAppUpdate, useComputerLink, useComputerSelector, useMobileSelector, useSession } from '../../app-state/SessionContext'
 import { needsYou } from '../../core/chatState'
@@ -35,8 +35,6 @@ import { ChatRow, chatTitle, ProjectRow, projectTitle } from '../rows'
 import { metrics, type, useTheme } from '../theme'
 import { useAddComputer } from './SettingsScreen'
 
-const STATUS_HEIGHT = 18
-
 function computerMoment(status: ComputerStatus, waiting: number): MascotMoment {
   if (status === 'offline' || status === 'access-off') return 'asleep'
   if (status === 'connecting') return 'look-around'
@@ -60,27 +58,6 @@ export function projectHref(computerId: string, projectId: string, compose = fal
 function statusTone(status: ComputerStatus, colors: ReturnType<typeof useTheme>['colors']): string {
   if (status === 'online') return colors.success
   return status === 'connecting' ? colors.accent : colors.textDimmed
-}
-
-function HeaderStatus({ status }: { status: ComputerStatus }) {
-  const label = useStatusLabel()
-  const online = status === 'online'
-  const [named, setNamed] = useState(status)
-  if (!online && named !== status) setNamed(status)
-  const shown = useSharedValue(online ? 0 : 1)
-  useEffect(() => {
-    shown.set(withTiming(online ? 0 : 1, { duration: 200 }))
-  }, [online, shown])
-  const style = useAnimatedStyle(() => ({ height: STATUS_HEIGHT * shown.get(), opacity: shown.get() }))
-  return (
-    <Animated.View style={style} accessibilityElementsHidden={online} importantForAccessibility={online ? 'no-hide-descendants' : 'auto'}>
-      <View style={styles.statusFloat}>
-        <Txt variant="meta" tone="secondary" numberOfLines={1}>
-          {label(named)}
-        </Txt>
-      </View>
-    </Animated.View>
-  )
 }
 
 function ComputerChip({ id, selected }: { id: string; selected: boolean }) {
@@ -263,14 +240,11 @@ function ComputerHome() {
               <Animated.View ref={perchRef} style={[styles.avatar, mascotStyle]}>
                 <Mascot moment={computerMoment(status, waiting)} size={40} />
               </Animated.View>
-              <View style={styles.computerText}>
-                <View style={styles.titleRow}>
-                  <Txt numberOfLines={1} style={styles.computerName}>
-                    DotCraft
-                  </Txt>
-                  <Icon name="chevronDown" size={16} color={colors.textSecondary} strokeWidth={2} />
-                </View>
-                <HeaderStatus status={status} />
+              <View style={styles.titleRow}>
+                <Txt numberOfLines={1} style={styles.computerName}>
+                  DotCraft
+                </Txt>
+                <Icon name="chevronDown" size={16} color={colors.textSecondary} strokeWidth={2} />
               </View>
             </Pressable>
             <View style={styles.searchButton}>
@@ -461,10 +435,8 @@ const styles = StyleSheet.create({
     borderRadius: metrics.heroRadius,
   },
   avatar: { marginLeft: -4, transform: [{ translateY: -3 }] },
-  computerText: { flexShrink: 1, minWidth: 0, gap: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   computerName: { fontWeight: '600' },
-  statusFloat: { position: 'absolute', left: 0, top: 0, width: 220 },
   notice: { marginTop: 8 },
   chipRow: { flexGrow: 0 },
   chips: { gap: 8, paddingHorizontal: metrics.gutter, paddingBottom: 8 },

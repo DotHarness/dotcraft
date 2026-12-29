@@ -107,8 +107,6 @@ export function UpdateDock() {
 
 function stateText({ t }: I18n, state: AppUpdateState): string | undefined {
   switch (state.phase) {
-    case 'latest':
-      return t('update.latest')
     case 'checkFailed':
       return t('update.checkFailed')
     case 'available':

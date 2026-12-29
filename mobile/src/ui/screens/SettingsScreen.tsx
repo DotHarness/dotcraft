@@ -25,20 +25,27 @@ export function useAddComputer(): () => void {
 }
 
 function ComputerRow({ computer, onRemove }: { computer: ComputerState; onRemove: () => void }) {
-  const { t, date } = useI18n()
+  const { t, ago, date } = useI18n()
   const { colors } = useTheme()
   const statusLabel = useStatusLabel()
   const record = computer.computer
-  const meta = [
-    statusLabel(computerStatus(computer)),
-    record.version ? t('settings.computerVersion', { version: record.version }) : null,
-    t('settings.paired', { date: date(record.pairedAt) }),
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const status = computerStatus(computer)
+  const meta =
+    status === 'access-off'
+      ? statusLabel(status)
+      : record.version
+        ? t('settings.computerVersion', { version: record.version })
+        : computer.syncedAt
+          ? ago(computer.syncedAt)
+          : t('settings.paired', { date: date(record.pairedAt) })
   return (
     <Row
-      lead={<Icon name="monitor" size={20} color={colors.textSecondary} strokeWidth={1.7} />}
+      lead={
+        <View accessible accessibilityLabel={statusLabel(status)}>
+          <Icon name="monitor" size={20} color={colors.textSecondary} strokeWidth={1.7} />
+          {status === 'online' ? <View style={[styles.dot, { backgroundColor: colors.success, borderColor: colors.surface }]} /> : null}
+        </View>
+      }
       title={record.name}
       meta={meta}
       trail={
@@ -217,6 +224,7 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  dot: { position: 'absolute', right: -3, bottom: -2, width: 9, height: 9, borderWidth: 1.5, borderRadius: 5 },
   grow: { flex: 1 },
   choices: { gap: 2 },
   choice: {

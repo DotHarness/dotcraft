@@ -445,7 +445,6 @@ export const MESSAGES_JA: Catalog = {
   'update.update': '更新',
   'update.check': '確認',
   'update.download': 'ダウンロード',
-  'update.latest': '最新です',
   'update.checkFailed': 'アップデートを確認できませんでした',
   'update.failed': '{{version}} に更新できませんでした',
   'update.available': '{{version}} が利用可能です',
