@@ -390,6 +390,11 @@ Core owns append, replacement, abort persistence, replay filtering, and Thread l
   thinking and redacted thinking before the last handover in each assistant message.
   Include the server-side fallback beta alongside other requested betas whenever
   the request replays a handover.
+  Preserve Anthropic's tool-result metadata on assistant content so replay retains
+  the original result encoding and error flag bound to thinking signatures.
+  Treat `schema_enforcement_failed` and `server_timeout` as terminal provider
+  failures. Preserve their codes without automatically retrying or resuming the
+  turn. Partial output cannot authorize tool execution.
 
 A capability or optimization belonging to one transport cannot alter another transport's
 history, tool schema, retry timing, or wire request.

@@ -814,7 +814,7 @@ Every content value is `{ kind, payload }` with schema version 1. The payload un
 | `reasoning` | `text`, `protectedData` |
 | `data` | `base64Data`, `mediaType`, `name` |
 | `function_call` | `callId`, `name`, `arguments`, `informationalOnly`, `namespace`, `providerFlatName` |
-| `function_result` | `callId`, versioned result union |
+| `function_result` | `callId`, versioned result union, `isError: true` for failed calls. Replay restores the failure flag without storing exception details. |
 | `web_search_call` | `callId`, nullable `queries` |
 | `web_search_result` | `callId`, nullable `outputs` (ordered contents from this union) |
 | `error` | `message`, `errorCode`, `details` |

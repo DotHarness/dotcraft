@@ -46,7 +46,7 @@ internal sealed class AnthropicPromptCacheCanonicalHasher : IDisposable
                 else
                     AppendCanonicalObject(result.Result);
                 if (result.Exception != null)
-                    AppendString(result.Exception.GetType().FullName + ":" + result.Exception.Message);
+                    AppendString("is_error");
                 break;
             case DataContent data:
                 AppendString(data.MediaType);

@@ -20,6 +20,7 @@ internal sealed class AnthropicProviderContentChatClient(
     {
         var (history, prepared) = PrepareRequest(messages, options);
         var response = await base.GetResponseAsync(history, prepared, cancellationToken);
+        ThrowIfGenerationFailed(response.FinishReason);
         foreach (var reply in response.Messages)
             CaptureHandovers(reply.Contents);
 
@@ -45,6 +46,7 @@ internal sealed class AnthropicProviderContentChatClient(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         AnthropicFallbackUsage? fallback = null;
+        ChatFinishReason? finishReason = null;
         var (history, prepared) = PrepareRequest(messages, options);
         await foreach (var update in base.GetStreamingResponseAsync(history, prepared, cancellationToken))
         {
@@ -65,8 +67,25 @@ internal sealed class AnthropicProviderContentChatClient(
                     ProviderContextUsage.Attach(usage, fallback.Context);
                 }
             }
+            finishReason ??= update.FinishReason;
             yield return update;
         }
+        ThrowIfGenerationFailed(finishReason);
+    }
+
+    private static void ThrowIfGenerationFailed(ChatFinishReason? reason)
+    {
+        var message = reason?.Value switch
+        {
+            "schema_enforcement_failed" => "Anthropic could not generate output matching the requested schema.",
+            "server_timeout" => "Anthropic reached the server time limit before completing the response.",
+            _ => null
+        };
+        if (message is null)
+            return;
+
+        var failure = new ProviderFailure(ProviderFailureKind.Other, ProviderErrorCode: reason?.Value) { Message = message };
+        throw new ProviderFailureException(failure, new InvalidOperationException(message));
     }
 
     private static void RecordFallbackCost(AdditionalPropertiesDictionary properties, IReadOnlyDictionary<string, JsonElement> usage)
