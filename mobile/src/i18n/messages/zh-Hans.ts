@@ -230,6 +230,7 @@ export const MESSAGES_ZH_HANS: Catalog = {
   'divider.channelBoundTarget': '正在 {{channel}} 中继续 · {{target}}',
   'divider.channelUnbound': '已停止在 {{channel}} 中继续',
   'divider.compactedAuto': '上下文已自动压缩',
+  'divider.compactedIdle': '上下文已在空闲时压缩',
   'divider.compactedManual': '上下文已压缩',
   'divider.compactedReactive': '已在溢出后恢复',
   'divider.usageLimit': "已达用量上限，请稍后重试。",

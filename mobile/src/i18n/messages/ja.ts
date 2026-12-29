@@ -230,6 +230,7 @@ export const MESSAGES_JA: Catalog = {
   'divider.channelBoundTarget': '{{channel}} で継続中 · {{target}}',
   'divider.channelUnbound': '{{channel}} での継続を停止しました',
   'divider.compactedAuto': 'コンテキストが自動的に圧縮される',
+  'divider.compactedIdle': '待機中にコンテキストを圧縮しました',
   'divider.compactedManual': '圧縮されたコンテキスト',
   'divider.compactedReactive': 'コンテキストオーバーフローから回復',
   'divider.usageLimit': "使用量の上限に達しました。しばらくしてから再試行してください。",

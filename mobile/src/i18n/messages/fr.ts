@@ -230,6 +230,7 @@ export const MESSAGES_FR: Catalog = {
   'divider.channelBoundTarget': 'Se poursuit dans {{channel}} · {{target}}',
   'divider.channelUnbound': 'Ne se poursuit plus dans {{channel}}',
   'divider.compactedAuto': 'Contexte automatiquement compacté',
+  'divider.compactedIdle': 'Contexte compacté pendant la pause',
   'divider.compactedManual': 'Contexte compacté',
   'divider.compactedReactive': 'Récupéré d\'un débordement de contexte',
   'divider.usageLimit': "Vous avez atteint votre limite d'utilisation. Réessayez plus tard.",

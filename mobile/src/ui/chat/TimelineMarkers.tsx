@@ -28,6 +28,7 @@ const DIVIDERS: Record<DividerKind, { icon: IconName; text: MessageId }> = {
   channelBound: { icon: 'messageSquareShare', text: 'divider.channelBound' },
   channelUnbound: { icon: 'messageSquareOff', text: 'divider.channelUnbound' },
   compactedAuto: { icon: 'chevronsDown', text: 'divider.compactedAuto' },
+  compactedIdle: { icon: 'chevronsDown', text: 'divider.compactedIdle' },
   compactedManual: { icon: 'chevronsDown', text: 'divider.compactedManual' },
   compactedReactive: { icon: 'chevronsDown', text: 'divider.compactedReactive' },
   usageLimit: { icon: 'info', text: 'divider.usageLimit' },
@@ -42,19 +43,14 @@ const ORIGINS: Record<MessageOrigin, { icon: IconName; text: MessageId }> = {
   subagent: { icon: 'messagesSquare', text: 'origin.subagent' },
 }
 
-function NoticeDivider({ icon, title, active = false }: { icon: IconName; title: string; active?: boolean }) {
+function NoticeRow({ icon, title, active = false, tight = false }: { icon: IconName; title: string; active?: boolean; tight?: boolean }) {
   const { colors } = useTheme()
-  const line = [styles.line, { backgroundColor: colors.borderDefault }]
   return (
-    <View accessible accessibilityLabel={title} accessibilityLiveRegion={active ? 'polite' : 'none'} style={styles.divider}>
-      <View style={line} />
-      <View style={styles.label}>
-        <Icon name={icon} size={14} color={colors.textSecondary} />
-        <RunningShimmer active={active} style={styles.shrink} textStyle={[type.text, { color: colors.textSecondary }]}>
-          {title}
-        </RunningShimmer>
-      </View>
-      <View style={line} />
+    <View accessible accessibilityLabel={title} accessibilityLiveRegion={active ? 'polite' : 'none'} style={[styles.notice, tight ? styles.tight : undefined]}>
+      <Icon name={icon} size={16} color={colors.textSecondary} strokeWidth={1.6} />
+      <RunningShimmer active={active} numberOfLines={active ? 1 : 0} style={styles.shrink} textStyle={[type.text, styles.line, { color: colors.textSecondary }]}>
+        {title}
+      </RunningShimmer>
     </View>
   )
 }
@@ -63,21 +59,22 @@ export function SystemDivider({ entry }: { entry: Extract<TranscriptEntry, { kin
   const { t } = useI18n()
   const copy = DIVIDERS[entry.divider]
   const text = entry.divider === 'channelBound' && entry.target ? 'divider.channelBoundTarget' : copy.text
-  return <NoticeDivider icon={copy.icon} title={t(text, { host: entry.host ?? '', channel: entry.channel ?? '', target: entry.target ?? '' })} />
+  return <NoticeRow icon={copy.icon} title={t(text, { host: entry.host ?? '', channel: entry.channel ?? '', target: entry.target ?? '' })} />
 }
 
-export function LiveSignals({ signals }: { signals: ChatSignals }) {
+export function LiveSignals({ signals, tight }: { signals: ChatSignals; tight: boolean }) {
   const { t } = useI18n()
   return (
     <>
       {signals.compacting ? (
-        <NoticeDivider icon="chevronsDown" title={t(signals.compacting === 'manual' ? 'status.compactingManual' : 'status.compacting')} active />
+        <NoticeRow icon="chevronsDown" title={t(signals.compacting === 'manual' ? 'status.compactingManual' : 'status.compacting')} active tight={tight} />
       ) : null}
       {signals.retry ? (
-        <NoticeDivider
+        <NoticeRow
           icon="refreshCw"
           title={t(signals.retry.busy ? 'status.serverBusy' : 'status.reconnecting', { attempt: signals.retry.attempt, max: signals.retry.max })}
           active
+          tight={tight || signals.compacting !== null}
         />
       ) : null}
     </>
@@ -240,9 +237,9 @@ export function FailureLine({ entry }: { entry: Extract<TranscriptEntry, { kind:
 }
 
 const styles = StyleSheet.create({
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
-  line: { flex: 1, minWidth: 8, height: StyleSheet.hairlineWidth },
-  label: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0, paddingHorizontal: 4 },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  line: { lineHeight: 22 },
+  tight: { marginTop: -6 },
   shrink: { flexShrink: 1 },
   origin: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderRadius: 8 },

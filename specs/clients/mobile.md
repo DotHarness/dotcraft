@@ -4,7 +4,7 @@
 |---|---|
 | Version | 0.26.0 |
 | Status | Draft |
-| Date | 2026-12-28 |
+| Date | 2026-12-29 |
 | Parent spec | [Hub Architecture](../architecture/hub-architecture.md) |
 | Related Specs | [Device Gateway](../protocols/device-gateway.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Desktop Client](desktop-client.md), [Transcription](../protocols/transcription.md), [TypeScript SDK](../sdk/typescript.md) |
 
@@ -286,10 +286,12 @@ the keyboard.
   `subagentInput`). The first message of a chat started from another chat
   (`source.spawnedFromThreadId`) says so too, and opens that chat when tapped. A message with
   `sentAsGoal` is marked as sent as a goal.
-- The timeline shows Desktop's dividers for `SystemNotice` items: forked from a conversation,
+- The timeline shows Desktop's notice rows for `SystemNotice` items: forked from a conversation,
   connected to or disconnected from a remote host, execution switched back to the computer,
-  continuing or stopped continuing in a channel, and context compacted (automatic, manual, or
-  recovered from overflow; `micro` shows nothing). Successful Desktop `CreateThread` and
+  continuing or stopped continuing in a channel, and context compacted (automatic, while idle, manual,
+  or recovered from overflow; `micro` shows nothing). They look like a tool row, an icon and a label,
+  and fold with the turn's work. Automatic compaction with reason `idle`
+  or `cacheExpired` stays visible outside it. Successful Desktop `CreateThread` and
   `SendMessageToThread` calls show as **Chat created** or **Message sent** cards that open the
   chat.
 - A `WrapUp` call has no tool row. It shows Desktop's next-step box by the same rules
@@ -312,13 +314,13 @@ the keyboard.
   (§6.5) keeps it in the background. With no connection the call fails with
   `DynamicToolUnavailable`, no box is shown, and the agent asks in its reply. If the connection
   drops after the call was sent, the Turn waits until the phone or a Desktop resumes the chat.
-- Live states follow Desktop: `system/event` `compacting` shows a compacting divider after the last
+- Live states follow Desktop: `system/event` `compacting` shows a compacting row after the last
   turn (manual without a `turnId`, automatic with one) until a terminal compaction event or turn
   change; a repeated `streamError` shows the reconnect attempt until the turn ends; a turn the phone
   stopped reads **You stopped** until the chat reloads.
 - Failures render as on Desktop: each `error` item shows in place as an error line with its message
   and **Copy**, and a failed turn whose `error` matches no error item adds one at its end. A
-  `usageLimitExceeded` failure shows Desktop's usage-limit divider instead; `serverOverloaded` and
+  `usageLimitExceeded` failure shows Desktop's usage-limit row instead; `serverOverloaded` and
   `rateLimitExceeded` show Desktop's overload wording while Copy keeps the original message. When
   the chat's last turn failed with `serverOverloaded` and nothing is running, its last error line
   offers **Retry**, which starts a turn with no input; consecutive capacity retries count down 10,

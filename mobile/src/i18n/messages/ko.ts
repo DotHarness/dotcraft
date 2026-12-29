@@ -230,6 +230,7 @@ export const MESSAGES_KO: Catalog = {
   'divider.channelBoundTarget': '{{channel}}에서 이어가는 중 · {{target}}',
   'divider.channelUnbound': '{{channel}}에서 이어가기를 중지했습니다',
   'divider.compactedAuto': '컨텍스트가 자동으로 압축됨',
+  'divider.compactedIdle': '대기 중에 컨텍스트가 압축됨',
   'divider.compactedManual': '컨텍스트가 압축됨',
   'divider.compactedReactive': '컨텍스트 오버플로에서 복구됨',
   'divider.usageLimit': "사용량 한도에 도달했습니다. 나중에 다시 시도하세요.",

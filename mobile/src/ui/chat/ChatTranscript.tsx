@@ -248,7 +248,7 @@ export const ChatTranscript = memo(function ChatTranscript({
           </ImageReaderContext.Provider>
         </FileViewerContext.Provider>
         {slice.loading && online && slice.project?.running && shownLines.length > 0 ? <CatchingUpRows /> : null}
-        <LiveSignals signals={liveSignals} />
+        <LiveSignals signals={liveSignals} tight={shownLines.at(-1)?.kind === 'thinking'} />
         {decision ? (
           <View style={styles.decision}>
             {runningTasks > 0 ? (

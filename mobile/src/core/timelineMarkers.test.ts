@@ -43,6 +43,7 @@ describe('system notices', () => {
         item('systemNotice', { kind: 'compacted', trigger: 'manual', mode: 'partial' }),
         item('systemNotice', { kind: 'compacted', trigger: 'auto', mode: 'micro' }),
         item('systemNotice', { kind: 'compacted', trigger: 'reactive', mode: 'partial' }),
+        item('systemNotice', { kind: 'compacted', trigger: 'auto', reason: 'idle', mode: 'partial' }),
         item('systemNotice', { kind: 'later' }),
       ]),
     )
@@ -55,19 +56,25 @@ describe('system notices', () => {
       { divider: 'channelUnbound', channel: 'WeChat' },
       { divider: 'compactedManual' },
       { divider: 'compactedReactive' },
+      { divider: 'compactedIdle' },
     ])
   })
 
-  it('keeps a divider before the final reply out of the collapsed work', () => {
-    const entries = buildTranscript(
-      history([
-        item('userMessage', { text: 'hi' }),
-        item('agentMessage', { text: 'looking', phase: 'commentary' }),
-        item('systemNotice', { kind: 'compacted', trigger: 'auto', mode: 'partial' }),
-        item('agentMessage', { text: 'done', phase: 'final' }),
-      ]),
-    )
-    expect(entries.map((entry) => entry.kind)).toEqual(['user', 'activity', 'divider', 'assistant'])
+  it('folds a notice with the work before the final reply unless the chat was compacted between turns', () => {
+    const kinds = (notice: Record<string, unknown>) =>
+      buildTranscript(
+        history([
+          item('userMessage', { text: 'hi' }),
+          item('agentMessage', { text: 'looking', phase: 'commentary' }),
+          item('systemNotice', notice),
+          item('agentMessage', { text: 'done', phase: 'final' }),
+        ]),
+      ).map((entry) => entry.kind)
+    const compacted = { kind: 'compacted', trigger: 'auto', mode: 'partial' }
+    expect(kinds(compacted)).toEqual(['user', 'activity', 'assistant'])
+    expect(kinds({ kind: 'remoteRoute', reason: 'connected', hostName: 'devbox' })).toEqual(['user', 'activity', 'assistant'])
+    expect(kinds({ ...compacted, reason: 'idle' })).toEqual(['user', 'activity', 'divider', 'assistant'])
+    expect(kinds({ ...compacted, reason: 'cacheExpired' })).toEqual(['user', 'activity', 'divider', 'assistant'])
   })
 })
 

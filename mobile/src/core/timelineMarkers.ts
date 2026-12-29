@@ -61,7 +61,11 @@ export function dividerOf(item: HistoryItem): Extract<TranscriptEntry, { kind: '
     case 'compacted': {
       if (str(payload.mode) === 'micro') return null
       const trigger = str(payload.trigger)
-      return { kind: 'divider', id, divider: trigger === 'auto' ? 'compactedAuto' : trigger === 'manual' ? 'compactedManual' : 'compactedReactive' }
+      if (trigger === 'auto') {
+        const divider = reason === 'idle' ? 'compactedIdle' : 'compactedAuto'
+        return reason === 'idle' || reason === 'cacheExpired' ? { kind: 'divider', id, divider, pinned: true } : { kind: 'divider', id, divider }
+      }
+      return { kind: 'divider', id, divider: trigger === 'manual' ? 'compactedManual' : 'compactedReactive' }
     }
     default:
       return null

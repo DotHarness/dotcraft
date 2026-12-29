@@ -451,7 +451,6 @@ function Activity({ entry, workspacePath }: { entry: Extract<TranscriptEntry, { 
           {label}
         </Text>
         {expandable ? <Disclosure open={open} /> : null}
-        <View style={[styles.rule, { backgroundColor: colors.borderDefault }]} />
       </Pressable>
       {open
         ? entry.children.map((child, index) => (
@@ -679,7 +678,7 @@ export const TranscriptLine = memo(function TranscriptLine({
 }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const toolish = (value: TranscriptEntry | undefined) => value?.kind === 'tool' || value?.kind === 'toolGroup' || value?.kind === 'wake'
+  const toolish = (value: TranscriptEntry | undefined) => value?.kind === 'tool' || value?.kind === 'toolGroup' || value?.kind === 'wake' || value?.kind === 'divider'
   const tight = toolish(entry) && toolish(previous)
   switch (entry.kind) {
     case 'user':
@@ -764,7 +763,11 @@ export const TranscriptLine = memo(function TranscriptLine({
     case 'nextStep':
       return <NextStepBox step={entry.step} />
     case 'divider':
-      return <SystemDivider entry={entry} />
+      return (
+        <View style={tight ? styles.tight : undefined}>
+          <SystemDivider entry={entry} />
+        </View>
+      )
     case 'threadAction':
       return <ThreadActionCard action={entry.action} />
     case 'failure':
@@ -799,7 +802,6 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: '84%', paddingVertical: 9, paddingHorizontal: 14, borderRadius: 20 },
   activity: { gap: 14 },
   activityRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rule: { flex: 1, height: StyleSheet.hairlineWidth, marginLeft: 4 },
   groupChildren: { gap: 8, paddingLeft: 22 },
   toolBlock: { gap: 8 },
   tool: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },

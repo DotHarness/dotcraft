@@ -228,6 +228,7 @@ export const MESSAGES_EN = {
   'divider.channelBoundTarget': 'Continuing in {{channel}} · {{target}}',
   'divider.channelUnbound': 'Stopped continuing in {{channel}}',
   'divider.compactedAuto': 'Context automatically compacted',
+  'divider.compactedIdle': 'Context compacted while idle',
   'divider.compactedManual': 'Context compacted',
   'divider.compactedReactive': 'Recovered from context overflow',
   'divider.usageLimit': "You've hit your usage limit. Try again later.",

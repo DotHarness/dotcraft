@@ -96,6 +96,7 @@ export type DividerKind =
   | 'channelBound'
   | 'channelUnbound'
   | 'compactedAuto'
+  | 'compactedIdle'
   | 'compactedManual'
   | 'compactedReactive'
   | 'usageLimit'
@@ -189,7 +190,7 @@ export type TranscriptEntry =
   | { kind: 'changes'; id: string; changes: TurnChanges }
   | { kind: 'todos'; id: string; card: TodoCard }
   | { kind: 'nextStep'; id: string; step: NextStep }
-  | { kind: 'divider'; id: string; divider: DividerKind; host?: string; channel?: string; target?: string }
+  | { kind: 'divider'; id: string; divider: DividerKind; host?: string; channel?: string; target?: string; pinned?: boolean }
   | { kind: 'threadAction'; id: string; action: ThreadAction }
 
 export interface QuestionAnswer {
