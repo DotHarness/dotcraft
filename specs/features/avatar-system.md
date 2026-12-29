@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.24.1 |
+| **Version** | 0.26.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-25 |
+| **Date** | 2026-12-29 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
 Purpose: define the shared `@dotcraft/avatar` system: the equipment slots an avatar exposes, the item
@@ -391,9 +391,10 @@ Effects live in the SVG document and are driven by CSS, so they inherit the avat
 reduced-motion, and motion-off rules. Allowed techniques are animated gradient stops, transforms on
 item groups with a declared pivot, opacity keyframes, motion paths, and static SVG filters. Filters
 are never animated or placed under an animated transform, except by a whole-figure skin (section 9.3).
-No WebGL, canvas, SMIL, or per-frame
-JavaScript. The decoration event clock continues to own head-item responses to done, greeting,
-acknowledge, and blocked.
+Item definitions must not introduce WebGL, canvas, SMIL, or per-frame JavaScript. Desktop
+renders the authored artwork through a shared GPU rendering model as specified in §11.
+The decoration event clock continues to own head-item responses to done, greeting, acknowledge,
+and blocked.
 
 ### 9.1 Signature beats
 
@@ -498,6 +499,21 @@ name-derived look; only the default companion is dressed. Desktop editing surfac
 [Desktop DESIGN](../architecture/DESIGN.md#pet). The composer mascot and the detached pet carry the
 same paint variables (`mascotEnergyStyle`), so reasoning-effort energy recolours the body and face
 marks from the companion's palette on both surfaces.
+
+Desktop presents the composer companion, detached pet and live pet previews through WebGL2.
+This applies to default and named companions, all built-in skins, equipment and outfit packs.
+Changing an expression, triggering a gesture or clip, working, sleeping, reacting or changing
+outfit does not switch the visible figure back to SVG. The SDK's SVG supplies artwork and motion
+definitions, not a full-frame image to rasterize on every tick. The renderer preserves paint
+order, clipping, palette, effects, motion phase and the original action completion callbacks.
+While the first frame is prepared the original figure remains visible. If GPU rendering is
+unavailable or fails, the original figure remains interactive and resumes at the current phase.
+
+A conversation surface reuses its renderer across thread and composer changes. Separate surfaces
+must not take each other's canvas. Hidden or offscreen figures and the source of a detached pet
+do not submit frames. The detached window renders independently. Changing outfits invalidates
+stale work. Releasing the surface stops the renderer and releases its resources. Reduced motion
+and motion-off settings produce a still frame without a continuous rendering loop.
 
 ### 11.1 Settings Record
 

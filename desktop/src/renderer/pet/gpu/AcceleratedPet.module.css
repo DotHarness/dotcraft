@@ -1,0 +1,28 @@
+.seat {
+  display: contents;
+}
+
+.seat :global(.dca-robot) {
+  position: relative;
+}
+
+.seat canvas {
+  position: absolute;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.seat[data-pet-gpu='active'] canvas {
+  opacity: 1;
+}
+
+.seat[data-pet-gpu='active'] :global(.dca-canvas) {
+  opacity: 0;
+}
+
+:global(html[data-desktop-pet-detached] [data-composer-mascot-motion]) .seat :global(.dca-robot) * {
+  animation-play-state: paused !important;
+}

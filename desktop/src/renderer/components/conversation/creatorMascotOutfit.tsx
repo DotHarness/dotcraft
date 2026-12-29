@@ -122,7 +122,7 @@ const CREATOR_PACK: AvatarComponentPack = {
   label: 'Creator',
   items: [
     { id: 'creator:plugin-core', slot: 'hand', rarity: 'legendary', series: 'creator:workshop', zones: ['hand'], workStory: 'craft', render: PluginCore },
-    { id: 'creator:hud-visor', slot: 'face', kind: 'faceplate', rarity: 'legendary', series: 'creator:workshop', zones: ['screen'], renderPlate: HudVisorPlate, renderEyes: HudVisorEyes },
+    { id: 'creator:hud-visor', slot: 'face', kind: 'faceplate', rarity: 'legendary', series: 'creator:workshop', zones: ['screen'], renderPlate: () => <HudVisorPlate />, renderEyes: HudVisorEyes },
   ],
 }
 

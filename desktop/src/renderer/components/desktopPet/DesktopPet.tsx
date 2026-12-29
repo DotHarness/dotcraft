@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AppearanceAvatar, MASCOT_SIZE, MascotIdleStage, lockSharedAnimationClock, useAvatarGaze, useSharedAnimationClock } from '@dotcraft/avatar/react'
 import { deriveAppearance, mascotEnergyStyle, mascotPaletteOf } from '@dotcraft/avatar'
 import { safeAppearance } from '../../pet/petModel'
+import { AcceleratedPet } from '../../pet/gpu/AcceleratedPet'
 import { MessageSquare, PanelTop } from 'lucide-react'
 import { PetActivitySurface } from './PetActivitySurface'
 import { useSetUiLocale, useT } from '../../contexts/LocaleContext'
@@ -147,13 +148,16 @@ export function DesktopPet(): JSX.Element | null {
             if (drag.current) { drag.current = false; reaction.land(); void api.command({ type: 'drag', stage: 'end' }) }
           }}>
           <span ref={gaze} className="desktop-pet-reaction composer-mascot-motion" data-gaze={gazeEnabled} style={{ transform: `rotate(${reaction.tilt}deg) scale(${reaction.dragging && !snapshot.reducedMotion ? 1.04 : 1})` }}>
-            {/* Drawn at the composer's size so both robots share a size tier and its live effects. */}
             <span className="desktop-pet-scale" style={{ width: position.size, height: position.size, '--desktop-pet-scale': position.size / MASCOT_SIZE } as CSSProperties}>
-            <span className="composer-mascot-fast-echo"><AppearanceAvatar appearance={look} size={MASCOT_SIZE} state={reaction.dragging ? 'idle' : reaction.state !== 'idle' ? reaction.state : idle.pose} eventSequence={reaction.sequence}
-              expression={reaction.dragging ? 'operator' : reaction.state === 'greeting' ? 'happy' : undefined}
-              gesture={reaction.dragging ? reaction.direction : idle.gesture} gestureSequence={reaction.dragging ? reaction.sequence : idle.gestureSequence}
-              onGestureComplete={idle.completeGesture}
-              motion={snapshot.reducedMotion ? 'off' : 'on'} /></span>
+              <span className="composer-mascot-fast-echo">
+                <AcceleratedPet palette={look.palette}>
+                  <AppearanceAvatar appearance={look} size={MASCOT_SIZE} state={reaction.dragging ? 'idle' : reaction.state !== 'idle' ? reaction.state : idle.pose} eventSequence={reaction.sequence}
+                    expression={reaction.dragging ? 'operator' : reaction.state === 'greeting' ? 'happy' : undefined}
+                    gesture={reaction.dragging ? reaction.direction : idle.gesture} gestureSequence={reaction.dragging ? reaction.sequence : idle.gestureSequence}
+                    onGestureComplete={idle.completeGesture}
+                    motion={snapshot.reducedMotion ? 'off' : 'on'} />
+                </AcceleratedPet>
+              </span>
             </span>
           </span>
         </button>

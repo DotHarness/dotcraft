@@ -47,6 +47,7 @@ import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { ConversationAsideProvider, ConversationAsides } from '../conversation/conversationAside/ConversationAside'
 import { useComposerProvider } from '../conversation/useComposerProvider'
 import { Spinner } from '../ui/Spinner'
+import { ComposerPetSurface } from '../../pet/gpu/AcceleratedPet'
 import { isDefaultChatWorkspacePathCandidate } from '../../../shared/defaultChatWorkspace'
 import { sameWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { useComposerSendScroll } from '../../hooks/useComposerSendScroll'
@@ -87,7 +88,11 @@ function useCompactWorkingPlaceholder(active: boolean, startedAtMs: number | nul
   return t('conversation.workingFor', { duration: formatDurationShort(elapsedMs) })
 }
 
-export function ConversationPanel({
+export function ConversationPanel(props: ConversationPanelProps): JSX.Element {
+  return <ComposerPetSurface><ConversationPanelContent {...props} /></ComposerPetSurface>
+}
+
+function ConversationPanelContent({
   workspacePath = '',
   identityWorkspacePath,
   projectKey,
