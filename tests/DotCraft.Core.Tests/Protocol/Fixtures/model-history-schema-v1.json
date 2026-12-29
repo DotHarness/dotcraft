@@ -47,6 +47,7 @@
       "payload": {
         "callId": "call_1",
         "result": { "schemaVersion": 1, "kind": "json", "json": { "ok": true, "count": 2 }, "contents": null },
+        "isError": true,
         "additionalProperties": null
       }
     },

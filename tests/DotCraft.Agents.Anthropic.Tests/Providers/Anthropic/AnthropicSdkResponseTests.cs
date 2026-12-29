@@ -13,6 +13,78 @@ namespace DotCraft.Tests.Agents;
 public sealed class AnthropicSdkResponseTests
 {
     [Theory]
+    [InlineData("schema_enforcement_failed", false)]
+    [InlineData("schema_enforcement_failed", true)]
+    [InlineData("server_timeout", false)]
+    [InlineData("server_timeout", true)]
+    public async Task Failed_generation_is_terminal(string reason, bool streaming)
+    {
+        var body = streaming
+            ? Event("""{"type":"message_start","message":{"id":"msg","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":null,"usage":{"input_tokens":5,"output_tokens":0}}}""")
+                + Event($$$"""{"type":"message_delta","delta":{"stop_reason":"{{{reason}}}"},"usage":{"output_tokens":4}}""")
+                + Event("""{"type":"message_stop"}""")
+            : $$$"""{"id":"msg","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":"{{{reason}}}","usage":{"input_tokens":5,"output_tokens":4}}""";
+        using var handler = new ResponseHandler(streaming, body);
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+
+        var error = await Assert.ThrowsAsync<ProviderFailureException>(() => Send(client, streaming));
+
+        Assert.Equal(reason, error.Failure.ProviderErrorCode);
+        Assert.True(error.Failure.IsTerminal);
+    }
+
+    [Fact]
+    public async Task Server_timeout_does_not_execute_pending_tools_or_retry()
+    {
+        var body = Event("""{"type":"message_start","message":{"id":"msg","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":null,"usage":{"input_tokens":5,"output_tokens":0}}}""")
+            + Event("""{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"call","name":"probe","input":{}}}""")
+            + Event("""{"type":"content_block_stop","index":0}""")
+            + Event("""{"type":"message_delta","delta":{"stop_reason":"server_timeout"},"usage":{"output_tokens":4}}""")
+            + Event("""{"type":"message_stop"}""");
+        using var handler = new ResponseHandler(true, body);
+        using var http = new HttpClient(handler);
+        using var client = new StreamingFunctionInvokingChatClient(Client(http));
+        var invoked = false;
+        var options = new ChatOptions { Tools = [AIFunctionFactory.Create(() => invoked = true, "probe")] };
+
+        await Assert.ThrowsAsync<ProviderFailureException>(() => Send(client, true, options));
+
+        Assert.False(invoked);
+        Assert.Equal(1, handler.Requests);
+    }
+
+    [Fact]
+    public async Task Failed_tool_replays_with_the_same_error_flag_after_history_reload()
+    {
+        const string body = """
+            {"id":"msg","type":"message","role":"assistant","model":"test-model",
+             "content":[{"type":"thinking","thinking":"review","signature":"signed"},{"type":"text","text":"done"}],
+             "stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":4}}
+            """;
+        using var handler = new ResponseHandler(false, body);
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+        ChatMessage[] history =
+        [
+            new(ChatRole.User, "Probe"),
+            new(ChatRole.Assistant, [new FunctionCallContent("call", "probe", new Dictionary<string, object?>())]),
+            new(ChatRole.Tool, [new FunctionResultContent("call", "failed") { Exception = new InvalidOperationException() }])
+        ];
+        var response = await Send(client, false, messages: history);
+        var result = handler.Request.GetProperty("messages")[2].GetProperty("content")[0];
+        Assert.True(result.GetProperty("is_error").GetBoolean());
+
+        var restored = history.Concat(response.Messages)
+            .Select(message => ModelHistoryJson.Decode(ModelHistoryJson.Encode(message))).ToArray();
+        await Send(client, false, messages: [.. restored, new(ChatRole.User, "Continue")]);
+
+        var messages = handler.Request.GetProperty("messages");
+        Assert.True(JsonElement.DeepEquals(result, messages[2].GetProperty("content")[0]));
+        Assert.Equal("signed", messages[3].GetProperty("content")[0].GetProperty("signature").GetString());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Thinking_usage_preserves_inclusive_output_and_reasoning_counts(bool streaming)
@@ -437,11 +509,13 @@ public sealed class AnthropicSdkResponseTests
     {
         private string? _firstMessage = firstMessage;
 
+        public int Requests { get; private set; }
         public JsonElement Request { get; private set; }
         public string[] BetaHeaders { get; private set; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Requests++;
             BetaHeaders = request.Headers.TryGetValues("anthropic-beta", out var betas)
                 ? betas.SelectMany(value => value.Split(',', StringSplitOptions.TrimEntries)).ToArray()
                 : [];

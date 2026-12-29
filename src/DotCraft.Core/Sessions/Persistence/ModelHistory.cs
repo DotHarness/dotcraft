@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DotCraft.Agents;
 using DotCraft.Context.WorldState;
 using Microsoft.Extensions.AI;
@@ -128,6 +129,7 @@ internal sealed class ModelHistoryCodec
             {
                 CallId = value.CallId,
                 Result = EncodeFunctionResult(value.Result),
+                IsError = value.Exception is not null,
                 AdditionalProperties = SerializeAdditionalProperties(value.AdditionalProperties)
             }),
             WebSearchToolCallContent value => CreateContent("web_search_call", new PersistedWebSearchCallContent
@@ -294,7 +296,10 @@ internal sealed class ModelHistoryCodec
     {
         var payload = DeserializePayload<PersistedFunctionResultContent>(content);
         return ApplyAdditionalProperties(
-            new FunctionResultContent(payload.CallId, DecodeFunctionResult(payload.Result)),
+            new FunctionResultContent(payload.CallId, DecodeFunctionResult(payload.Result))
+            {
+                Exception = payload.IsError ? new InvalidOperationException("Tool execution failed.") : null
+            },
             payload.AdditionalProperties);
     }
 
@@ -611,6 +616,9 @@ internal sealed class PersistedFunctionResultContent : PersistedModelContentPayl
     public required string CallId { get; init; }
 
     public required PersistedFunctionResult Result { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsError { get; init; }
 }
 
 internal sealed class PersistedWebSearchCallContent : PersistedModelContentPayload
