@@ -105,6 +105,10 @@ public sealed partial class SessionServiceNativeCompactionTests
             AssertForkPrefix(_provider.Requests[^1], forkPrefix, compactParent);
             var snapshot = Assert.IsType<PromptRequestSnapshot>(coldService.TryGetLastPromptRequestSnapshot(childId));
             Assert.Equal(compactParent, Assert.IsType<OpaqueProviderHistorySnapshot>(snapshot.ProviderHistory).IsNativeCompacted);
+            var childNeutralHistory = await new ThreadStore(Path.Combine(_workspace, ".craft"))
+                .LoadModelHistoryAsync(childId, CancellationToken.None);
+            Assert.Contains(childNeutralHistory, message => message.Text.Contains("parent task", StringComparison.Ordinal));
+            Assert.Contains(childNeutralHistory, message => message.Text.Contains("before delegation", StringComparison.Ordinal));
         }
     }
 

@@ -115,18 +115,28 @@ public sealed partial class ThreadStore
         if (tailTurnIds.Count == 0)
             return [];
 
-        var turnHistories = new Dictionary<string, IReadOnlyList<ChatMessage>>(StringComparer.Ordinal);
-        await _rolloutReplayer.ReplayModelHistoryAsync(
+        return await _rolloutReplayer.ReplayModelHistoryForTurnsAsync(
             rolloutPath,
-            turnIds,
+            tailTurnIds,
             (ids, token) => ReadVisibleTurnsAsync(thread, ids, token),
-            excludedTurnId,
+            stopAtTurnId: afterTurnId,
             ct,
-            thread.Id,
-            turnHistories);
-        return tailTurnIds
-            .SelectMany(id => turnHistories.TryGetValue(id, out var messages) ? messages : [])
-            .ToList();
+            thread.Id);
+    }
+
+    internal async Task<List<ChatMessage>> LoadContextMessagesSinceLatestNativeCompactionAsync(
+        SessionThread thread,
+        CancellationToken ct = default)
+    {
+        var rolloutPath = _rolloutStore.ResolveExistingPath(thread.Id);
+        if (rolloutPath == null)
+            return [];
+
+        return await _rolloutReplayer.ReplayContextSinceLatestNativeCompactionAsync(
+            rolloutPath,
+            await ReadVisibleTurnIdsAsync(thread, ct),
+            ct,
+            thread.Id);
     }
 
     internal async Task<WorldStateSnapshot?> LoadWorldStateBaselineAsync(

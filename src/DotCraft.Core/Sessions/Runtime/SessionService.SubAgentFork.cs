@@ -20,18 +20,27 @@ public sealed partial class SessionService
         IReadOnlyList<ChatMessage> sourceHistory = parentRequest is { Messages.Count: > 0 }
             ? parentRequest.Messages
             : parentModelHistory;
-        var canInheritParentProviderHistory = parentRequest?.ProviderHistory is { Items.Count: > 0 } parentProvider
-            && SupportsServerManagedProviderHistory(childThread)
-            && string.Equals(parentProvider.Identity.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(parentProvider.Identity.Protocol, model.Protocol, StringComparison.Ordinal)
-            && string.Equals(parentProvider.Identity.Model, model.Model, StringComparison.Ordinal);
-        if (!canInheritParentProviderHistory
-            && parentRequest?.ProviderHistory is { IsNativeCompacted: true }
+        if (parentRequest?.ProviderHistory is { IsNativeCompacted: true } parentProvider
             && !parentThread.Ephemeral)
         {
-            var persistedParent = await persistence.LoadModelHistoryAsync(parentThread, excludedTurnId: null, ct);
+            var persistedParent = await persistence.LoadModelHistoryAsync(parentThread, excludedTurnId: parentRequest.TurnId, ct);
             if (persistedParent.Count > 0)
-                sourceHistory = [.. persistedParent, .. sourceHistory];
+            {
+                IReadOnlyList<ChatMessage> coveredPrefix = persistedParent;
+                var residentParent = await persistence.LoadResidentProviderHistoryAsync(
+                    parentThread, parentProvider.Identity.ContextWindowId, ct);
+                if (!string.IsNullOrWhiteSpace(residentParent.CoveredThroughTurnId))
+                {
+                    var uncoveredTail = await persistence.LoadModelHistoryAfterTurnAsync(
+                        parentThread, residentParent.CoveredThroughTurnId, parentRequest.TurnId, ct);
+                    if (uncoveredTail.Count > 0
+                        && TryTrimCoveredBaseline(persistedParent, uncoveredTail, out var trimmedPrefix))
+                    {
+                        coveredPrefix = trimmedPrefix;
+                    }
+                }
+                sourceHistory = [.. coveredPrefix, .. sourceHistory];
+            }
         }
 
         var forkHistory = BuildNativeSubAgentForkHistory(

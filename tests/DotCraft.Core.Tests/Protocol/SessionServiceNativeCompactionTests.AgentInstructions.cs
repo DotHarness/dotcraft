@@ -207,4 +207,35 @@ public sealed partial class SessionServiceNativeCompactionTests
         Assert.Equal(generation, (await ReadRecordsAsync(threadId))
             .Last(record => record.ProviderHistoryReplaced != null).ProviderHistoryReplaced!.GenerationId);
     }
+
+    [Fact]
+    public async Task SuccessiveNativeCompactions_ReplacesPreviousWorkspaceInstructionsAfterFastPathResume()
+    {
+        File.WriteAllText(Path.Combine(_workspace, "AGENTS.md"), "first workspace rules");
+        string threadId;
+        await using (var factory = CreateFactory(configure: config => config.Compaction.ContextWindow = 200_000))
+        {
+            var service = CreateService(factory);
+            var thread = await service.CreateThreadAsync(new SessionIdentity
+            {
+                WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+            });
+            threadId = thread.Id;
+            await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("turn-one")]));
+            await CompactAsync(service, threadId);
+        }
+
+        File.WriteAllText(Path.Combine(_workspace, "AGENTS.md"), "second workspace rules");
+        await using var coldFactory = CreateFactory(configure: config => config.Compaction.ContextWindow = 200_000);
+        var cold = CreateService(coldFactory);
+        await cold.ResumeThreadAsync(threadId);
+        _provider.ReportHighUsageNextResponse = true;
+        await DrainAsync(cold.SubmitInputAsync(threadId, [new TextContent("trigger-second-compaction")]));
+        await DrainAsync(cold.SubmitInputAsync(threadId, [new TextContent("verify-instructions")]));
+
+        var finalRequest = _provider.Requests[^1];
+        Assert.Equal(2, _provider.Compactions.Count);
+        AssertContainsOnce(finalRequest, "second workspace rules");
+        Assert.DoesNotContain("first workspace rules", finalRequest);
+    }
 }

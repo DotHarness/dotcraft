@@ -382,6 +382,11 @@ public sealed partial class SessionPersistenceService(
         CancellationToken ct = default)
         => threadStore.LoadModelHistoryAfterTurnAsync(thread, afterTurnId, excludedTurnId, ct);
 
+    internal Task<List<ChatMessage>> LoadContextMessagesSinceLatestNativeCompactionAsync(
+        SessionThread thread,
+        CancellationToken ct = default)
+        => threadStore.LoadContextMessagesSinceLatestNativeCompactionAsync(thread, ct);
+
     internal Task<IReadOnlyList<string>> ReadVisibleTurnIdsAsync(
         SessionThread thread,
         CancellationToken ct = default)

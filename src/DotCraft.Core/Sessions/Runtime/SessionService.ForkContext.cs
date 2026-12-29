@@ -22,7 +22,7 @@ public sealed partial class SessionService
         var model = ResolveForkModel(fork);
         if (fork.Ephemeral && CacheSharingFork.PurposeOf(fork) == ThreadForkPurpose.PromptSuggestion)
         {
-            await MaterializePromptSuggestionForkContextAsync(source, fork, lastTurn?.Id, sourceRequest, model, ct);
+            await MaterializePromptSuggestionForkContextAsync(source, fork, lastTurn?.Id, model, ct);
             return;
         }
 
@@ -86,14 +86,15 @@ public sealed partial class SessionService
         SessionThread source,
         SessionThread fork,
         string? boundaryTurnId,
-        PromptRequestSnapshot? sourceRequest,
         EffectiveModelRuntime model,
         CancellationToken ct)
     {
         OpaqueProviderHistorySnapshot? nativePrefix = null;
         if (model.IsOpenAIResponses && SupportsServerManagedProviderHistory(source) && !string.IsNullOrWhiteSpace(boundaryTurnId))
         {
-            if (sourceRequest?.ProviderHistory is { Items.Count: > 0 } live
+            if (source.Ephemeral
+                && _runtimeRegistry.TryGetRuntime(source.Id, out var sourceRuntime)
+                && sourceRuntime.ResponsesProviderHistorySnapshot is { Items.Count: > 0 } live
                 && string.Equals(live.CoveredThroughTurnId, boundaryTurnId, StringComparison.Ordinal)
                 && string.Equals(live.Identity.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(live.Identity.Protocol, model.Protocol, StringComparison.Ordinal)
@@ -101,7 +102,7 @@ public sealed partial class SessionService
             {
                 nativePrefix = live;
             }
-            else
+            else if (!source.Ephemeral)
             {
                 var window = GetOrCreateResponsesContextWindow(source.Id).CurrentWindowId;
                 var snapshot = await persistence.LoadResidentProviderHistoryAsync(source, window, ct);

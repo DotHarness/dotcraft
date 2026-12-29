@@ -43,7 +43,10 @@ public sealed partial class SessionService
                 agentFactory.RemoteToolHostClient?.ForgetThread(runtime.Thread.Id);
                 await runtime.DisposeAsync().ConfigureAwait(false);
                 if (runtime.Thread.Ephemeral)
+                {
+                    ForgetContextPages(runtime.Thread.Id);
                     _runtimeRegistry.ForgetBroker(runtime.Thread.Id);
+                }
                 unloaded++;
                 continue;
             }

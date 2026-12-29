@@ -152,6 +152,22 @@ public sealed partial class SessionService
             await PersistWorldStateAsync(thread, coveredTurnId);
     }
 
+    private async Task<IReadOnlyList<ChatMessage>> ResolvePreviousNativeCompactionContextAsync(
+        SessionThread thread,
+        IReadOnlyList<ChatMessage> modelVisibleHistory,
+        CancellationToken ct)
+    {
+        var currentContext = modelVisibleHistory.Where(CompactionHistoryPreparation.IsContext).ToArray();
+        if (thread.Ephemeral || ProviderRequestContextScope.Current?.History is not { IsNativeCompacted: true })
+            return currentContext;
+
+        var persistedContext = await persistence.LoadContextMessagesSinceLatestNativeCompactionAsync(thread, ct)
+            .ConfigureAwait(false);
+        return persistedContext.Count == 0
+            ? currentContext
+            : [.. persistedContext, .. currentContext];
+    }
+
     private async Task AppendNativeCompactionContextAsync(
         SessionThread thread,
         string coveredTurnId,
