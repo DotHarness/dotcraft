@@ -36,15 +36,42 @@ public sealed partial class SessionService
         var history = materialization.History;
         var providerTail = history.Skip(materialization.WholeTurnMessageCount).ToArray();
         OpaqueProviderHistorySnapshot? providerHistory;
+        var activePrefixMatches = false;
+        var activePrefixLength = 0;
+        var activeCoveredPrefixCount = 0;
         if (activeForkTurn is not null && wholeTurnBoundary
-            && sourceRequest is { CompletedTurnItemIds: { } coveredItems }
-            && sourceRequest.TurnId == activeForkTurn.Id
-            && ExtendsForkPrefix(sourceRequest, history.Take(materialization.WholeTurnMessageCount).ToArray(), ToProviderMessageOrigin(model), out var prefixLength))
+            && sourceRequest is { CompletedTurnItemIds: not null }
+            && sourceRequest.TurnId == activeForkTurn.Id)
+        {
+            var fullWholePrefix = history.Take(materialization.WholeTurnMessageCount).ToArray();
+            if (!source.Ephemeral
+                && _runtimeRegistry.TryGetRuntime(source.Id, out var sourceRuntime)
+                && !string.IsNullOrWhiteSpace(sourceRuntime.OmittedNeutralPrefixThroughTurnId))
+            {
+                var uncoveredTail = await persistence.LoadModelHistoryAfterTurnAsync(
+                    source, sourceRuntime.OmittedNeutralPrefixThroughTurnId, activeForkTurn.Id, ct);
+                if (ExtendsForkPrefix(sourceRequest, uncoveredTail, ToProviderMessageOrigin(model), out activePrefixLength))
+                {
+                    activePrefixMatches = true;
+                    activeCoveredPrefixCount = TryTrimCoveredBaseline(fullWholePrefix, uncoveredTail, out var trimmedPrefix)
+                        ? trimmedPrefix.Count
+                        : fullWholePrefix.Length;
+                }
+            }
+            else if (ExtendsForkPrefix(sourceRequest, fullWholePrefix, ToProviderMessageOrigin(model), out activePrefixLength))
+            {
+                activePrefixMatches = true;
+            }
+        }
+
+        if (activePrefixMatches && activeForkTurn is not null && sourceRequest is { CompletedTurnItemIds: { } coveredItems })
         {
             var completedTail = ThreadStore.BuildModelVisibleHistoryFromItems(completedActiveItems, coveredItems, Persistence.BlobStore);
             providerTail = interruption is null ? [.. completedTail] : [.. completedTail, interruption];
-            materialization.TurnHistories[activeForkTurn.Id] = [.. sourceRequest.Messages.Skip(prefixLength), .. providerTail];
-            history = [.. sourceRequest.Messages, .. providerTail];
+            materialization.TurnHistories[activeForkTurn.Id] = [.. sourceRequest.Messages.Skip(activePrefixLength), .. providerTail];
+            history = activeCoveredPrefixCount > 0
+                ? [.. history.Take(activeCoveredPrefixCount), .. sourceRequest.Messages, .. providerTail]
+                : [.. sourceRequest.Messages, .. providerTail];
             providerHistory = sourceRequest.ProviderHistory;
         }
         else
@@ -125,7 +152,16 @@ public sealed partial class SessionService
 
         if (nativePrefix is not null)
         {
-            _runtimeRegistry.SetThread(fork).EphemeralHistory = [];
+            var forkRuntime = _runtimeRegistry.SetThread(fork);
+            forkRuntime.EphemeralHistory = [];
+            await RestoreWorldStateBaselineAsync(source, ct);
+            if (_runtimeRegistry.TryGetRuntime(source.Id, out var sourceRuntime)
+                && sourceRuntime.WorldStateBaseline is { } sourceBaseline)
+            {
+                forkRuntime.WorldStateBaseline = sourceBaseline;
+                forkRuntime.WorldStateBaselineRestored = true;
+                forkRuntime.WorldStateBaselineOrigin = "fork";
+            }
             InheritPromptCacheState(source, fork, model);
             await InstallForkProviderHistoryAsync(fork, model, nativePrefix, [], [], ct);
             return;

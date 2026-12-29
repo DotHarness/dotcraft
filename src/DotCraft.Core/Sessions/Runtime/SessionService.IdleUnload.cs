@@ -40,10 +40,18 @@ public sealed partial class SessionService
                     continue;
                 persistence.ReleaseResidentHistory(runtime.Thread.Id);
                 await persistence.CloseRolloutWriterAsync(runtime.Thread.Id).ConfigureAwait(false);
-                await runtime.DisposeAsync().ConfigureAwait(false);
+                await runtime.DisposeAsync(closeSubscribers: !runtime.Thread.Ephemeral).ConfigureAwait(false);
                 if (runtime.Thread.Ephemeral)
                 {
-                    await ReleaseEphemeralThreadResourcesAsync(runtime.Thread).ConfigureAwait(false);
+                    try
+                    {
+                        agentFactory.ModelRequestEvents.Forget(runtime.Thread.Id);
+                        ThreadDeletedForBroadcast?.Invoke(runtime.Thread.Id);
+                    }
+                    finally
+                    {
+                        await ReleaseEphemeralThreadResourcesAsync(runtime.Thread).ConfigureAwait(false);
+                    }
                 }
                 else
                 {
