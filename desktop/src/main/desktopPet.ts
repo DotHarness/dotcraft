@@ -1,7 +1,7 @@
 import { BrowserWindow, MessageChannelMain, ipcMain, screen } from 'electron'
 import { join } from 'path'
 import { clampPet, type PetCommand, type PetEvent, type PetPoint, type PetRect, type PetSnapshot } from '../shared/desktopPet'
-import { PET_HANDOFF_DURATION, PET_HANDOFF_LEAD, PET_RETURN_DURATION, samplePetReturn, type PetReturnFrame } from '../shared/desktopPetMotion'
+import { PET_HANDOFF_DURATION, PET_RETURN_DURATION, samplePetReturn, type PetReturnFrame } from '../shared/desktopPetMotion'
 import { validDecisionCommand, validLayout, validPoint, validRead, validRect, validSnapshot, validStop, validVoice } from './desktopPetValidation'
 
 const pets = new Map<BrowserWindow, DesktopPet>()
@@ -34,6 +34,7 @@ class DesktopPet {
   private watchdog: ReturnType<typeof setTimeout> | undefined
   private returning = false
   private revealing = false
+  private uncovering = false
   private output: 'loading' | 'connected' | 'presented' = 'loading'
   private started = false
   private settled = false
@@ -97,7 +98,7 @@ class DesktopPet {
         if (fromPet && this.detached && !this.returning && validVoice(command, this.snapshot)) this.send(this.owner, { type: 'voice', action: command.action })
         break
       case 'hidden': if (fromOwner && this.output === 'presented' && !this.returning && !this.started) this.leave(); break
-      case 'shown': if (fromOwner && this.revealing) this.recover(); break
+      case 'shown': if (fromOwner && this.revealing) this.uncover(); break
       case 'return': this.returnHome(); break
       case 'seat':
         if (fromOwner && this.returning) this.land(validRect(command.seat) ? this.toScreen(command.seat) : this.seat)
@@ -276,11 +277,23 @@ class DesktopPet {
       if (this.owner.isMinimized()) this.owner.restore()
       this.owner.show()
       if (!await this.animate(260, progress => this.owner.setOpacity(progress))) return
-      const handoff = { at: Date.now() + PET_HANDOFF_LEAD, duration: this.snapshot?.reducedMotion ? 0 : PET_HANDOFF_DURATION }
-      this.send(this.overlay, { type: 'handoff', ...handoff })
-      this.send(this.owner, { type: 'ownership', detached: false, handoff })
-      this.watchdog = setTimeout(() => this.recover(), 500 + PET_HANDOFF_LEAD + handoff.duration)
+      const duration = this.handoffDuration()
+      this.send(this.owner, { type: 'ownership', detached: false, handoff: { duration } })
+      this.watchdog = setTimeout(() => this.recover(), 500 + duration)
     })
+  }
+
+  private handoffDuration(): number {
+    return this.snapshot?.reducedMotion ? 0 : PET_HANDOFF_DURATION
+  }
+
+  private uncover(): void {
+    if (this.uncovering) return
+    this.uncovering = true
+    clearTimeout(this.watchdog)
+    const duration = this.handoffDuration()
+    this.send(this.overlay, { type: 'handoff', duration })
+    this.watchdog = setTimeout(() => this.recover(), duration + 50)
   }
 
   private async animate(duration: number, frame: (progress: number) => void, linear = false): Promise<boolean> {
@@ -308,6 +321,7 @@ class DesktopPet {
     this.detached = false
     this.returning = false
     this.revealing = false
+    this.uncovering = false
     this.output = 'loading'
     this.started = false
     this.settled = false

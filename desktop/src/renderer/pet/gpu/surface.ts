@@ -16,6 +16,7 @@ interface Request {
 export class PetSurface {
   private session?: { canvas: HTMLCanvasElement; worker: Worker }
   private active?: Request
+  private shown?: Request['live']
   private sequence = 0
   private failed = false
   private clocks = new Map<Animation, number>()
@@ -34,7 +35,7 @@ export class PetSurface {
       if (!request || request.id !== data.id || !request.svg.isConnected) return
       if (data.type === 'miss') void this.upload(request)
       if (data.type === 'ready') {
-        const { seat, animations, offsets, id, live } = request
+        const { seat, animations, offsets } = request
         for (let i = 0; i < animations.length; i++) {
           const animation = animations[i]
           if (animation.playState === 'running') {
@@ -45,7 +46,7 @@ export class PetSurface {
         seat.dataset.petGpu = 'active'
         surfaces.set(seat, this)
         if (seat.closest('[data-pet-owner]')) seat.dispatchEvent(new Event('pet-renderer', { bubbles: true }))
-        live.start(samples => worker.postMessage({ type: 'sample', id, samples }))
+        this.follow(request)
       }
     }
     worker.postMessage({ type: 'init', canvas: offscreen }, [offscreen])
@@ -60,6 +61,13 @@ export class PetSurface {
     )
   }
 
+  private follow({ id, live }: Request) {
+    if (this.shown === live) return
+    this.shown?.stop()
+    this.shown = live
+    live.start(samples => this.session?.worker.postMessage({ type: 'sample', id, samples }))
+  }
+
   private async upload(request: Request) {
     const id = request.id
     const isCurrent = () => this.active === request && request.id === id && request.svg.isConnected
@@ -70,6 +78,7 @@ export class PetSurface {
         return
       }
       this.send(request, atlas)
+      this.follow(request)
     } catch {
       if (isCurrent()) this.fail()
     }
@@ -96,18 +105,24 @@ export class PetSurface {
   suspend(seat: HTMLElement) {
     const request = this.active
     if (!request || request.seat !== seat) return
-    request.live.stop()
-    this.session?.worker.postMessage({ type: 'stop', id: request.id })
+    this.stop()
     request.id = ++this.sequence
   }
 
+  private stop() {
+    this.shown?.stop()
+    this.shown = undefined
+    this.session?.worker.postMessage({ type: 'stop' })
+  }
+
   refresh(svg: SVGSVGElement, seat: HTMLElement) {
-    if (this.active?.seat !== seat) return
-    this.active.live.stop()
+    if (this.active?.seat !== seat) return false
+    this.shown?.bridge()
     const canvas = this.session?.canvas
     if (canvas && canvas.parentElement !== svg.parentElement) {
       svg.parentElement!.append(canvas)
     }
+    return !!this.shown
   }
 
   owns(animation: Animation) {
@@ -116,7 +131,6 @@ export class PetSurface {
 
   attach(svg: SVGSVGElement, key: string, animations: Animation[], seat: HTMLElement) {
     if (this.failed || (this.active && this.active.seat !== seat)) return
-    this.active?.live.stop()
     for (const animation of this.clocks.keys()) {
       if (!animations.includes(animation)) this.syncClock(animation, true)
     }
@@ -139,7 +153,6 @@ export class PetSurface {
     }
     return () => {
       if (this.active !== request) return
-      this.session?.worker.postMessage({ type: 'stop', id: request.id })
       this.detach()
     }
   }
@@ -158,12 +171,12 @@ export class PetSurface {
   }
 
   private detach() {
+    this.stop()
     this.session?.canvas.remove()
     const request = this.active
     this.active = undefined
     if (!request) return
     request.seat.removeEventListener('dca-before-pose-snapshot', this.syncClocks)
-    request.live.stop()
     surfaces.delete(request.seat)
     delete request.seat.dataset.petGpu
     for (const animation of this.clocks.keys()) this.syncClock(animation, true)
@@ -181,8 +194,8 @@ export class PetSurface {
 
   dispose() {
     this.outputFailed = undefined
-    this.session?.worker.terminate()
     this.detach()
+    this.session?.worker.terminate()
     this.session = undefined
   }
 }

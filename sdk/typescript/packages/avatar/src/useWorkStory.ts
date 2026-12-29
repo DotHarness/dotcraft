@@ -67,6 +67,11 @@ const STORIES: Record<Exclude<WorkStoryKind, 'tool'>, Story> = {
 
 const storyOf = (kind: WorkStoryKind, hand: string): Story => kind === 'tool' ? { ...toolStoryTimeline(hand), delay: 0 } : STORIES[kind]
 
+// The story starts and ends in an effect, after the DOM change an external renderer observes.
+function announceStory(root: Element) {
+  root.dispatchEvent(new window.Event('dca-work-story', { bubbles: true }))
+}
+
 export function useWorkStory(ref: RefObject<Element | null>, active: boolean, paused: boolean, kind: WorkStoryKind = 'laptop', hand = 'none') {
   const running = useRef<Animation[]>([])
   useEffect(() => {
@@ -81,6 +86,7 @@ export function useWorkStory(ref: RefObject<Element | null>, active: boolean, pa
       })
     }
     running.current = created.map(({ animation }) => animation)
+    announceStory(root)
     return () => {
       running.current = []
       preparePoseSnapshot(root)
@@ -90,6 +96,7 @@ export function useWorkStory(ref: RefObject<Element | null>, active: boolean, pa
         animation.cancel()
         if (from) element.animate([{ [property]: from, offset: 0 }], { duration: EXIT_MS, easing: 'ease-out' })
       }
+      announceStory(root)
     }
   }, [ref, active, kind, hand])
   useEffect(() => {

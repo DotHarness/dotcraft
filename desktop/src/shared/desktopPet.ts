@@ -79,8 +79,8 @@ export interface PetSnapshot {
   voice?: PetVoice
   editRevision?: number
 }
-/** A wall-clock moment both windows cross-fade from, so the composer and pet robots never stack at full strength. */
-export interface PetHandoff { at: number; duration: number }
+/** The composer mascot fades in under the pet before the pet fades out, because fading both at once dims the mascot. */
+export interface PetHandoff { duration: number }
 export type PetEvent =
   | { type: 'position'; point: PetPoint; size: number; phase: 'leaving' | 'pet' | 'returning'; held?: boolean; pose?: { scaleX: number; scaleY: number; rotation: number } }
   | { type: 'snapshot'; snapshot: PetSnapshot }

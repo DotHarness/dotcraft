@@ -8,7 +8,7 @@ type Request =
   | { type: 'mirror'; enabled: boolean }
   | { type: 'prepare'; id: number; key: string; atlas?: Atlas; offsets: number[]; scale: number; samples: Sample[] }
   | { type: 'sample'; id: number; samples: Sample[] }
-  | { type: 'stop'; id: number }
+  | { type: 'stop' }
   | { type: 'scale'; id: number; scale: number }
 
 let canvas: OffscreenCanvas
@@ -110,15 +110,17 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       return
     }
     if (data.type === 'prepare') {
+      const next = renderer.prepare(data.key, data.atlas)
+      if (!next) {
+        // The previous scene stays on screen, with its own samples, until the atlas arrives.
+        postMessage({ type: 'miss', id: data.id })
+        return
+      }
       cancelAnimationFrame(frame)
       frame = 0
       overrides.clear()
       activeId = data.id
-      current = renderer.prepare(data.key, data.atlas)
-      if (!current) {
-        postMessage({ type: 'miss', id: activeId })
-        return
-      }
+      current = next
       scale = data.scale
       ready = false
       const { tracks } = current.scene
@@ -126,17 +128,16 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       samples = data.samples
       draw(current)
       renderer.check()
+    } else if (data.type === 'stop') {
+      cancelAnimationFrame(frame)
+      frame = 0
+      current = undefined
+      activeId = undefined
+      samples = []
+      overrides.clear()
+      return
     } else {
       if (data.id !== activeId || !current) return
-      if (data.type === 'stop') {
-        cancelAnimationFrame(frame)
-        frame = 0
-        current = undefined
-        activeId = undefined
-        samples = []
-        overrides.clear()
-        return
-      }
       if (data.type === 'scale') scale = data.scale
       else samples.push(...data.samples)
     }

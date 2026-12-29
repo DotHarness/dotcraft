@@ -510,6 +510,10 @@ order, clipping, palette, effects, motion phase and the original action completi
 While the first frame is prepared the original figure remains visible. If GPU rendering is
 unavailable or fails, the original figure remains interactive and resumes at the current phase.
 
+A change of pose, expression, gesture or clip plays its transition from the first frame, on the
+original timing. While the renderer prepares the next state, the figure on screen keeps moving and
+follows the transition instead of holding a frame.
+
 A composer and its detached pet present one character. The owning window keeps one animation
 timeline, rendering worker and WebGL context. Moving between windows does not restart a work
 sequence, gesture or outfit effect. The desktop window supplies its interactions and presents

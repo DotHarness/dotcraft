@@ -46,12 +46,24 @@ interface Session {
 // a composer swap (welcome -> thread, builder -> panel) transfers ownership instead of ending it.
 let session: Session | null = null
 
+function snapOffset(value: number): number {
+  const scale = window.devicePixelRatio
+  return Math.round(value * scale) / scale - value
+}
+
 export function petSourceSeat(root: HTMLElement): PetRect | null {
   const mascot = root.querySelector<HTMLElement>('.composer-mascot-jelly')
   if (!mascot) return null
   const lift = mascot.closest('.composer-mascot-breathe')?.parentElement
   const rect = (lift ?? mascot).getBoundingClientRect()
-  return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+  const seat = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+  const stage = mascot.closest<HTMLElement>('.composer-mascot-stage')
+  if (!stage) return seat
+  // The browser draws the scaled stage from a whole device pixel, up to half a pixel off its measured box.
+  const box = stage.getBoundingClientRect()
+  seat.x += snapOffset(box.x + (box.width - stage.offsetWidth) / 2)
+  seat.y += snapOffset(box.bottom - stage.offsetHeight)
+  return seat
 }
 
 export function petSourceOwner(): PetSourceBinding | null {

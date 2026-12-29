@@ -169,11 +169,11 @@ describe('desktop pet source handoff', () => {
     expect(document.documentElement).not.toHaveAttribute('data-desktop-pet-detached')
   })
 
-  it('keeps the live character attached through the cross-fade until the overlay closes', () => {
+  it('keeps the live character attached through the handoff until the overlay closes', () => {
     const view = render(<Welcome />)
     const { releasePointerCapture } = detachFrom(view)
     act(() => emit({ type: 'return-seat' }))
-    act(() => emit({ type: 'ownership', detached: false, handoff: { at: Date.now(), duration: 160 } }))
+    act(() => emit({ type: 'ownership', detached: false, handoff: { duration: 100 } }))
     expect(releasePointerCapture).not.toHaveBeenCalled()
     act(() => emit({ type: 'ownership', detached: false }))
     expect(releasePointerCapture).toHaveBeenCalledWith(7)

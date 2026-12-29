@@ -37,25 +37,37 @@ export function AcceleratedPet({ children, palette, independent = false }: {
     const root = seat.closest<HTMLElement>('[data-mascot-effort]')
     const outfit = seat.closest<HTMLElement>('.composer-mascot-outfit')
     let release: (() => void) | undefined
-    let frame = 0
+    let cancel: (() => void) | undefined
+
+    // A projected figure's own window may not receive animation frames.
+    const later = (run: () => void, remote: boolean) => {
+      if (remote) {
+        const timer = window.setTimeout(run, 1000 / 60)
+        cancel = () => window.clearTimeout(timer)
+      } else {
+        const frame = requestAnimationFrame(run)
+        cancel = () => cancelAnimationFrame(frame)
+      }
+    }
 
     const update = () => {
-      cancelAnimationFrame(frame)
+      cancel?.()
       const robot = seat.querySelector<HTMLElement>('.dca-robot')
       const svg = robot?.querySelector<SVGSVGElement>('svg.dca-canvas')
-      const remote = composer?.closest('[data-pet-projection]')
+      const remote = !!composer?.closest('[data-pet-projection]')
       const hidden = document.hidden || (composer && document.documentElement.hasAttribute('data-desktop-pet-detached'))
       if (!robot || !svg || (!remote && (hidden || robot.dataset.paused === 'true'))) {
         surface.suspend(seat)
         return
       }
-      surface.refresh(svg, seat)
+      // Retracting a prop takes 160 ms. The current scene carries it, and the pose that follows prepares its own.
+      if (surface.refresh(svg, seat) && robot.dataset.exiting === 'true') return
       const prepare = () => {
         const animations = svg.getAnimations({ subtree: true })
         const loops = animations.filter(a => a.effect?.getTiming().iterations === Infinity &&
           (a.playState === 'running' || surface.owns(a)))
         if (!remote && loops.some(a => a.startTime == null && !surface.owns(a))) {
-          frame = requestAnimationFrame(prepare)
+          later(prepare, remote)
           return
         }
         const { pose, motion, head, face, hand, back, skin, baseFace, clip, exiting, effects } = robot.dataset
@@ -69,8 +81,7 @@ export function AcceleratedPet({ children, palette, independent = false }: {
         ])
         release = surface.attach(svg, key, loops, seat)
       }
-      if (remote) prepare()
-      else frame = requestAnimationFrame(prepare)
+      later(prepare, remote)
     }
 
     const observer = new MutationObserver(records => {
@@ -86,12 +97,14 @@ export function AcceleratedPet({ children, palette, independent = false }: {
     const owner = composer?.closest('[data-composer-root]')
     if (owner) observer.observe(owner, { attributes: true, attributeFilter: ['data-pet-projection'] })
     if (composer) observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-desktop-pet-detached'] })
+    seat.addEventListener('dca-work-story', update)
     document.addEventListener('visibilitychange', update)
     update()
     return () => {
       observer.disconnect()
+      seat.removeEventListener('dca-work-story', update)
       document.removeEventListener('visibilitychange', update)
-      cancelAnimationFrame(frame)
+      cancel?.()
       release?.()
     }
   }, [surface])

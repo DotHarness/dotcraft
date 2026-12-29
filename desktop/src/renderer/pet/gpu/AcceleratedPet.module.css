@@ -13,9 +13,6 @@
   height: 200%;
   pointer-events: none;
   opacity: 0;
-}
-
-:global(.composer-mascot-breathe) .seat canvas {
   /* Avoid pixel snapping on axis-aligned canvases in Chromium. */
   transform: rotate(0.001deg);
 }

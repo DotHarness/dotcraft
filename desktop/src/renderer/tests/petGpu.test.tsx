@@ -1,6 +1,8 @@
+import { render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PetSurface } from '../pet/gpu/surface'
 import { compileAtlas } from '../pet/gpu/atlas'
+import { AcceleratedPet } from '../pet/gpu/AcceleratedPet'
 import type { Atlas } from '../pet/gpu/scene'
 
 vi.mock('../pet/gpu/atlas', () => ({ compileAtlas: vi.fn(), rigParts: '.dca-part-eyes' }))
@@ -111,17 +113,46 @@ describe('Composer pet handoff', () => {
     surface.dispose()
   })
 
+  it('keeps the visible figure following its source until the next pose is ready', async () => {
+    const { worker, seat, svg, surface } = setup()
+    const next = Promise.withResolvers<Atlas>()
+    vi.mocked(compileAtlas).mockResolvedValueOnce(atlas()).mockReturnValueOnce(next.promise)
+    surface.attach(svg, 'idle', [loop(100)], seat)
+    await Promise.resolve()
+    const idle = worker.postMessage.mock.calls.at(-1)![0].id
+    worker.onmessage({ data: { type: 'ready', id: idle } })
+    const sampled = () => vi.waitFor(() => {
+      expect(worker.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'sample', id: idle }))
+    })
+    worker.postMessage.mockClear()
+    surface.refresh(svg, seat)
+    surface.attach(svg, 'working', [loop(600)], seat)
+    const working = worker.postMessage.mock.calls.at(-1)![0].id
+    await sampled()
+    worker.onmessage({ data: { type: 'miss', id: working } })
+    worker.postMessage.mockClear()
+    surface.refresh(svg, seat)
+    await sampled()
+    expect(worker.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'sample', id: working }))
+
+    next.resolve(atlas())
+    await vi.waitFor(() => {
+      expect(worker.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'sample', id: working }))
+    })
+    surface.dispose()
+  })
+
   it('preserves the animation phase across suspension and ignores stale detach callbacks', async () => {
     const { worker, seat, svg, surface } = setup()
     const clock = loop(150)
     vi.mocked(compileAtlas).mockResolvedValueOnce(atlas())
     const detach = surface.attach(svg, 'idle', [clock], seat)!
     await Promise.resolve()
-    const first = worker.postMessage.mock.calls.at(-1)![0]
+    const first = worker.postMessage.mock.calls.findLast(([message]) => message.type === 'prepare')![0]
     worker.onmessage({ data: { type: 'ready', id: first.id } })
     clock.startTime = null
     surface.suspend(seat)
-    expect(worker.postMessage).toHaveBeenLastCalledWith({ type: 'stop', id: first.id })
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ type: 'stop' })
     surface.attach(svg, 'working', [clock], seat)
     const next = worker.postMessage.mock.calls.at(-1)![0]
     detach()
@@ -143,7 +174,7 @@ describe('Composer pet handoff', () => {
     expect(clock.pause).toHaveBeenCalledOnce()
     detach()
     expect(clock.currentTime).toBe(400)
-    expect(worker.postMessage).toHaveBeenLastCalledWith({ type: 'stop', id: prepare.id })
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ type: 'stop' })
     const nextClock = loop(600)
     surface.attach(svg, 'default', [nextClock], seat)
     expect(worker.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -154,4 +185,32 @@ describe('Composer pet handoff', () => {
     surface.dispose()
     expect(worker.terminate).toHaveBeenCalledOnce()
   })
+})
+
+it('prepares the pet again when its work story starts after the pose change', async () => {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', { configurable: true, value: () => ({}) })
+  Object.defineProperty(SVGElement.prototype, 'width', { configurable: true, value: { baseVal: { value: 58 } } })
+  vi.stubGlobal('CSSAnimation', class {})
+  const attach = vi.spyOn(PetSurface.prototype, 'attach').mockReturnValue(undefined)
+  let animations: Animation[] = []
+  SVGElement.prototype.getAnimations = () => animations
+  const { container, unmount } = render(
+    <div data-pet-projection="">
+      <div data-composer-mascot-motion="on">
+        <AcceleratedPet><span className="dca-robot"><svg className="dca-canvas" /></span></AcceleratedPet>
+      </div>
+    </div>
+  )
+  try {
+    await vi.waitFor(() => expect(attach).toHaveBeenCalledOnce())
+    const story = { id: 'dca-work-story', playState: 'running', effect: { getTiming: () => ({ iterations: Infinity }) } } as unknown as Animation
+    animations = [story]
+    container.querySelector('.dca-robot')!.dispatchEvent(new Event('dca-work-story', { bubbles: true }))
+    await vi.waitFor(() => expect(attach.mock.lastCall?.[2]).toEqual([story]))
+  } finally {
+    unmount()
+    attach.mockRestore()
+    Reflect.deleteProperty(SVGElement.prototype, 'width')
+    Reflect.deleteProperty(SVGElement.prototype, 'getAnimations')
+  }
 })
