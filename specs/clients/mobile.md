@@ -146,7 +146,8 @@ control uses that surface at 70% with a hairline and no shadow, so it reads as t
 
 Fields follow Desktop's quiet focus: the composer, the decision card, search, and Rename keep their
 resting frame while focused or typing, and the caret is the focus cue. No field turns accent. A sheet with a field stays above
-the keyboard.
+the keyboard. In a chat, the composer rises with the keyboard. The transcript rises with it from the
+latest message, and stays in place while the user reads earlier text.
 
 ### 6.3 Working with a chat
 

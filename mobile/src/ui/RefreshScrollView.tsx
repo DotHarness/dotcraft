@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { Platform, StyleSheet, View, type ScrollView, type ScrollViewProps } from 'react-native'
 import { GestureDetector, GestureStateManager, usePanGesture } from 'react-native-gesture-handler'
+import { KeyboardChatScrollView, type KeyboardChatScrollViewProps } from 'react-native-keyboard-controller'
 import Animated, {
   cancelAnimation,
   Easing,
@@ -66,6 +67,7 @@ export function RefreshScrollView({
   top = 0,
   scrollRef,
   perch,
+  keyboard,
   children,
   ...props
 }: ScrollViewProps & {
@@ -73,6 +75,7 @@ export function RefreshScrollView({
   top?: number
   scrollRef?: Ref<ScrollView>
   perch?: MascotPerch
+  keyboard?: Pick<KeyboardChatScrollViewProps, 'keyboardLiftBehavior' | 'offset'>
 }) {
   const link = useComputerLink()
   const still = useReducedMotion()
@@ -282,9 +285,15 @@ export function RefreshScrollView({
       <GestureDetector gesture={pan} touchAction="pan-y">
         <View ref={frame} collapsable={false} style={styles.clip}>
           <Animated.View style={[styles.fill, lowered]}>
-            <Animated.ScrollView {...props} ref={scroller}>
-              {children}
-            </Animated.ScrollView>
+            {keyboard ? (
+              <KeyboardChatScrollView {...props} {...keyboard} ref={scroller as unknown as Ref<Animated.ScrollView>}>
+                {children}
+              </KeyboardChatScrollView>
+            ) : (
+              <Animated.ScrollView {...props} ref={scroller}>
+                {children}
+              </Animated.ScrollView>
+            )}
           </Animated.View>
         </View>
       </GestureDetector>

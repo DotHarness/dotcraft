@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native'
+import { KeyboardEvents, KeyboardStickyView } from 'react-native-keyboard-controller'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useComputerLink, useComputerSelector } from '../../app-state/SessionContext'
 import type { Decision } from '../../core/decisions'
 import { shallowEqual } from '../../core/selection'
@@ -130,6 +132,12 @@ export const ChatTranscript = memo(function ChatTranscript({
   const viewport = useRef(0)
   const pinned = useRef(true)
   const jumping = useRef(false)
+  const covered = useRef(0)
+  const keyboardMoving = useRef(false)
+  const dragged = useRef(false)
+  const lastScroll = useRef<NativeScrollEvent | null>(null)
+  const [draggedAway, setDraggedAway] = useState(false)
+  const bottomInset = useSafeAreaInsets().bottom
   const frame = useRef<number | null>(null)
   const [away, setAway] = useState(false)
   const projectName = slice.project ? projectTitle(slice.project, t) : ''
@@ -159,16 +167,42 @@ export const ChatTranscript = memo(function ChatTranscript({
     },
     [],
   )
-  const track = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    for (const listener of workListeners.current) listener()
-    const { contentSize, contentOffset, layoutMeasurement } = nativeEvent
-    if (contentOffset.y < OLDER_THRESHOLD) loadOlder()
-    const atEnd = contentSize.height - contentOffset.y - layoutMeasurement.height < 48
+  const settle = useCallback(() => {
+    if (!lastScroll.current) return
+    const { contentSize, contentOffset, layoutMeasurement } = lastScroll.current
+    const atEnd = contentSize.height + covered.current - contentOffset.y - layoutMeasurement.height < 48
     if (jumping.current && !atEnd) return
     jumping.current = false
     pinned.current = atEnd
     setAway(!atEnd)
+  }, [])
+  const track = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    for (const listener of workListeners.current) listener()
+    if (nativeEvent.contentOffset.y < OLDER_THRESHOLD) loadOlder()
+    lastScroll.current = nativeEvent
+    if (!keyboardMoving.current) settle()
   }
+  // The scroller travels with the keyboard, so a position read on the way says nothing about where it ends.
+  useEffect(() => {
+    const start = () => {
+      keyboardMoving.current = true
+    }
+    const end = ({ height }: { height: number }) => {
+      keyboardMoving.current = false
+      covered.current = Math.max(0, height - bottomInset)
+      if (dragged.current) settle()
+      else scrollToEnd()
+      dragged.current = false
+      setDraggedAway(false)
+    }
+    const listeners = [
+      KeyboardEvents.addListener('keyboardWillShow', start),
+      KeyboardEvents.addListener('keyboardWillHide', start),
+      KeyboardEvents.addListener('keyboardDidShow', end),
+      KeyboardEvents.addListener('keyboardDidHide', end),
+    ]
+    return () => listeners.forEach((listener) => listener.remove())
+  }, [bottomInset, scrollToEnd, settle])
   const signals = slice.signals ?? NO_SIGNALS
   const liveSignals = !signals.compacting && slice.maintenance === 'compacting' ? { ...signals, compacting: 'manual' as const } : signals
   return (
@@ -177,6 +211,8 @@ export const ChatTranscript = memo(function ChatTranscript({
         chatKey={chatKey}
         top={BAR_HEIGHT + 4}
         scrollRef={scroller}
+        // A drag that closes the keyboard already moves the text, so the keyboard must not move it too.
+        keyboard={{ offset: bottomInset, keyboardLiftBehavior: draggedAway ? 'never' : decision ? 'always' : 'whenAtEnd' }}
         style={styles.fill}
         contentContainerStyle={[styles.transcript, { paddingBottom: inset + (docked ? 32 : 16) }]}
         keyboardShouldPersistTaps="handled"
@@ -187,6 +223,8 @@ export const ChatTranscript = memo(function ChatTranscript({
         onScroll={track}
         onScrollBeginDrag={() => {
           jumping.current = false
+          dragged.current = keyboardMoving.current || covered.current > 0
+          if (dragged.current) setDraggedAway(true)
         }}
         onScrollEndDrag={track}
         onMomentumScrollEnd={track}
@@ -260,17 +298,19 @@ export const ChatTranscript = memo(function ChatTranscript({
           </View>
         ) : null}
       </RefreshScrollView>
-      <ScrollToBottom
-        visible={away}
-        working={working}
-        bottom={inset + 16}
-        onPress={() => {
-          jumping.current = true
-          pinned.current = true
-          setAway(false)
-          scroller.current?.scrollToEnd({ animated: true })
-        }}
-      />
+      <KeyboardStickyView pointerEvents="box-none" offset={{ opened: bottomInset }} style={StyleSheet.absoluteFill}>
+        <ScrollToBottom
+          visible={away}
+          working={working}
+          bottom={inset + 16}
+          onPress={() => {
+            jumping.current = true
+            pinned.current = true
+            setAway(false)
+            scroller.current?.scrollToEnd({ animated: true })
+          }}
+        />
+      </KeyboardStickyView>
     </>
   )
 })

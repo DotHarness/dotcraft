@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
+import { KeyboardStickyView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useComputerLink, useComputerSelector } from '../../app-state/SessionContext'
 import { isLive } from '../../core/chatState'
@@ -169,6 +169,7 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   const decisionComing = !state.restored && (chat?.runtime?.waitingOnApproval || chat?.runtime?.waitingOnInput)
   const docked = live && !decision && !decisionComing && !chat?.archived
   const inset = docked ? dockHeight : insets.bottom
+  const keyboardOffset = { opened: insets.bottom }
   const title = chat ? chatTitle(chat, t('chat.untitled')) : t('chat.untitled')
   const place = project && !project.isChats ? projectTitle(project, t) : computer.name
   const onTasks = useCallback(() => setTasksOpen(true), [])
@@ -192,61 +193,63 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
 
   return (
     <Screen>
-      <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={-insets.bottom}>
-        <View style={styles.fill}>
-          {catchingUp ? (
-            <View style={styles.fill} />
-          ) : (
-            <OpenedChat waited={waited}>
-              <ChatTranscript
-                key={key}
-                chatKey={key}
-                projectId={projectId}
-                inset={inset}
-                docked={docked}
-                live={live}
-                ready={ready}
-                working={working}
-                decision={decision}
-                decisionCount={decisions.length}
-                actions={actions}
-                runningTasks={tasks.running.length}
-                onTasks={onTasks}
-                openFile={openFile}
-                imageReader={imageReader}
-                openChanges={openChanges}
-                changesProjector={changesProjector}
-                threadLinks={threadLinks}
-                retry={retry}
-              />
-            </OpenedChat>
-          )}
+      <View style={styles.fill}>
+        {catchingUp ? (
+          <View style={styles.fill} />
+        ) : (
+          <OpenedChat waited={waited}>
+            <ChatTranscript
+              key={key}
+              chatKey={key}
+              projectId={projectId}
+              inset={inset}
+              docked={docked}
+              live={live}
+              ready={ready}
+              working={working}
+              decision={decision}
+              decisionCount={decisions.length}
+              actions={actions}
+              runningTasks={tasks.running.length}
+              onTasks={onTasks}
+              openFile={openFile}
+              imageReader={imageReader}
+              openChanges={openChanges}
+              changesProjector={changesProjector}
+              threadLinks={threadLinks}
+              retry={retry}
+            />
+          </OpenedChat>
+        )}
+        <KeyboardStickyView pointerEvents="box-none" offset={keyboardOffset} style={StyleSheet.absoluteFill}>
           <OpeningChat waiting={catchingUp} bottom={inset + 16} />
-          <ChatBar
-            title={title}
-            place={place}
-            status={status}
-            details={{
-              label: t('chatStatus.open'),
-              onPress: () => {
-                setStatusOpen(true)
-                void session.loadUsage(projectId, controls.providerId).catch(() => undefined)
-              },
-            }}
-            onBack={() => router.back()}
-            trailing={
-              <>
-                <BarButton
-                  icon="squarePen"
-                  label={t('home.newChat')}
-                  disabled={status !== 'online' || state.phase === 'cantStart'}
-                  onPress={() => router.push(projectHref(computer.id, projectId, true))}
-                />
-                <BarButton icon="ellipsisVertical" label={t('chat.menu')} onPress={() => setMenuOpen(true)} />
-              </>
-            }
-          />
-          {docked ? (
+        </KeyboardStickyView>
+        <ChatBar
+          title={title}
+          place={place}
+          status={status}
+          details={{
+            label: t('chatStatus.open'),
+            onPress: () => {
+              setStatusOpen(true)
+              void session.loadUsage(projectId, controls.providerId).catch(() => undefined)
+            },
+          }}
+          onBack={() => router.back()}
+          trailing={
+            <>
+              <BarButton
+                icon="squarePen"
+                label={t('home.newChat')}
+                disabled={status !== 'online' || state.phase === 'cantStart'}
+                onPress={() => router.push(projectHref(computer.id, projectId, true))}
+              />
+              <BarButton icon="ellipsisVertical" label={t('chat.menu')} onPress={() => setMenuOpen(true)} />
+            </>
+          }
+        />
+        {docked ? (
+          <KeyboardStickyView pointerEvents="box-none" offset={keyboardOffset} style={StyleSheet.absoluteFill}>
             <Dock
               floating
               above={
@@ -287,9 +290,9 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
                 onStop={() => void session.stop(key).catch(() => undefined)}
               />
             </Dock>
-          ) : null}
-        </View>
-      </KeyboardAvoidingView>
+          </KeyboardStickyView>
+        ) : null}
+      </View>
       <ChatStatus
         open={statusOpen}
         chatKey={key}
