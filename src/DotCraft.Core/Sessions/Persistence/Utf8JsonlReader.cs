@@ -133,20 +133,24 @@ internal static class Utf8JsonlReader
 
 internal static class RolloutJsonEnvelopeReader
 {
-    public static string? ReadKind(ReadOnlySpan<byte> json)
+    public static string? ReadKind(ReadOnlySpan<byte> json) => ReadKind(json, out _, readImages: false);
+
+    public static string? ReadKind(ReadOnlySpan<byte> json, out ModelImageReferences? images, bool readImages = true)
     {
         try
         {
-            return ReadKindOrThrow(json);
+            return ReadKindOrThrow(json, out images, readImages);
         }
         catch (JsonException)
         {
+            images = null;
             return null;
         }
     }
 
-    private static string? ReadKindOrThrow(ReadOnlySpan<byte> json)
+    private static string? ReadKindOrThrow(ReadOnlySpan<byte> json, out ModelImageReferences? images, bool readImages)
     {
+        images = null;
         var reader = new Utf8JsonReader(json, isFinalBlock: true, state: default);
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
             return null;
@@ -154,12 +158,15 @@ internal static class RolloutJsonEnvelopeReader
         string? kind = null;
         while (reader.Read())
         {
-            if (reader.TokenType != JsonTokenType.PropertyName
-                || reader.CurrentDepth != 1
-                || !reader.ValueTextEquals("kind"u8))
+            if (reader.TokenType != JsonTokenType.PropertyName || reader.CurrentDepth != 1)
+                continue;
+            if (readImages && reader.ValueTextEquals("modelImages"u8))
             {
+                images = JsonSerializer.Deserialize<ModelImageReferences>(ref reader, SessionJsonOptions.Default);
                 continue;
             }
+            if (!reader.ValueTextEquals("kind"u8))
+                continue;
 
             if (!reader.Read())
                 return null;

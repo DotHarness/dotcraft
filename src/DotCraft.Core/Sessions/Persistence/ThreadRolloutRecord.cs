@@ -6,19 +6,62 @@ namespace DotCraft.Sessions;
 
 internal sealed record RolloutAppendResult(string Path, RolloutWriteReceipt Receipt, IReadOnlyList<ThreadRolloutRecord> Records);
 
+internal sealed record ModelImageReferences(string ThreadId, string TurnId, HashSet<string> References);
+
+internal readonly record struct RolloutModelHistory(List<ModelHistoryMessage> Messages, HashSet<string>? Images)
+{
+    public ModelImageReferences? ReferencesFor(string threadId, string turnId) =>
+        Images is null ? null : new ModelImageReferences(threadId, turnId, Images);
+
+    public ThreadRolloutRecord ToRecord(string threadId, string turnId) => new()
+    {
+        Kind = RolloutKinds.ModelHistoryMessagesAppended,
+        ModelImages = ReferencesFor(threadId, turnId),
+        ModelHistoryMessagesAppended = new ModelHistoryMessagesAppendedPayload
+        {
+            ThreadId = threadId,
+            TurnId = turnId,
+            Messages = Messages
+        }
+    };
+}
+
 internal sealed record TurnCompactionCommit(
     string Trigger,
     string Mode,
     long TokensBefore,
     long TokensAfter,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<ModelHistoryMessage> ReplacementHistory);
+    RolloutModelHistory ReplacementHistory)
+{
+    public ThreadRolloutRecord ToRecord(string threadId, string coveredThroughTurnId) => new()
+    {
+        Kind = RolloutKinds.ContextCompacted,
+        Timestamp = CreatedAt,
+        ModelImages = ReplacementHistory.ReferencesFor(threadId, coveredThroughTurnId),
+        ContextCompacted = new ContextCompactedPayload
+        {
+            ThreadId = threadId,
+            CoveredThroughTurnId = coveredThroughTurnId,
+            CheckpointId = $"compact_{CreatedAt:yyyyMMddHHmmssfff}_{Guid.NewGuid():N}",
+            Trigger = Trigger,
+            Mode = Mode,
+            TokensBefore = TokensBefore,
+            TokensAfter = TokensAfter,
+            CreatedAt = CreatedAt,
+            ReplacementHistory = ReplacementHistory.Messages
+        }
+    };
+}
 
 internal sealed class ThreadRolloutRecord
 {
     public string Kind { get; init; } = string.Empty;
 
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelImageReferences? ModelImages { get; init; }
 
     public ThreadOpenedPayload? ThreadOpened { get; init; }
 

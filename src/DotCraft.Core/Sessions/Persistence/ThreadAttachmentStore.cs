@@ -11,9 +11,9 @@ internal sealed class ThreadAttachmentStore(
     ThreadMetadataStore metadataStore,
     ThreadRolloutStore rolloutStore)
 {
-    public const int IndexVersion = 7;
+    public const int IndexVersion = 8;
 
-    private readonly string _attachmentsDir = Path.Combine(botPath, "attachments");
+    private readonly string _attachmentsDir = Path.Combine(Path.GetFullPath(botPath), "attachments");
     private readonly RolloutImageBlobStore _blobStore = new(botPath);
     private readonly string _workspaceRoot = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(botPath)))!;
 
@@ -33,16 +33,39 @@ internal sealed class ThreadAttachmentStore(
             removedPaths);
         if (item.Type == ItemType.UserMessage && item.AsUserMessage is { } user)
         {
-            foreach (var path in ExtractManagedPaths(user.NativeInputParts).Concat(ExtractManagedPaths(user.MaterializedInputParts)))
-                InsertReference(connection, transaction, CreateReference(threadId, turnId, item.Id, path, item.CreatedAt, "attachment"));
+            foreach (var key in ExtractManagedKeys(user.NativeInputParts).Concat(ExtractManagedKeys(user.MaterializedInputParts)))
+                InsertReference(connection, transaction, CreateReference(threadId, turnId, item.Id, key, item.CreatedAt));
             return;
         }
 
-        foreach (var path in RolloutImageBlobStore.ExtractBlobPaths(_blobStore, item))
-            InsertReference(connection, transaction, CreateReference(threadId, turnId, item.Id, path, item.CreatedAt, "image_blob"));
+        foreach (var reference in RolloutImageBlobStore.ExtractBlobReferences(item))
+            InsertReference(connection, transaction, CreateReference(threadId, turnId, item.Id, reference, item.CreatedAt, "image_blob"));
+    }
+
+    public void AddModelImages(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        ModelImageReferences images)
+    {
+        foreach (var reference in images.References)
+        {
+            if (RolloutImageBlobStore.IsBlobReference(reference))
+                InsertReference(connection, transaction,
+                    CreateReference(images.ThreadId, images.TurnId, null, reference, default, "model_image"));
+        }
     }
 
     public void DeleteTurnReferences(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string threadId,
+        string turnId,
+        ISet<string> removedPaths) =>
+        DeleteReferences(connection, transaction,
+            "thread_id = $thread_id AND turn_id = $turn_id AND (item_id IS NOT NULL OR kind = 'model_image')",
+            [("$thread_id", threadId), ("$turn_id", turnId)], removedPaths);
+
+    public void DeleteRemovedItemReferences(
         SqliteConnection connection,
         SqliteTransaction transaction,
         string threadId,
@@ -75,24 +98,24 @@ internal sealed class ThreadAttachmentStore(
         DeleteReferences(
             connection,
             transaction,
-            "thread_id = $thread_id AND item_id IS NULL",
+            "thread_id = $thread_id AND item_id IS NULL AND kind = 'attachment'",
             [("$thread_id", threadId)],
             removedPaths);
         foreach (var queued in queuedInputs)
         {
-            foreach (var path in ExtractManagedPaths(queued.NativeInputParts).Concat(ExtractManagedPaths(queued.MaterializedInputParts)))
-                InsertReference(connection, transaction, CreateReference(threadId, queued.Id, null, path, queued.CreatedAt));
+            foreach (var key in ExtractManagedKeys(queued.NativeInputParts).Concat(ExtractManagedKeys(queued.MaterializedInputParts)))
+                InsertReference(connection, transaction, CreateReference(threadId, queued.Id, null, key, queued.CreatedAt));
         }
     }
 
-    public static void DeleteThreadReferences(
+    public void DeleteThreadReferences(
         SqliteConnection connection,
         SqliteTransaction transaction,
         string threadId,
         ISet<string> removedPaths) =>
         DeleteReferences(connection, transaction, "thread_id = $thread_id", [("$thread_id", threadId)], removedPaths);
 
-    private static void DeleteReferences(
+    private void DeleteReferences(
         SqliteConnection connection,
         SqliteTransaction transaction,
         string predicate,
@@ -106,7 +129,7 @@ internal sealed class ThreadAttachmentStore(
             command.Parameters.AddWithValue(name, value);
         using var reader = command.ExecuteReader();
         while (reader.Read())
-            removedPaths.Add(reader.GetString(0));
+            removedPaths.Add(ResolveAttachmentPath(reader.GetString(0)));
     }
 
     private static void InsertReference(
@@ -143,7 +166,7 @@ internal sealed class ThreadAttachmentStore(
                 last_seen_at = excluded.last_seen_at
             """;
         insert.Parameters.AddWithValue("$ref_id", reference.RefId);
-        insert.Parameters.AddWithValue("$path", reference.Path);
+        insert.Parameters.AddWithValue("$path", reference.Key);
         insert.Parameters.AddWithValue("$thread_id", reference.ThreadId);
         insert.Parameters.AddWithValue("$turn_id", (object?)reference.TurnId ?? DBNull.Value);
         insert.Parameters.AddWithValue("$item_id", (object?)reference.ItemId ?? DBNull.Value);
@@ -215,7 +238,7 @@ internal sealed class ThreadAttachmentStore(
         command.Parameters.AddWithValue("$thread_id", threadId);
         using var reader = command.ExecuteReader();
         while (reader.Read())
-            paths.Add(reader.GetString(0));
+            paths.Add(ResolveAttachmentPath(reader.GetString(0)));
         return paths;
     }
 
@@ -265,16 +288,19 @@ internal sealed class ThreadAttachmentStore(
         Directory.Delete(folder);
     }
 
+    private string ResolveAttachmentPath(string key) =>
+        _blobStore.TryResolveBlobPath(key, out var path) ? path : key;
+
     private bool HasAnyReference(string path)
     {
         using var connection = stateRuntime.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT 1 FROM thread_attachments WHERE path = $path LIMIT 1";
-        command.Parameters.AddWithValue("$path", path);
+        command.Parameters.AddWithValue("$path", _blobStore.GetAttachmentKey(path));
         return command.ExecuteScalar() != null;
     }
 
-    private IEnumerable<string> ExtractManagedPaths(IEnumerable<SessionInputPart>? parts)
+    private IEnumerable<string> ExtractManagedKeys(IEnumerable<SessionInputPart>? parts)
     {
         if (parts == null)
             yield break;
@@ -294,7 +320,7 @@ internal sealed class ThreadAttachmentStore(
 
                 var fullPath = Path.GetFullPath(path, _workspaceRoot);
                 if (IsManagedPath(fullPath))
-                    yield return fullPath;
+                    yield return _blobStore.GetAttachmentKey(fullPath);
             }
         }
     }
@@ -303,22 +329,21 @@ internal sealed class ThreadAttachmentStore(
         string threadId,
         string? turnId,
         string? itemId,
-        string path,
+        string key,
         DateTimeOffset createdAt,
         string kind = "attachment")
     {
-        var bytes = TryGetLength(path);
-        var source = $"{threadId}\n{turnId}\n{itemId}\n{path}";
-        var refId = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))).ToLowerInvariant();
+        var source = $"{threadId}\n{turnId}\n{itemId}\n{key}";
+        var refId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
         var now = DateTimeOffset.UtcNow;
         return new ThreadAttachmentReference(
             refId,
-            path,
+            key,
             threadId,
             turnId,
             itemId,
             kind,
-            bytes,
+            TryGetLength(ResolveAttachmentPath(key)),
             createdAt == default ? now : createdAt,
             now);
     }
@@ -352,7 +377,7 @@ internal sealed class ThreadAttachmentStore(
 
     private sealed record ThreadAttachmentReference(
         string RefId,
-        string Path,
+        string Key,
         string ThreadId,
         string? TurnId,
         string? ItemId,

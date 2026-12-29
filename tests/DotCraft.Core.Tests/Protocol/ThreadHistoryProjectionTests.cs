@@ -2,6 +2,7 @@ using System.Text;
 using DotCraft.Persistence;
 using DotCraft.Sessions;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.AI;
 using Xunit;
 
 namespace DotCraft.Tests.Sessions.Protocol;
@@ -316,6 +317,8 @@ public sealed partial class ThreadHistoryProjectionTests : IDisposable
             }
         });
         await _store.SaveThreadAsync(thread);
+        var messages = ThreadStore.BuildModelVisibleHistoryFromTurn(turn, _store.BlobStore);
+        await _store.AppendModelHistoryAsync(thread.Id, messages, turn.Id);
         await _store.FlushAndCloseAsync();
 
         var rolloutPath = new ThreadRolloutStore(_root).ResolveExistingPath(thread.Id)!;
@@ -337,15 +340,22 @@ public sealed partial class ThreadHistoryProjectionTests : IDisposable
 
         var reloaded = await _store.LoadThreadAsync(thread.Id);
         Assert.NotNull(reloaded);
-        var modelHistory = ThreadStore.BuildModelVisibleHistoryFromTurn(reloaded!.Turns[0], _store.BlobStore);
-        var dataContents = modelHistory
-            .SelectMany(m => m.Contents)
-            .OfType<Microsoft.Extensions.AI.FunctionResultContent>()
-            .SelectMany(r => r.Result as IEnumerable<Microsoft.Extensions.AI.AIContent> ?? [])
-            .OfType<Microsoft.Extensions.AI.DataContent>()
-            .ToList();
-        Assert.Equal(2, dataContents.Count);
-        Assert.All(dataContents, content => Assert.Equal(Convert.FromBase64String(imageBase64), content.Data.ToArray()));
+        var replay = await new SessionModelHistoryReader().ReplayAsync(rolloutPath, reloaded!.Turns);
+        Assert.Empty(replay.FallbackTurnIds!);
+        Assert.Equal(0, replay.RejectedRecords);
+        AssertImages(replay.Messages);
+        AssertImages(ThreadStore.BuildModelVisibleHistoryFromTurn(reloaded.Turns[0], _store.BlobStore));
+
+        void AssertImages(IReadOnlyList<ChatMessage> history)
+        {
+            var dataContents = history.SelectMany(m => m.Contents)
+                .OfType<FunctionResultContent>()
+                .SelectMany(r => r.Result as IEnumerable<AIContent> ?? [])
+                .OfType<DataContent>()
+                .ToList();
+            Assert.Equal(2, dataContents.Count);
+            Assert.All(dataContents, content => Assert.Equal(Convert.FromBase64String(imageBase64), content.Data.ToArray()));
+        }
     }
 
     [Fact]

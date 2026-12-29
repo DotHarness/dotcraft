@@ -13,7 +13,7 @@ public class RolloutKindsTests
         var payloads = typeof(ThreadRolloutRecord)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Select(property => policy.ConvertName(property.Name))
-            .Where(name => name is not ("kind" or "timestamp"))
+            .Where(name => name is not ("kind" or "timestamp" or "modelImages"))
             .ToHashSet(StringComparer.Ordinal);
 
         var derived = RolloutKinds.All.Select(RolloutKinds.PayloadProperty).ToHashSet(StringComparer.Ordinal);

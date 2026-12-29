@@ -261,7 +261,7 @@ internal sealed partial class ThreadRolloutStore
         string mode,
         long tokensBefore,
         long tokensAfter,
-        IReadOnlyList<ModelHistoryMessage> replacementHistory,
+        RolloutModelHistory replacementHistory,
         DateTimeOffset createdAt,
         CancellationToken ct = default)
     {
@@ -269,24 +269,8 @@ internal sealed partial class ThreadRolloutStore
         if (existingPath == null)
             throw new ThreadNotFoundException(threadId);
 
-        var record = new ThreadRolloutRecord
-        {
-            Kind = RolloutKinds.ContextCompacted,
-            Timestamp = createdAt,
-            ContextCompacted = new ContextCompactedPayload
-            {
-                ThreadId = threadId,
-                CoveredThroughTurnId = coveredThroughTurnId,
-                CheckpointId = $"compact_{createdAt:yyyyMMddHHmmssfff}_{Guid.NewGuid():N}",
-                Trigger = trigger,
-                Mode = mode,
-                TokensBefore = tokensBefore,
-                TokensAfter = tokensAfter,
-                CreatedAt = createdAt,
-                ReplacementHistory = [.. replacementHistory]
-            }
-        };
-
+        var checkpoint = new TurnCompactionCommit(trigger, mode, tokensBefore, tokensAfter, createdAt, replacementHistory);
+        var record = checkpoint.ToRecord(threadId, coveredThroughTurnId);
         Directory.CreateDirectory(Path.GetDirectoryName(existingPath)!);
         return await AppendRecordsAsync(threadId, existingPath, [record], ct);
     }
@@ -366,28 +350,17 @@ internal sealed partial class ThreadRolloutStore
     public async Task<RolloutAppendResult> AppendModelHistoryAsync(
         string threadId,
         string turnId,
-        IReadOnlyList<ModelHistoryMessage> messages,
+        RolloutModelHistory batch,
         CancellationToken ct = default)
     {
         var existingPath = ResolveExistingPath(threadId)
             ?? throw new ThreadNotFoundException(threadId);
-        if (messages.Count == 0)
+        if (batch.Messages.Count == 0)
             return new RolloutAppendResult(
                 existingPath,
                 new RolloutWriteReceipt(new FileInfo(existingPath).Length, 0, new Dictionary<string, long>()), []);
 
-        var record = new ThreadRolloutRecord
-        {
-            Kind = RolloutKinds.ModelHistoryMessagesAppended,
-            Timestamp = DateTimeOffset.UtcNow,
-            ModelHistoryMessagesAppended = new ModelHistoryMessagesAppendedPayload
-            {
-                ThreadId = threadId,
-                TurnId = turnId,
-                Messages = [.. messages]
-            }
-        };
-
+        var record = batch.ToRecord(threadId, turnId);
         return await AppendRecordsAsync(threadId, existingPath, [record], ct);
     }
 
@@ -526,7 +499,7 @@ internal sealed partial class ThreadRolloutStore
         SessionThread thread,
         SessionTurn turn,
         SessionThread? previous,
-        IReadOnlyList<ModelHistoryMessage> modelHistory,
+        RolloutModelHistory modelHistory,
         TurnCompactionCommit? compaction,
         CancellationToken ct = default)
     {
@@ -601,40 +574,9 @@ internal sealed partial class ThreadRolloutStore
         }
 
         if (compaction != null)
-        {
-            records.Add(new ThreadRolloutRecord
-            {
-                Kind = RolloutKinds.ContextCompacted,
-                Timestamp = compaction.CreatedAt,
-                ContextCompacted = new ContextCompactedPayload
-                {
-                    ThreadId = thread.Id,
-                    CoveredThroughTurnId = turn.Id,
-                    CheckpointId = $"compact_{compaction.CreatedAt:yyyyMMddHHmmssfff}_{Guid.NewGuid():N}",
-                    Trigger = compaction.Trigger,
-                    Mode = compaction.Mode,
-                    TokensBefore = compaction.TokensBefore,
-                    TokensAfter = compaction.TokensAfter,
-                    CreatedAt = compaction.CreatedAt,
-                    ReplacementHistory = [.. compaction.ReplacementHistory]
-                }
-            });
-        }
-
-        if (modelHistory.Count > 0)
-        {
-            records.Add(new ThreadRolloutRecord
-            {
-                Kind = RolloutKinds.ModelHistoryMessagesAppended,
-                Timestamp = DateTimeOffset.UtcNow,
-                ModelHistoryMessagesAppended = new ModelHistoryMessagesAppendedPayload
-                {
-                    ThreadId = thread.Id,
-                    TurnId = turn.Id,
-                    Messages = [.. modelHistory]
-                }
-            });
-        }
+            records.Add(compaction.ToRecord(thread.Id, turn.Id));
+        if (modelHistory.Messages.Count > 0)
+            records.Add(modelHistory.ToRecord(thread.Id, turn.Id));
 
         var result = await AppendRecordsAsync(thread.Id, existingPath, records, ct);
         return openedRecords.Count == 0 ? result : result with { Records = [.. openedRecords, .. records] };
