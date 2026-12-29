@@ -7,7 +7,8 @@ internal sealed class ChatGptResponsesWebSocketExchange(
     ChatGptResponsesWebSocketConnection connection,
     ChatGptResponsesWebSocketContinuation continuation,
     Action<string>? captureTurnState,
-    Action? onStreamFailure)
+    Action? onStreamFailure,
+    bool subscription)
 {
     internal static readonly TimeSpan InterruptDrainTimeout = TimeSpan.FromSeconds(5);
 
@@ -59,12 +60,12 @@ internal sealed class ChatGptResponsesWebSocketExchange(
         Release(reuse: false);
     }
 
-    /// <summary>Interrupts a response the caller stopped reading; the socket is reused only after the backend acknowledges and ends it.</summary>
+    /// <summary>Only the subscription backend can acknowledge an interrupt and allow socket reuse.</summary>
     public void Abandon()
     {
         if (Volatile.Read(ref _released) != 0)
             return;
-        if (!Connection.IsAlive)
+        if (!subscription || !Connection.IsAlive)
         {
             Abort(streamFailure: false);
             return;

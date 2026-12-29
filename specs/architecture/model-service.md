@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.26.0 |
+| Version | 0.27.0 |
 | Status | Living |
-| Date | 2026-12-27 |
+| Date | 2026-12-29 |
 
 A DotCraft runtime reaches models through its own configured providers and, when connected, through
 one remote model service. A service exposes multiple configured providers. The worker runs the
@@ -91,6 +91,31 @@ translated by the remote transport into DotCraft failures. A service refuses a c
 its allowance with `429 usage_limit_reached` and a message saying when it returns. That failure is
 terminal: the runtime shows the message and does not retry. A failed service request never moves to
 a local provider.
+
+### Upstream Responses streaming
+
+The worker sends the complete native request over HTTP and receives SSE. The service prefers
+a persistent WebSocket for streaming `POST /responses` on the official ChatGPT OAuth and
+OpenAI API-key endpoints. Non-streaming calls, other operations, custom endpoints and backend
+routes use HTTP.
+
+ChatGPT uses the [subscription transport](openai-subscription-auth.md), including its handshake,
+subagent identity, Lite marker and per-Turn state. The service builds frames from the unencoded
+worker request without remapping history, instructions or tools. HTTP fallback uses the original
+encoded body, including when a request without a declared length exceeds the inspection limit.
+The service keeps WebSocket turn state on the authenticated route instead of returning it to the
+worker. Only the same caller, provider, credential, thread and Turn can reuse that state, whether
+metadata arrives before or after streaming starts.
+
+For `wss://api.openai.com/v1/responses`, a `response.create` frame omits HTTP streaming and
+background flags and subscription-only metadata. The service uses one active response per
+connection. Cancellation closes the public API socket rather than sending a subscription interrupt.
+
+Connections and HTTP fallback are isolated by authenticated caller, provider, credential and
+conversation. Only an exact extension of the last completed request and output on the same
+connection can send just the new input with `previous_response_id`. Otherwise the service sends
+full input. An unsupported upgrade puts that route on HTTP for 30 minutes. Accounting,
+authorization and cancellation apply to the whole worker request, not to each transport attempt.
 
 ## Hosting and authentication
 
