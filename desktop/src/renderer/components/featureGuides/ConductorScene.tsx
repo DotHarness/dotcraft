@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { AcceleratedPet } from '../../pet/gpu/AcceleratedPet'
 import { AppearanceAvatar, AvatarOutfitProvider } from '@dotcraft/avatar/react'
 import { usePetStore } from '../../pet/petStore'
 import { CONDUCTOR_OUTFIT } from '../conductor/conductorOutfit'
@@ -46,7 +47,9 @@ function ConductingMascot(): JSX.Element {
   return (
     <div ref={frame} className={styles.mascot} style={{ left: COMPOSER_MASCOT.left, top: COMPOSER_MASCOT.top }} inert>
       <AvatarOutfitProvider {...CONDUCTOR_OUTFIT}>
-        <AppearanceAvatar appearance={appearance} size={COMPOSER_MASCOT.size} state="working" expression="operator" motion="system" />
+        <AcceleratedPet independent palette={appearance.palette}>
+          <AppearanceAvatar appearance={appearance} size={COMPOSER_MASCOT.size} state="working" expression="operator" motion="system" />
+        </AcceleratedPet>
       </AvatarOutfitProvider>
     </div>
   )

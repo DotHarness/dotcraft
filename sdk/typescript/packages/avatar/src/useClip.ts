@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { preparePoseSnapshot } from './sharedClock.js'
 import { MOVED_SELECTOR } from './clipKit.js'
 import { clipTimeline, type AvatarClip } from './motionClips.js'
 
 const BLEND_MS = 240
 
 function capture(root: Element) {
+  preparePoseSnapshot(root)
   const taken = new Map<Element, string>()
   root.querySelectorAll(MOVED_SELECTOR).forEach(element => {
     const value = getComputedStyle(element).transform

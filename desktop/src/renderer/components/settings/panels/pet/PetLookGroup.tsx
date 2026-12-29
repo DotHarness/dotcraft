@@ -1,4 +1,5 @@
 import type { JSX } from 'react'
+import { AcceleratedPet } from '../../../../pet/gpu/AcceleratedPet'
 import { AppearanceAvatar } from '@dotcraft/avatar/react'
 import type { Appearance, ItemId } from '@dotcraft/avatar'
 import type { PetSettings } from '../../../../../shared/pet'
@@ -30,7 +31,9 @@ export function PetLookGroup({ appearance, settings, tray, pose, preview, onPrev
         <div className="pet-settings-dial">
           <PetColourRing value={settings.palette} onChange={onPalette} onPreview={onPreview} />
           <button type="button" className="pet-settings-figure" aria-label={t('settings.pet.look.figure')} onClick={pose.random}>
-            <AppearanceAvatar appearance={appearance} size={120} state={pose.pose} eventSequence={pose.eventSequence} motion="system" />
+            <AcceleratedPet independent palette={appearance.palette}>
+              <AppearanceAvatar appearance={appearance} size={120} state={pose.pose} eventSequence={pose.eventSequence} motion="system" />
+            </AcceleratedPet>
           </button>
           <span className="pet-settings-dial-label" data-preview={trying} aria-live="polite">
             {t(colourKey(trying ? preview! : settings.palette))}

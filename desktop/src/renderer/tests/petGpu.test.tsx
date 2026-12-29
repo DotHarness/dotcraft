@@ -1,0 +1,129 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PetSurface } from '../pet/gpu/surface'
+import { compileAtlas } from '../pet/gpu/atlas'
+import type { Atlas } from '../pet/gpu/scene'
+
+vi.mock('../pet/gpu/atlas', () => ({ compileAtlas: vi.fn(), rigParts: '.dca-part-eyes' }))
+
+function loop(startTime: number) {
+  return {
+    startTime, currentTime: 0, playbackRate: 1, playState: 'running', effect: { target: null },
+    pause: vi.fn(), play: vi.fn()
+  } as unknown as Animation
+}
+
+class Renderer {
+  onmessage!: (event: { data: { type: string; id?: number } }) => void
+  postMessage = vi.fn()
+  terminate = vi.fn()
+}
+
+function setup() {
+  Object.defineProperty(document, 'timeline', { configurable: true, value: { currentTime: 625 } })
+  const worker = new Renderer()
+  vi.stubGlobal('Worker', class { constructor() { return worker } })
+  Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', {
+    configurable: true, value: () => ({})
+  })
+  const surface = new PetSurface()
+  const seat = document.createElement('div')
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.getAnimations = () => []
+  seat.append(svg)
+  document.body.append(seat)
+  return { worker, seat, svg, surface }
+}
+
+function atlas() {
+  return { bitmap: { close: vi.fn() } } as unknown as Atlas
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen')
+  Reflect.deleteProperty(document, 'timeline')
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+  vi.resetAllMocks()
+})
+
+describe('Composer pet handoff', () => {
+  it('drops a late outfit, ignores stale readiness and releases the renderer on context loss', async () => {
+    const { worker, seat, svg, surface } = setup()
+    const old = atlas()
+    vi.mocked(compileAtlas).mockResolvedValueOnce(old)
+    const clock = loop(100)
+    const detach = surface.attach(svg, 'previous', [clock], seat)!
+    detach()
+    surface.attach(svg, 'current', [clock], seat)
+    await Promise.resolve()
+    expect(old.bitmap.close).toHaveBeenCalledOnce()
+    const prepare = worker.postMessage.mock.calls.at(-1)![0]
+    expect(prepare.key).toBe('current')
+    worker.onmessage({ data: { type: 'ready', id: prepare.id - 1 } })
+    expect(clock.pause).not.toHaveBeenCalled()
+    worker.onmessage({ data: { type: 'ready', id: prepare.id } })
+    worker.onmessage({ data: { type: 'failed' } })
+    expect(clock.currentTime).toBe(525)
+    expect(clock.play).toHaveBeenCalledOnce()
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('seeks paused source animations to the visible frame before a pose snapshot', async () => {
+    const { worker, seat, svg, surface } = setup()
+    const clock = loop(100)
+    vi.mocked(compileAtlas).mockResolvedValueOnce(atlas())
+    surface.attach(svg, 'working', [clock], seat)
+    await Promise.resolve()
+    const { id } = worker.postMessage.mock.calls.at(-1)![0]
+    worker.onmessage({ data: { type: 'ready', id } })
+    Object.assign(document.timeline, { currentTime: 2100 })
+    svg.dispatchEvent(new Event('dca-before-pose-snapshot', { bubbles: true }))
+    expect(clock.currentTime).toBe(2000)
+    expect(clock.play).not.toHaveBeenCalled()
+    surface.dispose()
+  })
+
+  it('preserves the animation phase across suspension and ignores stale detach callbacks', async () => {
+    const { worker, seat, svg, surface } = setup()
+    const clock = loop(150)
+    vi.mocked(compileAtlas).mockResolvedValueOnce(atlas())
+    const detach = surface.attach(svg, 'idle', [clock], seat)!
+    await Promise.resolve()
+    const first = worker.postMessage.mock.calls.at(-1)![0]
+    worker.onmessage({ data: { type: 'ready', id: first.id } })
+    clock.startTime = null
+    surface.suspend(seat)
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ type: 'stop', id: first.id })
+    surface.attach(svg, 'working', [clock], seat)
+    const next = worker.postMessage.mock.calls.at(-1)![0]
+    detach()
+    expect(next.offsets).toEqual(first.offsets)
+    expect(clock.play).not.toHaveBeenCalled()
+    worker.onmessage({ data: { type: 'ready', id: next.id } })
+    expect(worker.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'sample', id: next.id }))
+    surface.dispose()
+  })
+
+  it('reuses the renderer, resumes the original timeline and stops submitting on detach', async () => {
+    const { worker, seat, svg, surface } = setup()
+    const clock = loop(225)
+    vi.mocked(compileAtlas).mockResolvedValueOnce(atlas())
+    const detach = surface.attach(svg, 'default', [clock], seat)!
+    await Promise.resolve()
+    const prepare = worker.postMessage.mock.calls.at(-1)![0]
+    worker.onmessage({ data: { type: 'ready', id: prepare.id } })
+    expect(clock.pause).toHaveBeenCalledOnce()
+    detach()
+    expect(clock.currentTime).toBe(400)
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ type: 'stop', id: prepare.id })
+    const nextClock = loop(600)
+    surface.attach(svg, 'default', [nextClock], seat)
+    expect(worker.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: 'prepare', key: 'default', offsets: [performance.timeOrigin + 600]
+    }), [])
+    expect(compileAtlas).toHaveBeenCalledOnce()
+    expect(worker.terminate).not.toHaveBeenCalled()
+    surface.dispose()
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+})

@@ -33,6 +33,7 @@ import { ComposerTypingEffects } from './inputEffects/ComposerTypingEffects'
 import { useDesktopPet } from '../desktopPet/useDesktopPet'
 import type { PetSourceSurface } from '../desktopPet/desktopPetSource'
 import { usePetStore } from '../../pet/petStore'
+import { AcceleratedPet } from '../../pet/gpu/AcceleratedPet'
 import { useAdaptiveComposerToolbar } from './useAdaptiveComposerToolbar'
 import { useMascotOutfitTransition } from './useMascotOutfitTransition'
 import { useMascotVoiceLink } from './inputEffects/useMascotVoiceLink'
@@ -285,7 +286,17 @@ export function ComposerShell({
               onClose={close}
             />
           )}
-          renderCharacter={(character, context) => <DesktopPluginSurface name="composer.mascot" context={{ ...desktopPluginSurfaceContext, ...context }}><div className="composer-mascot-outfit" data-mascot-outfit-phase={outfit.phase ?? undefined}>{outfit.outfit ? <AvatarOutfitProvider pack={outfit.outfit.pack} wear={outfit.outfit.wear}>{character}</AvatarOutfitProvider> : character}</div></DesktopPluginSurface>}
+          renderCharacter={(character, context) => (
+            <DesktopPluginSurface name="composer.mascot" context={{ ...desktopPluginSurfaceContext, ...context }}>
+              <div className="composer-mascot-outfit" data-mascot-outfit-phase={outfit.phase ?? undefined}>
+                <AcceleratedPet palette={petAppearance.palette}>
+                  {outfit.outfit ? (
+                    <AvatarOutfitProvider pack={outfit.outfit.pack} wear={outfit.outfit.wear}>{character}</AvatarOutfitProvider>
+                  ) : character}
+                </AcceleratedPet>
+              </div>
+            </DesktopPluginSurface>
+          )}
           reasoningEffort={mascotReasoningEffort}
           speed={mascotSpeed}
           name={mascotName}

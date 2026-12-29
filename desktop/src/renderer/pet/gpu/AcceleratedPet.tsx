@@ -1,0 +1,95 @@
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { PetSurface } from './surface'
+import styles from './AcceleratedPet.module.css'
+
+const Surface = createContext<PetSurface | null>(null)
+
+function useSurface(shared: PetSurface | null) {
+  const [local] = useState(() => new PetSurface())
+  useLayoutEffect(() => {
+    if (shared) return
+    window.addEventListener('resize', local.resize)
+    return () => {
+      window.removeEventListener('resize', local.resize)
+      local.dispose()
+    }
+  }, [local, shared])
+  return shared ?? local
+}
+
+export function ComposerPetSurface({ children }: { children: ReactNode }) {
+  const surface = useSurface(null)
+  return <Surface.Provider value={surface}>{children}</Surface.Provider>
+}
+
+export function AcceleratedPet({ children, palette, independent = false }: {
+  children: ReactNode
+  palette?: number
+  independent?: boolean
+}) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const shared = useContext(Surface)
+  const surface = useSurface(independent ? null : shared)
+  useLayoutEffect(() => {
+    const seat = ref.current!
+    if (!HTMLCanvasElement.prototype.transferControlToOffscreen) return
+    const composer = seat.closest('[data-composer-mascot-motion]')
+    const root = seat.closest<HTMLElement>('[data-mascot-effort]')
+    const outfit = seat.closest<HTMLElement>('.composer-mascot-outfit')
+    let release: (() => void) | undefined
+    let frame = 0
+
+    const update = () => {
+      cancelAnimationFrame(frame)
+      const robot = seat.querySelector<HTMLElement>('.dca-robot')
+      const svg = robot?.querySelector<SVGSVGElement>('svg.dca-canvas')
+      if (!robot || !svg || document.hidden || robot.dataset.paused === 'true' ||
+          (composer && document.documentElement.hasAttribute('data-desktop-pet-detached'))) {
+        surface.suspend(seat)
+        return
+      }
+      surface.refresh(svg, seat)
+      const prepare = () => {
+        const animations = svg.getAnimations({ subtree: true })
+        const loops = animations.filter(a => a.effect?.getTiming().iterations === Infinity &&
+          (a.playState === 'running' || surface.owns(a)))
+        if (loops.some(a => a.startTime == null && !surface.owns(a))) {
+          frame = requestAnimationFrame(prepare)
+          return
+        }
+        const { pose, motion, head, face, hand, back, skin, baseFace, clip, exiting, effects } = robot.dataset
+        const rig = svg.querySelector<SVGElement>('.dca-part-robot')
+        const key = JSON.stringify([
+          svg.width.baseVal.value, seat.dataset.palette, root?.dataset.mascotName, root?.dataset.mascotTheme,
+          root?.dataset.mascotEffort, outfit?.dataset.mascotOutfitPhase,
+          head, face, hand, back, skin, baseFace, pose, motion, effects, clip, exiting,
+          rig?.dataset.expression, rig?.style.getPropertyValue('--dca-part-shadow-color'),
+          ...loops.map(a => a instanceof CSSAnimation ? a.animationName : a.id)
+        ])
+        release = surface.attach(svg, key, loops, seat)
+      }
+      frame = requestAnimationFrame(prepare)
+    }
+
+    const observer = new MutationObserver(records => {
+      if (records.some(r => r.type !== 'childList' ||
+          [...r.addedNodes, ...r.removedNodes].some(n => !(n instanceof HTMLCanvasElement)))) update()
+    })
+    observer.observe(seat, { subtree: true, childList: true, attributes: true, attributeFilter: [
+      'data-head', 'data-face', 'data-back', 'data-hand', 'data-skin', 'data-base-face', 'data-pose',
+      'data-paused', 'data-motion', 'data-exiting', 'data-gesture', 'data-clip', 'data-expression', 'data-palette', 'width'
+    ] })
+    if (root) observer.observe(root, { attributes: true, attributeFilter: ['data-mascot-name', 'data-mascot-effort', 'data-mascot-theme'] })
+    if (outfit) observer.observe(outfit, { attributes: true, attributeFilter: ['data-mascot-outfit-phase'] })
+    if (composer) observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-desktop-pet-detached'] })
+    document.addEventListener('visibilitychange', update)
+    update()
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', update)
+      cancelAnimationFrame(frame)
+      release?.()
+    }
+  }, [surface])
+  return <span className={styles.seat} data-palette={palette} ref={ref}>{children}</span>
+}
