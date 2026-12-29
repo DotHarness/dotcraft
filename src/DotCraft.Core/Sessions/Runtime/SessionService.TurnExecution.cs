@@ -629,8 +629,14 @@ public sealed partial class SessionService
                     case CompactionOutcome.Micro:
                     case CompactionOutcome.Partial:
                         var isProviderNative = result.Replacement is CompactionReplacement.ProviderNative;
+                        var previousNativeContext = isProviderNative
+                            ? await ResolvePreviousNativeCompactionContextAsync(thread, modelVisibleHistory, CancellationToken.None)
+                            : null;
+                        IReadOnlyList<ChatMessage> compactionContextHistory = previousNativeContext is { Count: > 0 }
+                            ? [.. previousNativeContext, .. modelVisibleHistory]
+                            : modelVisibleHistory;
                         var compactionContext = await BuildCompactionContextAsync(
-                            thread, turn.Id, modelVisibleHistory, turnRuntime?.ToolLocation?.Current ?? turnContext.Workspace, compactionCt,
+                            thread, turn.Id, compactionContextHistory, turnRuntime?.ToolLocation?.Current ?? turnContext.Workspace, compactionCt,
                             phase == CompactionPhase.PreTurn ? null : sessionStartHookContext, turnContext.Channel?.Surface, modelRuntime,
                             turnContinues: phase != CompactionPhase.PostTurn);
                         var coveredTurnId = phase == CompactionPhase.PreTurn
@@ -707,10 +713,6 @@ public sealed partial class SessionService
                         {
                             try
                             {
-                                var previousContext = await ResolvePreviousNativeCompactionContextAsync(
-                                    thread,
-                                    modelVisibleHistory,
-                                    CancellationToken.None);
                                 await coordinator.InstallProviderNativeAsync(
                                     threadId,
                                     result.BackendId,
@@ -718,7 +720,7 @@ public sealed partial class SessionService
                                     providerReplacement,
                                     CancellationToken.None,
                                     compactionContext.Items,
-                                    previousContext,
+                                    previousNativeContext ?? [],
                                     phase == CompactionPhase.PreTurn ? (coveredTurnId, compactHistory) : null);
                             }
                             catch (Exception ex)
@@ -976,6 +978,7 @@ public sealed partial class SessionService
                 TokenTracker.Current = tokenTracker;
 
                 NativeCompactedTurnBaseline? nativeCompactedBaseline = null;
+                admittedRuntime.OmittedNeutralPrefixThroughTurnId = null;
                 if (thread.HistoryMode == HistoryMode.Client && messages != null)
                 {
                     session = [.. messages];
@@ -989,6 +992,7 @@ public sealed partial class SessionService
                     && await TryLoadNativeCompactedTurnBaselineAsync(thread, turn.Id, modelRuntime, executionCt) is { } nativeBaseline)
                 {
                     nativeCompactedBaseline = nativeBaseline;
+                    admittedRuntime.OmittedNeutralPrefixThroughTurnId = nativeBaseline.Snapshot.CoveredThroughTurnId;
                     session = nativeBaseline.UncoveredTail;
                     turnCommitter.ResidentBaseline = null;
                 }
@@ -1859,8 +1863,14 @@ public sealed partial class SessionService
                                 var installedProviderNative =
                                     compactExecution.Replacement is CompactionReplacement.ProviderNative;
                                 var compactionHistory = reactiveCompaction.GetHistory(session);
+                                var previousNativeContext = installedProviderNative
+                                    ? await ResolvePreviousNativeCompactionContextAsync(thread, compactionHistory, CancellationToken.None)
+                                    : null;
+                                IReadOnlyList<ChatMessage> reactiveContextHistory = previousNativeContext is { Count: > 0 }
+                                    ? [.. previousNativeContext, .. compactionHistory]
+                                    : compactionHistory;
                                 var compactionContext = await BuildCompactionContextAsync(
-                                    thread, turn.Id, compactionHistory, turnContext.Workspace, CancellationToken.None,
+                                    thread, turn.Id, reactiveContextHistory, turnContext.Workspace, CancellationToken.None,
                                     modelRuntime: modelRuntime);
                                 if (compactExecution.Replacement is CompactionReplacement.Neutral neutralReplacement)
                                 {
@@ -1895,10 +1905,6 @@ public sealed partial class SessionService
                                 else if (compactExecution.Replacement is CompactionReplacement.ProviderNative nativeReplacement
                                          && ProviderRequestContextScope.Current?.Compaction is { } providerBridge)
                                 {
-                                    var previousContext = await ResolvePreviousNativeCompactionContextAsync(
-                                        thread,
-                                        compactionHistory,
-                                        CancellationToken.None);
                                     await reactiveCoordinator.InstallProviderNativeAsync(
                                         threadId,
                                         compactExecution.BackendId,
@@ -1906,7 +1912,7 @@ public sealed partial class SessionService
                                         nativeReplacement,
                                         CancellationToken.None,
                                         compactionContext.Items,
-                                        previousContext);
+                                        previousNativeContext ?? []);
                                     await AppendNativeCompactionContextAsync(
                                         thread, nativeReplacement.CoveredThroughTurnId!, session, compactionContext, CancellationToken.None);
                                     turnCommitter.PersistedModelHistoryCount = session.Count;

@@ -107,9 +107,61 @@ public sealed partial class SessionServiceNativeCompactionTests
             Assert.Equal(compactParent, Assert.IsType<OpaqueProviderHistorySnapshot>(snapshot.ProviderHistory).IsNativeCompacted);
             var childNeutralHistory = await new ThreadStore(Path.Combine(_workspace, ".craft"))
                 .LoadModelHistoryAsync(childId, CancellationToken.None);
-            Assert.Contains(childNeutralHistory, message => message.Text.Contains("parent task", StringComparison.Ordinal));
-            Assert.Contains(childNeutralHistory, message => message.Text.Contains("before delegation", StringComparison.Ordinal));
+            Assert.Single(childNeutralHistory, message => message.Text.Contains("parent task", StringComparison.Ordinal));
+            Assert.Single(childNeutralHistory, message => message.Text.Contains("before delegation", StringComparison.Ordinal));
         }
+    }
+
+    [Fact]
+    public async Task FullHistorySubAgent_SpawnedDuringFirstAutoCompactingTurn_DoesNotDuplicateNeutralHistory()
+    {
+        await using var factory = CreateFactory(configure: config => config.Compaction.ContextWindow = 200_000);
+        var service = CreateService(factory);
+        var identity = new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        };
+        var parent = await service.CreateThreadAsync(identity);
+        await DrainAsync(service.SubmitInputAsync(parent.Id, [new TextContent("first-parent-turn")]));
+        _provider.ReportHighUsageNextResponse = true;
+        await DrainAsync(service.SubmitInputAsync(parent.Id, [new TextContent("second-parent-turn")]));
+
+        SessionThread? child = null;
+        _provider.BeforeNextResponse = async ct =>
+        {
+            var snapshot = Assert.IsType<PromptRequestSnapshot>(service.TryGetLastPromptRequestSnapshot(parent.Id));
+            child = await service.CreateThreadAsync(identity, parent.Configuration,
+                source: ThreadSource.ForSubAgent(new SubAgentThreadSource
+                {
+                    ParentThreadId = parent.Id,
+                    ParentTurnId = parent.Turns[^1].Id,
+                    RootThreadId = parent.Id,
+                    Depth = 1,
+                    AgentPath = "/root/inspect",
+                    TaskName = "inspect",
+                    ForkTurns = "all"
+                }));
+            child.Turns.Add(new SessionTurn
+            {
+                Id = parent.Turns[^1].Id,
+                ThreadId = child.Id,
+                Status = TurnStatus.Completed,
+                StartedAt = DateTimeOffset.UtcNow,
+                CompletedAt = DateTimeOffset.UtcNow
+            });
+            child.TurnSequenceHighWatermark = parent.TurnSequenceHighWatermark;
+            Assert.True(await ((INativeSubAgentForkMaterializationService)service)
+                .MaterializeNativeSubAgentForkAsync(parent, child, snapshot.Messages, ct));
+        };
+        await DrainAsync(service.SubmitInputAsync(parent.Id, [new TextContent("delegate-during-first-compact")]));
+
+        Assert.Single(_provider.Compactions);
+        Assert.NotNull(child);
+        var childNeutralHistory = await new ThreadStore(Path.Combine(_workspace, ".craft"))
+            .LoadModelHistoryAsync(child!.Id, CancellationToken.None);
+        Assert.Single(childNeutralHistory, message => message.Text.Contains("first-parent-turn", StringComparison.Ordinal));
+        Assert.Single(childNeutralHistory, message => message.Text.Contains("second-parent-turn", StringComparison.Ordinal));
+        Assert.Single(childNeutralHistory, message => message.Text.Contains("delegate-during-first-compact", StringComparison.Ordinal));
     }
 
     private static IEnumerable<JsonElement> GetCanonicalInput(JsonElement request)

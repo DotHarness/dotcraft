@@ -1,6 +1,8 @@
 using System.Text.Json;
 using DotCraft.Agents;
+using DotCraft.Hooks;
 using DotCraft.Sessions;
+using DotCraft.Tests.Hooks;
 using Microsoft.Extensions.AI;
 using Xunit;
 
@@ -237,5 +239,52 @@ public sealed partial class SessionServiceNativeCompactionTests
         Assert.Equal(2, _provider.Compactions.Count);
         AssertContainsOnce(finalRequest, "second workspace rules");
         Assert.DoesNotContain("first workspace rules", finalRequest);
+    }
+
+    [Fact]
+    public async Task SuccessiveNativeCompactions_PreservesSessionStartHookWithoutRerunningAfterFastPathResume()
+    {
+        const string marker = "ONCE_ONLY_NATIVE_HOOK_CONTEXT";
+        var runsPath = Path.Combine(_workspace, "session-start-runs.txt");
+        var hookRunner = new HookRunner(
+            new HooksFileConfig
+            {
+                Hooks =
+                {
+                    [nameof(HookEvent.SessionStart)] =
+                    [
+                        new HookMatcherGroup
+                        {
+                            Hooks =
+                            [
+                                new HookEntry { Type = "command", Command = TestHookCommands.AppendLine("session-start-runs.txt", "run"), Shell = TestHookCommands.Shell, Timeout = 10 },
+                                new HookEntry { Type = "command", Command = TestHookCommands.Echo(marker), Shell = TestHookCommands.Shell, Timeout = 10 }
+                            ]
+                        }
+                    ]
+                }
+            },
+            _workspace);
+        await using var factory = CreateFactory(configure: config => config.Compaction.ContextWindow = 200_000);
+        var service = new SessionService(
+            factory,
+            factory.CreateAgentWithTools([], null, factory.RuntimeContext, "Be helpful."),
+            new SessionPersistenceService(new ThreadStore(Path.Combine(_workspace, ".craft"))),
+            new SessionGate(),
+            hookRunner: hookRunner);
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        });
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-one")]));
+        await CompactAsync(service, thread.Id);
+
+        _provider.ReportHighUsageNextResponse = true;
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("trigger-second-compaction")]));
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("verify-hook")]));
+
+        Assert.Equal(2, _provider.Compactions.Count);
+        AssertContainsOnce(_provider.Requests[^1], marker);
+        Assert.Single(await File.ReadAllLinesAsync(runsPath));
     }
 }

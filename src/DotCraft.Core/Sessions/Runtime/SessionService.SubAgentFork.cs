@@ -20,24 +20,20 @@ public sealed partial class SessionService
         IReadOnlyList<ChatMessage> sourceHistory = parentRequest is { Messages.Count: > 0 }
             ? parentRequest.Messages
             : parentModelHistory;
-        if (parentRequest?.ProviderHistory is { IsNativeCompacted: true } parentProvider
-            && !parentThread.Ephemeral)
+        if (!parentThread.Ephemeral
+            && _runtimeRegistry.TryGetRuntime(parentThread.Id, out var parentRuntime)
+            && !string.IsNullOrWhiteSpace(parentRuntime.OmittedNeutralPrefixThroughTurnId))
         {
-            var persistedParent = await persistence.LoadModelHistoryAsync(parentThread, excludedTurnId: parentRequest.TurnId, ct);
+            var persistedParent = await persistence.LoadModelHistoryAsync(parentThread, excludedTurnId: parentRequest?.TurnId, ct);
             if (persistedParent.Count > 0)
             {
                 IReadOnlyList<ChatMessage> coveredPrefix = persistedParent;
-                var residentParent = await persistence.LoadResidentProviderHistoryAsync(
-                    parentThread, parentProvider.Identity.ContextWindowId, ct);
-                if (!string.IsNullOrWhiteSpace(residentParent.CoveredThroughTurnId))
+                var uncoveredTail = await persistence.LoadModelHistoryAfterTurnAsync(
+                    parentThread, parentRuntime.OmittedNeutralPrefixThroughTurnId, parentRequest?.TurnId, ct);
+                if (uncoveredTail.Count > 0
+                    && TryTrimCoveredBaseline(persistedParent, uncoveredTail, out var trimmedPrefix))
                 {
-                    var uncoveredTail = await persistence.LoadModelHistoryAfterTurnAsync(
-                        parentThread, residentParent.CoveredThroughTurnId, parentRequest.TurnId, ct);
-                    if (uncoveredTail.Count > 0
-                        && TryTrimCoveredBaseline(persistedParent, uncoveredTail, out var trimmedPrefix))
-                    {
-                        coveredPrefix = trimmedPrefix;
-                    }
+                    coveredPrefix = trimmedPrefix;
                 }
                 sourceHistory = [.. coveredPrefix, .. sourceHistory];
             }

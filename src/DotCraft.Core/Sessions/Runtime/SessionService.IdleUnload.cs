@@ -44,6 +44,7 @@ public sealed partial class SessionService
                 await runtime.DisposeAsync().ConfigureAwait(false);
                 if (runtime.Thread.Ephemeral)
                 {
+                    ToolDispatchPolicyRegistry?.Remove(runtime.Thread.Id);
                     ForgetContextPages(runtime.Thread.Id);
                     _runtimeRegistry.ForgetBroker(runtime.Thread.Id);
                 }
