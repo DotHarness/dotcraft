@@ -88,6 +88,12 @@ export function WebSearchSettingsGroup({
       description: chatGptReady
         ? t('settings.llm.webSearch.chatGptDescription')
         : t('settings.llm.webSearch.chatGptSignedOut')
+    },
+    {
+      value: 'Keenable',
+      icon: <Globe size={15} strokeWidth={1.75} />,
+      label: 'Keenable',
+      description: t('settings.llm.webSearch.keenableDescription')
     }
   ]
   const providerOptions: SettingsSelectOption[] = [
@@ -143,6 +149,9 @@ export function WebSearchSettingsGroup({
       />
       {(selected === 'Exa' || selected === 'Auto') && (
         <WebSearchApiKeyRow key="Exa" provider="Exa" optional={selected === 'Auto'} />
+      )}
+      {selected === 'Keenable' && (
+        <WebSearchApiKeyRow key="Keenable" provider="Keenable" />
       )}
       {selected === 'DeepSeek' && (
         <>

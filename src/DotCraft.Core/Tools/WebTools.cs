@@ -93,6 +93,7 @@ public sealed partial class WebTools
                 WebSearchProvider.Exa => await ExaSearch.SearchAsync(_httpClient, _exaApiKey, query, count, token),
                 WebSearchProvider.Bing => await BingSearch.SearchAsync(_httpClient, query, count, token),
                 WebSearchProvider.ChatGpt => await ChatGptSearch.SearchAsync(_chatGptSearch, _search, query, count, token),
+                WebSearchProvider.Keenable => await KeenableSearch.SearchAsync(_httpClient, _search, query, count, token),
                 _ => await DeepSeekSearch.SearchAsync(_httpClient, _search, _transport, query, count, token)
             };
             return ToolExecutionResult.Succeeded(

@@ -23,6 +23,27 @@ public sealed class WebSearchResolverTests
         Assert.Equal(supported ? "DeepSeek" : "Exa", result.Provider);
     }
 
+    [Fact]
+    public void AutoNeverSelectsKeenableEvenWhenAKeyIsConfigured()
+    {
+        var config = Config("https://gateway.example");
+        config.Tools.Web.KeenableApiKey = "keenable-key";
+        var result = WebSearchResolver.Resolve(config, ModelProviderResolver.ResolveProvider(config), environment: _ => "env-key");
+        Assert.Equal("Exa", result.Provider);
+        Assert.Null(result.ApiKey);
+    }
+
+    [Fact]
+    public void KeenableUsesConfigThenEnvironmentAndReportsAMissingKey()
+    {
+        var config = Config();
+        config.Tools.Web.SearchProvider = "Keenable";
+        Assert.Contains("KEENABLE_API_KEY", WebSearchResolver.Resolve(config, environment: _ => null).Error);
+        Assert.Equal("env-key", WebSearchResolver.Resolve(config, environment: _ => "env-key").ApiKey);
+        config.Tools.Web.KeenableApiKey = " config-key ";
+        Assert.Equal("config-key", WebSearchResolver.Resolve(config, environment: _ => "env-key").ApiKey);
+    }
+
     [Theory]
     [InlineData("Exa")]
     [InlineData("Bing")]
