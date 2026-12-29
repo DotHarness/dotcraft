@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using DotCraft.Plugins;
@@ -18,29 +19,10 @@ internal sealed class RolloutImageBlobStore(string botPath)
 
     private readonly string _blobsRoot = Path.Combine(Path.GetFullPath(botPath), "attachments", "blobs");
 
-    public static bool TryParseRef(string? value, out string sha256)
-    {
-        if (!string.IsNullOrEmpty(value)
-            && value.StartsWith(RefPrefix, StringComparison.Ordinal)
-            && value.Length == RefPrefix.Length + 64)
-        {
-            var hex = value.AsSpan(RefPrefix.Length);
-            for (var i = 0; i < hex.Length; i++)
-            {
-                var c = hex[i];
-                if (c is not ((>= '0' and <= '9') or (>= 'a' and <= 'f')))
-                {
-                    sha256 = string.Empty;
-                    return false;
-                }
-            }
-            sha256 = value[RefPrefix.Length..];
-            return true;
-        }
-
-        sha256 = string.Empty;
-        return false;
-    }
+    public static bool IsBlobReference([NotNullWhen(true)] string? value) =>
+        value is not null && value.Length == RefPrefix.Length + 64
+        && value.StartsWith(RefPrefix, StringComparison.Ordinal)
+        && !value.AsSpan(RefPrefix.Length).ContainsAnyExcept("0123456789abcdef");
 
     public static RolloutImageBlobStore? FromRolloutPath(string rolloutPath)
     {
@@ -50,23 +32,34 @@ internal sealed class RolloutImageBlobStore(string botPath)
         return string.IsNullOrWhiteSpace(botPath) ? null : new RolloutImageBlobStore(botPath);
     }
 
-    public string GetBlobPath(string sha256) =>
+    private string GetBlobPath(string sha256) =>
         Path.Combine(_blobsRoot, sha256[..2], sha256 + ".blob");
 
     public bool TryResolveBlobPath(string? value, out string path)
     {
-        if (TryParseRef(value, out var sha256))
+        if (IsBlobReference(value))
         {
-            path = GetBlobPath(sha256);
+            path = GetBlobPath(value[RefPrefix.Length..]);
             return true;
         }
         path = string.Empty;
         return false;
     }
 
+    public string GetAttachmentKey(string path)
+    {
+        if (!path.EndsWith(".blob", StringComparison.Ordinal))
+            return path;
+
+        var reference = RefPrefix + Path.GetFileNameWithoutExtension(path);
+        return TryResolveBlobPath(reference, out var canonical) && string.Equals(path, canonical, StringComparison.Ordinal)
+            ? reference
+            : path;
+    }
+
     public string ExternalizeBase64(string base64)
     {
-        if (string.IsNullOrWhiteSpace(base64) || TryParseRef(base64, out _))
+        if (string.IsNullOrWhiteSpace(base64) || IsBlobReference(base64))
             return base64;
 
         byte[] bytes;
@@ -135,9 +128,8 @@ internal sealed class RolloutImageBlobStore(string botPath)
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
-        if (TryParseRef(value, out var sha256))
+        if (TryResolveBlobPath(value, out var path))
         {
-            var path = GetBlobPath(sha256);
             if (!File.Exists(path))
                 return null;
             try
@@ -165,44 +157,33 @@ internal sealed class RolloutImageBlobStore(string botPath)
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
-        if (!TryParseRef(value, out _))
+        if (!IsBlobReference(value))
             return value;
 
         var bytes = TryReadBytes(value);
         return bytes is { Length: > 0 } ? Convert.ToBase64String(bytes) : null;
     }
 
-    public static IEnumerable<string> ExtractBlobPaths(RolloutImageBlobStore blobStore, SessionItem item)
+    public static IEnumerable<string> ExtractBlobReferences(SessionItem item)
     {
-        switch (item.Payload)
+        if (item.Payload is ImageGenerationPayload image && IsBlobReference(image.Result))
+            yield return image.Result;
+
+        var contents = item.Payload switch
         {
-            case ImageGenerationPayload image when blobStore.TryResolveBlobPath(image.Result, out var path):
-                yield return path;
-                break;
-            case ToolResultPayload tool when tool.ContentItems is { Count: > 0 }:
-                foreach (var content in tool.ContentItems)
-                {
-                    if (string.Equals(content.Type, "image", StringComparison.OrdinalIgnoreCase)
-                        && blobStore.TryResolveBlobPath(content.DataBase64, out var path))
-                        yield return path;
-                }
-                break;
-            case McpToolCallPayload mcp when mcp.ModelContentItems is { Count: > 0 }:
-                foreach (var content in mcp.ModelContentItems)
-                {
-                    if (string.Equals(content.Type, "image", StringComparison.OrdinalIgnoreCase)
-                        && blobStore.TryResolveBlobPath(content.DataBase64, out var path))
-                        yield return path;
-                }
-                break;
-            case DynamicToolCallPayload dynamic when dynamic.ContentItems is { Count: > 0 }:
-                foreach (var content in dynamic.ContentItems)
-                {
-                    if (string.Equals(content.Type, "image", StringComparison.OrdinalIgnoreCase)
-                        && blobStore.TryResolveBlobPath(content.DataBase64, out var path))
-                        yield return path;
-                }
-                break;
+            ToolResultPayload tool => tool.ContentItems,
+            McpToolCallPayload mcp => mcp.ModelContentItems,
+            DynamicToolCallPayload dynamic => dynamic.ContentItems,
+            _ => null
+        };
+        if (contents is null)
+            yield break;
+
+        foreach (var content in contents)
+        {
+            if (string.Equals(content.Type, "image", StringComparison.OrdinalIgnoreCase)
+                && IsBlobReference(content.DataBase64))
+                yield return content.DataBase64;
         }
     }
 
@@ -220,7 +201,7 @@ internal sealed class RolloutImageBlobStore(string botPath)
                 if (index != 0 || string.IsNullOrWhiteSpace(image.Result))
                     return null;
                 var generated = blobStore is not null ? blobStore.TryReadBase64(image.Result) : image.Result;
-                if (string.IsNullOrWhiteSpace(generated) || TryParseRef(generated, out _))
+                if (string.IsNullOrWhiteSpace(generated) || IsBlobReference(generated))
                     return null;
                 return new ThreadImageContent(generated, string.IsNullOrWhiteSpace(image.MediaType) ? "image/png" : image.MediaType);
 
@@ -250,7 +231,7 @@ internal sealed class RolloutImageBlobStore(string botPath)
             || string.IsNullOrWhiteSpace(content.DataBase64))
             return null;
         var base64 = blobStore is not null ? blobStore.TryReadBase64(content.DataBase64) : content.DataBase64;
-        if (string.IsNullOrWhiteSpace(base64) || TryParseRef(base64, out _))
+        if (string.IsNullOrWhiteSpace(base64) || IsBlobReference(base64))
             return null;
         return new ThreadImageContent(base64, string.IsNullOrWhiteSpace(content.MediaType) ? "image/png" : content.MediaType);
     }

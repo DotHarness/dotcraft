@@ -1957,7 +1957,7 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
         Assert.Equal("Image: sample.png (3 bytes, image/png)", contentItems[0].Text);
         Assert.Equal("image", contentItems[1].Type);
         Assert.Equal("image/png", contentItems[1].MediaType);
-        Assert.True(RolloutImageBlobStore.TryParseRef(contentItems[1].DataBase64, out _));
+        Assert.True(RolloutImageBlobStore.IsBlobReference(contentItems[1].DataBase64));
         var persistedImage = await store.ReadThreadImageAsync(thread.Id, turn.Id, imageItem.Id, 1);
         Assert.NotNull(persistedImage);
         Assert.Equal("image/png", persistedImage.MediaType);

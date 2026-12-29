@@ -672,13 +672,13 @@ internal sealed partial class ThreadHistoryProjectionStore(
             : null;
     }
 
-    private static void ClearProjection(
+    private void ClearProjection(
         SqliteConnection connection,
         SqliteTransaction transaction,
         string threadId,
         ISet<string> removedAttachmentPaths)
     {
-        ThreadAttachmentStore.DeleteThreadReferences(connection, transaction, threadId, removedAttachmentPaths);
+        attachmentStore.DeleteThreadReferences(connection, transaction, threadId, removedAttachmentPaths);
         foreach (var table in new[] { "thread_history_projection_state", "thread_turns" })
         {
             using var command = connection.CreateCommand();

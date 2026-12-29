@@ -288,7 +288,7 @@ internal sealed partial class ThreadHistoryProjector(
         UpsertTurn(replacement, preserveOrdinal: true);
 
         var retained = new HashSet<string>(items.Select(item => item.Id), StringComparer.Ordinal);
-        ThreadAttachmentStore.DeleteRemovedItemReferences(connection, transaction, threadId, replacement.Id, retained, RemovedAttachmentPaths);
+        attachmentStore.DeleteRemovedItemReferences(connection, transaction, threadId, replacement.Id, retained, RemovedAttachmentPaths);
         using (var delete = connection.CreateCommand())
         {
             delete.Transaction = transaction;
@@ -333,7 +333,7 @@ internal sealed partial class ThreadHistoryProjector(
 
         foreach (var turnId in removed)
         {
-            ThreadAttachmentStore.DeleteTurnReferences(connection, transaction, threadId, turnId, RemovedAttachmentPaths);
+            attachmentStore.DeleteTurnReferences(connection, transaction, threadId, turnId, RemovedAttachmentPaths);
             using var delete = connection.CreateCommand();
             delete.Transaction = transaction;
             delete.CommandText = "DELETE FROM thread_turns WHERE thread_id = $thread_id AND turn_id = $turn_id";
