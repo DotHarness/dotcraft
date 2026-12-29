@@ -44,13 +44,14 @@
 | `Tools.Web.Timeout` | Web 请求超时时间（秒） | `30` |
 | `Tools.Web.MaxResponseBytes` | Web 抓取最多读取的字节数，超出部分会被截断 | `5000000` |
 | `Tools.Web.SearchMaxResults` | 联网搜索默认返回结果数 | `5` |
-| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` | `Auto` |
+| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` | `Auto` |
 | `Tools.Web.ExaApiKey` | 你的 Exa API Key。为空时读取 `EXA_API_KEY`，两者都没有时 Exa 搜索使用有频率限制的免费接口 | `""` |
+| `Tools.Web.KeenableApiKey` | 你的 Keenable API Key。为空时读取 `KEENABLE_API_KEY` | `""` |
 | `Tools.Web.DeepSeekCredentialSource` | `Provider` 复用已有提供商，`ApiKey` 使用独立搜索密钥 | `Provider` |
 | `Tools.Web.DeepSeekProvider` | 要复用的提供商 ID。为空时优先使用当前可用的提供商，否则使用唯一可用的 DeepSeek 提供商 | `""` |
 | `Tools.Web.DeepSeekApiKey` | `ApiKey` 模式下的独立搜索密钥。为空时读取 `DEEPSEEK_API_KEY` | `""` |
 
-在 Desktop 的 **设置 → 模型提供商 → 联网搜索** 中选择搜索服务。自动模式在对话使用已认证的官方 DeepSeek 提供商时，用该提供商进行 DeepSeek 搜索，否则使用 Exa。DeepSeek 凭据设置只在明确选择 DeepSeek 时生效。除 ChatGPT 订阅对话外，明确选择的 Exa、Bing、DeepSeek 或 ChatGPT 优先于自动选择。自动模式不会选择 ChatGPT。
+在 Desktop 的 **设置 → 模型提供商 → 联网搜索** 中选择搜索服务。自动模式在对话使用已认证的官方 DeepSeek 提供商时，用该提供商进行 DeepSeek 搜索，否则使用 Exa。DeepSeek 凭据设置只在明确选择 DeepSeek 时生效。除 ChatGPT 订阅对话外，明确选择的 Exa、Bing、DeepSeek、ChatGPT 或 Keenable 优先于自动选择。自动模式不会选择 ChatGPT 或 Keenable。
 
 ### 使用 DeepSeek 搜索
 
@@ -71,6 +72,21 @@
 ```
 
 远程模型服务声明支持 DeepSeek 搜索时，也会复用服务端的凭据。若提供商无法用于搜索，请升级服务。搜索调用单独计费，价格见 [DeepSeek 官方说明](https://api-docs.deepseek.com/zh-cn/guides/search/)。网页抓取仍由 DotCraft 直接下载网页。
+
+### 使用 Keenable 搜索
+
+选择 **Keenable**，并填写 Keenable API Key，或设置 `KEENABLE_API_KEY`。没有密钥时，搜索会报错，并且不会发出请求。
+
+```json
+{
+  "Tools": {
+    "Web": {
+      "SearchProvider": "Keenable",
+      "KeenableApiKey": "your-keenable-api-key"
+    }
+  }
+}
+```
 
 ### 使用 ChatGPT 订阅联网搜索
 

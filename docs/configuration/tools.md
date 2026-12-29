@@ -44,13 +44,14 @@ Background commands, subagents, and workflows report back to the agent when they
 | `Tools.Web.Timeout` | Web request timeout in seconds | `30` |
 | `Tools.Web.MaxResponseBytes` | Max bytes read from a fetched page; longer pages are truncated | `5000000` |
 | `Tools.Web.SearchMaxResults` | Default search result count | `5` |
-| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` | `Auto` |
+| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` | `Auto` |
 | `Tools.Web.ExaApiKey` | Your Exa API key; empty uses `EXA_API_KEY`, and without either Exa search uses the free, rate-limited endpoint | `""` |
+| `Tools.Web.KeenableApiKey` | Your Keenable API key. Empty reads `KEENABLE_API_KEY` | `""` |
 | `Tools.Web.DeepSeekCredentialSource` | `Provider` reuses an existing provider. `ApiKey` uses an independent search key | `Provider` |
 | `Tools.Web.DeepSeekProvider` | Provider id to reuse. Empty prefers the current eligible provider, then the only available DeepSeek provider | `""` |
 | `Tools.Web.DeepSeekApiKey` | Independent search key in `ApiKey` mode. Empty reads `DEEPSEEK_API_KEY` | `""` |
 
-In Desktop, choose a search service under **Settings → Model providers → Web search**. Automatic mode searches with DeepSeek through the chat's provider when it is an authenticated official DeepSeek provider, and uses Exa otherwise. The DeepSeek credential settings apply only when DeepSeek is selected. An explicit Exa, Bing, DeepSeek, or ChatGPT selection takes precedence outside ChatGPT subscription chats. Automatic mode never chooses ChatGPT.
+In Desktop, choose a search service under **Settings → Model providers → Web search**. Automatic mode searches with DeepSeek through the chat's provider when it is an authenticated official DeepSeek provider, and uses Exa otherwise. The DeepSeek credential settings apply only when DeepSeek is selected. An explicit Exa, Bing, DeepSeek, ChatGPT, or Keenable selection takes precedence outside ChatGPT subscription chats. Automatic mode never chooses ChatGPT or Keenable.
 
 ### Search with DeepSeek
 
@@ -71,6 +72,21 @@ For an independent search account, choose **API key** under **DeepSeek credentia
 ```
 
 Remote model service providers also reuse their server-side credentials when the service advertises DeepSeek search support. Upgrade the service if the provider is unavailable for search. Search calls are billed separately according to [DeepSeek pricing](https://api-docs.deepseek.com/zh-cn/guides/search/). Web fetch continues to download pages directly.
+
+### Search with Keenable
+
+Select **Keenable** and enter a Keenable API key, or set `KEENABLE_API_KEY`. Without a key, search reports an error and does not send a request.
+
+```json
+{
+  "Tools": {
+    "Web": {
+      "SearchProvider": "Keenable",
+      "KeenableApiKey": "your-keenable-api-key"
+    }
+  }
+}
+```
 
 ### Web search with a ChatGPT subscription
 

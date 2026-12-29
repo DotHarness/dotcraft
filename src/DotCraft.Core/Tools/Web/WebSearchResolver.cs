@@ -24,8 +24,10 @@ internal static class WebSearchResolver
             return new(WebSearchProvider.Bing);
         if (selected.Equals(WebSearchProvider.ChatGpt, StringComparison.OrdinalIgnoreCase))
             return ResolveChatGpt(config);
+        if (selected.Equals(WebSearchProvider.Keenable, StringComparison.OrdinalIgnoreCase))
+            return ResolveKeenable(web, environment ?? Environment.GetEnvironmentVariable);
         if (!automatic && !selected.Equals(WebSearchProvider.DeepSeek, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException($"Unsupported Tools.Web.SearchProvider '{web.SearchProvider}'. Supported values: Auto, Exa, Bing, DeepSeek, ChatGPT.");
+            throw new ArgumentException($"Unsupported Tools.Web.SearchProvider '{web.SearchProvider}'. Supported values: Auto, Exa, Bing, DeepSeek, ChatGPT, Keenable.");
         if (automatic)
         {
             return current?.WebSearchBackend == ProviderWebSearchBackend.DeepSeek && IsAvailable(config, current)
@@ -74,6 +76,14 @@ internal static class WebSearchResolver
             > 1 => Failed("Multiple DeepSeek providers are available. Select Tools.Web.DeepSeekProvider in Web search settings."),
             _ => Failed("No authenticated DeepSeek search provider is available. Configure a provider, upgrade the remote model service, or use an independent search key.")
         };
+    }
+
+    private static WebSearchTarget ResolveKeenable(AppConfig.WebToolsConfig web, Func<string, string?> environment)
+    {
+        var key = string.IsNullOrWhiteSpace(web.KeenableApiKey) ? environment("KEENABLE_API_KEY") : web.KeenableApiKey;
+        return string.IsNullOrWhiteSpace(key)
+            ? new(WebSearchProvider.Keenable, Error: "Set Tools.Web.KeenableApiKey or KEENABLE_API_KEY.")
+            : new(WebSearchProvider.Keenable, key.Trim());
     }
 
     private static WebSearchTarget ResolveChatGpt(AppConfig config)

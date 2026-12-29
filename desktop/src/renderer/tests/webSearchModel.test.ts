@@ -2,9 +2,19 @@ import { describe, expect, it } from 'vitest'
 
 import {
   canProviderSearchDeepSeek,
-  isSearchProviderAuthenticated
+  isSearchProviderAuthenticated,
+  normalizeSearchProvider
 } from '../components/settings/panels/webSearch/webSearchModel'
 import { normalizeProviderList } from '../components/settings/providerInfo'
+
+describe('search provider selection', () => {
+  it('keeps Keenable only when it is stored explicitly', () => {
+    expect(normalizeSearchProvider('Keenable')).toBe('Keenable')
+    expect(normalizeSearchProvider('keenable')).toBe('Keenable')
+    expect(normalizeSearchProvider('Auto')).toBe('Auto')
+    expect(normalizeSearchProvider(undefined)).toBe('Auto')
+  })
+})
 
 describe('search provider metadata', () => {
   it('uses server capabilities instead of guessing from provider or model names', () => {
