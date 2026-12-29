@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.26.0 |
+| **Version** | 0.27.0 |
 | **Status** | Draft |
 | **Date** | 2026-12-29 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
@@ -509,11 +509,17 @@ order, clipping, palette, effects, motion phase and the original action completi
 While the first frame is prepared the original figure remains visible. If GPU rendering is
 unavailable or fails, the original figure remains interactive and resumes at the current phase.
 
-A conversation surface reuses its renderer across thread and composer changes. Separate surfaces
-must not take each other's canvas. Hidden or offscreen figures and the source of a detached pet
-do not submit frames. The detached window renders independently. Changing outfits invalidates
-stale work. Releasing the surface stops the renderer and releases its resources. Reduced motion
-and motion-off settings produce a still frame without a continuous rendering loop.
+A composer and its detached pet present one character. The owning window keeps one animation
+timeline, rendering worker and WebGL context. Moving between windows does not restart a work
+sequence, gesture or outfit effect. The desktop window supplies its interactions and presents
+the rendered frames without rebuilding the character. The destination must have a frame before
+the source disappears. Only the visible output requests frames outside the handoff, with at most
+one unconsumed frame in transit. A failed link keeps a reachable companion or restores its owner.
+
+A conversation surface reuses its renderer across thread and composer changes. Other windows and
+previews do not share its session. Changing outfits invalidates stale work. Releasing the surface
+stops the renderer and releases its resources. Hidden figures without a visible output do not
+submit frames. Reduced motion and motion-off produce a still frame without a continuous loop.
 
 ### 11.1 Settings Record
 

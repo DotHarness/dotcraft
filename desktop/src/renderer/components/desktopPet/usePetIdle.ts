@@ -8,13 +8,14 @@ import { petActiveIdlePlan } from './petActiveIdlePlan'
 
 export interface PetIdleOptions {
   activity: PetActivity
+  projected?: boolean
   /** Settled on the desktop with nothing else going on: no chat, no drag, no reaction. */
   available: boolean
   reduced: boolean
   position: { x: number; y: number; size: number }
 }
 
-export function usePetIdle({ activity, available, reduced, position }: PetIdleOptions): ReturnType<typeof useComposerAvatarBehavior> & {
+export function usePetIdle({ activity, available, reduced, position, projected }: PetIdleOptions): ReturnType<typeof useComposerAvatarBehavior> & {
   sleeping: boolean
   wake: () => void
   activeIdle: MascotActiveIdle | null
@@ -43,7 +44,7 @@ export function usePetIdle({ activity, available, reduced, position }: PetIdleOp
     semanticPose: asleep ? 'sleep' : activity,
     baseExpression: 'neutral', focused: false, dragOver: false,
     sleeping: asleep, waving: false, activeIdle: !ambient || idle.activeIdle != null,
-    bounceSignal: 0, reducedMotion: reduced,
+    bounceSignal: 0, reducedMotion: reduced || !!projected,
     // Directional movement belongs to pointer gaze, avoiding competing face transforms.
     directionalGestures: false
   })

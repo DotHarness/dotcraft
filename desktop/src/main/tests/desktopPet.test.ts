@@ -10,7 +10,7 @@ vi.mock('electron', async () => {
     destroyed = false
     options: any
     private contents = Object.assign(new EventEmitter(), {
-      send: vi.fn(), isDestroyed: () => false, getZoomFactor: () => 1.25,
+      postMessage: vi.fn(), send: vi.fn(), isDestroyed: () => false, getZoomFactor: () => 1.25,
       getURL: () => 'http://localhost:5173', setWindowOpenHandler: vi.fn(), setBackgroundThrottling: vi.fn()
     })
     get webContents() {
@@ -34,6 +34,7 @@ vi.mock('electron', async () => {
     constructor(options?: any) { super(); this.options = options; mocks.windows.push(this) }
   }
   return { BrowserWindow: Window,
+    MessageChannelMain: class { port1 = {}; port2 = {} },
     ipcMain: { removeHandler: () => { mocks.handler = null }, handle: (_name: string, handler: typeof mocks.handler) => { mocks.handler = handler } },
     screen: Object.assign(new EventEmitter(), {
       getDisplayNearestPoint: () => ({ workArea: { x: -1920, y: 0, width: 1920, height: 1080 } }),
@@ -69,6 +70,7 @@ describe('desktop pet native ownership', () => {
   it('keeps detached companions and their commands with their source windows', async () => {
     const firstPet = detach()
     send(firstPet, { type: 'ready' })
+    send(firstPet, { type: 'presented' })
     send(owner, { type: 'hidden' })
     await vi.advanceTimersByTimeAsync(350)
     const secondOwner = new BrowserWindow()
@@ -114,6 +116,7 @@ describe('desktop pet native ownership', () => {
   it('fades on edge entry while preserving source capture until release', async () => {
     const pet = detach(true)
     send(pet, { type: 'ready' })
+    send(pet, { type: 'presented' })
     send(owner, { type: 'hidden' })
     await vi.advanceTimersByTimeAsync(350)
     expect(owner.setOpacity).toHaveBeenLastCalledWith(0)
@@ -137,7 +140,11 @@ describe('desktop pet native ownership', () => {
     const pet = detach()
     expect(owner.hide).not.toHaveBeenCalled()
     send(pet, { type: 'ready' })
+    send(owner, { type: 'presented' })
+    send(owner, { type: 'hidden' })
     expect(pet.showInactive).not.toHaveBeenCalled()
+    expect(events(owner)).not.toContainEqual({ type: 'ownership', detached: true })
+    send(pet, { type: 'presented' })
     expect(events(owner)).toContainEqual({ type: 'ownership', detached: true })
     send(owner, { type: 'hidden' })
     await vi.advanceTimersByTimeAsync(350)
@@ -190,8 +197,12 @@ describe('desktop pet native ownership', () => {
   it('does not open duplicate companions or replay a leave animation', async () => {
     const pet = detach()
     detach()
-    send(pet, { type: 'ready' }); send(owner, { type: 'hidden' })
-    send(pet, { type: 'ready' }); send(owner, { type: 'hidden' })
+    send(pet, { type: 'ready' })
+    send(pet, { type: 'presented' })
+    send(owner, { type: 'hidden' })
+    send(pet, { type: 'ready' })
+    send(pet, { type: 'presented' })
+    send(owner, { type: 'hidden' })
     await vi.advanceTimersByTimeAsync(350)
     expect(mocks.windows).toHaveLength(2)
     expect(pet.showInactive).toHaveBeenCalledTimes(1)
@@ -239,7 +250,9 @@ describe('desktop pet native ownership', () => {
     send(pet, { type: 'read', turnId: '' })
     expect(events(owner).filter((event) => event.type === 'read')).toHaveLength(1)
 
-    send(pet, { type: 'ready' }); send(owner, { type: 'hidden' })
+    send(pet, { type: 'ready' })
+    send(pet, { type: 'presented' })
+    send(owner, { type: 'hidden' })
     send(pet, { type: 'layout', height: 200 })
     let position = events(pet).filter((event) => event.type === 'position').at(-1) as any
     expect(position.point.y).toBe(1080 - 59 - 212)

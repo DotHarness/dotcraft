@@ -28,6 +28,6 @@
   opacity: 0;
 }
 
-:global(html[data-desktop-pet-detached] [data-composer-mascot-motion]) .seat :global(.dca-robot) * {
+:global(html[data-desktop-pet-detached] [data-composer-root]:not([data-pet-projection]) [data-composer-mascot-motion]) .seat :global(.dca-robot) * {
   animation-play-state: paused !important;
 }

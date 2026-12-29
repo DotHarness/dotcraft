@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { PetCommand, PetEvent } from '../shared/desktopPet'
 
+ipcRenderer.on('desktop-pet:frames', event => {
+  window.postMessage('desktop-pet:frames', '*', event.ports)
+})
+
 // Sandboxed preloads cannot require Rollup's shared CommonJS chunks. Keep this
 // bridge self-contained so the packaged companion window can always initialize.
 const desktopPet = {

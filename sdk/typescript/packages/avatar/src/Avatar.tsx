@@ -39,6 +39,7 @@ export interface AppearanceAvatarProps {
   motion?: MotionMode
   className?: string
   paused?: boolean
+  projected?: boolean
   label?: string
   eventSequence?: number
   expression?: AvatarExpression
@@ -49,7 +50,7 @@ export interface AppearanceAvatarProps {
   clipSequence?: number
   onClipComplete?: (sequence: number) => void
 }
-export function AppearanceAvatar({ appearance: storedAppearance, catalog, state = 'idle', size = 44, motion = 'off', paused = false, label, eventSequence = 0, className, expression, gesture, gestureSequence = 0, onGestureComplete, clip, clipSequence = 0, onClipComplete }: AppearanceAvatarProps) {
+export function AppearanceAvatar({ appearance: storedAppearance, catalog, state = 'idle', size = 44, motion = 'off', paused = false, projected = false, label, eventSequence = 0, className, expression, gesture, gestureSequence = 0, onGestureComplete, clip, clipSequence = 0, onClipComplete }: AppearanceAvatarProps) {
   const { appearance: dressed, catalog: activeCatalog } = useOutfit(storedAppearance, useAvatarCatalog(catalog))
   const appearance = visibleAppearance(dressed)
   const { registry } = activeCatalog
@@ -57,7 +58,8 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
   const uid = useId().replace(/:/g, '')
   const tier = sizeTier(size)
   const compact = tier === 'compact'
-  const visible = useOnscreen(ref, motion !== 'off' && !compact)
+  const onscreen = useOnscreen(ref, motion !== 'off' && !compact)
+  const visible = projected || onscreen
   const environment = useMotionEnvironment(motion, !compact)
   useTransitionPause(ref, paused || !visible)
   useSharedAnimationClock(ref, motion !== 'off' && !paused && visible)
@@ -82,7 +84,7 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
   const stowsHeld = (target: AvatarPose) => (target === 'working' && !heldStory) || target === 'waiting'
   const [shownExpression, setShownExpression] = useState(expression)
   useEffect(() => { if (!animated || (!paused && visible)) setShownExpression(expression) }, [expression, animated, paused, visible])
-  useGesture(ref, gesture, gestureSequence, animated, paused || !visible, onGestureComplete)
+  useGesture(ref, gesture, gestureSequence, animated, paused || !visible, projected, onGestureComplete)
   useEventReplay(ref, displayedSequence, animated, paused || !visible)
   const captureHandoff = usePoseHandoff(ref, animated && !paused && visible)
 
@@ -150,22 +152,22 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
   const top = headId === 'none'
     ? undefined
     : customHead?.slot === 'head'
-      ? <AnimatedDecoration id={headId} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible} profile={customHead.motion}>
+      ? <AnimatedDecoration id={headId} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible} projected={projected} profile={customHead.motion}>
           <g data-decoration={headId}>{customHead.render()}</g>
         </AnimatedDecoration>
       : isItemId(headId)
-        ? <AnimatedDecoration id={headId} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible} />
+        ? <AnimatedDecoration id={headId} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible} projected={projected} />
         : undefined
 
   const headBack = headId === 'none'
     ? undefined
     : customHead?.slot === 'head' && customHead.renderBack
-      ? <AnimatedDecoration id={`${headId}:back`} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible}
+      ? <AnimatedDecoration id={`${headId}:back`} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible} projected={projected}
           profile={{ ...(customHead.motion ?? fittedMotion()), height: 0, shadow: 0 }} showShadow={false}>
           <g data-head-back={headId}>{customHead.renderBack()}</g>
         </AnimatedDecoration>
       : isItemId(headId) && hasCostumeHeadBack(headId)
-        ? <AnimatedDecoration id={`${headId}:back`} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible}
+        ? <AnimatedDecoration id={`${headId}:back`} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible} projected={projected}
             profile={fittedMotion()} showShadow={false}>
             <g data-head-back={headId}><CostumeHeadBackDecoration id={headId as HeadId} /></g>
           </AnimatedDecoration>

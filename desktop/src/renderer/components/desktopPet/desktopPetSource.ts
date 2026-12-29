@@ -1,3 +1,4 @@
+import { PetProjectionLink, type PetProjection } from '../../pet/gpu/projection'
 import { normalizeLocale } from '../../../shared/locales'
 import { PET_EFFORTS, petPose, type PetCommand, type PetEvent, type PetPoint, type PetRect, type PetSnapshot } from '../../../shared/desktopPet'
 import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
@@ -21,6 +22,7 @@ export interface PetSourceBinding {
   name: () => string
   threadId: () => string | null
   activity: PetActivityHandle
+  project: (value: PetProjection) => void
   /** Drops this composer's drag visuals. */
   reset: () => void
   /** Releases pointer capture; restores focus when the companion came home. */
@@ -28,6 +30,7 @@ export interface PetSourceBinding {
 }
 
 interface Session {
+  output: PetProjectionLink
   binding: PetSourceBinding | null
   editRevision: number
   lastSnapshot: string
@@ -46,7 +49,8 @@ let session: Session | null = null
 export function petSourceSeat(root: HTMLElement): PetRect | null {
   const mascot = root.querySelector<HTMLElement>('.composer-mascot-jelly')
   if (!mascot) return null
-  const rect = mascot.getBoundingClientRect()
+  const lift = mascot.closest('.composer-mascot-breathe')?.parentElement
+  const rect = (lift ?? mascot).getBoundingClientRect()
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
 }
 
@@ -71,6 +75,7 @@ export function startPetSource(binding: PetSourceBinding, detach: { seat: PetRec
   binding.activity.seedRead()
   const snapshot = snapshotOf(binding, 0)
   session = {
+    output: new PetProjectionLink(),
     binding,
     editRevision: 0,
     lastSnapshot: JSON.stringify(snapshot),
@@ -119,7 +124,7 @@ export function endPetSource(restoreFocus: boolean): void {
   clearInterval(current.timer)
   if (current.pendingReturn) clearTimeout(current.pendingReturn)
   current.unsubscribe()
-  unbind(current)
+  unbind(current, true)
   document.documentElement.removeAttribute('data-desktop-pet-detached')
   binding?.reset()
   binding?.release(restoreFocus)
@@ -128,6 +133,7 @@ export function endPetSource(restoreFocus: boolean): void {
 function bind(current: Session, binding: PetSourceBinding): void {
   current.binding = binding
   binding.root.setAttribute('data-pet-owner', '')
+  current.output.bind(binding.root, binding.project)
   const offActivity = binding.activity.subscribe(publish)
   let voice = petVoiceOf(findPetEditor(binding.root)?.voiceOrigin)
   const offVoice = useVoiceStore.subscribe(() => {
@@ -148,7 +154,9 @@ function bind(current: Session, binding: PetSourceBinding): void {
   }
 }
 
-function unbind(current: Session): void {
+function unbind(current: Session, closing = false): void {
+  if (closing) current.output.close()
+  else current.output.unbind()
   current.unwatch?.()
   current.unwatch = null
   current.binding?.root.removeAttribute('data-pet-owner')
@@ -208,12 +216,14 @@ function onEvent(event: PetEvent): void {
     current.detached = event.detached
     document.documentElement.toggleAttribute('data-desktop-pet-detached', event.detached)
     if (event.detached) {
+      current.output.showHome(false)
       petSourceCommand({ type: 'hidden' })
       current.binding?.reset()
-    } else {
+    } else if (!event.handoff) {
       endPetSource(true)
     }
   } else if (event.type === 'return-seat') {
+    current.output.showHome(true)
     const binding = current.binding
     if (!binding) return
     binding.reset()

@@ -4,12 +4,20 @@ import { createRenderer, type Prepared } from './webgl'
 
 type Request =
   | { type: 'init'; canvas: OffscreenCanvas }
+  | { type: 'output'; port: MessagePort | null }
+  | { type: 'mirror'; enabled: boolean }
   | { type: 'prepare'; id: number; key: string; atlas?: Atlas; offsets: number[]; scale: number; samples: Sample[] }
   | { type: 'sample'; id: number; samples: Sample[] }
   | { type: 'stop'; id: number }
   | { type: 'scale'; id: number; scale: number }
 
+let canvas: OffscreenCanvas
 let renderer: ReturnType<typeof createRenderer>
+let output: MessagePort | null = null
+let mirror = true
+let remoteScale = 1
+let pending = false
+let dirty = false
 let current: Prepared | undefined
 let activeId: number | undefined
 let failed = false
@@ -39,7 +47,34 @@ function draw(prepared: Prepared) {
     apply(scene, samples)
     samples = []
   }
-  renderer.draw(prepared, scale)
+  renderer.draw(prepared, output && !mirror ? remoteScale : scale)
+  if (!output) return
+  dirty = true
+  if (pending) return
+  const image = canvas.transferToImageBitmap()
+  output.postMessage(image, [image])
+  pending = true
+  dirty = false
+  // Transferring the buffer clears it. Only the overlap needs the same pose on both displays.
+  if (mirror) renderer.draw(prepared, scale)
+}
+
+function connect(port: MessagePort | null) {
+  output?.close()
+  output = port
+  pending = dirty = false
+  mirror = true
+  if (!port) return
+  remoteScale = scale
+  port.onmessage = ({ data }) => {
+    if (output !== port) return
+    if (data === 'shown') pending = false
+    else if (typeof data === 'number' && data > 0 && data <= 8) {
+      remoteScale = data
+      dirty = true
+    }
+    if (current && !frame && !pending && (dirty || current.scene.tracks.length)) frame = requestAnimationFrame(tick)
+  }
 }
 
 function tick() {
@@ -51,7 +86,7 @@ function tick() {
       ready = true
       postMessage({ type: 'ready', id: activeId })
     }
-    if (current.scene.tracks.length) frame = requestAnimationFrame(tick)
+    if (current.scene.tracks.length && (mirror || !pending)) frame = requestAnimationFrame(tick)
   } catch {
     fail()
   }
@@ -61,8 +96,15 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
   try {
     if (failed) return
     if (data.type === 'init') {
-      data.canvas.addEventListener('webglcontextlost', fail)
+      canvas = data.canvas
+      canvas.addEventListener('webglcontextlost', fail)
       renderer = createRenderer(data.canvas)
+      return
+    }
+    if (data.type === 'output' || data.type === 'mirror') {
+      if (data.type === 'output') connect(data.port)
+      else mirror = data.enabled
+      if (current && !frame) frame = requestAnimationFrame(tick)
       return
     }
     if (data.type === 'prepare') {

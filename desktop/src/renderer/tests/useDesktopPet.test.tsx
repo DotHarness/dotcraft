@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render } from '@testing-library/react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import type { PetProjection } from '../pet/gpu/projection'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PetCommand, PetEvent, PetSnapshot } from '../../shared/desktopPet'
 import { useDesktopPet } from '../components/desktopPet/useDesktopPet'
@@ -30,7 +31,8 @@ function Editor({ spy }: { spy: EditorSpy }): JSX.Element {
 interface HarnessProps { surface?: 'chat' | 'approval' | 'decision'; editor?: EditorSpy; name?: string; threadId?: string | null }
 function Harness({ surface = 'chat', editor, name = 'robot', threadId = 't1' }: HarnessProps): JSX.Element {
   const root = useRef<HTMLDivElement>(null)
-  const putOnDesktop = useDesktopPet(root, true, surface, { threadId, mascotName: name })
+  const [, project] = useState<PetProjection>()
+  const putOnDesktop = useDesktopPet(root, true, surface, { threadId, mascotName: name, project })
   return <div ref={root} data-testid="root">
     <button data-testid="put" onClick={() => putOnDesktop?.()} />
     <div className="composer-mascot-stage" data-testid="stage"><span className="composer-mascot-jelly" data-testid="mascot" /></div>
@@ -165,6 +167,16 @@ describe('desktop pet source handoff', () => {
     expect(mascot.style.translate).toBe('')
     expect(view.getByTestId('stage').style.position).toBe('')
     expect(document.documentElement).not.toHaveAttribute('data-desktop-pet-detached')
+  })
+
+  it('keeps the live character attached through the cross-fade until the overlay closes', () => {
+    const view = render(<Welcome />)
+    const { releasePointerCapture } = detachFrom(view)
+    act(() => emit({ type: 'return-seat' }))
+    act(() => emit({ type: 'ownership', detached: false, handoff: { at: Date.now(), duration: 160 } }))
+    expect(releasePointerCapture).not.toHaveBeenCalled()
+    act(() => emit({ type: 'ownership', detached: false }))
+    expect(releasePointerCapture).toHaveBeenCalledWith(7)
   })
 
   it('hands the companion to the composer that replaces the source instead of returning it', () => {

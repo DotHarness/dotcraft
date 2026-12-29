@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { AvatarGesture, AvatarPose } from '../characters.js'
 import type { Appearance } from '../appearanceModel.js'
 import type { AvatarCatalog } from '../pack.js'
 export type MascotExpression = 'neutral' | 'happy' | 'operator' | 'sleep'
@@ -19,6 +20,13 @@ export interface ComposerMascotProps {
   appearance?: Appearance
   appearanceOf?: (name: string) => Appearance
   motion?: 'system' | 'on' | 'off'
+  /** A second display presents this same character and supplies its local reactions. */
+  projection?: {
+    pose: AvatarPose
+    sequence: number
+    direction?: AvatarGesture
+    ambient: boolean
+  }
   theme?: 'light' | 'dark'
   focused?: boolean
   dragOver?: boolean

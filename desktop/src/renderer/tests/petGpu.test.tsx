@@ -68,6 +68,34 @@ describe('Composer pet handoff', () => {
     expect(worker.terminate).toHaveBeenCalledOnce()
   })
 
+  it('projects without restarting the animation and only notifies the current output on failure', async () => {
+    const { worker, seat, svg, surface } = setup()
+    const clock = loop(100)
+    vi.mocked(compileAtlas).mockResolvedValueOnce(atlas())
+    surface.attach(svg, 'working', [clock], seat)
+    await Promise.resolve()
+    const { id } = worker.postMessage.mock.calls.at(-1)![0]
+    worker.onmessage({ data: { type: 'ready', id } })
+    const first = vi.fn(), second = vi.fn()
+    const channel = new MessageChannel()
+    try {
+      surface.project(channel.port1, first)
+      surface.mirror(false)
+      surface.mirror(true)
+      surface.disconnect()
+      surface.project(channel.port2, second)
+      expect(compileAtlas).toHaveBeenCalledOnce()
+      expect(clock.play).not.toHaveBeenCalled()
+      worker.onmessage({ data: { type: 'failed' } })
+      expect(first).not.toHaveBeenCalled()
+      expect(second).toHaveBeenCalledOnce()
+      expect(clock.play).toHaveBeenCalledOnce()
+    } finally {
+      channel.port1.close()
+      channel.port2.close()
+    }
+  })
+
   it('seeks paused source animations to the visible frame before a pose snapshot', async () => {
     const { worker, seat, svg, surface } = setup()
     const clock = loop(100)

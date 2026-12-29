@@ -9,6 +9,8 @@ export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
   const finite = new Set<Element>()
   const changed = new Set<Element>()
   const targets = new Set<Element>()
+  const projected = !!svg.closest('[data-pet-projection]')
+  const starts = new WeakMap<Animation, number>()
   let frame = 0
   let send: ((samples: Sample[]) => void) | undefined
 
@@ -42,6 +44,14 @@ export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
       const el = (animation.effect as KeyframeEffect).target
       if (!el || !indices.has(el) || !el.isConnected) continue
       targets.add(el)
+      if (animation.playState === 'running' && projected) {
+        const now = performance.now()
+        const start = starts.get(animation) ?? now - Number(animation.currentTime)
+        starts.set(animation, start)
+        const elapsed = now - start
+        if (elapsed >= Number(animation.effect?.getComputedTiming().endTime)) animation.finish()
+        else animation.currentTime = elapsed
+      }
       if (animation.pending || animation.playState === 'running') finite.add(el)
     }
     const samples: Sample[] = []
@@ -54,10 +64,11 @@ export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
 
   function schedule() {
     if (!send || frame) return
-    frame = requestAnimationFrame(() => {
+    const tick = () => {
       frame = 0
       send?.(capture())
-    })
+    }
+    frame = projected ? window.setTimeout(tick, 1000 / 60) : requestAnimationFrame(tick)
   }
 
   const observer = new MutationObserver(records => {
@@ -78,7 +89,8 @@ export function liveMotion(svg: SVGSVGElement, loops: Animation[]) {
     },
     stop() {
       send = undefined
-      cancelAnimationFrame(frame)
+      if (projected) window.clearTimeout(frame)
+      else cancelAnimationFrame(frame)
       frame = 0
       observer.disconnect()
       svg.removeEventListener('transitionrun', schedule)

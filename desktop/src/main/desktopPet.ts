@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, screen } from 'electron'
+import { BrowserWindow, MessageChannelMain, ipcMain, screen } from 'electron'
 import { join } from 'path'
 import { clampPet, type PetCommand, type PetEvent, type PetPoint, type PetRect, type PetSnapshot } from '../shared/desktopPet'
 import { PET_HANDOFF_DURATION, PET_HANDOFF_LEAD, PET_RETURN_DURATION, samplePetReturn, type PetReturnFrame } from '../shared/desktopPetMotion'
@@ -34,6 +34,7 @@ class DesktopPet {
   private watchdog: ReturnType<typeof setTimeout> | undefined
   private returning = false
   private revealing = false
+  private output: 'loading' | 'connected' | 'presented' = 'loading'
   private started = false
   private settled = false
   private disposed = false
@@ -68,6 +69,12 @@ class DesktopPet {
           && validSnapshot(command.snapshot)) this.detach(command)
         break
       case 'ready': if (fromPet) this.ready(); break
+      case 'presented':
+        if (fromPet && this.output === 'connected') {
+          this.output = 'presented'
+          this.send(this.owner, { type: 'ownership', detached: true })
+        }
+        break
       case 'source-drag': if (fromOwner && this.sourceDragging) this.updateSourceDrag(command.stage === 'end'); break
       case 'layout':
         if (fromPet && !this.returning && validLayout(command)) {
@@ -89,7 +96,7 @@ class DesktopPet {
       case 'voice':
         if (fromPet && this.detached && !this.returning && validVoice(command, this.snapshot)) this.send(this.owner, { type: 'voice', action: command.action })
         break
-      case 'hidden': if (fromOwner && this.detached && !this.returning && !this.started) this.leave(); break
+      case 'hidden': if (fromOwner && this.output === 'presented' && !this.returning && !this.started) this.leave(); break
       case 'shown': if (fromOwner && this.revealing) this.recover(); break
       case 'return': this.returnHome(); break
       case 'seat':
@@ -170,11 +177,14 @@ class DesktopPet {
   }
 
   private ready(): void {
-    if (!this.snapshot || !this.overlay || this.returning || this.started) return
+    if (!this.snapshot || !this.overlay || this.returning || this.output !== 'loading') return
     clearTimeout(this.watchdog)
+    this.output = 'connected'
     this.send(this.overlay, { type: 'snapshot', snapshot: this.snapshot })
     this.place(this.point, this.seat?.width ?? 44)
-    this.send(this.owner, { type: 'ownership', detached: true })
+    const { port1, port2 } = new MessageChannelMain()
+    this.ownerContents.postMessage('desktop-pet:frames', null, [port1])
+    this.overlay.webContents.postMessage('desktop-pet:frames', null, [port2])
     this.watchdog = setTimeout(this.onFailure, 3000)
   }
 
@@ -298,6 +308,7 @@ class DesktopPet {
     this.detached = false
     this.returning = false
     this.revealing = false
+    this.output = 'loading'
     this.started = false
     this.settled = false
     this.reserve = 0

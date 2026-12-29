@@ -102,6 +102,7 @@ export type PetCommand =
   | { type: 'decision'; id: string; value: string }
   | { type: 'voice'; action: PetVoiceAction }
   | { type: 'ready' }
+  | { type: 'presented' }
   | { type: 'hidden' }
   | { type: 'shown' }
   | { type: 'return' }

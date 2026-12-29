@@ -17,7 +17,7 @@ const CLICK_REACTIONS: readonly ClickReaction[] = ['wave', 'hop-wave', 'nod', 'b
 const IDLE_PLAN = { motions: [...MASCOT_ACTIVE_IDLE_MOTIONS, ...MASCOT_IDLE_FIDGETS] }
 
 interface PlayingClip { id: AvatarClip; sequence: number; layer: 'reaction' | 'sleep'; after?: () => void }
-export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion = 'system', theme = 'dark', focused = false, dragOver = false, bounceSignal = 0, sendSignal = 0, interaction, reasoningEffort = 'off', speed = 'standard', anchorOffset = 0, anchorPushSignal = 0, handoff = false, beside, listening = false, catchSignal = 0, celebrateSignal = 0, outfitSignal = 0, renderCharacter, renderMenu, onNameRendered }: ComposerMascotProps) {
+export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion = 'system', projection, theme = 'dark', focused = false, dragOver = false, bounceSignal = 0, sendSignal = 0, interaction, reasoningEffort = 'off', speed = 'standard', anchorOffset = 0, anchorPushSignal = 0, handoff = false, beside, listening = false, catchSignal = 0, celebrateSignal = 0, outfitSignal = 0, renderCharacter, renderMenu, onNameRendered }: ComposerMascotProps) {
   const activeCatalog = useAvatarCatalog(catalog)
   const resolveAppearance = useCallback((target: string) => (appearanceOf ? appearanceOf(target) : deriveAppearance(target, activeCatalog.registry)), [appearanceOf, activeCatalog.registry])
   const reduced = !useComposerMotion(motion)
@@ -57,7 +57,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const reaction = interaction?.reaction
   const longFinish = reaction?.clip === 'celebrate'
 
-  const canTravel = !reduced && !dragOver && !listening && !bubble && !holdSign && menuPos == null
+  const canTravel = !projection && !reduced && !dragOver && !listening && !bubble && !holdSign && menuPos == null
   const ambient = canTravel && !focused && baseExpression === 'neutral' && light === 'default'
   const resting = sleeping || playing?.layer === 'sleep'
   const idle = useMascotActiveIdle({
@@ -108,6 +108,8 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
     sleeping,
     waving,
     activeIdle: idle.activeIdle != null || playing != null,
+    projected: projection?.ambient,
+    directionalGestures: !projection,
     bounceSignal,
     reducedMotion: reduced
   })
@@ -413,11 +415,14 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
       .join(' ') || undefined
 
   const clip = playing?.id ?? fidget
-  const character = <AppearanceAvatar appearance={look} catalog={activeCatalog} size={MASCOT_SIZE} state={clip ? clipPose(clip) : avatarBehavior.pose}
-    expression={avatarBehavior.expression} gesture={avatarBehavior.gesture}
+  const pose = clip ? clipPose(clip) : waving ? avatarBehavior.pose : projection?.pose ?? avatarBehavior.pose
+  const reactionSequence = projection?.pose === 'greeting' || projection?.pose === 'acknowledge' ? projection.sequence : 0
+  const character = <AppearanceAvatar appearance={look} catalog={activeCatalog} size={MASCOT_SIZE} state={pose} projected={!!projection}
+    expression={projection?.direction ? 'operator' : projection?.pose === 'greeting' ? 'happy' : avatarBehavior.expression}
+    gesture={projection?.direction ?? avatarBehavior.gesture}
     gestureSequence={avatarBehavior.gestureSequence} onGestureComplete={avatarBehavior.completeGesture}
     clip={clip} clipSequence={playing?.sequence ?? -(idle.activityRevision + 1)} onClipComplete={completeClip}
-    eventSequence={bounceSignal + greetingSequence} motion={reduced ? 'off' : 'on'} />
+    eventSequence={bounceSignal + greetingSequence + reactionSequence} motion={reduced ? 'off' : 'on'} />
   return (
     <div
 

@@ -1,6 +1,7 @@
 import { compileAtlas } from './atlas'
 import { liveMotion } from './liveMotion'
 import type { Atlas } from './scene'
+import { surfaces } from './projection'
 
 interface Request {
   id: number
@@ -42,6 +43,8 @@ export class PetSurface {
           }
         }
         seat.dataset.petGpu = 'active'
+        surfaces.set(seat, this)
+        if (seat.closest('[data-pet-owner]')) seat.dispatchEvent(new Event('pet-renderer', { bubbles: true }))
         live.start(samples => worker.postMessage({ type: 'sample', id, samples }))
       }
     }
@@ -72,6 +75,24 @@ export class PetSurface {
     }
   }
 
+  private outputFailed?: () => void
+
+  project(port: MessagePort, failed: () => void) {
+    if (!this.session) return false
+    this.outputFailed = failed
+    this.session.worker.postMessage({ type: 'output', port }, [port])
+    return true
+  }
+
+  mirror(enabled: boolean) {
+    this.session?.worker.postMessage({ type: 'mirror', enabled })
+  }
+
+  disconnect() {
+    this.outputFailed = undefined
+    this.session?.worker.postMessage({ type: 'output', port: null })
+  }
+
   suspend(seat: HTMLElement) {
     const request = this.active
     if (!request || request.seat !== seat) return
@@ -99,7 +120,8 @@ export class PetSurface {
     for (const animation of this.clocks.keys()) {
       if (!animations.includes(animation)) this.syncClock(animation, true)
     }
-    const offsets = animations.map(a => this.clocks.get(a) ?? performance.timeOrigin + Number(a.startTime))
+    const offsets = animations.map(a => this.clocks.get(a) ??
+      performance.timeOrigin + Number(a.startTime ?? performance.now() - Number(a.currentTime)))
     const request = { id: ++this.sequence, svg, key, offsets, animations, seat, live: liveMotion(svg, animations) }
     if (!this.active) seat.addEventListener('dca-before-pose-snapshot', this.syncClocks)
     this.active = request
@@ -127,7 +149,7 @@ export class PetSurface {
     const offset = this.clocks.get(animation)!
     if (resume) this.clocks.delete(animation)
     if (animation.playState === 'idle' || (animation.effect as KeyframeEffect).target?.isConnected === false) return
-    const now = performance.timeOrigin + Number(document.timeline.currentTime)
+    const now = performance.timeOrigin + (this.outputFailed ? performance.now() : Number(document.timeline.currentTime))
     animation.currentTime = (now - offset) * animation.playbackRate
     if (resume) animation.play()
   }
@@ -139,6 +161,7 @@ export class PetSurface {
     if (!request) return
     request.seat.removeEventListener('dca-before-pose-snapshot', this.syncClocks)
     request.live.stop()
+    surfaces.delete(request.seat)
     delete request.seat.dataset.petGpu
     for (const animation of this.clocks.keys()) this.syncClock(animation, true)
   }
@@ -149,10 +172,12 @@ export class PetSurface {
 
   private fail = () => {
     this.failed = true
+    this.outputFailed?.()
     this.dispose()
   }
 
   dispose() {
+    this.outputFailed = undefined
     this.session?.worker.terminate()
     this.detach()
     this.session = undefined

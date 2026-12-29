@@ -19,7 +19,7 @@ export function observeDesktopPetOwnership(): () => void {
     if (event.type === 'ownership') {
       if (!event.detached) relockHomeMascot()
       document.documentElement.toggleAttribute('data-desktop-pet-detached', event.detached)
-      if (!event.detached) void revealHomeMascot(event.handoff)
+      if (event.handoff) void revealHomeMascot(event.handoff)
     } else if (event.type === 'return-seat' && !document.querySelector('[data-pet-owner]')) {
       const mascot = Array.from(document.querySelectorAll<HTMLElement>('.composer-mascot-jelly'))
         .find(element => element.getBoundingClientRect().width > 0)

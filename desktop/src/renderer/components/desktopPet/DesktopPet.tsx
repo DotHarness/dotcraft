@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AppearanceAvatar, MASCOT_SIZE, MascotIdleStage, lockSharedAnimationClock, useAvatarGaze, useSharedAnimationClock } from '@dotcraft/avatar/react'
 import { deriveAppearance, mascotEnergyStyle, mascotPaletteOf } from '@dotcraft/avatar'
 import { safeAppearance } from '../../pet/petModel'
-import { AcceleratedPet } from '../../pet/gpu/AcceleratedPet'
+import { usePetFrames } from './usePetFrames'
 import { MessageSquare, PanelTop } from 'lucide-react'
 import { PetActivitySurface } from './PetActivitySurface'
 import { useSetUiLocale, useT } from '../../contexts/LocaleContext'
@@ -28,13 +28,15 @@ export function DesktopPet(): JSX.Element | null {
   const sourceDrag = useRef<number | null>(null)
   const gaze = useRef<HTMLSpanElement>(null)
   const character = useRef<HTMLDivElement>(null)
-  useSharedAnimationClock(character)
+  useSharedAnimationClock(character, !!snapshot)
   useEffect(() => { if (phase === 'returning' && character.current) lockSharedAnimationClock(character.current) }, [phase])
   const settled = !!snapshot && phase === 'pet'
   const dictating = snapshot?.voice === 'recording' || snapshot?.voice === 'processing'
   const activity = usePetActivityView(settled ? snapshot.status : undefined, hold || dictating || text.trim().length > 0)
   const open = settled && activity.view !== 'hidden'
+  const frames = usePetFrames(gaze, !!snapshot)
   const idle = usePetIdle({
+    projected: !!frames.port,
     activity: petActivity(snapshot?.activity),
     available: settled && !open && !dictating && !reaction.dragging && reaction.state === 'idle',
     reduced: snapshot?.reducedMotion ?? false,
@@ -45,6 +47,14 @@ export function DesktopPet(): JSX.Element | null {
   trippingRef.current = tripping
   const gazeEnabled = settled && !snapshot.reducedMotion && !reaction.dragging && reaction.state === 'idle' && idle.pose === 'idle' && !tripping
   useAvatarGaze(gaze, { enabled: gazeEnabled })
+  const direction = reaction.dragging && idle.pose === 'idle' ? reaction.direction : undefined
+  const state = reaction.state !== 'idle' && idle.pose === 'idle' ? reaction.state : idle.pose
+  const ambient = gazeEnabled && !open && !dictating
+  const breathe = !snapshot?.reducedMotion && state === 'idle' && !tripping
+  useSharedAnimationClock(frames.display, breathe && !!snapshot)
+  useEffect(() => {
+    frames.port?.postMessage({ type: 'pose', pose: { pose: state, direction, sequence: reaction.sequence, ambient } })
+  }, [frames.port, state, direction, reaction.sequence, ambient])
   const revision = useRef(0)
   const t = useT()
   const setUiLocale = useSetUiLocale()
@@ -150,13 +160,17 @@ export function DesktopPet(): JSX.Element | null {
           <span ref={gaze} className="desktop-pet-reaction composer-mascot-motion" data-gaze={gazeEnabled} style={{ transform: `rotate(${reaction.tilt}deg) scale(${reaction.dragging && !snapshot.reducedMotion ? 1.04 : 1})` }}>
             <span className="desktop-pet-scale" style={{ width: position.size, height: position.size, '--desktop-pet-scale': position.size / MASCOT_SIZE } as CSSProperties}>
               <span className="composer-mascot-fast-echo">
-                <AcceleratedPet palette={look.palette}>
-                  <AppearanceAvatar appearance={look} size={MASCOT_SIZE} state={reaction.dragging ? 'idle' : reaction.state !== 'idle' ? reaction.state : idle.pose} eventSequence={reaction.sequence}
-                    expression={reaction.dragging ? 'operator' : reaction.state === 'greeting' ? 'happy' : undefined}
-                    gesture={reaction.dragging ? reaction.direction : idle.gesture} gestureSequence={reaction.dragging ? reaction.sequence : idle.gestureSequence}
-                    onGestureComplete={idle.completeGesture}
-                    motion={snapshot.reducedMotion ? 'off' : 'on'} />
-                </AcceleratedPet>
+                {frames.fallback ? (
+                  <AppearanceAvatar appearance={look} size={MASCOT_SIZE} state={state} eventSequence={reaction.sequence}
+                    expression={direction ? 'operator' : state === 'greeting' ? 'happy' : undefined}
+                    gesture={direction ?? idle.gesture} gestureSequence={direction ? reaction.sequence : idle.gestureSequence}
+                    onGestureComplete={idle.completeGesture} motion={snapshot.reducedMotion ? 'off' : 'on'} />
+                ) : (
+                  <span ref={frames.display} className={breathe ? 'desktop-pet-display composer-mascot-breathe' : 'desktop-pet-display'}
+                    style={{ width: MASCOT_SIZE, height: MASCOT_SIZE }}>
+                    <canvas ref={frames.canvas} aria-hidden />
+                  </span>
+                )}
               </span>
             </span>
           </span>

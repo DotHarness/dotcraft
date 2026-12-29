@@ -164,9 +164,11 @@ export function ComposerShell({
   const petRoot = useRef<HTMLDivElement>(null)
   const [renderedMascotAvatar, setRenderedMascotAvatar] = useState(mascotName)
   const canChat = !desktopPluginSurfaceContext.awaitingApproval && mascotInteraction?.hold !== 'sign'
+  const [projection, setProjection] = useState<ComponentProps<typeof ComposerMascot>['projection']>()
   const putOnDesktop = useDesktopPet(petRoot, showMascot, petSurface ?? (canChat ? 'chat' : 'decision'), {
     threadId: desktopPluginSurfaceContext.threadId,
-    mascotName: renderedMascotAvatar ?? ''
+    mascotName: renderedMascotAvatar ?? '',
+    project: setProjection
   })
   const conductor = useIsConductorThread(desktopPluginSurfaceContext.threadId)
   const outfit = useMascotOutfitTransition(mascotOutfit ?? (conductor ? CONDUCTOR_OUTFIT : undefined), mascotOutfitSignal)
@@ -245,6 +247,7 @@ export function ComposerShell({
     {before !== undefined && <div ref={beforeRef}>{before}</div>}
     <div
       data-composer-root
+      data-pet-projection={projection ? '' : undefined}
       className={adaptiveToolbar ? css.adaptiveRoot : undefined}
       ref={petRoot}
       style={{
@@ -262,6 +265,7 @@ export function ComposerShell({
     >
       {showMascot && (
         <ComposerMascot
+          projection={projection}
           theme={mascotTheme}
           focused={focused}
           dragOver={dragOver}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import type { PetProjection } from '../../pet/gpu/projection'
 import type { PetRect } from '../../../shared/desktopPet'
 import { PET_EDGE_HANDOFF, petEdgeArmed, petEdgeCue, petEdgeDistance } from '../../../shared/desktopPet'
 import { useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
@@ -17,6 +18,7 @@ const SEAT_SCALE = 0.75
 export interface DesktopPetSourceOptions {
   threadId: string | null
   mascotName: string
+  project: (value: PetProjection) => void
 }
 
 export function useDesktopPet(
@@ -89,6 +91,7 @@ export function useDesktopPet(
       name: () => name.current,
       threadId: () => threadId.current,
       activity,
+      project: options.project,
       reset,
       release: restoreFocus => { releaseSourcePointer(); if (restoreFocus) savedFocus?.focus() }
     }
@@ -216,7 +219,7 @@ export function useDesktopPet(
       element.removeEventListener('click', click, true)
       window.removeEventListener('keydown', key, true)
     }
-  }, [root, enabled, activity])
+  }, [root, enabled, activity, options.project])
   const put = useCallback(() => putOnDesktop.current?.(), [])
   return enabled && !replaced && window.api?.desktopPet ? put : null
 }

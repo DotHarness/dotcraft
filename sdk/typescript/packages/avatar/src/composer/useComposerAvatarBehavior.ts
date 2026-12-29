@@ -15,6 +15,7 @@ interface ComposerAvatarBehaviorOptions {
   bounceSignal: number
   reducedMotion: boolean
   directionalGestures?: boolean
+  projected?: boolean
 }
 
 export function useComposerAvatarBehavior(options: ComposerAvatarBehaviorOptions): {
@@ -52,7 +53,7 @@ export function useComposerAvatarBehavior(options: ComposerAvatarBehaviorOptions
     let timer = 0
     const schedule = (): void => {
       timer = window.setTimeout(() => {
-        if (!document.hidden) {
+        if (options.projected ?? !document.hidden) {
           const value = Math.random()
           const next = value < 0.5
             ? 'blink'
@@ -71,7 +72,7 @@ export function useComposerAvatarBehavior(options: ComposerAvatarBehaviorOptions
     }
     schedule()
     return () => { window.clearTimeout(timer) }
-  }, [options.sleeping, options.activeIdle, options.reducedMotion, options.baseExpression, options.directionalGestures])
+  }, [options.sleeping, options.activeIdle, options.reducedMotion, options.baseExpression, options.directionalGestures, options.projected])
 
   const clearGesture = useCallback(() => setGesture(undefined), [])
   const completeGesture = useCallback((sequence: number) => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { avatarFrame } from './sharedClock.js'
 import type { AvatarGesture } from './characters.js'
 
 const durations = { blink: 520, 'look-left': 1100, 'look-right': 1100, 'antenna-bob': 720 }
@@ -10,7 +11,7 @@ function curve(points: readonly (readonly [number, number])[], progress: number)
   return a + (b - a) * t * t * (3 - 2 * t)
 }
 export function useGesture(ref: RefObject<Element | null>, gesture: AvatarGesture | undefined, sequence: number,
-  enabled: boolean, paused: boolean, onComplete?: (sequence: number) => void) {
+  enabled: boolean, paused: boolean, projected: boolean, onComplete?: (sequence: number) => void) {
   const clock = useRef(0)
   const complete = useRef(onComplete)
   const delivered = useRef(false)
@@ -37,15 +38,15 @@ export function useGesture(ref: RefObject<Element | null>, gesture: AvatarGestur
     if (!enabled) { paint(durations[gesture]); finish(); return }
     if (paused) return
     let last: number | undefined
-    let frame = 0
+    let cancel: () => void
     const tick = (now: number) => {
       clock.current += last === undefined ? 0 : now - last
       last = now
       paint(clock.current)
-      if (clock.current < durations[gesture]) frame = requestAnimationFrame(tick)
+      if (clock.current < durations[gesture]) cancel = avatarFrame(projected, tick)
       else finish()
     }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [gesture, sequence, enabled, paused])
+    cancel = avatarFrame(projected, tick)
+    return () => cancel()
+  }, [gesture, sequence, enabled, paused, projected])
 }

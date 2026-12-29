@@ -1,6 +1,10 @@
 import { ipcRenderer } from 'electron'
 import type { PetCommand, PetEvent } from '../shared/desktopPet'
 
+ipcRenderer.on('desktop-pet:frames', event => {
+  window.postMessage('desktop-pet:frames', '*', event.ports)
+})
+
 export const desktopPet = {
   command: (command: PetCommand): Promise<void> => ipcRenderer.invoke('desktop-pet:command', command),
   onEvent: (callback: (event: PetEvent) => void): (() => void) => {

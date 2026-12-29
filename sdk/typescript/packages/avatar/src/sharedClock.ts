@@ -40,6 +40,16 @@ export function lockSharedAnimationClock(root: Element): void {
   root.getAnimations({ subtree: true }).forEach(animation => lockToWallClock(animation, now))
 }
 
+// A projected character can stay visible while its own window stops receiving animation frames.
+export function avatarFrame(projected: boolean, tick: FrameRequestCallback) {
+  if (projected) {
+    const id = window.setTimeout(() => tick(performance.now()), 1000 / 60)
+    return () => window.clearTimeout(id)
+  }
+  const id = requestAnimationFrame(tick)
+  return () => cancelAnimationFrame(id)
+}
+
 export function useSharedAnimationClock(ref: RefObject<Element | null>, active = true): void {
   useLayoutEffect(() => {
     const root = ref.current
