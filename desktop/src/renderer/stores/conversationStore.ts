@@ -491,11 +491,70 @@ function createInitialState(): ConversationState {
   }
 }
 
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
+const itemTimestampCache = new WeakMap<ConversationItem, number>()
+
+function itemCreatedAtMs(item: ConversationItem): number {
+  let ms = itemTimestampCache.get(item)
+  if (ms === undefined) {
+    ms = Date.parse(item.createdAt)
+    itemTimestampCache.set(item, ms)
+  }
+  return ms
+}
+
 /** Stable chronological order for turn items (Wire Protocol may interleave events). */
 function sortItemsByCreatedAt(items: ConversationItem[]): ConversationItem[] {
-  return [...items].sort(
-    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-  )
+  let sorted = true
+  for (let i = 1; i < items.length; i++) {
+    if (itemCreatedAtMs(items[i - 1]) > itemCreatedAtMs(items[i])) {
+      sorted = false
+      break
+    }
+  }
+  if (sorted) return items
+  return [...items].sort((a, b) => itemCreatedAtMs(a) - itemCreatedAtMs(b))
+}
+
+function findLastItemIndexById(items: readonly ConversationItem[], id: string): number {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].id === id) return i
+  }
+  return -1
+}
+
+function findLastToolCallIndexByCallId(items: readonly ConversationItem[], callId: string): number {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]
+    if (item.type === 'toolCall' && item.toolCallId === callId) return i
+  }
+  return -1
+}
+
+function insertItemChronologically(items: ConversationItem[], item: ConversationItem): ConversationItem[] {
+  const len = items.length
+  if (len === 0) return [item]
+  const itemMs = itemCreatedAtMs(item)
+  if (!(itemMs < itemCreatedAtMs(items[len - 1]))) {
+    return [...items, item]
+  }
+  let pos = len - 1
+  while (pos > 0 && itemMs < itemCreatedAtMs(items[pos - 1])) {
+    pos -= 1
+  }
+  const next = items.slice()
+  next.splice(pos, 0, item)
+  return next
+}
+
+function replaceItemAt(items: ConversationItem[], index: number, updated: ConversationItem): ConversationItem[] {
+  const previous = items[index]
+  const next = items.slice()
+  next[index] = updated
+  if (previous.createdAt === updated.createdAt || itemCreatedAtMs(previous) === itemCreatedAtMs(updated)) {
+    return next
+  }
+  return sortItemsByCreatedAt(next)
 }
 
 function mergeCommandExecutionAcrossItems(
@@ -535,14 +594,19 @@ function terminalMatchesTurn(entry: PendingTerminalEntry, turn: ConversationTurn
 }
 
 function turnHasShellToolCall(turn: ConversationTurn, callId: string): boolean {
-  return turn.items.some(
-    (item) => item.type === 'toolCall' && item.toolCallId === callId && isShellCommandKind(resolveToolKind(item))
-  )
+  const items = turn.items
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]
+    if (item.type === 'toolCall' && item.toolCallId === callId && isShellCommandKind(resolveToolKind(item))) {
+      return true
+    }
+  }
+  return false
 }
 
 function removePendingTerminalEntries(
   pending: Map<string, PendingTerminalEntry>,
-  callIds: Set<string>
+  callIds: ReadonlySet<string>
 ): Map<string, PendingTerminalEntry> {
   if (callIds.size === 0) return pending
   const next = new Map(pending)
@@ -555,7 +619,8 @@ function removePendingTerminalEntries(
 function applyPendingTerminalsToTurn(
   turn: ConversationTurn,
   pending: Map<string, PendingTerminalEntry>
-): { turn: ConversationTurn; appliedCallIds: Set<string> } {
+): { turn: ConversationTurn; appliedCallIds: ReadonlySet<string> } {
+  if (pending.size === 0) return { turn, appliedCallIds: EMPTY_STRING_SET }
   let items = turn.items
   const appliedCallIds = new Set<string>()
   for (const [callId, entry] of pending) {
@@ -569,7 +634,7 @@ function applyPendingTerminalsToTurn(
     appliedCallIds.add(callId)
   }
   return appliedCallIds.size > 0
-    ? { turn: { ...turn, items: sortItemsByCreatedAt(items) }, appliedCallIds }
+    ? { turn: { ...turn, items }, appliedCallIds }
     : { turn, appliedCallIds }
 }
 
@@ -597,27 +662,36 @@ function toolCompletionKey(turnId: string | undefined, callId: string | undefine
 }
 
 function turnHasToolCall(turn: ConversationTurn, callId: string): boolean {
-  return turn.items.some((item) => item.type === 'toolCall' && item.toolCallId === callId)
+  return findLastToolCallIndexByCallId(turn.items, callId) >= 0
 }
 
 function mergeToolCompletionEntryIntoItems(
   items: ConversationItem[],
   entry: PendingToolCompletionEntry
 ): ConversationItem[] {
-  return items.map((item) => {
-    if (item.type !== 'toolCall' || item.toolCallId !== entry.callId) return item
+  const index = findLastToolCallIndexByCallId(items, entry.callId)
+  if (index < 0) return items
+  let next: ConversationItem[] | null = null
+  for (let i = index; i >= 0; i--) {
+    const item = items[i]
+    if (item.type !== 'toolCall' || item.toolCallId !== entry.callId) continue
     const withExecution = entry.toolExecution
       ? mergeToolExecutionIntoToolCall(item, entry.toolExecution)
       : item
-    return entry.toolResult
+    const merged = entry.toolResult
       ? mergeToolResultIntoToolCall(withExecution, entry.toolResult)
       : withExecution
-  })
+    if (merged !== item) {
+      next ??= items.slice()
+      next[i] = merged
+    }
+  }
+  return next ?? items
 }
 
 function removePendingToolCompletionEntries(
   pending: Map<string, PendingToolCompletionEntry>,
-  keys: Set<string>
+  keys: ReadonlySet<string>
 ): Map<string, PendingToolCompletionEntry> {
   if (keys.size === 0) return pending
   const next = new Map(pending)
@@ -630,7 +704,8 @@ function removePendingToolCompletionEntries(
 function applyPendingToolCompletionsToTurn(
   turn: ConversationTurn,
   pending: Map<string, PendingToolCompletionEntry>
-): { turn: ConversationTurn; appliedKeys: Set<string> } {
+): { turn: ConversationTurn; appliedKeys: ReadonlySet<string> } {
+  if (pending.size === 0) return { turn, appliedKeys: EMPTY_STRING_SET }
   let items = turn.items
   const appliedKeys = new Set<string>()
   for (const [key, entry] of pending) {
@@ -641,7 +716,7 @@ function applyPendingToolCompletionsToTurn(
     appliedKeys.add(key)
   }
   return appliedKeys.size > 0
-    ? { turn: { ...turn, items: sortItemsByCreatedAt(items) }, appliedKeys }
+    ? { turn: { ...turn, items }, appliedKeys }
     : { turn, appliedKeys }
 }
 
@@ -1100,15 +1175,15 @@ function normalizeToolPresentation(value: unknown): ConversationItem['presentati
 }
 
 function upsertItemById(items: ConversationItem[], item: ConversationItem): ConversationItem[] {
-  items = items.filter(existing => !optimisticUserMessageRepresentedByIncoming(existing, [item]))
-  const existingIndex = items.findIndex((i) => i.id === item.id)
+  const filtered = item.type === 'userMessage'
+    ? items.filter(existing => !optimisticUserMessageRepresentedByIncoming(existing, [item]))
+    : items
+  const existingIndex = findLastItemIndexById(filtered, item.id)
   if (existingIndex < 0) {
-    return sortItemsByCreatedAt([...items, item])
+    return insertItemChronologically(filtered, item)
   }
 
-  const next = [...items]
-  next[existingIndex] = { ...next[existingIndex], ...item }
-  return sortItemsByCreatedAt(next)
+  return replaceItemAt(filtered, existingIndex, { ...filtered[existingIndex], ...item })
 }
 
 const SYSTEM_LABELS: Record<string, string | null> = {
@@ -1578,8 +1653,8 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             streamingMessageLastDeltaAt: null,
             activeItemId: itemId,
             turns: state.turns.map((t) =>
-              t.id === turnId && !t.items.some((existing) => existing.id === newItem.id)
-                ? { ...t, items: sortItemsByCreatedAt([...t.items, newItem]) }
+              t.id === turnId && findLastItemIndexById(t.items, newItem.id) < 0
+                ? { ...t, items: insertItemChronologically(t.items, newItem) }
                 : t
             )
           }))
@@ -1600,8 +1675,8 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             streamingReasoning: '',
             activeItemId: itemId,
             turns: state.turns.map((t) =>
-              t.id === turnId && !t.items.some((existing) => existing.id === newItem.id)
-                ? { ...t, items: sortItemsByCreatedAt([...t.items, newItem]) }
+              t.id === turnId && findLastItemIndexById(t.items, newItem.id) < 0
+                ? { ...t, items: insertItemChronologically(t.items, newItem) }
                 : t
             )
           }))
@@ -1649,7 +1724,8 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             let nextPendingToolCompletions = state.pendingToolCompletionsByCallKey
             const turns = state.turns.map((t) => {
               if (t.id !== turnId) return t
-              const existing = t.items.find((candidate) => candidate.id === baseItem.id)
+              const existingIndex = findLastItemIndexById(t.items, baseItem.id)
+              const existing = existingIndex >= 0 ? t.items[existingIndex] : undefined
               if (existing?.status === 'completed') return t
               const projectedItem = existing
                 ? mergeToolLikeProjection(existing, baseItem, true)
@@ -1659,9 +1735,9 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
                 : projectedItem
               const nextTurn = {
                 ...t,
-                items: sortItemsByCreatedAt(existing
-                  ? t.items.map((candidate) => candidate.id === nextItem.id ? nextItem : candidate)
-                  : [...t.items, nextItem])
+                items: existingIndex >= 0
+                  ? replaceItemAt(t.items, existingIndex, nextItem)
+                  : insertItemChronologically(t.items, nextItem)
               }
               if (type !== 'toolCall') return nextTurn
               const applied = applyPendingTerminalsToTurn(nextTurn, state.pendingTerminalByCallId)
@@ -1714,12 +1790,13 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             turns: state.turns.map((t) =>
               t.id !== turnId
                 ? t
-                : t.items.some((existing) => existing.id === newItem.id)
+                : findLastItemIndexById(t.items, newItem.id) >= 0
                   ? t
                 : {
                     ...t,
-                    items: sortItemsByCreatedAt(
-                      mergeCommandExecutionAcrossItems([...t.items, newItem], newItem)
+                    items: mergeCommandExecutionAcrossItems(
+                      insertItemChronologically(t.items, newItem),
+                      newItem
                     )
                   }
             )
@@ -1863,9 +1940,7 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             applied = true
             return {
               ...t,
-              items: sortItemsByCreatedAt(
-                mergeTerminalAcrossItems(t.items, pendingEntry.terminal, pendingEntry.event, '')
-              )
+              items: mergeTerminalAcrossItems(t.items, pendingEntry.terminal, pendingEntry.event, '')
             }
           })
           const pendingTerminalByCallId = new Map(state.pendingTerminalByCallId)
@@ -1896,71 +1971,63 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
         let nextArgumentsPreviewForLoad = ''
 
         set((state) => {
-          let capturedToolName = ''
           let capturedKind: ToolKind | null = null
           let capturedPreview = ''
           let nextPendingToolCompletions = state.pendingToolCompletionsByCallKey
           const nextTurns = state.turns.map((t) => {
             if (t.id !== turnId) return t
-            const existing = t.items.find((i) => i.id === itemId)
-            const nextItems = existing
-              ? t.items.map((i) => {
-                  if (i.id !== itemId) return i
-                  const nextToolName = params.toolName ?? i.toolName ?? 'tool'
-                  const kind = resolveToolKind(i)
-                  const nextArgumentsPreview = appendStreamingArgumentsPreview(
-                    subAgentStreamingArgumentBuffers,
-                    streamingBufferKey,
-                    kind,
-                    i.argumentsPreview,
-                    delta
-                  )
-                  capturedToolName = nextToolName
-                  capturedKind = kind
-                  capturedPreview = nextArgumentsPreview
-                  return {
-                    ...i,
-                    type: 'toolCall' as const,
-                    status: 'streaming' as const,
-                    toolName: nextToolName,
-                    toolCallId: params.callId ?? i.toolCallId ?? itemId,
-                    argumentsPreview: nextArgumentsPreview,
-                    streamingFileContent: extractPartialJsonStringValue(nextArgumentsPreview, 'content')
-                      ?? extractPartialJsonStringValue(nextArgumentsPreview, 'newText')
-                      ?? i.streamingFileContent
-                  }
-                })
-              : [
-                  ...t.items,
-                  (() => {
-                    const toolName = params.toolName ?? 'tool'
-                    const argumentsPreview = appendStreamingArgumentsPreview(
-                      subAgentStreamingArgumentBuffers,
-                      streamingBufferKey,
-                      null,
-                      undefined,
-                      delta
-                    )
-                    return {
-                      id: itemId,
-                      type: 'toolCall' as const,
-                      status: 'streaming' as const,
-                      toolName,
-                      toolCallId: params.callId ?? itemId,
-                      createdAt: new Date().toISOString(),
-                      argumentsPreview,
-                      streamingFileContent: extractPartialJsonStringValue(argumentsPreview, 'content')
-                        ?? extractPartialJsonStringValue(argumentsPreview, 'newText')
-                        ?? undefined
-                    }
-                  })()
-                ]
-            if (!capturedToolName) {
-              const created = nextItems.find((i) => i.id === itemId)
-              capturedToolName = created?.toolName ?? params.toolName ?? ''
-              capturedPreview = created?.argumentsPreview ?? delta
+            const existingIndex = findLastItemIndexById(t.items, itemId)
+            let nextItems: ConversationItem[]
+            if (existingIndex >= 0) {
+              const i = t.items[existingIndex]
+              const nextToolName = params.toolName ?? i.toolName ?? 'tool'
+              const kind = resolveToolKind(i)
+              const nextArgumentsPreview = appendStreamingArgumentsPreview(
+                subAgentStreamingArgumentBuffers,
+                streamingBufferKey,
+                kind,
+                i.argumentsPreview,
+                delta
+              )
+              capturedKind = kind
+              capturedPreview = nextArgumentsPreview
+              nextItems = replaceItemAt(t.items, existingIndex, {
+                ...i,
+                type: 'toolCall' as const,
+                status: 'streaming' as const,
+                toolName: nextToolName,
+                toolCallId: params.callId ?? i.toolCallId ?? itemId,
+                argumentsPreview: nextArgumentsPreview,
+                streamingFileContent: extractPartialJsonStringValue(nextArgumentsPreview, 'content')
+                  ?? extractPartialJsonStringValue(nextArgumentsPreview, 'newText')
+                  ?? i.streamingFileContent
+              })
+            } else {
+              const toolName = params.toolName ?? 'tool'
+              const argumentsPreview = appendStreamingArgumentsPreview(
+                subAgentStreamingArgumentBuffers,
+                streamingBufferKey,
+                null,
+                undefined,
+                delta
+              )
+              const created: ConversationItem = {
+                id: itemId,
+                type: 'toolCall' as const,
+                status: 'streaming' as const,
+                toolName,
+                toolCallId: params.callId ?? itemId,
+                createdAt: new Date().toISOString(),
+                argumentsPreview,
+                streamingFileContent: extractPartialJsonStringValue(argumentsPreview, 'content')
+                  ?? extractPartialJsonStringValue(argumentsPreview, 'newText')
+                  ?? undefined
+              }
+              capturedPreview = argumentsPreview
+              nextItems = insertItemChronologically(t.items, created)
             }
-            const nextTurn = { ...t, items: sortItemsByCreatedAt(nextItems) }
+            const nextTurn = { ...t, items: nextItems }
+            if (state.pendingToolCompletionsByCallKey.size === 0) return nextTurn
             const completionApplied = applyPendingToolCompletionsToTurn(
               nextTurn,
               state.pendingToolCompletionsByCallKey
@@ -1972,9 +2039,11 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             return completionApplied.turn
           })
 
-          const nextStreamingItemDiffs = new Map(state.streamingItemDiffs)
-          const nextStreamingBaselines = new Map(state.streamingBaselines)
+          let nextStreamingItemDiffs = state.streamingItemDiffs
+          let nextStreamingBaselines = state.streamingBaselines
           if (isFileWriteKind(capturedKind)) {
+            nextStreamingItemDiffs = new Map(state.streamingItemDiffs)
+            nextStreamingBaselines = new Map(state.streamingBaselines)
             const previewPath = extractStreamingFilePath(capturedPreview)
             const baseline = nextStreamingBaselines.get(itemId)
             if (previewPath && baseline?.path !== previewPath) {
@@ -1997,17 +2066,20 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
               baselinePath = previewPath
               nextArgumentsPreviewForLoad = capturedPreview
             }
-          } else {
+          } else if (state.streamingItemDiffs.has(itemId)) {
+            nextStreamingItemDiffs = new Map(state.streamingItemDiffs)
             nextStreamingItemDiffs.delete(itemId)
           }
 
           return {
             turns: nextTurns,
-            streamingItemDiffs: nextStreamingItemDiffs,
-            streamingBaselines: nextStreamingBaselines,
-            pendingToolCompletionsByCallKey: nextPendingToolCompletions,
+            ...(nextStreamingItemDiffs !== state.streamingItemDiffs ? { streamingItemDiffs: nextStreamingItemDiffs } : {}),
+            ...(nextStreamingBaselines !== state.streamingBaselines ? { streamingBaselines: nextStreamingBaselines } : {}),
             ...(nextPendingToolCompletions !== state.pendingToolCompletionsByCallKey
-              ? refreshTurnFileChanges(nextTurns, turnId, state.itemDiffs, state.turnDiffs, state.workspacePath)
+              ? {
+                  pendingToolCompletionsByCallKey: nextPendingToolCompletions,
+                  ...refreshTurnFileChanges(nextTurns, turnId, state.itemDiffs, state.turnDiffs, state.workspacePath)
+                }
               : {})
           }
         })
@@ -2077,7 +2149,10 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
                 ? { streamingMessage: '', streamingMessageLastDeltaAt: null, activeItemId: null }
                 : {}
             }
-            const existingItem = turn.items.find((i) => i.id === itemId && i.type === 'agentMessage')
+            const existingIndex = findLastItemIndexById(turn.items, itemId)
+            const existingItem = existingIndex >= 0 && turn.items[existingIndex].type === 'agentMessage'
+              ? turn.items[existingIndex]
+              : turn.items.find((i) => i.id === itemId && i.type === 'agentMessage')
             const streamingText = s.activeItemId === itemId ? s.streamingMessage : ''
             const finalText = streamingText || mappedItem.text || existingItem?.text || ''
             const completedAt = mappedItem.completedAt ?? existingItem?.completedAt ?? new Date().toISOString()
@@ -2091,19 +2166,16 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
                 : existingItem?.createdAt ?? mappedItem.createdAt,
               completedAt
             }
-            const nextItems = existingItem
-              ? turn.items.map((i) =>
-                  i.id === itemId && i.type === 'agentMessage'
-                    ? completedItem
-                    : i
-                )
-              : sortItemsByCreatedAt([
-                  ...turn.items,
-                  completedItem
-                ])
+            const nextItems = existingItem && existingIndex >= 0 && turn.items[existingIndex] === existingItem
+              ? replaceItemAt(turn.items, existingIndex, completedItem)
+              : existingItem
+                ? sortItemsByCreatedAt(turn.items.map((i) =>
+                    i.id === itemId && i.type === 'agentMessage' ? completedItem : i
+                  ))
+                : insertItemChronologically(turn.items, completedItem)
             return {
               turns: s.turns.map((t) =>
-                t.id === turnId ? { ...t, items: sortItemsByCreatedAt(nextItems) } : t
+                t.id === turnId ? { ...t, items: nextItems } : t
               ),
               ...(s.activeItemId === itemId
                 ? { streamingMessage: '', streamingMessageLastDeltaAt: null, activeItemId: null }
@@ -2126,32 +2198,26 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             if (!turn) {
               return { streamingReasoning: '', activeItemId: null }
             }
-            const hasPlaceholder = turn.items.some((i) => i.id === itemId && i.type === 'reasoningContent')
+            const existingIndex = findLastItemIndexById(turn.items, itemId)
+            const hasPlaceholder = existingIndex >= 0 && turn.items[existingIndex].type === 'reasoningContent'
             const nextItems = hasPlaceholder
-              ? turn.items.map((i) =>
-                  i.id === itemId && i.type === 'reasoningContent'
-                    ? {
-                        ...i,
-                        status: 'completed' as const,
-                        reasoning: finalText,
-                        completedAt
-                      }
-                    : i
-                )
-              : sortItemsByCreatedAt([
-                  ...turn.items,
-                  {
-                    id: itemId,
-                    type: 'reasoningContent' as const,
-                    status: 'completed' as const,
-                    reasoning: finalText,
-                    createdAt: (item?.createdAt as string) ?? new Date().toISOString(),
-                    completedAt
-                  }
-                ])
+              ? replaceItemAt(turn.items, existingIndex, {
+                  ...turn.items[existingIndex],
+                  status: 'completed' as const,
+                  reasoning: finalText,
+                  completedAt
+                })
+              : insertItemChronologically(turn.items, {
+                  id: itemId,
+                  type: 'reasoningContent' as const,
+                  status: 'completed' as const,
+                  reasoning: finalText,
+                  createdAt: (item?.createdAt as string) ?? new Date().toISOString(),
+                  completedAt
+                })
             return {
               turns: s.turns.map((t) =>
-                t.id === turnId ? { ...t, items: sortItemsByCreatedAt(nextItems) } : t
+                t.id === turnId ? { ...t, items: nextItems } : t
               ),
               streamingReasoning: '',
               activeItemId: null
@@ -2175,8 +2241,8 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
           set((s) => ({
             turns: s.turns.map((t) => {
               if (t.id !== turnId) return t
-              if (t.items.some((i) => i.id === newItem.id)) return t
-              return { ...t, items: sortItemsByCreatedAt([...t.items, newItem]) }
+              if (findLastItemIndexById(t.items, newItem.id) >= 0) return t
+              return { ...t, items: insertItemChronologically(t.items, newItem) }
             }),
             contextUsage: notice
               ? applyCompactedNoticeToContextUsage(s.contextUsage, notice)
@@ -2201,19 +2267,18 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
             let nextPendingToolCompletions = s.pendingToolCompletionsByCallKey
             const turns = s.turns.map((t) => {
               if (t.id !== turnId) return t
-              const nextTurn = {
-                ...t,
-                items: sortItemsByCreatedAt(
-                  t.items.map((i) =>
-                    i.id === itemId
-                      ? mergeExistingCommandExecutionIntoToolCall(
-                          mergeToolLikeProjection(i, completedProjection, false),
-                          t.items
-                        )
-                      : i
+              const targetIndex = findLastItemIndexById(t.items, itemId)
+              const nextItems = targetIndex >= 0
+                ? replaceItemAt(
+                    t.items,
+                    targetIndex,
+                    mergeExistingCommandExecutionIntoToolCall(
+                      mergeToolLikeProjection(t.items[targetIndex], completedProjection, false),
+                      t.items
+                    )
                   )
-                )
-              }
+                : t.items
+              const nextTurn = nextItems === t.items ? t : { ...t, items: nextItems }
               const applied = applyPendingTerminalsToTurn(nextTurn, s.pendingTerminalByCallId)
               nextPending = removePendingTerminalEntries(nextPending, applied.appliedCallIds)
               const completionApplied = applyPendingToolCompletionsToTurn(
@@ -2247,51 +2312,48 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
                 ? t
                 : {
                     ...t,
-                    items: sortItemsByCreatedAt((() => {
-                      const updatedItems = t.items.map((i) => {
-                        if (i.id !== (item?.id as string) || i.type !== 'commandExecution') return i
-                        const startMs = i.createdAt ? new Date(i.createdAt).getTime() : Date.now()
-                        const endMs = (item?.completedAt as string)
-                          ? new Date(item.completedAt as string).getTime()
-                          : Date.now()
-                        return {
-                          ...i,
-                          status: 'completed' as const,
-                          command: (item?.command as string | undefined)
-                            ?? (itemPayload.command as string | undefined)
-                            ?? i.command,
-                          workingDirectory: (item?.workingDirectory as string | undefined)
-                            ?? (itemPayload.workingDirectory as string | undefined)
-                            ?? i.workingDirectory,
-                          commandSource: (item?.source as 'host' | undefined)
-                            ?? (itemPayload.source as 'host' | undefined)
-                            ?? i.commandSource,
-                          aggregatedOutput: (item?.aggregatedOutput as string | undefined)
-                            ?? (itemPayload.aggregatedOutput as string | undefined)
-                            ?? (completedCallId ? s.shellRuntimeByCallId.get(completedCallId)?.output : undefined)
-                            ?? i.aggregatedOutput
-                            ?? '',
-                          exitCode: (item?.exitCode as number | null | undefined)
-                            ?? (itemPayload.exitCode as number | null | undefined)
-                            ?? i.exitCode,
-                          executionStatus: (itemPayload.status as ConversationItem['executionStatus'] | undefined)
-                            ?? i.executionStatus
-                            ?? 'completed',
-                          toolCallId: (item?.callId as string | undefined)
-                            ?? (itemPayload.callId as string | undefined)
-                            ?? i.toolCallId,
-                          terminalSessionId: (itemPayload.sessionId as string | undefined) ?? i.terminalSessionId,
-                          duration: (itemPayload.durationMs as number | undefined) ?? (endMs - startMs),
-                          completedAt: (item?.completedAt as string) ?? new Date().toISOString()
-                        }
-                      })
-                      const commandExecution = updatedItems.find(
-                        (i) => i.id === (item?.id as string) && i.type === 'commandExecution'
-                      )
-                      return commandExecution
-                        ? mergeCommandExecutionAcrossItems(updatedItems, commandExecution)
-                        : updatedItems
-                    })())
+                    items: (() => {
+                      const cmdId = item?.id as string
+                      const targetIndex = findLastItemIndexById(t.items, cmdId)
+                      if (targetIndex < 0 || t.items[targetIndex].type !== 'commandExecution') return t.items
+                      const i = t.items[targetIndex]
+                      const startMs = i.createdAt ? itemCreatedAtMs(i) : Date.now()
+                      const endMs = (item?.completedAt as string)
+                        ? Date.parse(item.completedAt as string)
+                        : Date.now()
+                      const commandExecution: ConversationItem = {
+                        ...i,
+                        status: 'completed' as const,
+                        command: (item?.command as string | undefined)
+                          ?? (itemPayload.command as string | undefined)
+                          ?? i.command,
+                        workingDirectory: (item?.workingDirectory as string | undefined)
+                          ?? (itemPayload.workingDirectory as string | undefined)
+                          ?? i.workingDirectory,
+                        commandSource: (item?.source as 'host' | undefined)
+                          ?? (itemPayload.source as 'host' | undefined)
+                          ?? i.commandSource,
+                        aggregatedOutput: (item?.aggregatedOutput as string | undefined)
+                          ?? (itemPayload.aggregatedOutput as string | undefined)
+                          ?? (completedCallId ? s.shellRuntimeByCallId.get(completedCallId)?.output : undefined)
+                          ?? i.aggregatedOutput
+                          ?? '',
+                        exitCode: (item?.exitCode as number | null | undefined)
+                          ?? (itemPayload.exitCode as number | null | undefined)
+                          ?? i.exitCode,
+                        executionStatus: (itemPayload.status as ConversationItem['executionStatus'] | undefined)
+                          ?? i.executionStatus
+                          ?? 'completed',
+                        toolCallId: (item?.callId as string | undefined)
+                          ?? (itemPayload.callId as string | undefined)
+                          ?? i.toolCallId,
+                        terminalSessionId: (itemPayload.sessionId as string | undefined) ?? i.terminalSessionId,
+                        duration: (itemPayload.durationMs as number | undefined) ?? (endMs - startMs),
+                        completedAt: (item?.completedAt as string) ?? new Date().toISOString()
+                      }
+                      const updatedItems = replaceItemAt(t.items, targetIndex, commandExecution)
+                      return mergeCommandExecutionAcrossItems(updatedItems, commandExecution)
+                    })()
                 }
             ),
             shellRuntimeByCallId: completedCallId
@@ -2321,9 +2383,7 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
               matched = true
               return {
                 ...t,
-                items: sortItemsByCreatedAt(
-                  mergeToolCompletionEntryIntoItems(t.items, entry)
-                )
+                items: mergeToolCompletionEntryIntoItems(t.items, entry)
               }
             })
 
@@ -2346,37 +2406,37 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
                 ? t
                 : {
                     ...t,
-                    items: sortItemsByCreatedAt(
-                      t.items.map((i) => {
-                        if (i.id !== (item?.id as string)) return i
-                        const startMs = i.createdAt ? new Date(i.createdAt).getTime() : Date.now()
-                        const endMs = (item?.completedAt as string)
-                          ? new Date(item.completedAt as string).getTime()
-                          : Date.now()
-                        return {
-                          ...i,
-                          status: 'completed' as const,
-                          toolName: completedItem.toolName ?? i.toolName,
-                          toolCallId: completedItem.toolCallId ?? i.toolCallId,
-                          arguments: completedItem.arguments ?? i.arguments,
-                          result: completedItem.result ?? i.result,
-                          success: completedItem.success ?? true,
-                          pluginId: completedItem.pluginId ?? i.pluginId,
-                          pluginNamespace: completedItem.pluginNamespace ?? i.pluginNamespace,
-                          functionName: completedItem.functionName ?? i.functionName,
-                          contentItems: completedItem.contentItems ?? i.contentItems,
-                          structuredResult: completedItem.structuredResult ?? i.structuredResult,
-                          mcpServer: completedItem.mcpServer ?? i.mcpServer,
-                          mcpAppResourceUri: completedItem.mcpAppResourceUri ?? i.mcpAppResourceUri,
-                          meta: completedItem.meta ?? i.meta,
-                          toolUi: completedItem.toolUi ?? i.toolUi,
-                          errorCode: completedItem.errorCode ?? i.errorCode,
-                          errorMessage: completedItem.errorMessage ?? i.errorMessage,
-                          duration: endMs - startMs,
-                          completedAt: (item?.completedAt as string) ?? new Date().toISOString()
-                        }
+                    items: (() => {
+                      const targetIndex = findLastItemIndexById(t.items, item?.id as string)
+                      if (targetIndex < 0) return t.items
+                      const i = t.items[targetIndex]
+                      const startMs = i.createdAt ? itemCreatedAtMs(i) : Date.now()
+                      const endMs = (item?.completedAt as string)
+                        ? Date.parse(item.completedAt as string)
+                        : Date.now()
+                      return replaceItemAt(t.items, targetIndex, {
+                        ...i,
+                        status: 'completed' as const,
+                        toolName: completedItem.toolName ?? i.toolName,
+                        toolCallId: completedItem.toolCallId ?? i.toolCallId,
+                        arguments: completedItem.arguments ?? i.arguments,
+                        result: completedItem.result ?? i.result,
+                        success: completedItem.success ?? true,
+                        pluginId: completedItem.pluginId ?? i.pluginId,
+                        pluginNamespace: completedItem.pluginNamespace ?? i.pluginNamespace,
+                        functionName: completedItem.functionName ?? i.functionName,
+                        contentItems: completedItem.contentItems ?? i.contentItems,
+                        structuredResult: completedItem.structuredResult ?? i.structuredResult,
+                        mcpServer: completedItem.mcpServer ?? i.mcpServer,
+                        mcpAppResourceUri: completedItem.mcpAppResourceUri ?? i.mcpAppResourceUri,
+                        meta: completedItem.meta ?? i.meta,
+                        toolUi: completedItem.toolUi ?? i.toolUi,
+                        errorCode: completedItem.errorCode ?? i.errorCode,
+                        errorMessage: completedItem.errorMessage ?? i.errorMessage,
+                        duration: endMs - startMs,
+                        completedAt: (item?.completedAt as string) ?? new Date().toISOString()
                       })
-                    )
+                    })()
                   }
             )
           }))
@@ -2399,8 +2459,10 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
 
           set((s) => {
             let matched = false
-            const pending = new Map(s.pendingToolCompletionsByCallKey)
-            const entry = mergePendingToolCompletionEntry(pending.get(key), {
+            let matchedItemId: string | undefined
+            let shouldRefreshDiffs = false
+            const existingPending = s.pendingToolCompletionsByCallKey.get(key)
+            const entry = mergePendingToolCompletionEntry(existingPending, {
               turnId,
               callId,
               toolResult: {
@@ -2411,43 +2473,51 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
               }
             })
             const nextTurns = s.turns.map((t) => {
-              if (t.id !== turnId || !turnHasToolCall(t, callId)) return t
+              if (t.id !== turnId) return t
+              const callIndex = findLastToolCallIndexByCallId(t.items, callId)
+              if (callIndex < 0) return t
               matched = true
+              const matchedCall = t.items[callIndex]
+              matchedItemId = matchedCall.id
+              shouldRefreshDiffs = isFileWriteKind(resolveToolKind(matchedCall))
               return {
                 ...t,
-                items: sortItemsByCreatedAt(
-                  mergeToolCompletionEntryIntoItems(t.items, entry)
-                )
+                items: mergeToolCompletionEntryIntoItems(t.items, entry)
               }
             })
 
+            let pending = s.pendingToolCompletionsByCallKey
             if (matched) {
-              pending.delete(key)
+              if (existingPending !== undefined) {
+                pending = new Map(s.pendingToolCompletionsByCallKey)
+                pending.delete(key)
+              }
             } else {
+              pending = new Map(s.pendingToolCompletionsByCallKey)
               pending.set(key, entry)
             }
+
+            let nextStreamingItemDiffs = s.streamingItemDiffs
+            let nextStreamingBaselines = s.streamingBaselines
+            if (matchedItemId) {
+              if (s.streamingItemDiffs.has(matchedItemId)) {
+                nextStreamingItemDiffs = new Map(s.streamingItemDiffs)
+                nextStreamingItemDiffs.delete(matchedItemId)
+              }
+              if (s.streamingBaselines.has(matchedItemId)) {
+                nextStreamingBaselines = new Map(s.streamingBaselines)
+                nextStreamingBaselines.delete(matchedItemId)
+              }
+            }
+
             return {
               turns: nextTurns,
-              pendingToolCompletionsByCallKey: pending,
-              ...(matched ? refreshTurnFileChanges(nextTurns, turnId, s.itemDiffs, s.turnDiffs, s.workspacePath) : {})
+              ...(pending !== s.pendingToolCompletionsByCallKey ? { pendingToolCompletionsByCallKey: pending } : {}),
+              ...(nextStreamingItemDiffs !== s.streamingItemDiffs ? { streamingItemDiffs: nextStreamingItemDiffs } : {}),
+              ...(nextStreamingBaselines !== s.streamingBaselines ? { streamingBaselines: nextStreamingBaselines } : {}),
+              ...(shouldRefreshDiffs ? refreshTurnFileChanges(nextTurns, turnId, s.itemDiffs, s.turnDiffs, s.workspacePath) : {})
             }
           })
-
-          const matchedCallItem = get()
-            .turns.find((t) => t.id === turnId)
-            ?.items.find((i) => i.type === 'toolCall' && i.toolCallId === callId)
-          if (matchedCallItem?.id) {
-            set((s) => {
-              const nextStreamingItemDiffs = new Map(s.streamingItemDiffs)
-              const nextStreamingBaselines = new Map(s.streamingBaselines)
-              nextStreamingItemDiffs.delete(matchedCallItem.id)
-              nextStreamingBaselines.delete(matchedCallItem.id)
-              return {
-                streamingItemDiffs: nextStreamingItemDiffs,
-                streamingBaselines: nextStreamingBaselines
-              }
-            })
-          }
         }
       },
 

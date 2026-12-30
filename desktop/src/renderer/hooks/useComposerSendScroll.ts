@@ -8,7 +8,7 @@ export function useComposerSendScroll(workspaceKey: string, threadId: string | n
   scrollRequest: ComposerSendScrollRequest | null
   onOptimisticEcho: () => void
 } {
-  const scope = useMemo(() => ({}), [workspaceKey, threadId, enabled])
+  const scope = useMemo(() => ({ workspaceKey, threadId, enabled }), [workspaceKey, threadId, enabled])
   const activeScope = useRef<object | null>(null)
   const [request, setRequest] = useState<ComposerSendScrollRequest | null>(null)
 

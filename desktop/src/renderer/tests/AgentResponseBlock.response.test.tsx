@@ -1,3 +1,4 @@
+import { Profiler } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleProvider } from '../contexts/LocaleContext'
@@ -437,5 +438,77 @@ describe('AgentResponseBlock responses spanning turns', () => {
     expect(container.querySelectorAll('button[aria-expanded]')).toHaveLength(0)
     expect(screen.getByRole('button', { name: 'Background command finished: npm run build' })).toBeInTheDocument()
     expect(screen.getByText('the build passed')).toBeInTheDocument()
+  })
+
+  it('does not re-render a completed turn when another turn updates activeItemId or unrelated itemDiffs', () => {
+    const completedTurn: ConversationTurn = {
+      id: 'turn-completed',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T11:00:00.000Z',
+      completedAt: '2026-06-10T11:01:00.000Z',
+      items: [
+        asked.items[0],
+        {
+          id: 'tc-1',
+          type: 'toolCall',
+          status: 'completed',
+          toolName: 'ReadFile',
+          toolCallId: 'call-1',
+          ...coreToolFields('ReadFile'),
+          arguments: { path: 'src/a.ts' },
+          result: 'ok',
+          success: true,
+          createdAt: '2026-06-10T11:00:01.000Z'
+        },
+        {
+          id: 'tc-2',
+          type: 'toolCall',
+          status: 'completed',
+          toolName: 'EditFile',
+          toolCallId: 'call-2',
+          ...coreToolFields('EditFile'),
+          arguments: { path: 'src/b.ts' },
+          result: 'ok',
+          success: true,
+          createdAt: '2026-06-10T11:00:02.000Z'
+        },
+        woken.items[1]
+      ]
+    }
+    let renders = 0
+    render(
+      <LocaleProvider loadSettings={false}>
+        <Profiler id="completed-turn" onRender={() => { renders += 1 }}>
+          <AgentResponseBlock turn={completedTurn} />
+        </Profiler>
+      </LocaleProvider>
+    )
+    const initialRenders = renders
+
+    act(() => {
+      useConversationStore.setState({
+        activeTurnId: 'turn-next',
+        activeItemId: 'next-item-1',
+        pendingUserInput: {
+          bridgeId: 'b-1',
+          threadId: 'thread-1',
+          requestId: 'req-1',
+          turnId: 'turn-next',
+          isBlocking: true,
+          questions: []
+        },
+        itemDiffs: new Map([['next-edit-1', {
+          filePath: 'src/other.ts',
+          additions: 2,
+          deletions: 0,
+          isNewFile: false,
+          diffHunks: [],
+          status: 'written'
+        }]])
+      })
+    })
+
+    expect(renders).toBe(initialRenders)
   })
 })

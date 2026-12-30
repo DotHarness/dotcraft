@@ -10,7 +10,7 @@ import { ToolCallCard, type ShellRuntimeScope } from './ToolCallCard'
 import { AgentMessage } from './AgentMessage'
 import { TurnActivitySummary, type TurnActivityDisclosureState } from './TurnActivitySummary'
 import { getProvisionalReplyIndex, getTaskWake, getTurnActivityState } from './turnActivityModel'
-import { buildActivityTimeline, resolveCoreFallbackPlan } from './turnActivityTimeline'
+import { resolveCoreFallbackPlan, splitActivityTimelineSlices, type ActivityTimelineEntry } from './turnActivityTimeline'
 import { ActivityWindowing, ActivityWindows } from './virtualization/ActivityWindows'
 import { ConversationNodeFlow, renderFoldableTimeline, type ConversationRenderNode } from './virtualization/ConversationNodeFlow'
 import {
@@ -54,7 +54,7 @@ import { ToolIconHandoff } from './ToolIconHandoff'
 import { ToolRowPluginIcon, useToolRowImageIconKey } from './ToolRowPluginIcon'
 import { ToolLabelHandoff } from './ToolLabelHandoff'
 import { useToolCallRevealTarget } from '../../stores/toolCallRevealStore'
-import { useTranscriptItemDiffs, useTranscriptTurnHasFileChanges } from './transcriptDiffs'
+import { useTranscriptTurnHasFileChanges, useTranscriptWriteItemDiffs } from './transcriptDiffs'
 import { isMidTurnTaskNotice } from '../../utils/visibleUserMessage'
 import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
 import { getSubAgentChipDisplay, SubAgentEndingChips } from './SubAgentChips'
@@ -133,8 +133,10 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   leadingTurns = NO_TURNS
 }: AgentResponseBlockProps): JSX.Element | null {
   useDesktopPluginRegistry((state) => state.toolRenderers)
-  const pendingUserInput = useConversationStore((s) => s.pendingUserInput)
-  const activeItemIdFromStore = useConversationStore((s) => s.activeItemId)
+  const pendingUserInput = useConversationStore((s) => isRunning ? s.pendingUserInput : null)
+  const activeItemIdFromStore = useConversationStore((s) =>
+    isRunning && activeItemIdOverride === undefined ? s.activeItemId : null
+  )
   const showThinkingContent = useUIStore((s) => s.showThinkingContent)
   const hasFileChanges = useTranscriptTurnHasFileChanges(turn.id)
   const awaitingTasks = useThreadStore((state) =>
@@ -369,7 +371,8 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
           const singleLeadingTurnId = runEntries.every((member) => member.turnId === entryTurnId) ? nodeTurnId : undefined
 
           if (aggregated.every((aggEntry) => aggEntry.kind === 'reasoning')) {
-            aggregated.forEach((aggEntry, index) => {
+            for (let index = 0; index < aggregated.length; index++) {
+              const aggEntry = aggregated[index]
               if (runNodes[index] && aggEntry.kind === 'reasoning') {
                 const reasoningTurnId = getItemTurnId(aggEntry.item)
                 nodes.push({
@@ -380,7 +383,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
                   node: runNodes[index]
                 })
               }
-            })
+            }
           } else {
             nodes.push({
               key: `tool-run-${item.id}`,
@@ -493,24 +496,118 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     return nodes
   }
 
+  const responseEntryKey = (entry: ResponseStreamEntry): string => {
+    if (entry.kind === 'taskWake') return `task-wake-${entry.turnId}-${entry.notice.id}`
+    if (entry.kind === 'workLoader') return `turn-work-${entry.turnId}`
+    return entry.item.id
+  }
+
+  const isRenderableEntry = (entry: ResponseStreamEntry): boolean => {
+    if (entry.kind !== 'item') return true
+    const { item } = entry
+    if (threadTaskCardKind(item)) return allTaskItems[0] === item && !readOnly
+    if (previewedServer(item)) return true
+    if (item.type === 'reasoningContent') return showThinkingContent
+    if (item.type === 'agentMessage') return !isBlankMessage(entry)
+    if (item.type === 'approvalCard') return (item.approvalState ?? 'pending') === 'pending'
+    return isStreamToolRunItem(item)
+      || item.type === 'imageGeneration'
+      || (item.type === 'userMessage' && item.deliveryMode === 'guidance')
+      || item.type === 'error'
+      || item.type === 'systemNotice'
+  }
+
+  const entryRenderKind = (entry: ResponseStreamEntry): ConversationRenderNode['kind'] => {
+    if (entry.kind === 'taskWake') return 'tool'
+    if (entry.kind === 'workLoader') return 'other'
+    const { item } = entry
+    if (item.type === 'userMessage' && item.deliveryMode === 'guidance') return 'user'
+    if (item.type === 'agentMessage' || item.type === 'reasoningContent') return 'assistant'
+    if (item.type === 'error' || item.type === 'approvalCard' || item.type === 'systemNotice') return 'other'
+    return 'tool'
+  }
+
+  const foldSliceFirstKey = (slice: readonly ResponseStreamEntry[]): string | undefined => {
+    for (const entry of slice) {
+      if (isRenderableEntry(entry)) return `fold-${responseEntryKey(entry)}`
+    }
+    return undefined
+  }
+
+  const foldSliceHasWork = (slice: readonly ResponseStreamEntry[]): boolean => {
+    for (const entry of slice) {
+      if (!isRenderableEntry(entry)) continue
+      if (entry.kind === 'taskWake' && entry.opening) continue
+      if (entry.kind === 'item' && entry.item.type === 'userMessage' && entry.item.deliveryMode === 'guidance') continue
+      return true
+    }
+    return false
+  }
+
+  const foldSliceLastKind = (slice: readonly ResponseStreamEntry[]): ConversationRenderNode['kind'] | undefined => {
+    for (let idx = slice.length - 1; idx >= 0; idx--) {
+      const entry = slice[idx]
+      if (!isRenderableEntry(entry)) continue
+      if (entry.kind === 'item' && entry.item.type === 'reasoningContent') {
+        for (let j = idx - 1; j >= 0; j--) {
+          const prev = slice[j]
+          if (isBlankMessage(prev)) continue
+          if (prev.kind !== 'item' || !isStreamToolRunItem(prev.item) || previewedServer(prev.item)) break
+          if (prev.item.type !== 'reasoningContent') return 'tool'
+        }
+        return 'assistant'
+      }
+      return entryRenderKind(entry)
+    }
+    return undefined
+  }
+
   const renderNodes: ConversationRenderNode[] = []
 
   if (activity.status) {
     const pinnedIndices = collapsesIntermediate ? collectPinnedIntermediateEntryIndices(intermediateEntries, !readOnly) : []
-    const buildTimeline = (state: TurnActivityDisclosureState) =>
-      buildActivityTimeline(intermediateEntries, pinnedIndices, (slice) => renderEntrySequence(slice, state))
-    const previewTimeline = buildTimeline(OPEN_DISCLOSURE_STATE)
-    const hasFoldableWork = previewTimeline.some((entry) => entry.kind === 'fold' && entry.nodes.some((node) => node.kind !== 'user' && !node.openingWake)) || anyOmitsWork
+    const timelineSlices = splitActivityTimelineSlices(intermediateEntries, pinnedIndices)
+    const hasFoldableWork = anyOmitsWork
+      || timelineSlices.some((slice) => slice.kind === 'fold' && foldSliceHasWork(slice.items))
     const taskWake = getTaskWake(leadingTurns[0] ?? turn)
     const showActivitySummary = hasFoldableWork || taskWake != null || activity.status === 'stopped'
 
     if (showActivitySummary) {
       const summaryCollapsible = collapsesIntermediate && hasFoldableWork
-      const hasSummaryBody = hasFoldableWork || previewTimeline.length > 0
-      const lastTimelineEntry = previewTimeline.at(-1)
-      const lastTimelineKind = lastTimelineEntry?.kind === 'pinned'
-        ? lastTimelineEntry.node.kind
-        : lastTimelineEntry?.nodes.at(-1)?.kind
+      const hasSummaryBody = hasFoldableWork || timelineSlices.some((slice) =>
+        slice.kind === 'pinned' ? isRenderableEntry(slice.item) : foldSliceFirstKey(slice.items) !== undefined
+      )
+      let lastTimelineKind: ConversationRenderNode['kind'] | undefined
+      for (let idx = timelineSlices.length - 1; idx >= 0; idx--) {
+        const slice = timelineSlices[idx]
+        lastTimelineKind = slice.kind === 'pinned'
+          ? (isRenderableEntry(slice.item) ? entryRenderKind(slice.item) : undefined)
+          : foldSliceLastKind(slice.items)
+        if (lastTimelineKind !== undefined) break
+      }
+
+      const buildTimeline = (state: TurnActivityDisclosureState): ActivityTimelineEntry<ConversationRenderNode>[] => {
+        const entries: ActivityTimelineEntry<ConversationRenderNode>[] = []
+        for (const slice of timelineSlices) {
+          if (slice.kind === 'pinned') {
+            for (const pinnedNode of renderEntrySequence([slice.item], state)) {
+              entries.push({ kind: 'pinned', node: pinnedNode })
+            }
+            continue
+          }
+          const key = foldSliceFirstKey(slice.items)
+          if (!key) continue
+          if (!state.mounted) {
+            entries.push({ kind: 'fold', key, nodes: [] })
+          } else {
+            const segmentNodes = renderEntrySequence(slice.items, state)
+            if (segmentNodes.length > 0) {
+              entries.push({ kind: 'fold', key, nodes: segmentNodes })
+            }
+          }
+        }
+        return entries
+      }
 
       renderNodes.push({
         key: `turn-activity-${turn.id}`,
@@ -524,9 +621,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
             startedAt={responseStartedAt(leadingTurns, turn.startedAt)} completedAt={activity.completedAt}
             taskWake={taskWake}
             responseTurnIds={leadingTurns.length > 0 ? responseTurnIds : undefined}
-            renderBody={hasSummaryBody ? state => renderFoldableTimeline(
-              state, anyOmitsWork ? buildTimeline(state) : previewTimeline
-            ) : undefined}
+            renderBody={hasSummaryBody ? state => renderFoldableTimeline(state, buildTimeline(state)) : undefined}
           />
         )
       })
@@ -671,14 +766,14 @@ interface ToolActivityRowProps {
 function ToolActivityRow(props: ToolActivityRowProps): JSX.Element {
   const { items, active, threadId, isItemTurnRunning } = props
   const locale = useLocale()
-  const itemDiffs = useTranscriptItemDiffs()
+  const tools = items.filter((item) => item.type !== 'reasoningContent')
+  const itemDiffs = useTranscriptWriteItemDiffs(tools)
   const [expanded, setExpanded] = useState(false)
   const revealNonce = useToolCallRevealTarget((target) =>
     target.threadId === threadId && items.some((item) => item.toolCallId === target.callId) ? target.nonce : null)
   useEffect(() => {
     if (revealNonce != null) setExpanded(true)
   }, [revealNonce])
-  const tools = items.filter((item) => item.type !== 'reasoningContent')
   const liveTool = active ? tools.findLast((item) => isToolItemLive(item, { turnRunning: isItemTurnRunning(item) })) : undefined
   const working = liveTool != null
   const iconItem = liveTool ?? getToolGroupIconItem(tools)
@@ -766,17 +861,15 @@ function sameRowHeader(a: RowHeader, b: RowHeader): boolean {
 function useHeldRowHeader(header: RowHeader, hold: boolean): RowHeader {
   const [held, setHeld] = useState(header)
   const shownAt = useRef(Date.now())
-  const latest = useRef(header)
-  latest.current = header
 
   useEffect(() => {
-    if (sameRowHeader(latest.current, held)) return
+    if (sameRowHeader(header, held)) return
     const show = (): void => {
       shownAt.current = Date.now()
-      setHeld(latest.current)
+      setHeld(header)
     }
     const holdRemaining = shownAt.current + LABEL_HOLD_MS - Date.now()
-    const settleGrace = held.working && !latest.current.working ? SETTLE_GRACE_MS : 0
+    const settleGrace = held.working && !header.working ? SETTLE_GRACE_MS : 0
     const wait = Math.max(holdRemaining, settleGrace)
     if (!hold || wait <= 0) {
       show()
@@ -784,7 +877,7 @@ function useHeldRowHeader(header: RowHeader, hold: boolean): RowHeader {
     }
     const timer = setTimeout(show, wait)
     return () => clearTimeout(timer)
-  }, [header.label, header.icon?.icon, header.icon?.tone, header.icon?.motion, header.item?.id, header.working, held, hold])
+  }, [header, held, hold])
 
   return hold ? held : header
 }
@@ -826,6 +919,10 @@ function hydrateToolCallItems(items: ConversationItem[]): ConversationItem[] {
     } else if (item.type === 'toolExecution' && item.toolCallId) {
       toolExecutionByCallId.set(item.toolCallId, item)
     }
+  }
+
+  if (resultByCallId.size === 0 && commandExecutionByCallId.size === 0 && toolExecutionByCallId.size === 0) {
+    return items
   }
 
   return items.map((item) => {

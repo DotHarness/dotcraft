@@ -59,7 +59,7 @@ import { normalizeNodeReplTitle } from '../../utils/nodeReplToolDisplay'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
 import { SubAgentToolResultCard, getSubAgentToolDisplay, formatSubAgentRunningLabel } from './SubAgentToolResultCard'
 import { SideChatMainMessageRow, isSideChatMainMessage } from './SideChatMainMessageRow'
-import { useSideChatStore } from '../../stores/sideChatStore'
+import { getSideChatChats } from '../../stores/sideChatStore'
 import { findSideChat } from '../../utils/sideChat'
 import { BoardToolCard } from './BoardToolCard'
 import { TaskStopToolRow } from './TaskStopToolRow'
@@ -218,7 +218,7 @@ function resolveShellCommand(
     .find((value) => typeof value === 'string' && value.trim().length > 0) ?? undefined
 }
 
-export const ToolCallCard = memo(function ToolCallCard({
+function ToolCallCardView({
   item,
   threadId,
   turnId,
@@ -405,7 +405,7 @@ export const ToolCallCard = memo(function ToolCallCard({
   }
 
   const sideChat = rendererFamily === 'subagent' && isSideChatMainMessage(rendererOperation, args)
-    ? findSideChat(useSideChatStore.getState().chats, threadId)
+    ? findSideChat(getSideChatChats(), threadId)
     : null
   if (sideChat) {
     return <SideChatMainMessageRow item={item} chat={sideChat} args={args} running={isRunning} success={success} locale={locale} />
@@ -629,7 +629,9 @@ export const ToolCallCard = memo(function ToolCallCard({
       </div>
     </ToolDisclosure>
   )
-})
+}
+
+export const ToolCallCard = memo(ToolCallCardView)
 
 interface ExpandedContentProps {
   itemId: string

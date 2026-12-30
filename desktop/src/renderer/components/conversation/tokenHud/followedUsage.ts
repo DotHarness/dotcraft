@@ -118,17 +118,11 @@ function ensureFetched(chat: LinkedChatSummary): void {
   emit()
 }
 
-export function useFollowedUsage(
+function readFollowedUsage(
   chats: readonly LinkedChatSummary[],
-  active: boolean
+  active: boolean,
+  _version: number
 ): FollowedUsageState {
-  const version = useSyncExternalStore(subscribeCache, getCacheVersion, getCacheVersion)
-
-  useEffect(() => {
-    if (!active || chats.length === 0) return
-    for (const chat of chats) ensureFetched(chat)
-  }, [active, chats, version])
-
   if (chats.length === 0) {
     return { items: [], loading: false, failed: false }
   }
@@ -149,4 +143,18 @@ export function useFollowedUsage(
   const loading = items.every((item) => item.state === 'loading')
   const failed = items.every((item) => item.state === 'error')
   return { items, loading, failed }
+}
+
+export function useFollowedUsage(
+  chats: readonly LinkedChatSummary[],
+  active: boolean
+): FollowedUsageState {
+  const version = useSyncExternalStore(subscribeCache, getCacheVersion, getCacheVersion)
+
+  useEffect(() => {
+    if (!active || chats.length === 0) return
+    for (const chat of chats) ensureFetched(chat)
+  }, [active, chats, version])
+
+  return readFollowedUsage(chats, active, version)
 }

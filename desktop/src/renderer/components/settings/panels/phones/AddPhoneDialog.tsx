@@ -11,13 +11,15 @@ import { PairingQrCode } from './PairingQrCode'
 import { PhonesDialog, PhonesDialogFailure } from './PhonesDialog'
 import { failureReason, formatCountdown, isPhonePlatform } from './phonesFormat'
 
-function useSecondTick(active: boolean): void {
-  const [, setTick] = useState(0)
+function useSecondTick(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!active) return
-    const timer = window.setInterval(() => setTick((tick) => tick + 1), 1000)
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [active])
+  return now
 }
 
 export function AddPhoneDialog({ onClose }: { onClose: () => void }): JSX.Element {
@@ -31,11 +33,11 @@ export function AddPhoneDialog({ onClose }: { onClose: () => void }): JSX.Elemen
   const minted = useRef(false)
   const [copiedPairingId, setCopiedPairingId] = useState<string | null>(null)
 
-  const secondsLeft = pairing.step === 'code' ? pairingSecondsLeft(pairing.pairing) : 0
+  const now = useSecondTick(pairing.step === 'code')
+  const secondsLeft = pairing.step === 'code' ? pairingSecondsLeft(pairing.pairing, now) : 0
   const counting = pairing.step === 'code' && secondsLeft > 0
   const expired = pairing.step === 'code' && !counting
   const creating = pairing.step === 'creating' || pairing.step === 'idle'
-  useSecondTick(counting)
 
   const close = useCallback(() => {
     closePairing()

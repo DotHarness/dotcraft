@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityFoldOpen } from './virtualization/ActivityWindows'
 import { anchorTurnActivity } from './turnActivityAnchor'
 import { getActivityElapsedMs, type TaskWake, type TurnActivityStatus } from './turnActivityModel'
@@ -119,9 +119,11 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   const headerVisible = collapsible || status === 'stopped'
   const revealNonce = useToolCallRevealTarget((target) =>
     target.threadId === threadId && (target.turnId === turnId || responseTurnIds?.includes(target.turnId)) ? target.nonce : null)
-  const mounted = useRef({ identity, body: open })
-  if (mounted.current.identity !== identity) mounted.current = { identity, body: open }
-  if (open) mounted.current.body = true
+  const [mountedState, setMountedState] = useState(() => ({ identity, body: open }))
+  const mountedBody = mountedState.identity === identity ? (mountedState.body || open) : open
+  if (mountedState.identity !== identity || (open && !mountedState.body)) {
+    setMountedState({ identity, body: mountedBody })
+  }
 
   useEffect(() => {
     if (revealNonce != null) useTurnActivityDisclosureStore.getState().setExpanded(identity, true)
@@ -184,9 +186,9 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
       </div>
     </div>
     {renderBody ? (
-      renderBody({ open, expanded, mounted: mounted.current.body })
+      renderBody({ open, expanded, mounted: mountedBody })
     ) : children ? (
-      <TurnActivityFold open={open} mounted={mounted.current.body}>
+      <TurnActivityFold open={open} mounted={mountedBody}>
         {typeof children === 'function' ? children({ open, expanded }) : children}
       </TurnActivityFold>
     ) : null}
