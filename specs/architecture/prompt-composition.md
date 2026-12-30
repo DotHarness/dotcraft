@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.2 |
+| **Version** | 0.27.1 |
 | **Status** | Draft |
-| **Date** | 2026-12-22 |
+| **Date** | 2026-12-30 |
 
 Purpose: define where model-visible instructions and runtime context come from, and how DotCraft composes them across ordinary threads, Agent Profiles, SubAgents, and AppServer clients.
 
@@ -59,7 +59,6 @@ Ordinary generated agents build base instructions from stable sections in this o
 | 12 | Always-loaded skills | Full content for enabled skills marked always-loaded that the thread's skill policy permits. |
 | 13 | Skills summary | How to choose and load a skill. Holds no catalog; the available skills arrive as the `skills` world-state section (§4b). |
 | 14 | Global prompt context | Process-wide prompt extension points. |
-| 15 | Deferred capability discovery | Included only when deferred loading is active. |
 
 The tool-conditioned `channel-replies` section follows working style when `SendChannelMessage` is available.
 It defines visible chat reply responsibilities. Resolved chat facts stay in the `channel_chat` WorldState
@@ -168,6 +167,7 @@ Current writers:
 | Native session-backed SubAgent | Child role framing and `subAgentRoleInstructions`. |
 | SubAgent model choices | The default SubAgent models and `SpawnAgent` model overrides, through the `subagent_models` world-state section ([SubAgents §5](../features/subagents.md#5-context-and-fork-modes)). |
 | MCP servers | Servers that contribute no tools to the Turn because they are still connecting, failed to connect, or need authentication, through the `mcp_servers` world-state section ([Tool Architecture §12.2](tools-architecture.md#122-runtime-and-control-surface)). |
+| Deferred tools | Reachable deferred tool namespaces, bounded namespace descriptions, callable names, and discovery channels (`CodeMode` or `SearchTools`), through the `deferred_tools` world-state section ([Tool Architecture §5.4](tools-architecture.md#54-exposure)). |
 | Persistent state | Other state that persists across turns, through its own world-state section. |
 | Turn interruption | A `turn_aborted` event at the end of an intentionally interrupted turn or active-turn fork snapshot. |
 | Loaded Skills | Instructions of the Skills the thread loaded, restored after compaction ([Skills §4.3](skills.md#43-after-compaction)). |
@@ -220,7 +220,7 @@ SubAgent communications are delivered as materialized user-role input, not syste
 
 ## 7. MCP guidance
 
-An MCP server may return `instructions` during initialization. DotCraft treats that value as the untrusted description of the server's tool namespace. It participates in tool projection and deferred capability discovery rather than becoming an independent prompt section.
+An MCP server may return `instructions` during initialization. DotCraft treats that value as the untrusted description of the server's tool namespace. It participates in tool projection, the `deferred_tools` world-state section, and deferred search results rather than becoming a static base-instruction section.
 
 ## 8. Runtime Additional Context
 

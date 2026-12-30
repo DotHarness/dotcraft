@@ -20,6 +20,18 @@ public static class ToolSnapshotDiagnosticCodes
     public const string ConflictingNamespaceDescription = "conflicting_namespace_description";
 }
 
+public enum DeferredToolDiscoveryChannel
+{
+    CodeMode,
+    SearchTools
+}
+
+public sealed record DeferredToolNamespaceCatalogEntry(
+    string Namespace,
+    string? Description,
+    IReadOnlyList<string> ToolNames,
+    DeferredToolDiscoveryChannel Channel);
+
 /// <summary>An immutable per-Turn registry and its model/deferred projections.</summary>
 public sealed class EffectiveToolSnapshot
 {
@@ -85,6 +97,70 @@ public sealed class EffectiveToolSnapshot
 
     public static bool IsDeferredToolSearch(ToolRegistration registration) =>
         DeferredToolSearchRuntime.IsRegistration(registration);
+
+    public IReadOnlyList<DeferredToolNamespaceCatalogEntry> GetDeferredToolCatalog()
+    {
+        var entries = new List<DeferredToolNamespaceCatalogEntry>();
+
+        var codeModeDeferred = ModelHiddenDefinitions
+            .Where(definition =>
+                Registrations.TryGetValue(definition.Name, out var registration)
+                && registration.Exposure == ToolExposure.Deferred
+                && registration.Binding.Availability == ToolBindingAvailability.Available)
+            .GroupBy(static definition => definition.Name.Namespace ?? string.Empty, StringComparer.Ordinal)
+            .OrderBy(static group => group.Key, StringComparer.Ordinal);
+        AppendGroup(entries, codeModeDeferred, DeferredToolDiscoveryChannel.CodeMode);
+
+        var directDeferred = DeferredDefinitions
+            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+            .Select(static pair => (Namespace: pair.Key, Definitions: (IEnumerable<ToolDefinition>)pair.Value));
+        foreach (var (ns, definitions) in directDeferred)
+            AppendNamespace(entries, ns, definitions, DeferredToolDiscoveryChannel.SearchTools);
+
+        return entries;
+
+        void AppendGroup(
+            List<DeferredToolNamespaceCatalogEntry> target,
+            IEnumerable<IGrouping<string, ToolDefinition>> groups,
+            DeferredToolDiscoveryChannel channel)
+        {
+            foreach (var group in groups)
+                AppendNamespace(target, group.Key, group, channel);
+        }
+
+        void AppendNamespace(
+            List<DeferredToolNamespaceCatalogEntry> target,
+            string ns,
+            IEnumerable<ToolDefinition> definitions,
+            DeferredToolDiscoveryChannel channel)
+        {
+            var definitionList = definitions as IReadOnlyList<ToolDefinition> ?? definitions.ToArray();
+            var toolNames = definitionList
+                .Select(definition => ProviderFlatNames.TryGetValue(definition.Name, out var flatName)
+                    ? flatName
+                    : definition.Name.ToString())
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(static name => name, StringComparer.Ordinal)
+                .ToArray();
+            if (toolNames.Length == 0)
+                return;
+
+            string? description = null;
+            if (!string.IsNullOrEmpty(ns))
+            {
+                var resolved = NamespaceDescriptions.TryGetValue(ns, out var existing)
+                    ? existing
+                    : ToolNamespaceDescriptionResolver.Resolve(
+                        ns,
+                        definitionList.Select(static definition => definition.NamespaceDescription),
+                        out _);
+                if (!ToolNamespaceDescriptionResolver.IsDefaultDescription(ns, resolved))
+                    description = resolved.Trim();
+            }
+
+            target.Add(new DeferredToolNamespaceCatalogEntry(ns, description, toolNames, channel));
+        }
+    }
 
     /// <summary>Resolves a provider-visible name using ordinal, case-sensitive comparison.</summary>
     public bool TryResolveProviderFlatName(string providerFlatName, out ToolName toolName) =>

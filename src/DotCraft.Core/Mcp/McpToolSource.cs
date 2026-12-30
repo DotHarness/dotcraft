@@ -45,7 +45,8 @@ public sealed class McpToolSource(
                 annotations: annotations, policyHints: tool.PolicyHints,
                 provenance: new ToolProvenance(ToolSourceKind.Mcp, sourceId, catalog.Origin, catalog.PluginId),
                 namespaceDescription: tool.NamespaceDescription);
-            var isAlwaysLoaded = alwaysLoaded.Contains(tool.SourceToolName)
+            var isAlwaysLoaded = tool.AlwaysLoad
+                                 || alwaysLoaded.Contains(tool.SourceToolName)
                                  || alwaysLoaded.Contains(identities[index].ToolName.ToString());
             var isDeferred = tool.AppMetadata.Visibility.HasFlag(McpAppVisibility.Model)
                              && deferGlobally

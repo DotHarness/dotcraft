@@ -30,11 +30,17 @@ public static class CodeModeDescription
                 : "Each tool in your tool list that a program can call ends its description with its call form and result type."
         };
         if (surface.HasUnlistedTools)
-            lines.Add("More callable tools are not listed; find them by filtering `ALL_TOOLS` by name or description.");
+        {
+            lines.Add(surface.HasNestedSearchTool
+                ? "More callable tools are not listed. Find them with `await tools.SearchTools({ query, max_results })` or by filtering `ALL_TOOLS` by name or description."
+                : "More callable tools are not listed. Find them by filtering `ALL_TOOLS` by name or description.");
+        }
         if (surface.Tools.Any(static tool => CodeModeDeclarations.UsesContentTypes(tool.Registration.Definition)))
             lines.AddRange(["", "MCP tools, and tools returning images, resolve to `CallToolResult`:", CodeModeDeclarations.McpPreamble]);
         if (mode == AppConfig.CodeModeSetting.Only)
             AppendDeclarations(lines, surface);
+        else if (surface.HasNestedSearchTool)
+            lines.AddRange(["", CodeModeSurface.NestedSearchToolDeclaration.ReplaceLineEndings("\n")]);
         return string.Join('\n', lines);
     }
 
@@ -50,6 +56,7 @@ public static class CodeModeDescription
 
     private static void AppendDeclarations(List<string> lines, CodeModeSurface surface)
     {
+        var wroteRootSection = false;
         foreach (var group in surface.Tools
                      .Where(static tool => tool.Listed)
                      .GroupBy(static tool => tool.Registration.Definition.Name.Namespace))
@@ -64,9 +71,15 @@ public static class CodeModeDescription
             else
             {
                 lines.Add("Tools:");
+                wroteRootSection = true;
             }
             foreach (var tool in group)
                 lines.AddRange(["", tool.Declaration]);
+            if (group.Key is null && surface.HasNestedSearchTool)
+                lines.AddRange(["", CodeModeSurface.NestedSearchToolDeclaration.ReplaceLineEndings("\n")]);
         }
+
+        if (!wroteRootSection && surface.HasNestedSearchTool)
+            lines.AddRange(["", "Tools:", "", CodeModeSurface.NestedSearchToolDeclaration.ReplaceLineEndings("\n")]);
     }
 }

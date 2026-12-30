@@ -2,7 +2,7 @@ using DotCraft.Contributions;
 
 namespace DotCraft.Context;
 
-/// <summary>Built-in sections that bridge other contribution points into the prompt, plus deferred MCP discovery and role instructions.</summary>
+/// <summary>Built-in sections that bridge other contribution points into the prompt.</summary>
 internal static class ProviderPromptSections
 {
     /// <summary>Builds the <c>chat-context</c> section from the registered chat context providers.</summary>
@@ -58,22 +58,5 @@ internal static class ProviderPromptSections
         }
 
         return SystemPromptComposition.Join(parts);
-    }
-
-    /// <summary>Builds the <c>deferred-tools</c> section that points the model at <c>SearchTools</c> for on-demand MCP tools.</summary>
-    internal static string? DeferredTools(SystemPromptSectionContext context)
-    {
-        if (context.RequireSources().DeferredMcpServerNames is not { Count: > 0 } serverNames)
-            return null;
-
-        var servers = string.Join(", ", serverNames);
-        return
-$$"""
-## Available Tool Sources
-
-Additional tools from external services are available on demand. Call `SearchTools`
-with keywords describing the capability you need, then call a returned tool by its exact name.
-Currently connected external services: {{servers}}
-""";
     }
 }

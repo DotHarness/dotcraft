@@ -50,9 +50,7 @@ internal sealed class DeferredToolSearchRuntime(
             : activationIndex.GetActivatedToolNames().ToHashSet(StringComparer.Ordinal);
         var isAnthropic = plan.Mode == DeferredToolLoadingMode.Native
                           && string.Equals(plan.ProviderProtocol, ModelProviderProtocols.AnthropicMessages, StringComparison.Ordinal);
-        IReadOnlyList<ToolSearchResult> selected = [];
-        var hasSelection = isAnthropic
-                           && activationIndex.TrySelectAndActivate(query, maxResults, out selected);
+        var hasSelection = activationIndex.TrySelectAndActivate(query, maxResults, out var selected);
         var matches = hasSelection
             ? selected
             : activationIndex.SearchAndActivate(query, maxResults);
@@ -189,8 +187,19 @@ internal sealed class DeferredToolSearchRuntime(
         if (entries.Count == 0)
             return "No matching tools found. Try different keywords.";
         var builder = new StringBuilder($"Found {entries.Count} matching tool(s) — they are now available:\n");
+        var announcedNamespaces = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in entries)
+        {
+            if (!string.IsNullOrWhiteSpace(entry.Namespace)
+                && !ToolNamespaceDescriptionResolver.IsDefaultDescription(entry.Namespace, entry.NamespaceDescription)
+                && announcedNamespaces.Add(entry.Namespace))
+            {
+                builder.Append("Namespace `").Append(entry.Namespace).Append("`: ")
+                    .AppendLine(entry.NamespaceDescription!.Trim());
+            }
+
             builder.Append("- **").Append(entry.Tool.Name).Append("**: ").AppendLine(entry.Tool.Description);
+        }
         return builder.Append("\nYou can call these tools directly in your next action.").ToString();
     }
 

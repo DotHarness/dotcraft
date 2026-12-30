@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.26.0 |
+| **Version** | 0.27.1 |
 | **Status** | Draft |
-| **Date** | 2026-12-27 |
+| **Date** | 2026-12-30 |
 | **Parent Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Session Core](../architecture/session-core.md), [Prompt Cache](../architecture/prompt-cache.md) |
 | **Related Specs** | [AppServer Protocol](../protocols/appserver-protocol.md), [Shell Command Safety](../architecture/shell-command-safety.md) |
 
@@ -73,8 +73,14 @@ Desktop presents the setting as one Tools setting with three choices labelled by
 mechanism (off, scripts alongside tools, scripts only), and refreshes it when a change notification
 lists `Tools.CodeMode.Mode`.
 
-In `only` mode the deferred-search registration disappears once every deferred registration is on the
-nested surface, because those tools are reached through `ALL_TOOLS` and could not be called directly.
+In `only` mode the top-level deferred-search registration disappears once every deferred registration is
+on the nested surface, because those tools are reached inside `CodeMode` and could not be called
+directly. When deferred registrations remain outside the nested surface (for example in
+`codeModeExcludedNamespaces`), top-level `SearchTools` remains for those direct tools only and its
+description states that deferred tools inside `CodeMode` are discovered through `ALL_TOOLS` or
+`tools.SearchTools`. Deferred registrations on the nested surface stay advertised through the
+`deferred_tools` world-state section ([Prompt Composition §4b](../architecture/prompt-composition.md#4b-thread-context-items))
+so the model knows their namespaces, descriptions, and callable names upfront.
 System prompt sections that depend on tool availability still treat nested tools as available
 ([Prompt Composition](../architecture/prompt-composition.md#2-base-instruction-pipeline)).
 
@@ -147,7 +153,7 @@ The `CodeMode` description states, in this order:
    are cancelled;
 4. the globals in §5.1, each pragma field with its default, and that a still-running cell yields with
    an id to pass to `CodeModeWait`;
-5. that unlisted tools exist and are found through `ALL_TOOLS`, when there are any;
+5. that unlisted deferred tools exist and are found through `ALL_TOOLS` or `await tools.SearchTools({ query, max_results })`, when there are any;
 6. the shared MCP preamble, when any nested tool is an MCP tool;
 7. in `only` mode, the declarations of §4.3 for every non-deferred nested registration, grouped by
    namespace with the namespace description, explicitly identified as functions called inside
@@ -192,7 +198,11 @@ when any nested tool is an MCP tool or returns content items.
 
 Deferred registrations are callable but not listed. `ALL_TOOLS` lists `{ name, description }` for the
 entire nested surface, where `description` is the tool's declaration, so a program finds a deferred or
-MCP tool by filtering it.
+MCP tool by filtering it. When the nested surface contains any deferred registrations, `CodeMode` also
+exposes a listed `tools.SearchTools({ query, max_results? })` helper that ranks unlisted nested tools
+using the shared deferred-search matcher (`select:`, exact name, namespace prefix, `+term`, and BM25)
+and returns `{ tools: { name: string; namespace?: string; namespaceDescription?: string; description: string }[] }`
+with full TypeScript declarations.
 
 In `on` mode, each direct tool that is on the nested surface gains one line at the end of its
 description naming its call form and result shape, for example

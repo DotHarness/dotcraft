@@ -80,6 +80,7 @@ public sealed partial class SessionService
             ContextWindowTokens = (runtime?.ActiveCompactionPipeline ?? GetCompactionPipelineForThread(thread.Id, thread)).EffectiveContextWindow,
             SubAgentModels = ResolveSubAgentModels(thread.Id, turnId),
             UnavailableMcpServers = runtime?.UnavailableMcpServers,
+            DeferredTools = runtime?.LatestToolSnapshot?.GetDeferredToolCatalog(),
             ClientSurface = clientSurface
         };
 

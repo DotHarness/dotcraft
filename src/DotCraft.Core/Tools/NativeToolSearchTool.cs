@@ -12,9 +12,9 @@ namespace DotCraft.Tools;
 internal interface INativeToolSearchDeclaration
 {
     [ToolDeclaration(Name = NativeToolSearchTool.ToolName)]
-    [Description("Search for deferred local tools and return matching tool definitions.")]
+    [Description("Search for deferred tools and return matching tool definitions.")]
     void Search(
-        [Description("Search keywords for deferred tools.")] string query,
+        [Description("Keywords, namespace prefix, \"+term\" required terms, or \"select:<tool_name>\".")] string query,
         [ToolParameter(Name = "max_results")]
         [Description("Maximum number of matching tools to return.")] int maxResults = 0);
 }
@@ -22,7 +22,8 @@ internal interface INativeToolSearchDeclaration
 internal sealed class NativeToolSearchTool(
     DeferredToolActivationIndex registry,
     int maxSearchResults = 5,
-    DeferredToolLoadingTraceContext? traceContext = null) : AIFunction
+    DeferredToolLoadingTraceContext? traceContext = null,
+    string? descriptionOverride = null) : AIFunction
 {
     public const string ToolName = IDeferredToolSearchMarker.CanonicalName;
 
@@ -31,7 +32,8 @@ internal sealed class NativeToolSearchTool(
 
     public override string Name => Declaration.Name;
 
-    public override string Description => Declaration.Description;
+    public override string Description =>
+        string.IsNullOrWhiteSpace(descriptionOverride) ? Declaration.Description : descriptionOverride;
 
     public override JsonElement JsonSchema => Declaration.InputSchema;
 
@@ -52,7 +54,9 @@ internal sealed class NativeToolSearchTool(
         var activatedBefore = traceContext == null
             ? null
             : registry.GetActivatedToolNames().ToHashSet(StringComparer.Ordinal);
-        var results = registry.SearchAndActivate(query, effectiveMaxResults);
+        var results = registry.TrySelectAndActivate(query, effectiveMaxResults, out var selected)
+            ? selected
+            : registry.SearchAndActivate(query, effectiveMaxResults);
         var entries = results
             .Select(result => registry.Entries.TryGetValue(result.Name, out var entry) ? entry : null)
             .Where(static entry => entry != null)

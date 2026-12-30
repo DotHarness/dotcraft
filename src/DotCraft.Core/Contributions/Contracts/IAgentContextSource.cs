@@ -13,9 +13,6 @@ public sealed record AgentPromptInputs
     /// <summary>Gets every tool name the model can call, including tools reached through Code Mode or deferred search.</summary>
     public IReadOnlyList<string> CallableToolNames { get; init; } = [];
 
-    /// <summary>Gets the MCP servers whose tools are discovered on demand, or <see langword="null"/> when deferred loading is inactive.</summary>
-    public IReadOnlyList<string>? DeferredMcpServerNames { get; init; }
-
     /// <summary>Gets the thread's skill policy, or <see langword="null"/> when every enabled skill is available.</summary>
     public DotCraft.Sessions.ThreadSkillsPolicy? SkillsPolicy { get; init; }
 }

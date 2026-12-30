@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.0 |
+| **Version** | 0.27.1 |
 | **Status** | Living |
-| **Date** | 2026-12-09 |
+| **Date** | 2026-12-30 |
 | **Parent Specs** | [Session Core](session-core.md), [Prompt Composition](prompt-composition.md), [OpenAI Subscription Auth](openai-subscription-auth.md) |
 
 Purpose: define the per-protocol contract DotCraft must satisfy for the provider's prompt cache to hit, and the empirical hit-rate envelope each protocol is expected to deliver. This is a design document — it constrains what the runtime emits on the wire, not how it builds the request internally.
@@ -156,10 +156,12 @@ replaying the turn's latest sampling request before the TTL runs out.
 
 Anthropic native discovery adds `anthropic-beta: advanced-tool-use-2025-11-20`; discovered definitions
 use `defer_loading: true` and results use `tool_reference` blocks. Optional fields stay absent unless
-enabled, including `strict` for non-strict tools. The names-only inventory enters request-local
-history before cache-point selection, while undiscovered tools do not enter the full schema prefix.
+enabled, including `strict` for non-strict tools. Undiscovered tools do not enter the full schema prefix.
 
-The names-only inventory is part of the Anthropic message prefix rather than the stable system instructions. An unchanged inventory is byte-stable across sampling rounds. When the available deferred pool changes, cache points after the inventory form a new prefix while earlier stable system cache points remain eligible for reuse. DotCraft does not persist inventory deltas or add a compaction-specific history type.
+Deferred tool discovery travels through the append-on-change `deferred_tools` world-state section
+rather than base instructions or a request-local message prepended ahead of conversation history.
+When the deferred pool changes, only a tail delta appends, keeping earlier system and conversation
+cache prefixes intact.
 
 ### 2.5 Trace diagnostics
 

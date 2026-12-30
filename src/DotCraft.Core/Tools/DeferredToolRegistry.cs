@@ -41,6 +41,9 @@ public sealed class DeferredToolActivationIndex : IDeferredToolActivationView
     {
     }
 
+    public static DeferredToolActivationIndex CreateSearchIndex(IEnumerable<DeferredToolEntry> deferredTools) =>
+        new(deferredTools, DeferredToolLoadingMode.Simulated);
+
     /// <summary>
     /// Initialises the registry with the given deferred tool definitions and search metadata.
     /// </summary>
@@ -190,8 +193,23 @@ public sealed class DeferredToolActivationIndex : IDeferredToolActivationView
         int maxResults,
         out IReadOnlyList<ToolSearchResult> matches)
     {
+        if (!TrySelect(query, maxResults, out var selectedIdentities))
+        {
+            matches = [];
+            return false;
+        }
+
+        matches = ActivateIdentities(selectedIdentities);
+        return true;
+    }
+
+    internal bool TrySelect(
+        string query,
+        int maxResults,
+        out IReadOnlyList<string> selectedIdentities)
+    {
         const string Prefix = "select:";
-        matches = [];
+        selectedIdentities = [];
         var trimmed = query.TrimStart();
         if (!trimmed.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
             return false;
@@ -204,25 +222,25 @@ public sealed class DeferredToolActivationIndex : IDeferredToolActivationView
         if (selectors.Length == 0 || maxResults <= 0)
             return true;
 
-        var selectedIdentities = selectors
+        selectedIdentities = selectors
             .Where(_deferredTools.ContainsKey)
             .Distinct(StringComparer.Ordinal)
             .Take(maxResults)
             .ToArray();
-        var selected = new List<ToolSearchResult>(selectedIdentities.Length);
-        lock (_lock)
-        {
-            foreach (var identity in selectedIdentities)
-            {
-                var tool = _deferredTools[identity];
-                selected.Add(new ToolSearchResult(identity, tool.Description ?? string.Empty));
-                if (_activatedNames.Add(identity))
-                    _activatedTools.Add(tool);
-            }
-        }
-
-        matches = selected;
         return true;
+    }
+
+    public IReadOnlyList<ToolSearchResult> Search(string query, int maxResults = 5)
+    {
+        if (string.IsNullOrWhiteSpace(query) || maxResults <= 0)
+            return [];
+
+        var identities = TrySelect(query, maxResults, out var selected)
+            ? selected
+            : FindMatchingIdentities(query, maxResults);
+        return identities
+            .Select(identity => new ToolSearchResult(identity, _deferredTools[identity].Description ?? string.Empty))
+            .ToArray();
     }
 
     /// <summary>
@@ -239,16 +257,88 @@ public sealed class DeferredToolActivationIndex : IDeferredToolActivationView
         if (string.IsNullOrWhiteSpace(query) || maxResults <= 0)
             return [];
 
-        var terms = Tokenize(query).Distinct(StringComparer.Ordinal).ToArray();
+        return ActivateIdentities(FindMatchingIdentities(query, maxResults));
+    }
+
+    private IReadOnlyList<ToolSearchResult> ActivateIdentities(IReadOnlyList<string> identities)
+    {
+        if (identities.Count == 0)
+            return [];
+
+        var results = new List<ToolSearchResult>(identities.Count);
+        lock (_lock)
+        {
+            foreach (var identity in identities)
+            {
+                if (!_deferredTools.TryGetValue(identity, out var tool))
+                    continue;
+
+                results.Add(new ToolSearchResult(identity, tool.Description ?? string.Empty));
+                if (_activatedNames.Add(identity))
+                    _activatedTools.Add(tool);
+            }
+        }
+
+        return results;
+    }
+
+    private IReadOnlyList<string> FindMatchingIdentities(string query, int maxResults)
+    {
+        var trimmed = query.Trim();
+        if (trimmed.Length == 0 || maxResults <= 0)
+            return [];
+
+        foreach (var identity in _deferredTools.Keys)
+        {
+            if (string.Equals(identity, trimmed, StringComparison.OrdinalIgnoreCase))
+                return [identity];
+        }
+
+        if (!trimmed.Any(char.IsWhiteSpace) && !trimmed.StartsWith('+'))
+        {
+            var normalizedPrefix = trimmed.EndsWith("__", StringComparison.Ordinal)
+                ? trimmed
+                : trimmed + "__";
+            var prefixMatches = _entries
+                .Where(pair =>
+                    string.Equals(pair.Value.Namespace, trimmed, StringComparison.OrdinalIgnoreCase)
+                    || pair.Key.StartsWith(normalizedPrefix, StringComparison.OrdinalIgnoreCase))
+                .Select(static pair => pair.Key)
+                .OrderBy(static identity => identity, StringComparer.Ordinal)
+                .Take(maxResults)
+                .ToArray();
+            if (prefixMatches.Length > 0)
+                return prefixMatches;
+        }
+
+        var requiredTokenGroups = new List<string[]>();
+        var allScoringTerms = new List<string>();
+        foreach (var rawPart in trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var isRequired = rawPart.Length > 1 && rawPart[0] == '+';
+            var termText = isRequired ? rawPart[1..] : rawPart;
+            var partTokens = Tokenize(termText).Distinct(StringComparer.Ordinal).ToArray();
+            if (partTokens.Length == 0)
+                continue;
+
+            if (isRequired)
+                requiredTokenGroups.Add(partTokens);
+            allScoringTerms.AddRange(partTokens);
+        }
+
+        var terms = allScoringTerms.Distinct(StringComparer.Ordinal).ToArray();
         if (terms.Length == 0)
             return [];
 
-        var scored = new List<(string Identity, AITool Tool, double Score)>();
+        var scored = new List<(string Identity, double Score)>();
         foreach (var document in _searchDocuments.Values)
         {
+            if (requiredTokenGroups.Count > 0 && !MatchesRequired(document, requiredTokenGroups))
+                continue;
+
             var score = ScoreDocument(document, terms);
             if (score > 0)
-                scored.Add((document.Identity, document.Tool, score));
+                scored.Add((document.Identity, score));
         }
 
         scored.Sort(static (a, b) =>
@@ -259,20 +349,24 @@ public sealed class DeferredToolActivationIndex : IDeferredToolActivationView
                 : string.Compare(a.Identity, b.Identity, StringComparison.OrdinalIgnoreCase);
         });
 
-        var results = new List<ToolSearchResult>(Math.Min(scored.Count, maxResults));
+        return scored.Take(maxResults).Select(static item => item.Identity).ToArray();
+    }
 
-        lock (_lock)
+    private static bool MatchesRequired(SearchDocument document, List<string[]> requiredTokenGroups)
+    {
+        foreach (var group in requiredTokenGroups)
         {
-            foreach (var (identity, tool, _) in scored.Take(maxResults))
+            foreach (var token in group)
             {
-                results.Add(new ToolSearchResult(identity, tool.Description ?? string.Empty));
-
-                if (_activatedNames.Add(identity))
-                    _activatedTools.Add(tool);
+                if (!document.Frequencies.ContainsKey(token)
+                    && !document.Identity.Contains(token, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
             }
         }
 
-        return results;
+        return true;
     }
 
     /// <summary>

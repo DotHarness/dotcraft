@@ -518,6 +518,9 @@ public sealed class AgentFactory : IAsyncDisposable
             appendSystemPrompt);
     }
 
+    private const string CodeModeDirectOnlySearchDescription =
+        "Search for deferred tools callable directly by the model. Use `CodeMode` (`ALL_TOOLS` or `tools.SearchTools`) to discover deferred tools available in Code Mode.";
+
     private void PrepareSnapshotDeferredTools(
         EffectiveToolSnapshot snapshot,
         AgentRuntimeContext context,
@@ -529,6 +532,12 @@ public sealed class AgentFactory : IAsyncDisposable
         if (registration?.Binding.Runtime is not DeferredToolSearchRuntime runtime)
             return;
 
+        var hasCodeModeDeferredTools = snapshot.ModelHiddenDefinitions.Any(definition =>
+            snapshot.Registrations.TryGetValue(definition.Name, out var hidden)
+            && hidden.Exposure == ToolExposure.Deferred
+            && hidden.Binding.Availability == ToolBindingAvailability.Available);
+        var descriptionOverride = hasCodeModeDeferredTools ? CodeModeDirectOnlySearchDescription : null;
+
         var providerFlatName = snapshot.ProviderFlatNames[registration.Definition.Name];
         directTools.RemoveAll(tool => string.Equals(tool.Name, providerFlatName, StringComparison.Ordinal));
         context.DeferredToolActivationIndex = runtime.ActivationIndex;
@@ -538,14 +547,21 @@ public sealed class AgentFactory : IAsyncDisposable
                     runtime.Plan.ProviderProtocol,
                     ModelProviderProtocols.AnthropicMessages,
                     StringComparison.Ordinal)
-                ? new AnthropicToolSearchTool(runtime.ActivationIndex, runtime.Plan.MaxSearchResults)
-                : new NativeToolSearchTool(runtime.ActivationIndex, runtime.Plan.MaxSearchResults));
+                ? new AnthropicToolSearchTool(
+                    runtime.ActivationIndex,
+                    runtime.Plan.MaxSearchResults,
+                    descriptionOverride: descriptionOverride)
+                : new NativeToolSearchTool(
+                    runtime.ActivationIndex,
+                    runtime.Plan.MaxSearchResults,
+                    descriptionOverride: descriptionOverride));
         }
         else
         {
             directTools.Add(ToolSearchTool.CreateCanonicalFunction(
                 runtime.ActivationIndex,
-                runtime.Plan.MaxSearchResults));
+                runtime.Plan.MaxSearchResults,
+                descriptionOverride));
         }
     }
 
@@ -687,7 +703,6 @@ public sealed class AgentFactory : IAsyncDisposable
                     .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase)
                     .ToArray());
 
-            IReadOnlyList<string>? deferredServerNames = ResolveDeferredMcpServerNames(deferredRegistry);
             var toolNames = tools.Select(static tool => tool.Name).ToArray();
             var sortedToolNames = Array.AsReadOnly(
                 toolNames
@@ -697,7 +712,6 @@ public sealed class AgentFactory : IAsyncDisposable
             {
                 ToolNames = sortedToolNames,
                 CallableToolNames = callableToolNames,
-                DeferredMcpServerNames = deferredServerNames,
                 SkillsPolicy = ctx.SkillsPolicy
             };
             // Reads the same inputs a replacement of the memory target sees, so both compose from one set of facts.
@@ -707,7 +721,6 @@ public sealed class AgentFactory : IAsyncDisposable
                 ctx.BotPath,
                 ctx.WorkspacePath,
                 () => promptInputs.CallableToolNames,
-                deferredMcpServerNames: promptInputs.DeferredMcpServerNames,
                 contextPageManager: ctx.ContextPageManager,
                 threadId: ctx.CurrentThreadId,
                 originChannel: ctx.CurrentOriginChannel,
@@ -963,21 +976,6 @@ public sealed class AgentFactory : IAsyncDisposable
         return config.EnabledTools.Count == 0
             ? []
             : new HashSet<string>(config.EnabledTools, StringComparer.OrdinalIgnoreCase);
-    }
-
-    internal static IReadOnlyList<string>? ResolveDeferredMcpServerNames(DeferredToolActivationIndex? deferredRegistry)
-    {
-        if (deferredRegistry == null || deferredRegistry.Entries.Count == 0)
-            return null;
-
-        var names = deferredRegistry.Entries.Values
-            .Select(static entry => entry.Source)
-            .Where(static name => !string.IsNullOrWhiteSpace(name))
-            .Select(static name => name!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        return names.Length > 0 ? names : null;
     }
 
     private static List<AITool> SortTools(IEnumerable<AITool> tools) =>
