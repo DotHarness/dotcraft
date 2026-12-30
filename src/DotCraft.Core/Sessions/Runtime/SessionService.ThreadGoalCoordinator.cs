@@ -10,9 +10,9 @@ public sealed partial class SessionService
 {
     private sealed class ThreadGoalCoordinator(SessionService owner)
     {
-        public bool Enabled => CurrentConfig.Enabled;
+        public bool IsEnabled(SessionThread thread) => CurrentConfig.Enabled && thread.Configuration?.Goals != false;
 
-        public bool AutoContinues => CurrentConfig is { Enabled: true, AutoContinueEnabled: true };
+        public bool AutoContinues(SessionThread thread) => IsEnabled(thread) && CurrentConfig.AutoContinueEnabled;
 
         private AppConfig.GoalsConfig CurrentConfig =>
             (owner._appConfigMonitor?.Current ?? owner.AgentFactory.RuntimeContext.Config).Goals;
@@ -41,7 +41,7 @@ public sealed partial class SessionService
             ThrowIfDisabled();
             var normalizedThreadId = NormalizeRequiredThreadId(threadId);
             var runtime = await GetMutationRuntimeAsync(normalizedThreadId, ct);
-            if (runtime.Thread.Configuration?.Goals == false)
+            if (!IsEnabled(runtime.Thread))
                 throw new NotSupportedException("Goals are turned off for this thread.");
             await runtime.GoalAccountingLock.WaitAsync(ct);
             using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);
@@ -280,11 +280,8 @@ public sealed partial class SessionService
         public async Task MaybeContinueIfIdleAsync(string threadId, CancellationToken ct)
         {
             using var broadcastScope = AllowGoalBroadcastNotifications();
-            var config = CurrentConfig;
-            if (!config.Enabled || !config.AutoContinueEnabled)
-                return;
-
             if (!owner._runtimeRegistry.TryGetRuntime(threadId, out var runtime)
+                || !AutoContinues(runtime.Thread)
                 || !runtime.TryStartGoalContinuation())
                 return;
 
@@ -327,7 +324,7 @@ public sealed partial class SessionService
 
         private void ThrowIfDisabled()
         {
-            if (!Enabled)
+            if (!CurrentConfig.Enabled)
                 throw new NotSupportedException("Thread goals are disabled by configuration.");
         }
 

@@ -75,6 +75,26 @@ public sealed partial class SessionServiceGoalTests : IDisposable
     }
 
     [Fact]
+    public async Task TurningGoalsOff_LeavesTheActiveGoalInert()
+    {
+        var chatClient = new RecordingUsageChatClient([UsageUpdate(12, 8)]);
+        await using var agentFactory = CreateAgentFactory(chatClient, config =>
+            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = true });
+        var service = CreateService(agentFactory, chatClient);
+        var thread = await service.CreateThreadAsync(
+            new SessionIdentity { ChannelName = "test", UserId = "user1", WorkspacePath = _tempDir });
+        var goal = await service.SetThreadGoalAsync(thread.Id, new ThreadGoalUpdate { Objective = "Ship goal M1" });
+
+        await service.UpdateThreadConfigurationAsync(thread.Id, new ThreadConfiguration { Goals = false });
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("Hello")]));
+
+        Assert.DoesNotContain(chatClient.CapturedMessages, message => message.Text.Contains(goal.Objective));
+        Assert.False(await WaitUntilAsync(() => chatClient.StreamingCallCount > 1, TimeSpan.FromMilliseconds(300)));
+        Assert.Equal(goal, await service.GetThreadGoalAsync(thread.Id));
+        Assert.True((await service.ClearThreadGoalAsync(thread.Id)).Cleared);
+    }
+
+    [Fact]
     public async Task SetThreadGoalAsync_CreatesReadableGoal()
     {
         var thread = await _service.CreateThreadAsync(new SessionIdentity

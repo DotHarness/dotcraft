@@ -31,7 +31,7 @@ public sealed partial class SessionService
         var mode = modeName?.Equals("plan", StringComparison.OrdinalIgnoreCase) == true
             ? AgentMode.Plan
             : AgentMode.Agent;
-        var goal = GoalsEnabled ? await persistence.GetThreadGoalAsync(thread.Id, ct) : null;
+        var goal = Goals.IsEnabled(thread) ? await persistence.GetThreadGoalAsync(thread.Id, ct) : null;
         var carrier = ResolveThreadContextCarrier(thread, modelRuntime);
         var update = await BuildWorldStateUpdateAsync(
             thread, turnId, workspace.Cwd, workspace, previous, carrier,

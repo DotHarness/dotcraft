@@ -288,7 +288,7 @@ Budget exhaustion is not completion; prompts forbid marking the goal complete be
 | `Goals.Enabled` | `true` | Enables goal storage, AppServer methods, prompt injection, accounting, and model goal tools. When `false`, `threadGoals` is not advertised, `thread/goal/*` returns capability-unsupported, tools are omitted, and persisted goals remain inert. |
 | `Goals.AutoContinueEnabled` | `true` | Enables idle continuation. When `false`, everything else (methods, context injection, accounting, budget steering) still runs. |
 
-A thread configuration with `goals = false` turns goals off for that thread: model goal tools are omitted, `thread/goal/set` fails, and `sentAsGoal` establishes no goal. Reading and clearing still work. Clients offer no goal entry in such a thread. A fork copies the setting.
+A thread configuration with `goals = false` turns goals off for that thread: model goal tools and goal context are omitted, a stored goal neither continues nor accrues usage, `thread/goal/set` fails, and `sentAsGoal` establishes no goal. Reading and clearing still work. Clients offer no goal entry in such a thread. A fork copies the setting.
 
 ### 14.2 AppServer Capability
 

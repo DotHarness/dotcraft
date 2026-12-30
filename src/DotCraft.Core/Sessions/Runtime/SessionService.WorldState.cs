@@ -248,7 +248,7 @@ public sealed partial class SessionService
             return [];
 
         var hasActivePlan = agentFactory.PlanStore?.HasActivePlan(thread.Id) == true;
-        var goal = GoalsEnabled
+        var goal = Goals.IsEnabled(thread)
             ? await persistence.GetThreadGoalAsync(thread.Id, ct).ConfigureAwait(false)
             : null;
 
