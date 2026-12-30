@@ -91,7 +91,7 @@
 
 ### 使用 TinySearch 搜索
 
-选择 **TinySearch**，并填写在 [TinyFish 控制台](https://agent.tinyfish.ai/api-keys) 创建的 TinySearch API Key，或设置 `TINYFISH_API_KEY`。没有密钥时，搜索会报错，并且不会发出请求。搜索不传地区和语言，TinySearch 按默认值（US、英文）搜索。
+选择 **TinySearch**，并填写在 [TinyFish 控制台](https://agent.tinyfish.ai/api-keys) 创建的 TinySearch API Key，或设置 `TINYFISH_API_KEY`。没有密钥时，搜索会报错，并且不会发出请求。搜索不传地区和语言，TinySearch 按默认值（US、英文）搜索。请求还会带上固定的 `X-TF-Client-Name: DotCraft` 头，只标明应用名称，不含用户数据。
 
 ```json
 {

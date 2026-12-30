@@ -21,8 +21,10 @@ internal static class TinySearchClient
         if (string.IsNullOrWhiteSpace(target.ApiKey))
             throw new WebToolException("Set Tools.Web.TinySearchApiKey or TINYFISH_API_KEY.");
 
-        var text = query.Length <= MaxQueryLength ? query : query[..MaxQueryLength];
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Endpoint}?query={Uri.EscapeDataString(text)}");
+        if (query.Length > MaxQueryLength)
+            throw new WebToolException($"TinySearch queries are limited to {MaxQueryLength} characters.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{Endpoint}?query={Uri.EscapeDataString(query)}");
         request.Headers.TryAddWithoutValidation("X-API-Key", target.ApiKey);
         // Fixed app name only; carries no user data.
         request.Headers.TryAddWithoutValidation("X-TF-Client-Name", "DotCraft");

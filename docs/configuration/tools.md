@@ -91,7 +91,7 @@ Select **Keenable** and enter a Keenable API key, or set `KEENABLE_API_KEY`. Wit
 
 ### Search with TinySearch
 
-Select **TinySearch** and enter a TinySearch API key from the [TinyFish dashboard](https://agent.tinyfish.ai/api-keys), or set `TINYFISH_API_KEY`. Without a key, search reports an error and does not send a request. Searches send no location or language, so TinySearch uses its defaults (US, English).
+Select **TinySearch** and enter a TinySearch API key from the [TinyFish dashboard](https://agent.tinyfish.ai/api-keys), or set `TINYFISH_API_KEY`. Without a key, search reports an error and does not send a request. Searches send no location or language, so TinySearch uses its defaults (US, English). Requests also carry a fixed `X-TF-Client-Name: DotCraft` header that names the app and carries no user data.
 
 ```json
 {

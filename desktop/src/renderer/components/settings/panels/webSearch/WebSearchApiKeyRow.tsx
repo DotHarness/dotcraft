@@ -51,8 +51,8 @@ export function WebSearchApiKeyRow({ provider, optional = false }: Props): JSX.E
             : provider === 'TinySearch'
               ? t('settings.llm.webSearch.tinySearchKeyHint')
               : optional
-              ? t('settings.llm.webSearch.exaKeyAutoHint')
-              : stored ? undefined : t('settings.llm.webSearch.exaKeyHint')
+                ? t('settings.llm.webSearch.exaKeyAutoHint')
+                : stored ? undefined : t('settings.llm.webSearch.exaKeyHint')
       }
       htmlFor={id}
       control={

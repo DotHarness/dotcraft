@@ -55,7 +55,7 @@ public sealed class TinySearchClientTests
     }
 
     [Fact]
-    public async Task LongQueriesAreCutToTheApiLimit()
+    public async Task QueriesOverTheApiLimitAreRejectedWithoutARequest()
     {
         StubHttpHandler? handler = null;
         var tools = new WebTools(
@@ -63,11 +63,14 @@ public sealed class TinySearchClientTests
             null,
             new HttpClient(handler = new StubHttpHandler(_ => Text("""{"results":[]}"""))));
 
-        var output = await tools.WebSearch(new string('x', 2500), 3);
+        var atLimit = await tools.WebSearch(new string('x', 2000), 3);
+        Assert.True(atLimit.Success, atLimit.Content);
+        Assert.Single(handler.Requests);
 
-        Assert.True(output.Success, output.Content);
-        var query = Assert.Single(handler.Requests).RequestUri!.Query;
-        Assert.Equal("?query=" + new string('x', 2000), query);
+        var output = await tools.WebSearch(new string('x', 2001), 3);
+        Assert.False(output.Success);
+        Assert.Contains("2000 characters", output.Content);
+        Assert.Single(handler.Requests);
     }
 
     [Fact]
