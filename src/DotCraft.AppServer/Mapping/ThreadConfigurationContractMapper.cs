@@ -34,6 +34,7 @@ internal static class ThreadConfigurationContractMapper
         Reasoning = value.Reasoning is null
             ? default
             : Protocol.Optional<Contract.ReasoningConfig?>.FromValue(ToContract(value.Reasoning)),
+        Goals = OmitIfNull(value.Goals),
         WorkspaceOverride = OmitIfNull(value.WorkspaceOverride),
         Cwd = OmitIfNull(value.Cwd),
         RuntimeWorkspaceRoots = OmitIfNull<IReadOnlyList<string>>(value.RuntimeWorkspaceRoots),
@@ -88,6 +89,7 @@ internal static class ThreadConfigurationContractMapper
         Model = ValueOrDefault(value.Model),
         Speed = ParseNullableEnum<InferenceSpeed>(ValueOrDefault(value.Speed)),
         Reasoning = ValueOrDefault(value.Reasoning) is { } reasoning ? FromContract(reasoning) : null,
+        Goals = ValueOrDefault(value.Goals),
         WorkspaceOverride = ValueOrDefault(value.WorkspaceOverride),
         Cwd = ValueOrDefault(value.Cwd),
         RuntimeWorkspaceRoots = ValueOrDefault(value.RuntimeWorkspaceRoots)?.ToArray(),

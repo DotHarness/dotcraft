@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.9.2 |
+| **Version** | 0.27.1 |
 | **Status** | Living |
-| **Date** | 2026-12-08 |
+| **Date** | 2026-12-30 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Purpose: Define DotCraft's server-managed persistent thread goal feature, including the Session Core domain model, runtime lifecycle, persistence contract, model tool surface, AppServer projection, and client UX expectations.
@@ -219,6 +219,12 @@ Errors use standard AppServer codes: capability-unsupported when goals are disab
 
 Clients that expose slash commands support `/goal` (show summary, or usage when none), `/goal <objective>` (set or replace after confirmation), `/goal pause`, `/goal resume`, and `/goal clear`. Buttons or menus may replace commands.
 
+Persistent replaces `/goal` while Persistent is visible and a listed model advertises it ([Model Options §3.4](model-options.md#34-persistent)):
+
+- `/goal` and its menu entry select Persistent exactly as `/persistent` does, and the entry says so. `/goal <objective>` is an ordinary message sent as typed.
+- `/goal pause`, `/goal resume`, `/goal clear`, and the status controls keep working on an existing goal.
+- Threads started from the new-chat composer set `goals = false` (§14.1). Existing threads and forks keep their setting.
+
 - Before a thread exists, a client may create the thread, call `thread/goal/set`, then submit the objective as the first normal `turn/start` so history shows it as the first user message. On an existing idle thread, submitting a normal `turn/start` with `sentAsGoal = true` establishes or replaces the active goal atomically before turn admission so idle continuation does not race the user turn. Control commands are not queued before a thread exists.
 - Interactive clients confirm before changing an unfinished objective.
 - A compact status shows `tokensUsed / tokenBudget` when budgeted, otherwise elapsed time. The detailed summary shows status, objective, elapsed time, usage, budget, and status-appropriate actions.
@@ -281,6 +287,8 @@ Budget exhaustion is not completion; prompts forbid marking the goal complete be
 |---------|---------|--------|
 | `Goals.Enabled` | `true` | Enables goal storage, AppServer methods, prompt injection, accounting, and model goal tools. When `false`, `threadGoals` is not advertised, `thread/goal/*` returns capability-unsupported, tools are omitted, and persisted goals remain inert. |
 | `Goals.AutoContinueEnabled` | `true` | Enables idle continuation. When `false`, everything else (methods, context injection, accounting, budget steering) still runs. |
+
+A thread configuration with `goals = false` turns goals off for that thread: model goal tools are omitted, `thread/goal/set` fails, and `sentAsGoal` establishes no goal. Reading and clearing still work. Clients offer no goal entry in such a thread. A fork copies the setting.
 
 ### 14.2 AppServer Capability
 

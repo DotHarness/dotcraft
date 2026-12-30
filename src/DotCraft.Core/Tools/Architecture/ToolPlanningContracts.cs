@@ -95,6 +95,7 @@ public sealed class ToolPlanningContext
     public ThreadFileVersions? FileVersions { get; }
     public IReadOnlyList<ThreadDynamicToolDeclaration> DynamicToolDeclarations { get; }
 
+    internal bool GoalsDisabled { get; init; }
     internal bool HasExactTools { get; init; }
     internal bool ReplacesSystemPrompt { get; init; }
 }

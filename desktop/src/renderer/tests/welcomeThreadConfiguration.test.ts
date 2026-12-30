@@ -49,7 +49,8 @@ describe('buildWelcomeThreadConfiguration', () => {
       speed: 'standard',
       approvalPolicy: 'autoApprove',
       approvalPolicyExplicit: true,
-      agentProfileId: 'reviewer'
+      agentProfileId: 'reviewer',
+      goalsReplaced: true
     })
 
     expect(config).toMatchObject({
@@ -57,7 +58,8 @@ describe('buildWelcomeThreadConfiguration', () => {
       providerId: 'openai',
       model: 'gpt-test',
       reasoning,
-      speed: 'standard'
+      speed: 'standard',
+      goals: false
     })
     expect(config).not.toHaveProperty('mode')
     expect(config).not.toHaveProperty('approvalPolicy')

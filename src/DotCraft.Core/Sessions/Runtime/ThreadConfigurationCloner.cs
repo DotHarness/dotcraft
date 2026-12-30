@@ -27,6 +27,7 @@ internal static class ThreadConfigurationCloner
             : SubAgentModelCatalogSnapshots.Clone(source.SubAgentModelCatalogSnapshot),
         Reasoning = CloneNullableReasoningConfig(source.Reasoning),
         Speed = source.Speed,
+        Goals = source.Goals,
         WorkspaceOverride = source.WorkspaceOverride,
         Cwd = source.Cwd,
         RuntimeWorkspaceRoots = source.RuntimeWorkspaceRoots == null ? null : [.. source.RuntimeWorkspaceRoots],

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.4 |
+| **Version** | 0.27.1 |
 | **Status** | Living |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-30 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
 
 Purpose: define the provider-neutral, model-aware options that control how DotCraft runs a selected
@@ -253,8 +253,9 @@ Anthropic-compatible reasoning-history adapters may map historical assistant rea
 ### 3.4 Persistent
 
 Persistent is offered for models whose reasoning catalog entry lists `persistent`; the bundled
-catalog lists it for GPT-6.3 Astra on OpenAI Responses. It applies to root threads only: a SubAgent
-child whose selection resolves to `persistent` runs at the model's default effort.
+catalog lists it for GPT-6.3 Astra on OpenAI Responses. A SubAgent child inherits it like any other
+effort, or selects it explicitly. The client-managed Turn budget belongs to root threads only. A side
+chat taken from a Persistent thread starts at the model's default effort.
 
 The request shape depends on authentication:
 
@@ -268,12 +269,13 @@ carries these developer sections:
 
 - `persistent_mode`: DotCraft's single unified persistent-mode instructions across all models and
   protocols (rather than switching prompts per model catalog entry), on both request shapes. The
-  instructions guide persistent follow-through, verification, background-task/automation waiting,
-  `TodoWrite` checkpoints, and user-input/approval boundaries. Its snapshot fingerprints the rendered
+  instructions guide persistent follow-through, verification, commentary while work remains, and
+  waiting through background-task notifications and automations. Its snapshot fingerprints the rendered
   text, with an empty value when the mode is off. Turning the mode on states the instructions inside
   `<persistent_mode>`; a later change states them inside `<persistent_mode>` behind a replacement
   notice, and turning it off states only the removal notice inside `<persistent_mode>`.
-- `persistent_turn_budget`: subscription requests only. Each root Turn gets a 24-hour budget anchored
+- `persistent_turn_budget`: root threads on subscription requests only. A SubAgent child neither
+  states nor retires a budget its forked history shows. Each root Turn gets a 24-hour budget anchored
   at its start, referencing the turn's actual exposed current-time tool name (default
   `clock__CurrentTime`). The first statement in a Turn, and every statement after compaction, gives
   the budget instructions and the deadline as `yyyy-MM-dd HH:mm:ss UTC`. Once 12 hours have passed
@@ -282,12 +284,11 @@ carries these developer sections:
   budget and deadline no longer apply. A Turn started later begins its own budget.
 
 On the subscription shape, DotCraft also emits a `<current_time_reminder>It is yyyy-MM-dd HH:mm:ss UTC.</current_time_reminder>`
-thread context item at Turn start, after compaction, and at most once every 3 minutes on subsequent
-mid-turn tool or input boundaries, giving the model periodic time awareness without breaking prompt
-caching on every step. Mid-turn World State draining runs on tool/input boundaries regardless of
-whether the thread has a message board. Because replacing the system prompt suppresses World State,
-subscription Persistent is rejected before sampling on threads whose system prompt is replaced via
-[Thread Composition](../architecture/thread-composition.md).
+thread context item, in root and child threads, at Turn start, after compaction, and at every later
+mid-turn tool or input boundary at least one second after the previous reminder. Mid-turn World State
+draining runs on tool/input boundaries regardless of whether the thread has a message board. Because
+replacing the system prompt suppresses World State, subscription Persistent is rejected before
+sampling on threads whose system prompt is replaced via [Thread Composition](../architecture/thread-composition.md).
 
 On the API-key shape, once less than 12 hours remain before the latest returned deadline, the next
 request appends `{"type":"configuration_update","reasoning":{"experimental":{"persistent":{"deadline":"24h"}}}}`
@@ -300,7 +301,9 @@ tool selection ([Thread Composition](../architecture/thread-composition.md)).
 
 Persistent adds no `sleep` or waiting tool. The model waits for background work the same way in
 every Turn: it ends the Turn, and a task notification, agent message, goal continuation, or
-thread-level automation starts the next one ([Session Core](../architecture/session-core.md)).
+thread-level automation starts the next one ([Session Core](../architecture/session-core.md)). The
+automation Turn timeout does not apply to a Turn that wakes a Persistent thread
+([Automations](automations-lifecycle.md)).
 
 ## 4. Inference Speed
 
@@ -433,9 +436,9 @@ Visible efforts are a Desktop user setting. Settings › General › **Available
 selects among Low, Medium, High, Extra High, Max, and Ultra, with Low through Extra High on by
 default. A separate **Persistent mode** toggle, shown only when a listed model advertises
 Persistent and off by default, controls Persistent. The setting filters the picker scale, the
-Persistent slash action, and effort choices in Agent Builder and task options. It never changes
-metadata, validation, or a stored selection: a thread whose current effort is hidden keeps it and
-shows it until the user picks another. Default-effort resolution never yields Ultra or Persistent.
+Persistent slash action, its replacement of `/goal` ([Goal §9](goal.md#9-client-ux-contract)), and
+effort choices in Agent Builder and task options. It never changes metadata, validation, or a stored
+selection: a thread whose current effort is hidden keeps it and shows it until the user picks another. Default-effort resolution never yields Ultra or Persistent.
 
 Settings and Setup reuse the same panel and capability handling, without the Provider row because
 those screens already establish the provider. In Settings, MainAgent and SubAgent each have a model

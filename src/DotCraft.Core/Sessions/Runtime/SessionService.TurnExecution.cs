@@ -934,7 +934,7 @@ public sealed partial class SessionService
                     await FailAndPersistTurnAsync(persistentRejection.Message, persistentRejection.ErrorCode);
                     return;
                 }
-                turnRuntime.Persistent = turnReasoning == ProviderReasoningEffort.Persistent && thread.Source.SubAgent == null
+                turnRuntime.Persistent = turnReasoning == ProviderReasoningEffort.Persistent
                     ? new PersistentTurnClock(modelRuntime?.IsChatGptOAuth == true, turn.StartedAt)
                     : null;
                 telemetry.SetModel(modelRuntime?.ProviderId, modelRuntime?.Model,

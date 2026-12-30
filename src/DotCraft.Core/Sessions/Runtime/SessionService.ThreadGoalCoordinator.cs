@@ -41,6 +41,8 @@ public sealed partial class SessionService
             ThrowIfDisabled();
             var normalizedThreadId = NormalizeRequiredThreadId(threadId);
             var runtime = await GetMutationRuntimeAsync(normalizedThreadId, ct);
+            if (runtime.Thread.Configuration?.Goals == false)
+                throw new NotSupportedException("Goals are turned off for this thread.");
             await runtime.GoalAccountingLock.WaitAsync(ct);
             using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);
 

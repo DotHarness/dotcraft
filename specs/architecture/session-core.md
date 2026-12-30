@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.21.0 |
+| **Version** | 0.27.1 |
 | **Status** | Living |
-| **Date** | 2026-12-29 |
+| **Date** | 2026-12-30 |
 
 Purpose: Define the **server-managed** session model (Thread / Turn / Item), including lifecycle, persistence, event semantics, approval semantics, and adapter boundaries.
 
@@ -128,6 +128,7 @@ Side chat forks:
 
 - A side chat is an internal persistent fork attached to a persistent top-level thread that is not a side chat, its source. It copies the full current history and may be taken while a source Turn runs. Its display name starts empty and is never generated.
 - It inherits the source's tool-planning role and cache routing root, so tool surface and base instructions match.
+- When the source runs at `persistent` effort, the side chat starts at the model's default effort.
 - Before each Turn, Session Core appends a side-chat boundary context item when the history has none. It follows the copied history, is restored after compaction, and is not a visible Item.
 - A side chat cannot own persistent child threads, so spawning a child agent fails.
 - Nothing from a side chat reaches its source on its own. `SendMessage` with target `main` delivers one message to the source as synthesized input with `triggerKind = "sideChat"` and `triggerRefId` = the side chat id: an idle source starts a Turn with it, and an active source receives it as current-Turn guidance at its next sampling boundary. The model-visible text marks it as relayed by the side chat, not typed by the user, so it never approves a pending request. Any other target fails, as does a source that is gone or not active. Delivery is one-way: the source cannot address a side chat.

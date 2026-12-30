@@ -4878,6 +4878,10 @@ public sealed class ThreadConfiguration : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<IReadOnlyList<string>?> Extensions { get; init; }
 
+    [JsonPropertyName("goals")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<bool?> Goals { get; init; }
+
     [JsonPropertyName("mcpPolicy")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<ThreadMcpPolicy?> McpPolicy { get; init; }

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.26.1 |
+| **Version** | 0.27.1 |
 | **Status** | Living |
-| **Date** | 2026-12-29 |
+| **Date** | 2026-12-30 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -258,7 +258,7 @@ Create a thread. The server generates the id and persists initial state unless t
 - `spawnedFromThreadId`: thread that started this one on the user's behalf. Recorded as a non-subagent origin (`ThreadSource.kind` stays `"user"`) and mirrored into metadata, so the new thread is an ordinary sibling whose first message can link back. Self-references are ignored.
 - `cwd`, `runtimeWorkspaceRoots`: sticky workspace roots; semantics in [Session Core thread configuration](../architecture/session-core.md#122-thread-configuration). Also accepted on `thread/resume`, `thread/fork`, and `turn/start`.
 
-**Agent Profile resolution**: when `config.agentProfileId` is set, the server resolves the profile for the normalized workspace and compiles it into a `ThreadConfiguration` template. `agentProfileSource` and `agentProfileFingerprint` are server-resolved outputs and must not be sent. Only the runtime overlays `providerId`, `model`, `reasoning`, `speed`, `developerInstructions`, and `codeModeExcludedNamespaces` are applied on top. The resulting model configuration is normalized as one unit and persisted as a complete provider/model/reasoning/speed snapshot. A provider or model overlay reseeds omitted model options from that provider's effective preference (or capability-safe defaults). Capability or instruction overlays (tools, MCP, plugins, skills, approval policy, `agentInstructions`, `overrideBasePrompt`, workspace overrides, provenance fields) fail with `AgentProfileValidationFailed`. `data.detail` and `data.params.diagnostics` name the rejected overlays.
+**Agent Profile resolution**: when `config.agentProfileId` is set, the server resolves the profile for the normalized workspace and compiles it into a `ThreadConfiguration` template. `agentProfileSource` and `agentProfileFingerprint` are server-resolved outputs and must not be sent. Only the runtime overlays `providerId`, `model`, `reasoning`, `speed`, `developerInstructions`, `codeModeExcludedNamespaces`, and `goals` are applied on top. The resulting model configuration is normalized as one unit and persisted as a complete provider/model/reasoning/speed snapshot. A provider or model overlay reseeds omitted model options from that provider's effective preference (or capability-safe defaults). Capability or instruction overlays (tools, MCP, plugins, skills, approval policy, `agentInstructions`, `overrideBasePrompt`, workspace overrides, provenance fields) fail with `AgentProfileValidationFailed`. `data.detail` and `data.params.diagnostics` name the rejected overlays.
 
 The server emits `thread/started` after the response. When any channel in a shared Session Core process creates a thread, the server broadcasts `thread/started` to connected clients; the initiating client may receive it from both the request handler and the broadcast and dedupes by thread id. Session-backed SubAgent child threads are always broadcast to the current connection, since they have no `thread/start` response.
 
@@ -318,6 +318,7 @@ A request carrying `chat` from a connection without `capabilities.channelAdapter
 | `approvalPolicy` | `default`, `prompt`, `autoApprove`, or `deny` (below). |
 | `reasoning` | Effort (`low` … `ultra`, `persistent`) and output (`none`, `summary`, `full`); absent falls back to workspace defaults. |
 | `speed` | `standard`, `fast`, or `ultrafast`. New threads capture the workspace value; absent means `standard`. Changes affect future and queued turns, not a running request. |
+| `goals` | `false` turns goals off for the thread ([Goal §14.1](../features/goal.md#141-workspace-configuration)). Omitted or `true` follows the workspace setting. |
 | `requireApprovalOutsideWorkspace` | `true` routes outside-workspace file/shell operations through approval; `false` rejects them without prompting; omitted uses workspace defaults. |
 | `sharedMemory` | `{ id, own }`, a store on this machine that threads of several workspaces use together ([Memory §4.3](../features/memory.md#43-shared-stores)). `own` (default `false`) makes it the thread's own store. An update that omits it keeps the current one. A missing or unsafe `id` returns `-32602`. The client manages the directory. `memory/listStores` excludes shared stores. |
 | `autoCompactWindow` | Effective context window for the thread, in tokens (at least 100000). It replaces the window resolved for the model and may exceed it ([Model Options §5](../features/model-options.md#5-context-window)). Omitted or null is Auto. Changing the thread's `providerId` or `model`, by update or turn settings, resets it to Auto, and a SubAgent keeps its parent's value only on the parent's model. Applies to queued and future work, not a running request. |

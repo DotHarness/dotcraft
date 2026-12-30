@@ -3153,6 +3153,7 @@ export const MESSAGES_KO = {
   'composer.customPill.aria': '에이전트 프로필 해제',
   'composer.profile.changeFailed': '에이전트를 업데이트하지 못했습니다: {{error}}',
   'goal.system.description': '목표를 달성할 때까지 계속 작업',
+  'goal.system.persistentDescription': '이제 장시간 작업에 Persistent를 사용합니다',
   'goal.system.label': '목표',
   'goal.toast.unsupported': '이 AppServer에서는 목표를 사용할 수 없습니다.',
   'goal.toast.emptyObjective': '먼저 목표를 입력하세요.',

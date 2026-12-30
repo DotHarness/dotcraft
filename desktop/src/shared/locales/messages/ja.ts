@@ -3151,6 +3151,7 @@ export const MESSAGES_JA = {
   'composer.customPill.aria': 'エージェントプロファイルを解除',
   'composer.profile.changeFailed': 'エージェントを更新できませんでした：{{error}}',
   'goal.system.description': '目標を達成するまで作業を続ける',
+  'goal.system.persistentDescription': '長時間タスクには Persistent を使用するようになりました',
   'goal.system.label': '目標',
   'goal.toast.unsupported': 'この AppServer では目標を利用できません。',
   'goal.toast.emptyObjective': '先に目標を入力してください。',

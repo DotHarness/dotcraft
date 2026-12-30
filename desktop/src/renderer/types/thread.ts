@@ -148,6 +148,7 @@ export interface ThreadConfigurationWire {
   Speed?: InferenceSpeedWire
   approvalPolicy?: ApprovalPolicyWire
   autoCompactWindow?: number | null
+  goals?: boolean | null
   [key: string]: unknown
 }
 

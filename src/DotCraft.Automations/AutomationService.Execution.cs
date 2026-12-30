@@ -41,6 +41,7 @@ public sealed partial class AutomationService
     private async Task ExecuteAsync(AutomationDefinition definition, AutomationRun run, bool manual, CancellationToken ct)
     {
         var acquired = false;
+        var wakesPersistentThread = false;
         var outcome = new AutomationOutcome(run);
         var chatOrigin = definition.Origin is { IsChat: true };
         SemaphoreSlim? threadGate = null;
@@ -60,6 +61,7 @@ public sealed partial class AutomationService
                 {
                     var thread = await client.TryGetThreadAsync(threadId, ct);
                     if (thread == null || thread.Status == ThreadStatus.Archived) throw new InvalidOperationException("automation.targetUnavailable");
+                    wakesPersistentThread = thread.Configuration?.Reasoning is { Enabled: true, Effort: ModelReasoningEffort.Persistent };
                     if (!thread.Turns.Any(t => t.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput)) break;
                     if (!manual && (await ReadAsync(definition.Id, ct)).Status != "active") throw new OperationCanceledException("automation.pausedBeforeDispatch");
                     await Task.Delay(TimeSpan.FromSeconds(2), ct);
@@ -95,7 +97,7 @@ public sealed partial class AutomationService
             _outcomes[threadId] = outcome;
             await SaveRunAsync(run);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            if (config.TurnTimeout > TimeSpan.Zero) timeout.CancelAfter(config.TurnTimeout);
+            if (config.TurnTimeout > TimeSpan.Zero && !wakesPersistentThread) timeout.CancelAfter(config.TurnTimeout);
             var prompt = definition.Prompt;
             if (chatOrigin)
                 prompt += "\n\nSend requested updates with SendChannelMessage. If nothing changed, stay silent unless a report is due.";

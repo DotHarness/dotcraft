@@ -3532,6 +3532,7 @@ export const MESSAGES_EN = {
   'desktopPlugins.contributionFailed': 'This plugin view failed to render.',
   'desktopPlugins.conversationViews': 'Chat views',
   'goal.system.description': 'Keep working until the goal is done',
+  'goal.system.persistentDescription': 'Now uses Persistent for long-running tasks',
   'goal.system.label': 'Goal',
   'goal.panel.title': 'Goal',
   'goal.objective.placeholder': 'Describe your goal and measurable outcomes for best results…',

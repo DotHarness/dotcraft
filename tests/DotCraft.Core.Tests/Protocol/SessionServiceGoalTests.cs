@@ -50,6 +50,31 @@ public sealed partial class SessionServiceGoalTests : IDisposable
     }
 
     [Fact]
+    public async Task ThreadWithGoalsOff_RejectsNewGoalsAndHidesGoalTools()
+    {
+        var chatClient = new RecordingUsageChatClient([UsageUpdate(1, 1)]);
+        await using var agentFactory = CreateAgentFactory(chatClient, config =>
+            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = false });
+        var service = new SessionService(
+            agentFactory,
+            agentFactory.CreateDefaultAgent(),
+            new SessionPersistenceService(new ThreadStore(_tempDir)),
+            new SessionGate());
+        var identity = new SessionIdentity { ChannelName = "test", UserId = "user1", WorkspacePath = _tempDir };
+        var ordinary = await service.CreateThreadAsync(identity);
+        var goalless = await service.CreateThreadAsync(identity, new ThreadConfiguration { Goals = false });
+
+        await DrainAsync(service.SubmitInputAsync(ordinary.Id, [new TextContent("Hello")]));
+        Assert.Contains(chatClient.LastOptions?.Tools ?? [], tool => tool.Name == GoalToolNames.CreateGoal);
+        await DrainAsync(service.SubmitInputAsync(goalless.Id, [new TextContent("Hello")]));
+        Assert.DoesNotContain(chatClient.LastOptions?.Tools ?? [], tool => tool.Name == GoalToolNames.CreateGoal);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            service.SetThreadGoalAsync(goalless.Id, new ThreadGoalUpdate { Objective = "Ship goal M1" }));
+        Assert.Null(await service.GetThreadGoalAsync(goalless.Id));
+    }
+
+    [Fact]
     public async Task SetThreadGoalAsync_CreatesReadableGoal()
     {
         var thread = await _service.CreateThreadAsync(new SessionIdentity
@@ -709,6 +734,8 @@ public sealed partial class SessionServiceGoalTests : IDisposable
 
     private sealed class RecordingUsageChatClient(ChatResponseUpdate[] updates) : IChatClient
     {
+        public ChatOptions? LastOptions { get; private set; }
+
         public List<ChatMessage> CapturedMessages { get; } = [];
         public int StreamingCallCount { get; private set; }
 
@@ -723,6 +750,7 @@ public sealed partial class SessionServiceGoalTests : IDisposable
             ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            LastOptions = options;
             StreamingCallCount++;
             CapturedMessages.Clear();
             CapturedMessages.AddRange(chatMessages);
