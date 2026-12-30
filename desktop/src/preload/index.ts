@@ -1000,8 +1000,8 @@ const api = {
   },
 
   desktopPlugins: {
-    context(): Promise<import('../shared/desktopPluginSource').DesktopPluginSource> {
-      return ipcRenderer.invoke('desktop-plugin:context')
+    context(catalog?: import('../shared/desktopPluginSource').DesktopPluginCatalog): Promise<import('../shared/desktopPluginSource').DesktopPluginSource> {
+      return ipcRenderer.invoke('desktop-plugin:context', catalog)
     },
     setTrusted(params: { sourceKey: string; trusted: boolean }): Promise<import('../shared/desktopPluginSource').DesktopPluginSource> {
       return ipcRenderer.invoke('desktop-plugin:set-trusted', params)

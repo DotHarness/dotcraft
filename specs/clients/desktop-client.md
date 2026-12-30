@@ -1005,7 +1005,7 @@ Installed and enabled plugins may contribute trusted Desktop modules through the
 - A remote AppServer must advertise `desktopPluginArtifacts` for Desktop to download and activate its plugin interfaces. Without it, Desktop skips them and explains the required server update; it never substitutes a local package or resolves a remote path locally.
 - Desktop extension code is trusted local renderer code. Installing and enabling the plugin is the local trust decision; remote interfaces additionally require a client-side grant per remote workspace. Bundled and user-installed plugins share one host API and lifecycle.
 - In a remote workspace with an enabled plugin that brings an interface, Manage leads with one switch that shows or hides plugin interfaces on this computer for the whole workspace. It is absent when no such plugin is enabled, and disabled with the reason when the server must be updated. The Plugins top band carries no control or status for remote interfaces.
-- When a remote plugin's interface is not allowed, failed to load, or needs a server update, its detail page says so in one quiet notice with Allow or Retry where that helps. A plugin whose interface failed also says so in its Manage row.
+- When a remote plugin's interface is not allowed, failed to load, or needs a server update, its detail page says so in one quiet notice with Allow or Retry where that helps. A plugin whose interface failed also says so in its Manage row. It shows no toast, and Desktop retries a failed download in the background.
 - A failed plugin load shows an error state for that contribution without breaking core conversation workflows.
 
 #### 6.1.3 Default Browser Plugin

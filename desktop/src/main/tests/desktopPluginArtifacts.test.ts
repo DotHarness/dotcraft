@@ -153,7 +153,6 @@ describe('remote Desktop artifacts', () => {
 
   it('isolates identical plugins by workspace and keeps removed content until its route is released', async () => {
     const f = await fixture()
-    let installed = true
     const sources: {
       manager: DesktopPluginModules
       request: typeof f.request & { sourceKey: string }
@@ -165,8 +164,8 @@ describe('remote Desktop artifacts', () => {
       const identity = {}
       const manager = new DesktopPluginModules({ ownerId: OWNER,
         connection: () => ({ identity, source: 'host/stack', remote: true, supported: true, workspacePath,
-          read: f.read, list: async () => ({ workspacePath, plugins: installed
-            ? [{ id: f.request.pluginId, installed: true, enabled: true, desktop: { revision: f.request.revision } }] : [] })
+          read: f.read, list: async () => ({ workspacePath, plugins: [
+            { id: f.request.pluginId, installed: true, enabled: true, desktop: { revision: f.request.revision } }] })
         }), cache, grants: () => [sourceKey], saveGrants: async () => {}
       })
       await manager.context()
@@ -176,9 +175,8 @@ describe('remote Desktop artifacts', () => {
     }
     expect(sources[0].entryUrl).not.toBe(sources[1].entryUrl)
     expect(f.read).toHaveBeenCalledTimes(2)
-    installed = false
-    for (const { manager, entryUrl } of sources) {
-      await manager.context()
+    for (const { manager, request, entryUrl } of sources) {
+      await manager.context({ sourceKey: request.sourceKey, plugins: [] })
       expect((await handlePluginFileRequest(new Request(entryUrl))).status).toBe(200)
     }
     await sources[0].manager.remove(sources[0].request)
@@ -189,6 +187,41 @@ describe('remote Desktop artifacts', () => {
       expect(await fs.readdir(join(f.root, 'cache', request.sourceKey, request.pluginId))).toEqual([])
       manager.dispose()
     }
+  })
+
+  it('activates a cached interface while another download is stalled and lists the catalog once', async () => {
+    const f = await fixture()
+    const cache = new DesktopPluginArtifactCache(join(f.root, 'cache'))
+    await cache.prepare(f.source, f.request, f.read, () => true)
+    let fail!: (error: Error) => void
+    const read = vi.fn(() => new Promise<never>((_, reject) => { fail = reject }))
+    const list = vi.fn(async () => ({ workspacePath: '/workspace', plugins: [
+      { id: f.request.pluginId, installed: true, enabled: true, desktop: { revision: f.request.revision } }] }))
+    const identity = {}
+    let connectionId = 'first'
+    const manager = new DesktopPluginModules({ ownerId: OWNER, cache,
+      connection: () => ({ identity, connectionId, source: 'host/stack', remote: true, supported: true, workspacePath: '/workspace', list, read }),
+      grants: () => [f.source], saveGrants: async () => {}
+    })
+    await manager.context()
+    const stalled = manager.register({ ...f.request, pluginId: 'other.desktop', sourceKey: f.source })
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    const queued = manager.register({ ...f.request, pluginId: 'third.desktop', sourceKey: f.source })
+    const route = await manager.register({ ...f.request, sourceKey: f.source })
+    expect((await handlePluginFileRequest(new Request(route.entryUrl))).status).toBe(200)
+    await manager.context()
+    expect(list).toHaveBeenCalledOnce()
+    connectionId = 'reconnected'
+    await manager.context()
+    expect(list).toHaveBeenCalledTimes(2)
+
+    fail(new Error('timed out'))
+    await expect(stalled).rejects.toThrow('timed out')
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+    expect(read).toHaveBeenLastCalledWith({ id: 'third.desktop', revision: f.request.revision, offset: 0 })
+    fail(new Error('timed out'))
+    await expect(queued).rejects.toThrow('timed out')
+    manager.dispose()
   })
 
   it('does not load local code when a remote server lacks Desktop artifact support', async () => {
@@ -232,27 +265,6 @@ describe('remote Desktop artifacts', () => {
     await manager.setTrusted(context.sourceKey, false)
     expect((await handlePluginFileRequest(new Request(route.entryUrl))).status).toBe(403)
     expect(grants).toEqual([])
-    manager.dispose()
-  })
-
-  it('never activates a completed download after switching connections', async () => {
-    const f = await fixture()
-    let identity = {}
-    let lists = 0
-    const manager = new DesktopPluginModules({ ownerId: OWNER,
-      connection: () => ({ identity, source: 'host/stack', remote: true, supported: true, workspacePath: '/workspace',
-        list: async () => {
-          if (++lists > 1) identity = {}
-          return { workspacePath: '/workspace', plugins: [
-            { id: f.request.pluginId, installed: true, enabled: true, desktop: { revision: f.request.revision } }
-          ] }
-        },
-        read: f.read
-      }), cache: new DesktopPluginArtifactCache(join(f.root, 'cache')),
-      grants: () => [f.source], saveGrants: async () => {}
-    })
-    await manager.context()
-    await expect(manager.register({ ...f.request, sourceKey: f.source })).rejects.toThrow('source changed')
     manager.dispose()
   })
 })

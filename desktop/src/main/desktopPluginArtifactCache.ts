@@ -21,24 +21,22 @@ export function desktopPluginSourceKey(source: string, workspacePath: string): s
 export class DesktopPluginArtifactCache {
   constructor(private readonly root: string) {}
 
+  async find(source: string, request: DesktopPluginModuleRequest): Promise<string | null> {
+    const target = path.join(this.pluginRoot(source, request), request.revision)
+    return verifyBundle(target, request).then(() => target, () => null)
+  }
+
   async prepare(source: string, request: DesktopPluginModuleRequest, read: ArtifactReader, current: () => boolean): Promise<string> {
-    validateKey(source)
-    validateKey(request.revision)
-    if (!/^[a-z0-9][a-z0-9._-]*$/i.test(request.pluginId) || request.pluginId.includes('..')) throw new Error('Invalid plugin id.')
-    const parent = path.join(this.root, source, request.pluginId.toLowerCase())
+    const parent = this.pluginRoot(source, request)
     const target = path.join(parent, request.revision)
-    try {
-      await verifyBundle(target, request)
-      if (!current()) throw new Error('Desktop extension source changed.')
-      return target
-    } catch {
-      if (!current()) throw new Error('Desktop extension source changed.')
-    }
+    const cached = await this.find(source, request)
+    if (!current()) throw new Error('Desktop extension source changed.')
+    if (cached) return cached
     await fs.mkdir(parent, { recursive: true })
     const staging = await fs.mkdtemp(path.join(parent, '.download-'))
     const archivePath = path.join(staging, 'artifact.zip')
     const bundlePath = path.join(staging, 'bundle')
-    let complete = false
+    let transferOpen = false
     try {
       const file = await fs.open(archivePath, 'wx')
       try {
@@ -46,7 +44,9 @@ export class DesktopPluginArtifactCache {
         let total: number | undefined
         do {
           if (!current()) throw new Error('Desktop extension source changed.')
+          transferOpen = false
           const chunk = await read({ id: request.pluginId, revision: request.revision, offset })
+          transferOpen = true
           if (!Number.isSafeInteger(chunk.totalBytes) || chunk.totalBytes <= 0 || chunk.totalBytes > MAX_ARCHIVE_BYTES
             || (total !== undefined && total !== chunk.totalBytes)) throw new Error('Invalid Desktop artifact length.')
           total = chunk.totalBytes
@@ -56,7 +56,7 @@ export class DesktopPluginArtifactCache {
           await file.writeFile(bytes)
           offset += bytes.length
         } while (offset < total)
-        complete = true
+        transferOpen = false
       } finally { await file.close() }
       if (!current()) throw new Error('Desktop extension source changed.')
       await extractDesktopArtifact(await fs.readFile(archivePath), bundlePath)
@@ -67,9 +67,16 @@ export class DesktopPluginArtifactCache {
       await fs.rename(bundlePath, target)
       return target
     } finally {
-      if (!complete) await read({ id: request.pluginId, revision: request.revision, offset: -1 }).catch(() => {})
+      if (transferOpen) await read({ id: request.pluginId, revision: request.revision, offset: -1 }).catch(() => {})
       await fs.rm(staging, { recursive: true, force: true })
     }
+  }
+
+  private pluginRoot(source: string, request: DesktopPluginModuleRequest): string {
+    validateKey(source)
+    validateKey(request.revision)
+    if (!/^[a-z0-9][a-z0-9._-]*$/i.test(request.pluginId) || request.pluginId.includes('..')) throw new Error('Invalid plugin id.')
+    return path.join(this.root, source, request.pluginId.toLowerCase())
   }
 
   async prune(source: string, keep: ReadonlyMap<string, ReadonlySet<string>>): Promise<void> {

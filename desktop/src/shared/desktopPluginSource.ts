@@ -5,3 +5,8 @@ export interface DesktopPluginSource {
   supported: boolean
   trusted: boolean
 }
+
+export interface DesktopPluginCatalog {
+  sourceKey: string
+  plugins: { id: string; revision: string }[]
+}

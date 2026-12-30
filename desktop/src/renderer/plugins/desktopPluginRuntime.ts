@@ -39,7 +39,7 @@ import { Spinner } from '../components/ui/Spinner'
 
 import { DesktopPluginRuntime } from './desktopPluginLifecycle'
 import { clearPendingDesktopPluginUrls, dispatchDesktopPluginDeepLink, flushPendingDesktopPluginUrls } from './desktopPluginOpenUrl'
-import { clearDesktopPluginError, observeDesktopPluginSource, reportDesktopPluginError } from './desktopPluginSource'
+import { clearDesktopPluginError, observeDesktopPluginSource, reportDesktopPluginError, useDesktopPluginSource } from './desktopPluginSource'
 export { DesktopPluginRuntime } from './desktopPluginLifecycle'
 export type { DesktopPluginRuntimeDependencies } from './desktopPluginLifecycle'
 
@@ -97,6 +97,7 @@ export function startDesktopPluginRuntime(): () => void {
   runtime = new DesktopPluginRuntime({
     registerModule: (params) => window.api.desktopPlugins.registerModule(params),
     removeModule: (params) => window.api.desktopPlugins.removeModule(params),
+    isRemoteSource: () => useDesktopPluginSource.getState().source?.remote === true,
     onError: (pluginId, error) => reportDesktopPluginError(pluginId, error),
     onActivated: (pluginId) => {
       clearDesktopPluginError(pluginId)

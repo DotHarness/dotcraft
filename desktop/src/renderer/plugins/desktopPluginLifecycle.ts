@@ -24,6 +24,8 @@ import {
 } from './desktopPluginHost'
 import { requireDesktopPluginModule, validateActivation } from './desktopPluginValidation'
 
+const REMOTE_RETRY_DELAYS_MS = [15_000, 60_000]
+
 interface DesktopPluginTarget {
   plugin: PluginEntry
   localSettings?: LocalPluginSettings
@@ -53,6 +55,7 @@ export interface DesktopPluginRuntimeDependencies {
     rootPath: string
     sourceKey?: string
   }): Promise<{ entryUrl: string; styleUrls: string[] }>
+  isRemoteSource?(): boolean
   onError?(pluginId: string, error: unknown): void
   onActivated?(pluginId: string): void
   removeModule(params: { pluginId: string; revision: string; sourceKey?: string }): Promise<unknown>
@@ -167,7 +170,8 @@ export class DesktopPluginRuntime {
     target: DesktopPluginTarget | null,
     token: number,
     pendingTeardown: Promise<void>,
-    preserveExternalProjects: boolean
+    preserveExternalProjects: boolean,
+    attempt = 0
   ): Promise<void> {
     await pendingTeardown
     if (!this.current(pluginId, token, target)) return
@@ -175,6 +179,8 @@ export class DesktopPluginRuntime {
     if (!this.current(pluginId, token, target) || !target) return
 
     const plugin = target.plugin
+    const remote = !target.localSettings && this.dependencies.isRemoteSource?.() === true
+    let loaded = false
     let routeRegistered = false
     let styles: HTMLLinkElement[] = []
     let activation: DesktopPluginActivation | null = null
@@ -223,13 +229,13 @@ export class DesktopPluginRuntime {
       this.pending.set(pluginId, pending)
 
       const route = await routePromise
+      loaded = true
       if (!this.current(pluginId, token, target)) return
 
       const host = createDesktopPluginHost(plugin, pluginId, target.revision, scope)
-      const attempt = this.importAttempts.get(route.entryUrl) ?? 0
       activeImportEntryUrl = route.entryUrl
-      activeImportAttempt = attempt
-      const imported = await this.dependencies.importModule(withPluginModuleAttempt(route.entryUrl, attempt))
+      activeImportAttempt = this.importAttempts.get(route.entryUrl) ?? 0
+      const imported = await this.dependencies.importModule(withPluginModuleAttempt(route.entryUrl, activeImportAttempt))
       if (!this.current(pluginId, token, target)) return
       const module = requireDesktopPluginModule(imported)
       activation = (await module.activate(host)) ?? {}
@@ -250,10 +256,12 @@ export class DesktopPluginRuntime {
       if (this.current(pluginId, token, target)) {
         console.error(`Desktop extension '${pluginId}' activation failed:`, error)
         this.dependencies.onError?.(pluginId, error)
-        showToast({
-          message: error instanceof Error ? error.message : String(error),
-          type: 'error'
-        })
+        if (!remote) {
+          showToast({
+            message: error instanceof Error ? error.message : String(error),
+            type: 'error'
+          })
+        }
       }
     } finally {
       if (!published) {
@@ -268,6 +276,12 @@ export class DesktopPluginRuntime {
         }
       }
       if (pending && this.pending.get(pluginId) === pending) this.pending.delete(pluginId)
+    }
+    if (remote && !loaded && attempt < REMOTE_RETRY_DELAYS_MS.length) {
+      setTimeout(() => {
+        if (!this.current(pluginId, token, target)) return
+        void this.replace(pluginId, target, token, Promise.resolve(), preserveExternalProjects, attempt + 1)
+      }, REMOTE_RETRY_DELAYS_MS[attempt])
     }
   }
 
