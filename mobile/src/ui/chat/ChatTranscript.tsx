@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native'
 import { KeyboardEvents, KeyboardStickyView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -27,11 +27,14 @@ import { ImageReaderContext, type ImageReader } from './Images'
 import { NextStepContext } from './NextStepBox'
 import { ScrollToBottom } from './ScrollToBottom'
 import { LiveSignals, RetryContext, ThreadLinksContext, type ThreadLinks } from './TimelineMarkers'
-import { TranscriptLine, useKeptWorkingLine } from './Transcript'
+import { useKeptWorkingLine } from './Transcript'
+import { TranscriptRows } from './TranscriptRows'
 import { TurnWorkContext } from './TurnWork'
 import { useNextStep } from './useNextStep'
+import { useOffscreenLines } from './useOffscreenLines'
 
 const OLDER_THRESHOLD = 800
+const LINE_GAP = 14
 
 export const ChatTranscript = memo(function ChatTranscript({
   chatKey,
@@ -128,6 +131,7 @@ export const ChatTranscript = memo(function ChatTranscript({
     () => (decision ? lines.map((entry) => (entry.kind === 'thinking' ? { ...entry, working: false } : entry)) : lines),
     [lines, decision],
   )
+  const { rows, onLine, onWidth, onView } = useOffscreenLines(shownLines, LINE_GAP)
   const scroller = useRef<ScrollView>(null)
   const viewport = useRef(0)
   const pinned = useRef(true)
@@ -142,6 +146,7 @@ export const ChatTranscript = memo(function ChatTranscript({
   const [away, setAway] = useState(false)
   const projectName = slice.project ? projectTitle(slice.project, t) : ''
   const online = isReachable(slice.status)
+  const stopped = online && slice.project !== undefined && !slice.project.running
   const olderCursor = slice.history?.olderCursor
   const workListeners = useRef(new Set<() => void>())
   const turnWork = useMemo(() => ({
@@ -176,12 +181,19 @@ export const ChatTranscript = memo(function ChatTranscript({
     pinned.current = atEnd
     setAway(!atEnd)
   }, [])
-  const track = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const loadNearby = () => {
+    if (!lastScroll.current) return
+    const { contentOffset, contentSize, layoutMeasurement } = lastScroll.current
     for (const listener of workListeners.current) listener()
-    if (nativeEvent.contentOffset.y < OLDER_THRESHOLD) loadOlder()
-    lastScroll.current = nativeEvent
-    if (!keyboardMoving.current) settle()
+    if (onView(contentOffset.y, layoutMeasurement.height, contentSize.height) && contentOffset.y < OLDER_THRESHOLD) loadOlder()
   }
+  const track = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    lastScroll.current = nativeEvent
+    if (keyboardMoving.current) return
+    settle()
+    loadNearby()
+  }
+  const keyboardSettled = useEffectEvent(loadNearby)
   // The scroller travels with the keyboard, so a position read on the way says nothing about where it ends.
   useEffect(() => {
     const start = () => {
@@ -189,7 +201,11 @@ export const ChatTranscript = memo(function ChatTranscript({
     }
     const end = ({ height }: { height: number }) => {
       keyboardMoving.current = false
-      covered.current = Math.max(0, height - bottomInset)
+      keyboardSettled()
+      const next = Math.max(0, height - bottomInset)
+      // A dialog that opens or closes reports the keyboard again although it did not move.
+      if (next === covered.current && !dragged.current) return
+      covered.current = next
       if (dragged.current) settle()
       else scrollToEnd()
       dragged.current = false
@@ -219,7 +235,8 @@ export const ChatTranscript = memo(function ChatTranscript({
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={64}
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        // Skips the notices, which come and go and so cannot hold the reading position.
+        maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
         onScroll={track}
         onScrollBeginDrag={() => {
           jumping.current = false
@@ -234,35 +251,38 @@ export const ChatTranscript = memo(function ChatTranscript({
         }}
         onLayout={({ nativeEvent }) => {
           viewport.current = nativeEvent.layout.height
+          onWidth(nativeEvent.layout.width)
           scrollToEnd()
         }}
       >
-        {slice.loadingOlder ? (
-          <RunningShimmer style={styles.older} textStyle={[type.meta, { color: colors.textDimmed }]}>
-            {t('chat.loadingOlder')}
-          </RunningShimmer>
-        ) : null}
-        {!online ? <ReadOnlyNotice status={slice.status} computer={slice.computer.name} /> : null}
-        {online && slice.project && !slice.project.running ? (
-          <Notice
-            icon="info"
-            action={
-              <PhoneButton
-                variant="outline"
-                compact
-                loading={slice.phase === 'starting'}
-                disabled={slice.status !== 'online'}
-                onPress={() => void session.startProject(projectId)}
-              >
-                {t('notice.start')}
-              </PhoneButton>
-            }
-          >
-            {slice.phase === 'cantStart'
-              ? t('project.cantStart', { computer: slice.computer.name, project: projectName })
-              : t('notice.projectStopped', { project: projectName, computer: slice.computer.name })}
-          </Notice>
-        ) : null}
+        <View collapsable={false} style={[styles.notices, !(slice.loadingOlder || !online || stopped) && styles.noNotices]}>
+          {slice.loadingOlder ? (
+            <RunningShimmer style={styles.older} textStyle={[type.meta, { color: colors.textDimmed }]}>
+              {t('chat.loadingOlder')}
+            </RunningShimmer>
+          ) : null}
+          {!online ? <ReadOnlyNotice status={slice.status} computer={slice.computer.name} /> : null}
+          {stopped ? (
+            <Notice
+              icon="info"
+              action={
+                <PhoneButton
+                  variant="outline"
+                  compact
+                  loading={slice.phase === 'starting'}
+                  disabled={slice.status !== 'online'}
+                  onPress={() => void session.startProject(projectId)}
+                >
+                  {t('notice.start')}
+                </PhoneButton>
+              }
+            >
+              {slice.phase === 'cantStart'
+                ? t('project.cantStart', { computer: slice.computer.name, project: projectName })
+                : t('notice.projectStopped', { project: projectName, computer: slice.computer.name })}
+            </Notice>
+          ) : null}
+        </View>
         {transcript.length === 0 && slice.history && !slice.loading ? (
           <MascotNote moment="greeting" profile={slice.profile}>
             {t('newChat.runsOn', { computer: slice.computer.name, project: projectName })}
@@ -275,9 +295,7 @@ export const ChatTranscript = memo(function ChatTranscript({
                 <RetryContext.Provider value={retry}>
                   <NextStepContext.Provider value={nextStep}>
                     <TurnWorkContext.Provider value={turnWork}>
-                      {shownLines.map((entry, index) => (
-                        <TranscriptLine key={entry.id} entry={entry} previous={shownLines[index - 1]} workspacePath={slice.workspacePath} />
-                      ))}
+                      <TranscriptRows rows={rows} workspacePath={slice.workspacePath} onLine={onLine} />
                     </TurnWorkContext.Provider>
                   </NextStepContext.Provider>
                 </RetryContext.Provider>
@@ -317,7 +335,9 @@ export const ChatTranscript = memo(function ChatTranscript({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  transcript: { flexGrow: 1, gap: 14, paddingTop: BAR_HEIGHT + 20, paddingHorizontal: metrics.gutter, paddingBottom: 16 },
+  transcript: { flexGrow: 1, gap: LINE_GAP, paddingTop: BAR_HEIGHT + 20, paddingHorizontal: metrics.gutter, paddingBottom: 16 },
+  notices: { gap: LINE_GAP },
+  noNotices: { marginBottom: -LINE_GAP },
   decision: { marginTop: 'auto' },
   older: { alignSelf: 'center' },
   decisionPills: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: 12 },

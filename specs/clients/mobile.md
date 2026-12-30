@@ -404,6 +404,9 @@ identity, with invalidation for associated results, turn state, history replacem
 path changes. Changes summaries and details share parsed diffs; text-only updates do not parse
 unchanged diffs, and a closed Changes sheet does not derive its details.
 
+A transcript mounts the lines near the viewport, the newest ones, and those the user has touched. Space of
+the same height stands in for the others, so scrolling and keyboard movement stay smooth however much history is loaded.
+
 Offline snapshots retain complete Turns, including an oversized newest Turn. Only changes to
 persisted data schedule a save: after 400 ms idle, or at most two seconds after the first unsaved
 change during continuous updates. Terminal states and moving to the background request an immediate
