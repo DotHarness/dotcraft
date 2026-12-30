@@ -294,10 +294,7 @@ public sealed class MaintenanceForkRunner(
         MaintenanceForkTask task,
         IReadOnlyList<ChatMessage>? messagesBeforeTask)
     {
-        var messages = new List<ChatMessage>(snapshot.Messages.Count + (messagesBeforeTask?.Count ?? 0) + 2);
-        if (cacheOptions?.ProviderProtocol == ModelProviderProtocols.AnthropicMessages &&
-            snapshot.Tools.OfType<IDeferredToolSearchMarker>().FirstOrDefault()?.Registry is DeferredToolActivationIndex registry)
-            messages.Add(AnthropicDeferredToolCatalogChatClient.CreateCatalogMessage(registry));
+        var messages = new List<ChatMessage>(snapshot.Messages.Count + (messagesBeforeTask?.Count ?? 0) + 1);
         messages.AddRange(MessageGrouper.NormalizeFunctionCallArguments(snapshot.Messages)
             .Select(message => message.Clone()));
         var prefixCount = messages.Count;

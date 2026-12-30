@@ -138,6 +138,12 @@ internal sealed class CodeModeCellRun(
         }
         if (++_callCount > _limits.MaxNestedCalls)
             return false;
+        if (string.Equals(name, CodeModeSurface.NestedSearchToolName, StringComparison.Ordinal)
+            && dependencies.Surface.HasNestedSearchTool)
+        {
+            await HandleNestedSearchAsync(arguments, requestId).ConfigureAwait(false);
+            return true;
+        }
         if (!dependencies.Surface.TryResolve(name, out var tool))
         {
             await session.SendAsync(CodeModeProtocol.CallResult, new JsonObject
@@ -154,6 +160,75 @@ internal sealed class CodeModeCellRun(
         lock (_dispatches)
             _dispatches.Add(dispatch);
         return true;
+    }
+
+    private async Task HandleNestedSearchAsync(JsonObject arguments, string requestId)
+    {
+        var query = arguments["query"] is JsonValue qVal && qVal.TryGetValue<string>(out var qText)
+            ? qText
+            : null;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            await session.SendAsync(CodeModeProtocol.CallResult, new JsonObject
+            {
+                ["requestId"] = requestId,
+                ["error"] = $"{ToolErrorCodes.InputInvalid}: query must not be empty."
+            }).ConfigureAwait(false);
+            return;
+        }
+
+        var maxResults = TryReadOptionalInt(arguments["max_results"], out var requestedMax)
+            ? requestedMax
+            : CodeModeSurface.DefaultNestedSearchResults;
+
+        var matches = dependencies.Surface.SearchUnlisted(query, maxResults);
+        var tools = new JsonArray();
+        foreach (var match in matches)
+        {
+            var entry = new JsonObject
+            {
+                ["name"] = match.Name,
+                ["description"] = match.Description
+            };
+            if (!string.IsNullOrEmpty(match.Namespace))
+                entry["namespace"] = match.Namespace;
+            if (!string.IsNullOrEmpty(match.NamespaceDescription))
+                entry["namespaceDescription"] = match.NamespaceDescription;
+            tools.Add(entry);
+        }
+
+        var (value, error) = CodeModeResults.CheckSize(
+            new JsonObject { ["tools"] = tools },
+            new ToolName(null, CodeModeSurface.NestedSearchToolName),
+            _limits.MaxNestedResultBytes);
+        await session.SendAsync(CodeModeProtocol.CallResult, error is not null
+            ? new JsonObject
+            {
+                ["requestId"] = requestId,
+                ["error"] = error
+            }
+            : new JsonObject
+            {
+                ["requestId"] = requestId,
+                ["value"] = value
+            }).ConfigureAwait(false);
+    }
+
+    private static bool TryReadOptionalInt(JsonNode? node, out int value)
+    {
+        if (node is JsonValue jsonValue)
+        {
+            if (jsonValue.TryGetValue<int>(out value))
+                return true;
+            if (jsonValue.TryGetValue<double>(out var number) && number >= 1 && number <= int.MaxValue && Math.Floor(number) == number)
+            {
+                value = (int)number;
+                return true;
+            }
+        }
+
+        value = 0;
+        return false;
     }
 
     private async Task DispatchAsync(

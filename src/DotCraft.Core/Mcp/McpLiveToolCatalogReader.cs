@@ -9,7 +9,8 @@ namespace DotCraft.Mcp;
 
 internal sealed record McpToolDescriptor(
     string Name, string Description, JsonElement Input, JsonElement? Output, McpAppToolMetadata Metadata,
-    ToolAnnotations? Hints, bool IsSettingsTool, IReadOnlyDictionary<string, JsonElement> Annotations, string? Instructions)
+    ToolAnnotations? Hints, bool IsSettingsTool, IReadOnlyDictionary<string, JsonElement> Annotations, string? Instructions,
+    bool AlwaysLoad = false)
 {
     public McpCatalogTool Project(McpServerConfig config) => new(
         Name, Description, Input, Output, Metadata,
@@ -18,7 +19,7 @@ internal sealed record McpToolDescriptor(
             ReadOnly: Hints?.ReadOnlyHint == true,
             Destructive: Hints?.DestructiveHint != false,
             OpenWorld: Hints?.OpenWorldHint != false),
-        Annotations, Instructions);
+        Annotations, Instructions, AlwaysLoad);
 }
 
 internal static class McpLiveToolCatalogReader
@@ -37,9 +38,15 @@ internal static class McpLiveToolCatalogReader
             return new McpToolDescriptor(function.Name,
                 string.IsNullOrWhiteSpace(function.Description) ? function.Name : function.Description,
                 function.JsonSchema.Clone(), function.ReturnJsonSchema?.Clone(), metadata, raw?.Annotations,
-                IsUserSettingsTool(settings, function.Name, metadata), annotations, client?.ServerInstructions);
+                IsUserSettingsTool(settings, function.Name, metadata), annotations, client?.ServerInstructions,
+                IsAlwaysLoad(raw?.Meta));
         }).ToArray();
     }
+
+    internal static bool IsAlwaysLoad(System.Text.Json.Nodes.JsonObject? meta) =>
+        meta?["anthropic/alwaysLoad"] is System.Text.Json.Nodes.JsonValue flag
+        && flag.TryGetValue<bool>(out var alwaysLoad)
+        && alwaysLoad;
 
     internal static McpToolCatalog Bind(McpClientManager manager, McpServerConfig config,
         IReadOnlyList<McpToolDescriptor> descriptors, long generation, bool cached)

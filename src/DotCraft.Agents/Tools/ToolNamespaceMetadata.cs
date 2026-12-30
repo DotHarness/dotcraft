@@ -67,6 +67,13 @@ public static class ToolNamespaceMetadataResolver
 
 public static class ToolNamespaceDescriptionResolver
 {
+    public static string DefaultDescription(string namespaceName) =>
+        $"Tools in the {namespaceName} namespace.";
+
+    public static bool IsDefaultDescription(string namespaceName, string? description) =>
+        string.IsNullOrWhiteSpace(description)
+        || string.Equals(description.Trim(), DefaultDescription(namespaceName), StringComparison.Ordinal);
+
     public static string Resolve(
         string namespaceName,
         IEnumerable<string?> descriptions,
@@ -81,7 +88,7 @@ public static class ToolNamespaceDescriptionResolver
         hasConflict = distinct.Length > 1;
         return distinct.Length == 1
             ? distinct[0]
-            : $"Tools in the {namespaceName} namespace.";
+            : DefaultDescription(namespaceName);
     }
 }
 

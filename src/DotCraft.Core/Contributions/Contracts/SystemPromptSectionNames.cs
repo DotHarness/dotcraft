@@ -67,7 +67,4 @@ public static class SystemPromptSectionNames
 
     /// <summary>The base-instruction sections contributed by <see cref="Context.IThreadSystemPromptContextProvider"/> contributions.</summary>
     public const string ThreadContext = "thread-context";
-
-    /// <summary>Discovery guidance for deferred MCP tools.</summary>
-    public const string DeferredTools = "deferred-tools";
 }

@@ -330,6 +330,30 @@ public sealed class EffectiveToolSnapshotTests
     }
 
     [Fact]
+    public void GetDeferredToolCatalog_OmitsSearchToolsEntriesWhenSearchRuntimeIsAbsent()
+    {
+        var deferred = Registration(
+            "client_actions",
+            "CreateItem",
+            "thread:dynamic",
+            ToolSourceKind.RuntimeDynamic,
+            ToolExposure.Deferred);
+
+        var withoutSearch = new EffectiveToolSnapshotBuilder().Build([deferred], 16);
+        Assert.NotEmpty(withoutSearch.DeferredDefinitions);
+        Assert.Empty(withoutSearch.GetDeferredToolCatalog());
+
+        var withSearch = new EffectiveToolSnapshotBuilder().Build(
+            [deferred],
+            17,
+            Capabilities(DeferredToolLoadingMode.Simulated, ModelProviderProtocols.OpenAIChatCompletions));
+        var entry = Assert.Single(withSearch.GetDeferredToolCatalog());
+        Assert.Equal(DeferredToolDiscoveryChannel.SearchTools, entry.Channel);
+        Assert.Equal("client_actions", entry.Namespace);
+        Assert.Equal(["client_actions__CreateItem"], entry.ToolNames);
+    }
+
+    [Fact]
     public void ToolName_RejectsInvalidControlledIdentities()
     {
         Assert.Throws<ArgumentException>(() => new ToolName(null, "a.b"));

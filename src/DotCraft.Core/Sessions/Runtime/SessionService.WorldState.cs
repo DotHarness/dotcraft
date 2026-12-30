@@ -44,6 +44,7 @@ public sealed partial class SessionService
         RecordAgentInstructionsSnapshot(thread.Id, instructions);
         _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
         var turn = runtime != null && runtime.TryGetTurn(turnId, out var turnRuntime) ? turnRuntime : null;
+        var toolSnapshot = turn?.ToolSnapshot ?? runtime?.LatestToolSnapshot;
         var memoryStores = ResolveMemoryIndexStores(turn?.Context?.Configuration ?? thread.Configuration);
         var persistent = turn?.Persistent;
         var now = DateTimeOffset.UtcNow;
@@ -64,22 +65,23 @@ public sealed partial class SessionService
             PersistentModeInstructions = persistent == null
                 ? null
                 : PersistentModeSection.Render(
-                    IsToolAvailable(runtime?.LatestToolSnapshot, AsyncQuestionTool) ? AsyncQuestionTool : null),
+                    IsToolAvailable(toolSnapshot, AsyncQuestionTool) ? AsyncQuestionTool : null),
             PersistentTurnBudget = persistent is { ClientDeadline: true }
                 ? new PersistentTurnBudget(
                     turnId,
                     persistent.DeadlineAt(now),
-                    ResolveCurrentTimeToolName(runtime?.LatestToolSnapshot))
+                    ResolveCurrentTimeToolName(toolSnapshot))
                 : null,
             SessionStartHookContext = sessionStartHookContext,
             MemoryStore = memoryStores?.Own,
             PersonalMemoryStore = memoryStores?.Personal,
             AttachedMemoryStores = memoryStores?.Attached ?? [],
             Skills = ResolveSkillCatalog(thread),
-            SkillViewAvailable = IsToolAvailable(runtime?.LatestToolSnapshot, "SkillView"),
+            SkillViewAvailable = IsToolAvailable(toolSnapshot, "SkillView"),
             ContextWindowTokens = (runtime?.ActiveCompactionPipeline ?? GetCompactionPipelineForThread(thread.Id, thread)).EffectiveContextWindow,
             SubAgentModels = ResolveSubAgentModels(thread.Id, turnId),
             UnavailableMcpServers = runtime?.UnavailableMcpServers,
+            DeferredTools = toolSnapshot?.GetDeferredToolCatalog(),
             ClientSurface = clientSurface
         };
 

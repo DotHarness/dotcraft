@@ -10,9 +10,9 @@ namespace DotCraft.Tools;
 internal interface IAnthropicToolSearchDeclaration
 {
     [ToolDeclaration(Name = AnthropicToolSearchTool.ToolName)]
-    [Description("Fetches full schema definitions for deferred tools so they can be called directly.")]
+    [Description("Fetches full schema definitions for deferred tools announced in system messages so they can be called directly.")]
     void Search(
-        [Description("Query to find deferred tools. Use \"select:<tool_name>\" for direct selection, or keywords to search.")] string query,
+        [Description("Keywords, namespace prefix, \"+term\" required terms, or \"select:<tool_name>\" for direct selection.")] string query,
         [ToolParameter(Name = "max_results")]
         [Range(1, int.MaxValue)]
         [Description("Maximum number of matching tools to return (default: 5).")] int maxResults = 5);
@@ -21,7 +21,8 @@ internal interface IAnthropicToolSearchDeclaration
 internal sealed class AnthropicToolSearchTool(
     DeferredToolActivationIndex registry,
     int maxSearchResults = 5,
-    DeferredToolLoadingTraceContext? traceContext = null) : AIFunction, IDeferredToolSearchMarker
+    DeferredToolLoadingTraceContext? traceContext = null,
+    string? descriptionOverride = null) : AIFunction, IDeferredToolSearchMarker
 {
     IDeferredToolActivationView IDeferredToolSearchMarker.Registry => Registry;
     public const string ToolName = NativeToolSearchTool.ToolName;
@@ -31,7 +32,8 @@ internal sealed class AnthropicToolSearchTool(
 
     public override string Name => Declaration.Name;
 
-    public override string Description => Declaration.Description;
+    public override string Description =>
+        string.IsNullOrWhiteSpace(descriptionOverride) ? Declaration.Description : descriptionOverride;
 
     public override JsonElement JsonSchema => Declaration.InputSchema;
 

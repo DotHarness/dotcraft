@@ -62,7 +62,7 @@ public static class CodeModeResults
 
     private static bool IsImage(AIContent item) => item is DataContent data && data.HasTopLevelMediaType("image");
 
-    private static (JsonNode? Value, string? Error) CheckSize(
+    internal static (JsonNode? Value, string? Error) CheckSize(
         JsonNode? value,
         ToolName name,
         int maxBytes,

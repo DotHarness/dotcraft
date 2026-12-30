@@ -197,11 +197,10 @@ public sealed class AnthropicDeferredToolLoadingChatClientTests : IDisposable
 
         using var document = JsonDocument.Parse(handler.LastRequestJson!);
         var root = document.RootElement;
-        var catalog = root.GetProperty("messages")[0].GetProperty("content")[0];
-        Assert.Equal("text", catalog.GetProperty("type").GetString());
-        Assert.Equal(
-            "<available-deferred-tools>\nfixture__LookupRecords\n</available-deferred-tools>",
-            catalog.GetProperty("text").GetString());
+        var firstMessage = root.GetProperty("messages")[0].GetProperty("content")[0];
+        Assert.Equal("text", firstMessage.GetProperty("type").GetString());
+        Assert.Equal("Look up records.", firstMessage.GetProperty("text").GetString());
+        Assert.DoesNotContain("<available-deferred-tools>", handler.LastRequestJson!, StringComparison.Ordinal);
         Assert.DoesNotContain(root.GetProperty("tools").EnumerateArray(), toolElement =>
             string.Equals(
                 toolElement.GetProperty("name").GetString(),
@@ -259,11 +258,10 @@ public sealed class AnthropicDeferredToolLoadingChatClientTests : IDisposable
         Assert.True(JsonElement.DeepEquals(original.RootElement.GetProperty("tools"), replay.RootElement.GetProperty("tools")));
         var prefix = original.RootElement.GetProperty("messages");
         var messages = replay.RootElement.GetProperty("messages");
-        Assert.Equal(2, prefix.GetArrayLength());
-        Assert.Equal(3, messages.GetArrayLength());
+        Assert.Equal(1, prefix.GetArrayLength());
+        Assert.Equal(2, messages.GetArrayLength());
         Assert.True(JsonElement.DeepEquals(prefix[0], messages[0]));
-        Assert.True(JsonElement.DeepEquals(prefix[1], messages[1]));
-        Assert.False(messages[2].GetProperty("content")[0].TryGetProperty("cache_control", out _));
+        Assert.False(messages[1].GetProperty("content")[0].TryGetProperty("cache_control", out _));
         Assert.Single(snapshot.Messages);
     }
 

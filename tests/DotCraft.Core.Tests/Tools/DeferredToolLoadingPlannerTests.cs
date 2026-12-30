@@ -185,6 +185,36 @@ public sealed class DeferredToolLoadingPlannerTests
         Assert.Equal(["alpha__Lookup"], registry.GetActivatedToolNames());
     }
 
+    [Fact]
+    public void Registry_SearchSupportsExactNameNamespacePrefixAndRequiredTerms()
+    {
+        var trackerRead = new MetadataFunction("read", deferLoading: true);
+        var trackerDeleteThread = new MetadataFunction("delete_thread", deferLoading: true);
+        var trackerSearch = new MetadataFunction("search", deferLoading: true);
+        var docsRead = new MetadataFunction("read", deferLoading: true);
+        var registry = new DeferredToolRegistry([
+            new DeferredToolEntry(trackerRead, "tracker", "mcp__tracker", "Inspect tickets and items."),
+            new DeferredToolEntry(trackerDeleteThread, "tracker", "mcp__tracker", "Inspect tickets and items."),
+            new DeferredToolEntry(trackerSearch, "tracker", "mcp__tracker", "Inspect tickets and items."),
+            new DeferredToolEntry(docsRead, "docs", "mcp__docs", "Read markdown docs.")
+        ]);
+
+        var exact = registry.Search("MCP__TRACKER__READ", maxResults: 5);
+        Assert.Equal(["mcp__tracker__read"], exact.Select(static r => r.Name));
+
+        var prefix = registry.Search("mcp__tracker", maxResults: 5);
+        Assert.Equal(["mcp__tracker__delete_thread", "mcp__tracker__read", "mcp__tracker__search"], prefix.Select(static r => r.Name));
+
+        var required = registry.Search("+tracker +read", maxResults: 5);
+        Assert.Equal(["mcp__tracker__read"], required.Select(static r => r.Name));
+
+        var simulatedTool = new ToolSearchTool(registry);
+        var simulatedOutput = simulatedTool.SearchTools("select:mcp__tracker__read");
+        Assert.Contains("mcp__tracker__read", simulatedOutput, StringComparison.Ordinal);
+        Assert.Contains("Inspect tickets and items.", simulatedOutput, StringComparison.Ordinal);
+        Assert.Equal(["mcp__tracker__read"], registry.GetActivatedToolNames());
+    }
+
     private static AgentRuntimeContext CreateContext(AppConfig config, string protocol)
     {
         var root = Path.Combine(Path.GetTempPath(), "dotcraft-deferred-tools-test-" + Guid.NewGuid().ToString("N"));

@@ -14,50 +14,30 @@ public sealed class AnthropicDeferredToolCatalogChatClientTests : IDisposable
     public void Dispose() => _promptCachePolicy.Dispose();
 
     [Fact]
-    public async Task RequestsContainStableSortedInventoryWithoutChangingHistory()
+    public async Task RequestsPassHistoryThroughWithoutPrependingAndReactivateReferencedTools()
     {
         var registry = CreateRegistry();
         var capture = new CaptureChatClient();
         using var client = new AnthropicDeferredToolCatalogChatClient(capture, registry);
         var history = new List<ChatMessage>
         {
-            new(ChatRole.User, "Look up records.")
+            new(ChatRole.User, "Look up records."),
+            new(ChatRole.Tool, [new FunctionResultContent("call-1", new AIContent[] { new DeferredToolReferenceContent("fixture__LookupRecords") })])
         };
 
         await client.GetResponseAsync(history);
-        var firstCatalog = AssertCatalog(capture.Calls[0]);
 
-        registry.ActivateByName(["fixture__LookupRecords"]);
+        Assert.Equal(2, capture.Calls[0].Count);
+        Assert.Equal("Look up records.", capture.Calls[0][0].Text);
+        Assert.Equal(["fixture__LookupRecords"], registry.GetActivatedToolNames());
+
         await foreach (var _ in client.GetStreamingResponseAsync(
                            [new ChatMessage(ChatRole.Assistant, "Compacted conversation summary.")]))
         {
         }
-        var replacementCatalog = AssertCatalog(capture.Calls[1]);
 
-        Assert.Equal(firstCatalog, replacementCatalog);
-        Assert.Single(history);
-        Assert.Equal("Look up records.", history[0].Text);
-    }
-
-    [Fact]
-    public async Task InventoryParticipatesInPromptCachePrefix()
-    {
-        var registry = CreateRegistry();
-        var capture = new CaptureChatClient();
-        var promptCache = new AnthropicPromptCachingChatClient(
-            capture,
-            "claude-opus-4-7",
-            sessionKeyAccessor: () => "anthropic-catalog-cache-test");
-        using var client = new AnthropicDeferredToolCatalogChatClient(promptCache, registry);
-        var user = new ChatMessage(ChatRole.User, "Look up records.");
-
-        await client.GetResponseAsync([user]);
-
-        var catalog = capture.Calls[0][0];
-        var samePrefix = promptCache.Prepare([catalog, user], null);
-        var missingCatalog = promptCache.Prepare([user], null);
-        Assert.True(samePrefix.PendingCachePoints.Single(static point => point.Trace.Latest).Trace.Remembered);
-        Assert.False(missingCatalog.PendingCachePoints.Single(static point => point.Trace.Latest).Trace.Remembered);
+        Assert.Single(capture.Calls[1]);
+        Assert.Equal("Compacted conversation summary.", capture.Calls[1][0].Text);
     }
 
     private static DeferredToolActivationIndex CreateRegistry()
@@ -76,22 +56,6 @@ public sealed class AnthropicDeferredToolCatalogChatClientTests : IDisposable
                 new DeferredToolEntry(readRecord, "fixture", "fixture")
             ],
             DeferredToolLoadingMode.Native);
-    }
-
-    private static string AssertCatalog(IReadOnlyList<ChatMessage> messages)
-    {
-        Assert.Equal(2, messages.Count);
-        var catalog = messages[0];
-        Assert.Equal(ChatRole.User, catalog.Role);
-        Assert.Equal(
-            """
-            <available-deferred-tools>
-            fixture__LookupRecords
-            fixture__ReadRecord
-            </available-deferred-tools>
-            """.ReplaceLineEndings("\n"),
-            catalog.Text);
-        return catalog.Text;
     }
 
     private sealed class CaptureChatClient : IChatClient

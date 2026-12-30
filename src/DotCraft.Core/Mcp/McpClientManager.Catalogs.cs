@@ -79,6 +79,7 @@ public sealed partial class McpClientManager
         live.AppMetadata.Visibility == advertised.AppMetadata.Visibility
         && live.AppMetadata.ResourceUri?.OriginalString == advertised.AppMetadata.ResourceUri?.OriginalString
         && live.PolicyHints == advertised.PolicyHints
+        && live.AlwaysLoad == advertised.AlwaysLoad
         && JsonElement.DeepEquals(live.InputSchema, advertised.InputSchema)
         && (live.ReturnSchema is { } output
             ? advertised.ReturnSchema is { } expected && JsonElement.DeepEquals(output, expected)

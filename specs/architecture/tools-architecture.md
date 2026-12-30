@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.23.1 |
+| Version | 0.27.1 |
 | Status | Living |
-| Date | 2026-12-23 |
+| Date | 2026-12-30 |
 | Scope | Agent tools, authority binding, execution, session projection, and interactive presentation |
 
 ## 1. Purpose
@@ -116,11 +116,15 @@ Exposure controls model publication only. Host/app invocation eligibility is a s
 
 Deferred discovery is finalized from the effective snapshot. When the final snapshot contains searchable deferred registrations, planning adds a real Core Native search registration with canonical identity `ToolName(null, "SearchTools")` to the same registry; otherwise the search registration is absent. Provider adapters keep that canonical identity in runtime and Session history while translating provider-owned wire shapes: OpenAI Responses serializes it as client-executed `tool_search` and maps `tool_search_call` / `tool_search_output` to `SearchTools`. Schema sanitization preserves the search registration's deferred-search capability. Provider-native result content MAY be retained in the execution result and durable model history for replay; the invocation still uses the common dispatcher and Session projection.
 
+MCP tools declaring `_meta["anthropic/alwaysLoad"]: true` are always loaded directly rather than deferred, regardless of the global MCP deferral threshold.
+
+Every deferred registration that remains reachable by the model in the Turn—whether through top-level `SearchTools` or as an unlisted nested tool in Code Mode—is advertised across all protocols through the append-on-change `deferred_tools` world-state section ([Prompt Composition §4b](prompt-composition.md#4b-thread-context-items)). The section groups deferred tools by discovery channel (`CodeMode` vs `SearchTools`), names each canonical namespace together with its bounded namespace description (omitting generic placeholder descriptions) and callable tool names, and falls back progressively under budget pressure by dropping descriptions before tool names, and tool names to counts only when names alone exceed the budget. Internal source provenance identifiers MUST NOT be exposed as external service names.
+
 On OpenAI Responses, discovered definitions stay provider-visible through historical `tool_search_output` items rather than later top-level tool lists. Every deferred registration in the current Turn snapshot remains locally resolvable whether or not the current Agent instance observed its search result. This lookup does not persist discovery state, re-add definitions to the tool list, or resolve registrations absent from the snapshot.
 
-Anthropic native search MAY accept `select:` queries. Every selector MUST match an exact, case-sensitive provider flat name; canonical local names and case variants are not aliases. Keyword search MAY match canonical names and other metadata, but results expose provider flat names. Result limits apply before activation, and callbacks resolve through the snapshot's exact reverse index.
+Deferred tool search accepts `select:` queries across all deferred-loading modes, as well as keyword queries. Every `select:` selector MUST match an exact, case-sensitive provider flat name. Canonical local names and case variants are not aliases. Keyword queries support an exact case-insensitive provider flat name fast path, a namespace prefix fast path (such as `mcp__server` or `mcp__server__`), and `+term` required-term filters before BM25 ranking over canonical names, namespaces, descriptions, and input schemas. Result limits apply before activation, and callbacks resolve through the snapshot's exact reverse index.
 
-Before each Anthropic native deferred sampling request, the runtime provides a request-local, ordinally sorted, names-only inventory of every deferred provider-flat identity, regenerated from the current Turn snapshot. Exact tool references replayed from model history reactivate matching identities before tool schemas are projected, so rebuilding an Agent does not invalidate its history. The inventory and replayed activation are request shaping only: they are never persisted, summarized by compaction, added to shared instructions, or emitted on OpenAI paths.
+Before each Anthropic native deferred sampling request, exact `tool_reference` blocks replayed from model history reactivate matching identities before tool schemas are projected, so rebuilding an Agent does not invalidate its history. Deferred inventory discovery uses the shared `deferred_tools` world-state section rather than prepending a request-local `<available-deferred-tools>` message ahead of conversation history.
 
 ### 5.5 Execution
 

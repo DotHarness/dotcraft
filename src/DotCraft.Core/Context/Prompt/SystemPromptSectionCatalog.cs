@@ -86,8 +86,7 @@ public static class SystemPromptSectionCatalog
         (SystemPromptSectionNames.SkillsSummary, 1400, SkillPromptSections.SkillsSummary),
         (SystemPromptSectionNames.ContextManagement, 1500, GuidancePromptSections.ContextManagement),
         (SystemPromptSectionNames.ChatContext, 1600, ProviderPromptSections.ChatContext),
-        (SystemPromptSectionNames.ThreadContext, 1700, ProviderPromptSections.ThreadContext),
-        (SystemPromptSectionNames.DeferredTools, 1800, ProviderPromptSections.DeferredTools)
+        (SystemPromptSectionNames.ThreadContext, 1700, ProviderPromptSections.ThreadContext)
     ];
 
     private static IContributionView CreateDefaultView()

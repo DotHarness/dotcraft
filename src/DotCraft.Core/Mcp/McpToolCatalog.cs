@@ -19,7 +19,8 @@ public sealed record McpCatalogTool(
     McpAppToolMetadata AppMetadata,
     ToolPolicyHints PolicyHints,
     IReadOnlyDictionary<string, JsonElement> Annotations,
-    string? NamespaceDescription);
+    string? NamespaceDescription,
+    bool AlwaysLoad = false);
 
 public sealed record McpToolCatalog(
     string SourceIdentity,

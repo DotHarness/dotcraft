@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DotCraft.Agents;
+using System.Text.Json.Nodes;
 using DotCraft.Configuration;
 using DotCraft.Mcp;
 using DotCraft.Tools;
@@ -34,21 +34,29 @@ public sealed class McpToolSourceDeferralTests
     }
 
     [Fact]
-    public void ResolveDeferredMcpServerNames_ListsOnlyServersWithDeferredTools()
+    public async Task GetRegistrationsAsync_HonorsMcpAlwaysLoadMetadataAboveThreshold()
     {
-        var registry = new DeferredToolActivationIndex(
-            [
-                new DeferredToolEntry(new DummyFunction("tool_a"), Source: "heavy-server"),
-                new DeferredToolEntry(new DummyFunction("tool_b"), Source: "heavy-server"),
-                new DeferredToolEntry(new DummyFunction("tool_c"), Source: "docs-server")
-            ],
-            DeferredToolLoadingMode.Simulated);
+        var server = CreateCatalog("tracker", 11, alwaysLoadIndex: 3);
+        var config = new AppConfig();
+        config.Tools.DeferredLoading.DeferThreshold = 10;
 
-        Assert.Equal(["docs-server", "heavy-server"], AgentFactory.ResolveDeferredMcpServerNames(registry));
-        Assert.Null(AgentFactory.ResolveDeferredMcpServerNames(new DeferredToolActivationIndex([], DeferredToolLoadingMode.Simulated)));
+        var source = new McpToolSource(null, config, [new StaticContributor(server)]);
+        var registrations = await source.GetRegistrationsAsync(Context);
+
+        Assert.Equal(11, registrations.Count);
+        Assert.Equal(
+            ToolExposure.Direct,
+            registrations.Single(r => r.Definition.Id.SourceToolId.Value == "tool_3").Exposure);
+        Assert.All(
+            registrations.Where(r => r.Definition.Id.SourceToolId.Value != "tool_3"),
+            r => Assert.Equal(ToolExposure.Deferred, r.Exposure));
+
+        Assert.True(McpLiveToolCatalogReader.IsAlwaysLoad(new JsonObject { ["anthropic/alwaysLoad"] = true }));
+        Assert.False(McpLiveToolCatalogReader.IsAlwaysLoad(new JsonObject { ["anthropic/alwaysLoad"] = false }));
+        Assert.False(McpLiveToolCatalogReader.IsAlwaysLoad(null));
     }
 
-    private static McpToolCatalog CreateCatalog(string name, int toolCount)
+    private static McpToolCatalog CreateCatalog(string name, int toolCount, int? alwaysLoadIndex = null)
     {
         var schema = JsonSerializer.SerializeToElement(new { type = "object", properties = new { } });
         var tools = Enumerable.Range(0, toolCount)
@@ -60,7 +68,8 @@ public sealed class McpToolSourceDeferralTests
                 new McpAppToolMetadata(null, McpAppVisibility.Model),
                 new ToolPolicyHints(),
                 new Dictionary<string, JsonElement>(),
-                NamespaceDescription: null))
+                NamespaceDescription: null,
+                AlwaysLoad: alwaysLoadIndex == i))
             .ToArray();
 
         return new McpToolCatalog(

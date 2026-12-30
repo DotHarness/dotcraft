@@ -6,6 +6,7 @@ using DotCraft.Mcp;
 using DotCraft.Memory;
 using DotCraft.Sessions;
 using DotCraft.Skills;
+using DotCraft.Tools;
 
 namespace DotCraft.Context.WorldState;
 
@@ -73,6 +74,8 @@ public sealed record WorldStateContext
 
     /// <summary>The MCP servers that contribute no tools to the current Turn, or <c>null</c> when the Thread uses no MCP.</summary>
     public IReadOnlyList<UnavailableMcpServer>? UnavailableMcpServers { get; init; }
+
+    public IReadOnlyList<DeferredToolNamespaceCatalogEntry>? DeferredTools { get; init; }
 
     /// <summary>The client surface that submitted the current Turn, or <c>null</c> when no client did.</summary>
     public ClientSurface? ClientSurface { get; init; }
