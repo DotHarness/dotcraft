@@ -27,7 +27,7 @@ import { ImageReaderContext, type ImageReader } from './Images'
 import { NextStepContext } from './NextStepBox'
 import { ScrollToBottom } from './ScrollToBottom'
 import { LiveSignals, RetryContext, ThreadLinksContext, type ThreadLinks } from './TimelineMarkers'
-import { useKeptWorkingLine } from './Transcript'
+import { isToolRow, useKeptWorkingLine } from './Transcript'
 import { TranscriptRows } from './TranscriptRows'
 import { TurnWorkContext } from './TurnWork'
 import { useNextStep } from './useNextStep'
@@ -127,10 +127,14 @@ export const ChatTranscript = memo(function ChatTranscript({
   )
   const nextStep = useNextStep(chatKey, ready)
   const lines = useKeptWorkingLine(transcript, chatKey)
-  const shownLines = useMemo(
-    () => (decision ? lines.map((entry) => (entry.kind === 'thinking' ? { ...entry, working: false } : entry)) : lines),
-    [lines, decision],
-  )
+  const signals = slice.signals ?? NO_SIGNALS
+  const liveSignals = !signals.compacting && slice.maintenance === 'compacting' ? { ...signals, compacting: 'manual' as const } : signals
+  const compacting = liveSignals.compacting !== null
+  const shownLines = useMemo(() => {
+    if (compacting) return lines.filter((entry) => entry.kind !== 'thinking')
+    return decision ? lines.map((entry) => (entry.kind === 'thinking' ? { ...entry, working: false } : entry)) : lines
+  }, [lines, decision, compacting])
+  const lastLine = shownLines.at(-1)
   const { rows, onLine, onWidth, onView } = useOffscreenLines(shownLines, LINE_GAP)
   const scroller = useRef<ScrollView>(null)
   const viewport = useRef(0)
@@ -219,8 +223,6 @@ export const ChatTranscript = memo(function ChatTranscript({
     ]
     return () => listeners.forEach((listener) => listener.remove())
   }, [bottomInset, scrollToEnd, settle])
-  const signals = slice.signals ?? NO_SIGNALS
-  const liveSignals = !signals.compacting && slice.maintenance === 'compacting' ? { ...signals, compacting: 'manual' as const } : signals
   return (
     <>
       <RefreshScrollView
@@ -304,7 +306,7 @@ export const ChatTranscript = memo(function ChatTranscript({
           </ImageReaderContext.Provider>
         </FileViewerContext.Provider>
         {slice.loading && online && slice.project?.running && shownLines.length > 0 ? <CatchingUpRows /> : null}
-        <LiveSignals signals={liveSignals} tight={shownLines.at(-1)?.kind === 'thinking'} />
+        <LiveSignals signals={liveSignals} tight={lastLine?.kind === 'thinking' || isToolRow(lastLine)} />
         {decision ? (
           <View style={styles.decision}>
             {runningTasks > 0 ? (

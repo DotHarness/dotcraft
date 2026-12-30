@@ -317,7 +317,7 @@ latest message, and stays in place while the user reads earlier text.
   drops after the call was sent, the Turn waits until the phone or a Desktop resumes the chat.
 - Live states follow Desktop: `system/event` `compacting` shows a compacting row after the last
   turn (manual without a `turnId`, automatic with one) until a terminal compaction event or turn
-  change; a repeated `streamError` shows the reconnect attempt until the turn ends; a turn the phone
+  change, in place of the working line; a repeated `streamError` shows the reconnect attempt until the turn ends; a turn the phone
   stopped reads **You stopped** until the chat reloads.
 - Failures render as on Desktop: each `error` item shows in place as an error line with its message
   and **Copy**, and a failed turn whose `error` matches no error item adds one at its end. A

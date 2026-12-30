@@ -667,6 +667,10 @@ function UserText({ segments, workspacePath }: { segments: UserSegment[]; worksp
   )
 }
 
+export function isToolRow(entry: TranscriptEntry | undefined): boolean {
+  return entry?.kind === 'tool' || entry?.kind === 'toolGroup' || entry?.kind === 'wake' || entry?.kind === 'divider'
+}
+
 export const TranscriptLine = memo(function TranscriptLine({
   entry,
   previous,
@@ -678,8 +682,7 @@ export const TranscriptLine = memo(function TranscriptLine({
 }) {
   const { t } = useI18n()
   const { colors } = useTheme()
-  const toolish = (value: TranscriptEntry | undefined) => value?.kind === 'tool' || value?.kind === 'toolGroup' || value?.kind === 'wake' || value?.kind === 'divider'
-  const tight = toolish(entry) && toolish(previous)
+  const tight = isToolRow(entry) && isToolRow(previous)
   switch (entry.kind) {
     case 'user':
       return (
@@ -729,7 +732,7 @@ export const TranscriptLine = memo(function TranscriptLine({
         </View>
       )
     case 'thinking':
-      return <WorkingLine entry={entry} tight={toolish(previous)} />
+      return <WorkingLine entry={entry} tight={isToolRow(previous)} />
     case 'tool':
       return (
         <View style={tight ? styles.tight : undefined}>
