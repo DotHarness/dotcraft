@@ -11,6 +11,29 @@ export type ActivityTimelineEntry<T extends { key: string }> =
   | { kind: 'fold'; key: string; nodes: T[] }
   | { kind: 'pinned'; node: T }
 
+export type ActivityTimelineSlice<TItem> =
+  | { kind: 'fold'; items: TItem[] }
+  | { kind: 'pinned'; item: TItem }
+
+export function splitActivityTimelineSlices<TItem>(
+  items: readonly TItem[],
+  pinnedIndices: readonly number[]
+): ActivityTimelineSlice<TItem>[] {
+  const slices: ActivityTimelineSlice<TItem>[] = []
+  let segmentStart = 0
+  for (const pinnedIndex of pinnedIndices) {
+    if (pinnedIndex > segmentStart) {
+      slices.push({ kind: 'fold', items: items.slice(segmentStart, pinnedIndex) })
+    }
+    slices.push({ kind: 'pinned', item: items[pinnedIndex] })
+    segmentStart = pinnedIndex + 1
+  }
+  if (segmentStart < items.length) {
+    slices.push({ kind: 'fold', items: items.slice(segmentStart) })
+  }
+  return slices
+}
+
 export function resolveCoreFallbackPlan(item: ConversationItem) {
   const presentationId = item.presentation?.presentationId
   return presentationId && resolveDesktopPluginToolRenderer(presentationId)
@@ -48,30 +71,6 @@ export function collectPinnedIntermediateIndices(items: ConversationItem[], befo
   const taskCardIndex = findFirstThreadTaskIndexBefore(items, beforeIndex)
   if (taskCardIndex >= 0) indices.add(taskCardIndex)
   return Array.from(indices).sort((a, b) => a - b)
-}
-
-export function buildActivityTimeline<TItem, T extends { key: string }>(
-  items: readonly TItem[],
-  pinnedIndices: number[],
-  renderSequence: (items: TItem[]) => T[]
-): ActivityTimelineEntry<T>[] {
-  const entries: ActivityTimelineEntry<T>[] = []
-  let segmentStart = 0
-  for (const pinnedIndex of pinnedIndices) {
-    const segmentNodes = renderSequence(items.slice(segmentStart, pinnedIndex))
-    if (segmentNodes.length > 0) {
-      entries.push({ kind: 'fold', key: `fold-${segmentNodes[0].key}`, nodes: segmentNodes })
-    }
-    for (const pinnedNode of renderSequence([items[pinnedIndex]])) {
-      entries.push({ kind: 'pinned', node: pinnedNode })
-    }
-    segmentStart = pinnedIndex + 1
-  }
-  const trailingNodes = renderSequence(items.slice(segmentStart))
-  if (trailingNodes.length > 0) {
-    entries.push({ kind: 'fold', key: `fold-${trailingNodes[0].key}`, nodes: trailingNodes })
-  }
-  return entries
 }
 
 function findLastPinnedCoreRendererIndexBefore(items: ConversationItem[], beforeIndex: number): number {

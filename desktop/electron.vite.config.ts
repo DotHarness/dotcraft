@@ -5,6 +5,13 @@ import tailwindcss from '@tailwindcss/vite'
 import pkg from './package.json'
 import { bundledScriptPlugin } from './bundledScriptPlugin'
 
+const reactPlugin = () =>
+  react({
+    babel: {
+      plugins: [['babel-plugin-react-compiler', { target: '19' }]]
+    }
+  })
+
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin({ exclude: ['@dotcraft/sdk'] })],
@@ -52,6 +59,6 @@ export default defineConfig({
     worker: {
       format: 'es'
     },
-    plugins: [bundledScriptPlugin(), react(), tailwindcss({ optimize: false })]
+    plugins: [bundledScriptPlugin(), reactPlugin(), tailwindcss({ optimize: false })]
   }
 })

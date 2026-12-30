@@ -24,9 +24,9 @@ export function TaskWakeLine(props: TaskWakeLineProps): JSX.Element {
 }
 
 function SubAgentWakeLine({ threadId, wake, notice }: TaskWakeLineProps): JSX.Element {
-  const { lookup } = useSubAgentLookup(threadId)
+  const { lookup, activity } = useSubAgentLookup(threadId)
   const child = findSubAgentChild(lookup, null, wake.taskId, 'tree')
-  const settled = settledSubAgentWake(wake, child)
+  const settled = settledSubAgentWake(wake, child, activity)
   return wake.taskId && settled.status
     ? <SubAgentEndingChips items={[notice]} parentThreadId={threadId} />
     : <WakeLine threadId={threadId} wake={settled} subAgentThreadId={child?.childThreadId} />

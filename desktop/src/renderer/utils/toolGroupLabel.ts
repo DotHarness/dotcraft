@@ -154,7 +154,13 @@ function groupByPart(items: readonly ConversationItem[]): Map<ActivityPart, Conv
   const byPart = new Map<ActivityPart, ConversationItem[]>()
   for (const item of items) {
     const part = getActivityPart(item)
-    if (part) byPart.set(part, [...(byPart.get(part) ?? []), item])
+    if (!part) continue
+    let bucket = byPart.get(part)
+    if (!bucket) {
+      bucket = []
+      byPart.set(part, bucket)
+    }
+    bucket.push(item)
   }
   return new Map(PART_ORDER.filter((part) => byPart.has(part)).map((part) => [part, byPart.get(part)!]))
 }

@@ -897,3 +897,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
     set({ chats: new Map(), attached: new Map(), focusRequest: null })
   }
 }))
+
+export function getSideChatChats(): SideChatStore['chats'] {
+  return useSideChatStore.getState().chats
+}

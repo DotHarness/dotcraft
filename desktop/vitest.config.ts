@@ -2,8 +2,15 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { bundledScriptPlugin } from './bundledScriptPlugin'
 
+const reactPlugin = () =>
+  react({
+    babel: {
+      plugins: [['babel-plugin-react-compiler', { target: '19' }]]
+    }
+  })
+
 export default defineConfig({
-  plugins: [bundledScriptPlugin(), react()],
+  plugins: [bundledScriptPlugin(), reactPlugin()],
   test: {
     // Tests that start real processes time out when the workers take every core.
     maxWorkers: '50%',
@@ -31,7 +38,7 @@ export default defineConfig({
       },
       {
         // jsdom environment for React component tests
-        plugins: [bundledScriptPlugin(), react()],
+        plugins: [bundledScriptPlugin(), reactPlugin()],
         test: {
           name: 'browser',
           environment: 'jsdom',

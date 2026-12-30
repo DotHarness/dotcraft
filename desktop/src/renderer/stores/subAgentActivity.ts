@@ -9,13 +9,26 @@ export interface ActivitySources {
   reconciling: ReadonlySet<string>
 }
 
-export function childIsWorking(child: SubAgentChild, sources: ActivitySources): boolean {
+export type ChildWorkingSources = Pick<ActivitySources, 'runtimes' | 'reconciling'>
+
+export function isChildRuntimeWorking(
+  child: SubAgentChild,
+  runtime: ThreadRuntimeSnapshot | undefined,
+  reconciling: boolean
+): boolean {
   if (isSubAgentChildClosed(child)) return false
-  const runtime = sources.runtimes.get(child.childThreadId)
   return runtime?.running === true
     || runtime?.hasBackgroundWork === true
     || (child.isPlaceholder === true && !isTerminalSubAgentStatus(child.status))
-    || sources.reconciling.has(child.childThreadId)
+    || reconciling
+}
+
+export function childIsWorking(child: SubAgentChild, sources: ChildWorkingSources): boolean {
+  return isChildRuntimeWorking(
+    child,
+    sources.runtimes.get(child.childThreadId),
+    sources.reconciling.has(child.childThreadId)
+  )
 }
 
 export function subAgentDescendants(graph: ActivitySources['graph'], threadId: string): SubAgentChild[] {

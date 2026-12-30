@@ -1,3 +1,4 @@
+import { Profiler } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleProvider } from '../contexts/LocaleContext'
@@ -437,5 +438,193 @@ describe('AgentResponseBlock responses spanning turns', () => {
     expect(container.querySelectorAll('button[aria-expanded]')).toHaveLength(0)
     expect(screen.getByRole('button', { name: 'Background command finished: npm run build' })).toBeInTheDocument()
     expect(screen.getByText('the build passed')).toBeInTheDocument()
+  })
+
+  it('does not re-render a completed turn when another turn updates activeItemId or unrelated itemDiffs', () => {
+    const completedTurn: ConversationTurn = {
+      id: 'turn-completed',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T11:00:00.000Z',
+      completedAt: '2026-06-10T11:01:00.000Z',
+      items: [
+        asked.items[0],
+        {
+          id: 'tc-1',
+          type: 'toolCall',
+          status: 'completed',
+          toolName: 'ReadFile',
+          toolCallId: 'call-1',
+          ...coreToolFields('ReadFile'),
+          arguments: { path: 'src/a.ts' },
+          result: 'ok',
+          success: true,
+          createdAt: '2026-06-10T11:00:01.000Z'
+        },
+        {
+          id: 'tc-2',
+          type: 'toolCall',
+          status: 'completed',
+          toolName: 'EditFile',
+          toolCallId: 'call-2',
+          ...coreToolFields('EditFile'),
+          arguments: { path: 'src/b.ts' },
+          result: 'ok',
+          success: true,
+          createdAt: '2026-06-10T11:00:02.000Z'
+        },
+        woken.items[1]
+      ]
+    }
+    let renders = 0
+    render(
+      <LocaleProvider loadSettings={false}>
+        <Profiler id="completed-turn" onRender={() => { renders += 1 }}>
+          <AgentResponseBlock turn={completedTurn} />
+        </Profiler>
+      </LocaleProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const initialRenders = renders
+
+    act(() => {
+      useConversationStore.setState({
+        activeTurnId: 'turn-next',
+        activeItemId: 'next-item-1',
+        pendingUserInput: {
+          bridgeId: 'b-1',
+          threadId: 'thread-1',
+          requestId: 'req-1',
+          turnId: 'turn-next',
+          isBlocking: true,
+          questions: []
+        },
+        itemDiffs: new Map([['next-edit-1', {
+          filePath: 'src/other.ts',
+          additions: 2,
+          deletions: 0,
+          isNewFile: false,
+          diffHunks: [],
+          status: 'written'
+        }]])
+      })
+    })
+
+    expect(renders).toBe(initialRenders)
+  })
+
+  it('folds a completed turn whose only intermediate work is a mid-turn subagent ending', () => {
+    const turn: ConversationTurn = {
+      id: 'turn-subagent-ending',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T11:00:00.000Z',
+      completedAt: '2026-06-10T11:01:00.000Z',
+      items: [
+        asked.items[0],
+        {
+          id: 'subagent-done',
+          type: 'userMessage',
+          status: 'completed',
+          deliveryMode: 'guidance',
+          triggerKind: 'subagent',
+          triggerLabel: 'worker',
+          triggerStatus: 'completed',
+          triggerRefId: '/root/worker',
+          createdAt: '2026-06-10T11:00:30.000Z'
+        },
+        woken.items[1]
+      ]
+    }
+    render(
+      <LocaleProvider loadSettings={false}>
+        <AgentResponseBlock turn={turn} />
+      </LocaleProvider>
+    )
+
+    const toggle = screen.getByRole('button', { expanded: false })
+    expect(screen.queryByTestId('subagent-ending-chips')).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(screen.getByTestId('subagent-ending-chips')).toBeInTheDocument()
+  })
+
+  it('settles a finished trailing tool row across streaming reasoning updates', () => {
+    vi.useFakeTimers()
+    try {
+      const firstRead = {
+        id: 'tc-first',
+        type: 'toolCall' as const,
+        status: 'completed' as const,
+        toolName: 'ReadFile',
+        toolCallId: 'call-first',
+        ...coreToolFields('ReadFile'),
+        arguments: { path: 'src/a.ts' },
+        result: 'ok',
+        success: true,
+        createdAt: '2026-06-10T11:00:00.500Z'
+      }
+      const readCall = {
+        id: 'tc-live',
+        type: 'toolCall' as const,
+        status: 'streaming' as const,
+        toolName: 'ReadFile',
+        toolCallId: 'call-live',
+        ...coreToolFields('ReadFile'),
+        arguments: { path: 'src/b.ts' },
+        createdAt: '2026-06-10T11:00:01.000Z'
+      }
+      const runningTurn: ConversationTurn = {
+        id: 'turn-live',
+        threadId: 'thread-1',
+        status: 'running',
+        startedAt: '2026-06-10T11:00:00.000Z',
+        items: [asked.items[0], firstRead, readCall]
+      }
+      const renderTurn = (turn: ConversationTurn, streamingReasoning = '') => (
+        <LocaleProvider loadSettings={false}>
+          <AgentResponseBlock
+            turn={turn}
+            isRunning
+            activeItemIdOverride={turn.items.at(-1)?.id}
+            streamingReasoning={streamingReasoning}
+          />
+        </LocaleProvider>
+      )
+      const view = render(renderTurn(runningTurn))
+      expect(screen.getByRole('button', { name: /Reading/i })).toBeInTheDocument()
+
+      act(() => { vi.advanceTimersByTime(1100) })
+
+      const reasoning = {
+        id: 'reason-live',
+        type: 'reasoningContent' as const,
+        status: 'streaming' as const,
+        text: '',
+        createdAt: '2026-06-10T11:00:02.000Z'
+      }
+      const settledTurn: ConversationTurn = {
+        ...runningTurn,
+        items: [
+          asked.items[0],
+          firstRead,
+          { ...readCall, status: 'completed', result: 'ok', success: true },
+          reasoning
+        ]
+      }
+      view.rerender(renderTurn(settledTurn, 'step 1'))
+
+      for (let i = 2; i <= 4; i++) {
+        act(() => { vi.advanceTimersByTime(100) })
+        const refreshed = { ...settledTurn, items: settledTurn.items.map((item) => ({ ...item })) }
+        view.rerender(renderTurn(refreshed, `step ${i}`))
+      }
+      expect(screen.getByRole('button', { name: /Reading/i })).toBeInTheDocument()
+
+      act(() => { vi.advanceTimersByTime(100) })
+      expect(screen.getByRole('button', { name: /Explored files/i })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

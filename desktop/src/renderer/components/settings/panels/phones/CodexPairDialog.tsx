@@ -10,17 +10,19 @@ import { PairingQrCode } from './PairingQrCode'
 import { PhonesDialog, PhonesDialogFailure } from './PhonesDialog'
 import { formatCountdown } from './phonesFormat'
 
-function secondsUntil(value: string): number {
-  return Math.max(0, Math.ceil((Date.parse(value) - Date.now()) / 1000))
+function secondsUntil(value: string, now = Date.now()): number {
+  return Math.max(0, Math.ceil((Date.parse(value) - now) / 1000))
 }
 
-function useSecondTick(active: boolean): void {
-  const [, setTick] = useState(0)
+function useSecondTick(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!active) return
-    const timer = window.setInterval(() => setTick((tick) => tick + 1), 1000)
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [active])
+  return now
 }
 
 export function CodexPairDialog({ hostName, onClose }: { hostName: string; onClose: () => void }): JSX.Element {
@@ -32,11 +34,11 @@ export function CodexPairDialog({ hostName, onClose }: { hostName: string; onClo
   const minted = useRef(false)
   const [copied, setCopied] = useState<string | null>(null)
 
-  const secondsLeft = pairing.step === 'code' ? secondsUntil(pairing.pairing.expiresAt) : 0
+  const now = useSecondTick(pairing.step === 'code')
+  const secondsLeft = pairing.step === 'code' ? secondsUntil(pairing.pairing.expiresAt, now) : 0
   const counting = pairing.step === 'code' && secondsLeft > 0
   const expired = pairing.step === 'code' && !counting
   const creating = pairing.step === 'creating' || pairing.step === 'idle'
-  useSecondTick(counting)
 
   const close = useCallback(() => {
     closePairing()

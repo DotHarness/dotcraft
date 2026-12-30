@@ -1,4 +1,4 @@
-import { useRef, type JSX, type ReactNode } from 'react'
+import { useState, type JSX, type ReactNode } from 'react'
 import { DisclosureChevron } from '../ui/DisclosureChevron'
 import { ToolRowGlyph, type ToolRowIcon } from './ToolRowGlyph'
 
@@ -36,8 +36,9 @@ export function ToolDisclosure({
 }: ToolDisclosureProps): JSX.Element {
   // Children mount in the same commit that sets `open`, so the first expansion still
   // transitions while a never-opened panel stays out of the DOM.
-  const opened = useRef(false)
-  if (expanded) opened.current = true
+  const [opened, setOpened] = useState(expanded)
+  if (expanded && !opened) setOpened(true)
+  const isOpened = opened || expanded
 
   const hoverProps = onHoverChange
     ? {
@@ -91,7 +92,7 @@ export function ToolDisclosure({
           <ToolCollapseChevron expanded={expanded} />
         </span>
       </summary>
-      <div className="dc-tool-panel">{opened.current ? children : null}</div>
+      <div className="dc-tool-panel">{isOpened ? children : null}</div>
     </details>
   )
 }

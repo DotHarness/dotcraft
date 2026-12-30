@@ -209,7 +209,7 @@ function MessageStreamContent({ readOnly = false, sendScrollRequest = null, view
         }
       }
     }
-    runningTurn ??= turns[turns.length - 1]
+    if (!runningTurn) runningTurn = turns[turns.length - 1]
     if (!runningTurn?.startedAt) return null
     const isPersistent = runningTurn.reasoningEffort !== undefined
       ? runningTurn.reasoningEffort === 'persistent'

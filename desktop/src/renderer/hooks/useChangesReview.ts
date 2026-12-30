@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react'
+import { useStore } from 'zustand'
 import {
   changesEntry,
   changesReviewFor,
@@ -57,8 +58,8 @@ export function useChangesReview(
     () => (enabled && threadId ? desktopChangesReview.observe(threadId, stableRoots) : undefined),
     [enabled, threadId, stableRoots]
   )
-  const folders = desktopChangesReview.store((s) => s.folders)
-  const chosen = desktopChangesReview.store((s) => (threadId ? s.chosen.get(threadId) : undefined))
+  const folders = useStore(desktopChangesReview.store, (s) => s.folders)
+  const chosen = useStore(desktopChangesReview.store, (s) => (threadId ? s.chosen.get(threadId) : undefined))
   const review = useMemo(
     () => (enabled && threadId ? threadGitReview(folders, threadId, stableRoots) : NO_GIT),
     [enabled, folders, threadId, stableRoots]

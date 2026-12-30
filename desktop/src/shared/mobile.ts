@@ -87,6 +87,6 @@ export function toMobileEvent({ kind, data }: HubEvent): MobileEvent | null {
   }
 }
 
-export function pairingSecondsLeft(pairing: MobilePairing): number {
-  return Math.max(0, Math.ceil((Date.parse(pairing.expiresAt) - Date.now()) / 1000))
+export function pairingSecondsLeft(pairing: MobilePairing, now = Date.now()): number {
+  return Math.max(0, Math.ceil((Date.parse(pairing.expiresAt) - now) / 1000))
 }

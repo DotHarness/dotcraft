@@ -20,9 +20,9 @@ export function formatWorkflowTokens(input: number, output: number): string {
   return formatCompactCount(input + output)
 }
 
-export function formatWorkflowElapsed(start?: string, end?: string): string | null {
+export function formatWorkflowElapsed(start?: string, end?: string, now = Date.now()): string | null {
   if (!start) return null
-  const elapsed = Math.max(0, new Date(end ?? Date.now()).getTime() - new Date(start).getTime())
+  const elapsed = Math.max(0, new Date(end ?? now).getTime() - new Date(start).getTime())
   const seconds = Math.round(elapsed / 1000)
   if (seconds < 60) return `${seconds}s`
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
@@ -45,11 +45,12 @@ export function formatWorkflowPhaseMetrics(phase: WorkflowPhaseView): string | n
 }
 
 export function useWorkflowElapsed(start?: string, end?: string): string | null {
-  const [, setTick] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!start || end) return
-    const intervalId = window.setInterval(() => setTick((value) => value + 1), 1_000)
+    setNow(Date.now())
+    const intervalId = window.setInterval(() => setNow(Date.now()), 1_000)
     return () => window.clearInterval(intervalId)
   }, [end, start])
-  return formatWorkflowElapsed(start, end)
+  return formatWorkflowElapsed(start, end, now)
 }

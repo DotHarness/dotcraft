@@ -141,7 +141,12 @@ function foldTurn(
   const byPath = new Map<string, FileChangeCall[]>()
   for (const call of fileChangeCalls(turn)) {
     const path = pathKey(call.change.path)
-    byPath.set(path, [...(byPath.get(path) ?? []), call])
+    let group = byPath.get(path)
+    if (!group) {
+      group = []
+      byPath.set(path, group)
+    }
+    group.push(call)
   }
   const files = [...byPath.values()].flatMap((calls) =>
     (calls.length > 1 ? composedRows(turn.id, calls, itemDiffs, priorRows, workspacePath) : null)
