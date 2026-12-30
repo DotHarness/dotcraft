@@ -10,9 +10,10 @@ public sealed partial class SessionService
 {
     private sealed class ThreadGoalCoordinator(SessionService owner)
     {
-        public bool IsEnabled(SessionThread thread) => CurrentConfig.Enabled && thread.Configuration?.Goals != false;
+        public bool IsEnabled(ThreadConfiguration? configuration) => CurrentConfig.Enabled && configuration?.Goals != false;
 
-        public bool AutoContinues(SessionThread thread) => IsEnabled(thread) && CurrentConfig.AutoContinueEnabled;
+        public bool AutoContinues(SessionThread thread) =>
+            IsEnabled(thread.Configuration) && CurrentConfig.AutoContinueEnabled;
 
         private AppConfig.GoalsConfig CurrentConfig =>
             (owner._appConfigMonitor?.Current ?? owner.AgentFactory.RuntimeContext.Config).Goals;
@@ -41,7 +42,7 @@ public sealed partial class SessionService
             ThrowIfDisabled();
             var normalizedThreadId = NormalizeRequiredThreadId(threadId);
             var runtime = await GetMutationRuntimeAsync(normalizedThreadId, ct);
-            if (!IsEnabled(runtime.Thread))
+            if (!IsEnabled(runtime.Thread.Configuration))
                 throw new NotSupportedException("Goals are turned off for this thread.");
             await runtime.GoalAccountingLock.WaitAsync(ct);
             using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);

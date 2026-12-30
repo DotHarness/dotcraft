@@ -59,7 +59,7 @@ public sealed partial class SessionService
             ValidateTurnAdmission(thread, messages);
             if (inputSnapshot?.Mode is { } mode)
                 await CommitThreadModeAsync(thread, mode, callerCt);
-            if (inputSnapshot?.SentAsGoal == true && Goals.IsEnabled(thread) && !thread.Ephemeral)
+            if (inputSnapshot?.SentAsGoal == true && Goals.IsEnabled(thread.Configuration) && !thread.Ephemeral)
             {
                 var goalObjective = (inputSnapshot.DisplayText
                     ?? string.Concat(content.OfType<TextContent>().Select(static t => t.Text))).Trim();

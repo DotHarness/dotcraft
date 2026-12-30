@@ -1042,7 +1042,7 @@ public sealed partial class SessionService
                 var runtimeModeManager = GetOrCreateModeManager(threadId, turnMode);
                 var hasActivePlan = agentFactory.PlanStore?.HasActivePlan(threadId) == true;
                 ThreadGoal? threadGoalForContext = null;
-                if (!isExplicit && Goals.IsEnabled(thread))
+                if (!isExplicit && Goals.IsEnabled(turnContext.Configuration))
                 {
                     threadGoalForContext = await Goals.InitializeTurnAsync(
                         admittedRuntime,
@@ -1220,7 +1220,7 @@ public sealed partial class SessionService
                             (remove, discard, toolCt) => Worktrees.ExitAsync(threadId, remove, discard, toolLocation, toolCt),
                             () => toolLocation.Directory)
                         : null,
-                    Goal = !isExplicit && Goals.IsEnabled(thread) && turnMode != AgentMode.Plan && isTopLevelThread
+                    Goal = !isExplicit && Goals.IsEnabled(turnContext.Configuration) && turnMode != AgentMode.Plan && isTopLevelThread
                         ? new GoalToolRuntimeContext(this, threadId, turn.Id)
                         : null
                 };
@@ -1457,6 +1457,7 @@ public sealed partial class SessionService
                             boundary,
                             worldStateCt => DrainWorldStateMessagesAsync(
                                 thread,
+                                turnContext.Configuration,
                                 toolLocation.Directory,
                                 toolLocation,
                                 turn.Id,

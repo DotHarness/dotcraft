@@ -235,6 +235,7 @@ public sealed partial class SessionService
 
     private async Task<IReadOnlyList<ChatMessage>> DrainWorldStateMessagesAsync(
         SessionThread thread,
+        ThreadConfiguration configuration,
         string workspacePath,
         ToolLocation location,
         string turnId,
@@ -248,7 +249,7 @@ public sealed partial class SessionService
             return [];
 
         var hasActivePlan = agentFactory.PlanStore?.HasActivePlan(thread.Id) == true;
-        var goal = Goals.IsEnabled(thread)
+        var goal = Goals.IsEnabled(configuration)
             ? await persistence.GetThreadGoalAsync(thread.Id, ct).ConfigureAwait(false)
             : null;
 
