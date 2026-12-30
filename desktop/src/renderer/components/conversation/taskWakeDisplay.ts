@@ -3,6 +3,7 @@ import type { DesktopPluginBackgroundTaskPresenter, DesktopPluginIconComponent }
 import { TerminalGlyph } from '../ui/TerminalGlyph'
 import { translate } from '../../../shared/locales'
 import type { AppLocale } from '../../../shared/locales/types'
+import type { ChildWorkingSources } from '../../stores/subAgentStore'
 import { subAgentEndingOutcome } from '../../utils/subAgentEndingDisplay'
 import { customBackgroundTaskKind } from '../../utils/visibleUserMessage'
 import type { TaskWake, TaskWakeKind } from './turnActivityModel'
@@ -147,6 +148,10 @@ export function taskWakeLabel(
 }
 
 /** A finished ending is not claimed while the child is still working. */
-export function settledSubAgentWake(wake: TaskWake, child: Parameters<typeof subAgentEndingOutcome>[1]): TaskWake {
-  return subAgentEndingOutcome(wake.status, child) === null ? { ...wake, status: undefined } : wake
+export function settledSubAgentWake(
+  wake: TaskWake,
+  child: Parameters<typeof subAgentEndingOutcome>[1],
+  activity: ChildWorkingSources
+): TaskWake {
+  return subAgentEndingOutcome(wake.status, child, activity) === null ? { ...wake, status: undefined } : wake
 }

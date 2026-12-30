@@ -4,10 +4,13 @@ import { LocaleProvider } from '../contexts/LocaleContext'
 import { SubagentDetail } from '../components/detail/SubagentDetail'
 import { DetailPanel } from '../components/layout/DetailPanel'
 import { SubAgentChips } from '../components/conversation/SubAgentChips'
+import { TaskWakeLine } from '../components/conversation/ResponseLeadingTurn'
+import { TurnActivitySummary } from '../components/conversation/TurnActivitySummary'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useConversationStore } from '../stores/conversationStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { useSubAgentStore } from '../stores/subAgentStore'
+import { useSubAgentTaskActivity } from '../stores/subAgentTaskActivity'
 import { useSubAgentTranscriptStore } from '../stores/subAgentTranscriptStore'
 import { useThreadStore } from '../stores/threadStore'
 import { coreToolFields } from './testToolPresentation'
@@ -139,5 +142,73 @@ describe('subagent status transitions under React Compiler', () => {
     expect(screen.queryByRole('button', { name: /Stop Scout/i })).not.toBeInTheDocument()
     expect(screen.getByTestId('subagent-chips')).toHaveTextContent(/finished/i)
     expect(screen.getByRole('tab', { name: /Subagents/i })).not.toHaveTextContent('1')
+  })
+
+  it('updates subagent wake labels when reconciliation clears without replacing child or wake', () => {
+    const child = makeSubAgent({
+      parentThreadId: parentId,
+      childThreadId: childId,
+      agentPath: '/root/scout',
+      nickname: 'Scout',
+      status: 'open'
+    })
+    useThreadStore.setState({
+      activeThreadId: parentId,
+      runtimeSnapshots: new Map([[childId, idleSnapshot()]])
+    })
+    useSubAgentStore.setState({
+      childrenByParent: new Map([[parentId, [child]]]),
+      discoveryByParent: new Map([[parentId, { status: 'ready', discovered: true }]])
+    })
+    useSubAgentTaskActivity.setState({
+      tasksByThread: new Map(),
+      reconcilingThreads: new Set([childId])
+    })
+
+    const wake = {
+      kind: 'subagent' as const,
+      label: 'Scout',
+      status: 'completed',
+      taskId: '/root/scout'
+    }
+    const notice = {
+      id: 'wake-notice-1',
+      type: 'userMessage' as const,
+      status: 'completed' as const,
+      deliveryMode: 'queued' as const,
+      triggerKind: 'subagent' as const,
+      triggerLabel: 'Scout',
+      triggerStatus: 'completed',
+      triggerRefId: '/root/scout'
+    }
+
+    render(
+      <LocaleProvider loadSettings={false}>
+        <TaskWakeLine threadId={parentId} wake={wake} notice={notice} />
+        <TurnActivitySummary
+          threadId={parentId}
+          turnId="turn-wake"
+          startedAt="2026-06-10T11:00:00.000Z"
+          completedAt="2026-06-10T11:00:05.000Z"
+          status="worked"
+          collapsible
+          taskWake={wake}
+          renderBody={() => <div />}
+        />
+      </LocaleProvider>
+    )
+
+    expect(screen.queryByTestId('subagent-ending-chips')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Subagent finished: Scout/i })).not.toBeInTheDocument()
+
+    act(() => {
+      useSubAgentTaskActivity.setState({
+        tasksByThread: new Map(),
+        reconcilingThreads: new Set()
+      })
+    })
+
+    expect(screen.getByTestId('subagent-ending-chips')).toHaveTextContent(/Scout/i)
+    expect(screen.getByRole('button', { name: /Subagent finished: Scout/i })).toBeInTheDocument()
   })
 })

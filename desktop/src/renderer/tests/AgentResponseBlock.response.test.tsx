@@ -581,13 +581,18 @@ describe('AgentResponseBlock responses spanning turns', () => {
         startedAt: '2026-06-10T11:00:00.000Z',
         items: [asked.items[0], firstRead, readCall]
       }
-      useConversationStore.setState({ activeTurnId: runningTurn.id, activeItemId: readCall.id })
-      const view = render(
+      const renderTurn = (turn: ConversationTurn, streamingReasoning = '') => (
         <LocaleProvider loadSettings={false}>
-          <AgentResponseBlock turn={runningTurn} />
+          <AgentResponseBlock
+            turn={turn}
+            isRunning
+            activeItemIdOverride={turn.items.at(-1)?.id}
+            streamingReasoning={streamingReasoning}
+          />
         </LocaleProvider>
       )
-      expect(screen.getByText(/Reading/i)).toBeInTheDocument()
+      const view = render(renderTurn(runningTurn))
+      expect(screen.getByRole('button', { name: /Reading/i })).toBeInTheDocument()
 
       act(() => { vi.advanceTimersByTime(1100) })
 
@@ -607,24 +612,17 @@ describe('AgentResponseBlock responses spanning turns', () => {
           reasoning
         ]
       }
-      act(() => {
-        useConversationStore.setState({ activeTurnId: settledTurn.id, activeItemId: reasoning.id, streamingReasoning: 'step 1' })
-      })
-      view.rerender(
-        <LocaleProvider loadSettings={false}>
-          <AgentResponseBlock turn={settledTurn} />
-        </LocaleProvider>
-      )
+      view.rerender(renderTurn(settledTurn, 'step 1'))
 
-      for (let i = 2; i <= 6; i++) {
-        act(() => {
-          vi.advanceTimersByTime(100)
-          useConversationStore.setState({ streamingReasoning: `step ${i}` })
-        })
+      for (let i = 2; i <= 4; i++) {
+        act(() => { vi.advanceTimersByTime(100) })
+        const refreshed = { ...settledTurn, items: settledTurn.items.map((item) => ({ ...item })) }
+        view.rerender(renderTurn(refreshed, `step ${i}`))
       }
+      expect(screen.getByRole('button', { name: /Reading/i })).toBeInTheDocument()
 
-      expect(screen.queryByText(/Reading/i)).not.toBeInTheDocument()
-      expect(screen.getByText(/Explored files/i)).toBeInTheDocument()
+      act(() => { vi.advanceTimersByTime(100) })
+      expect(screen.getByRole('button', { name: /Explored files/i })).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

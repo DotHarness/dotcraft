@@ -99,9 +99,9 @@ export function TurnActivitySummary(props: TurnActivitySummaryProps): JSX.Elemen
 }
 
 function SubAgentTurnActivitySummary(props: TurnActivitySummaryProps): JSX.Element {
-  const { lookup } = useSubAgentLookup(props.threadId)
+  const { lookup, activity } = useSubAgentLookup(props.threadId)
   const child = findSubAgentChild(lookup, null, props.taskWake?.taskId, 'tree')
-  return <TurnActivitySummaryContent {...props} taskWake={props.taskWake && settledSubAgentWake(props.taskWake, child)}
+  return <TurnActivitySummaryContent {...props} taskWake={props.taskWake && settledSubAgentWake(props.taskWake, child, activity)}
     subAgentThreadId={child?.childThreadId} />
 }
 
