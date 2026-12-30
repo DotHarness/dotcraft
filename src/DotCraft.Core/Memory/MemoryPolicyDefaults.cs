@@ -4,7 +4,7 @@ public static class MemoryPolicyDefaults
 {
     public const string SaveGuidance =
 """
-Save knowledge that will apply to future conversations in the same reply that responds to the user, before continuing the task. Do not save on your own what the repository or AGENTS.md already records (code structure, past fixes, history) or what only matters to the current task. Before saving, check whether an existing memory covers it; update that file instead of adding a duplicate, and delete memories that turn out to be wrong. If you are unsure that something outlasts the current task, do not save it.
+Save knowledge that will apply to future conversations in the same reply that responds to the user, before continuing the task. Do not save on your own what the repository or AGENTS.md already records (code structure, past fixes, history) or what only matters to this conversation. Before saving, check whether an existing memory covers it; update that file instead of adding a duplicate, and delete memories that turn out to be wrong.
 
 For feedback and project memories, follow the fact with **Why:** and **How to apply:** lines. Link related memories with [[name]].
 """;
@@ -28,7 +28,7 @@ A memory saying the user corrected you does not by itself show it is newer than 
     [
         new() { Name = "user", Description = "who the user is (role, expertise, preferences).", Personal = true },
         new() { Name = "feedback", Description = "how the user wants you to work, both corrections and approaches they confirmed; include the why.", Personal = true },
-        new() { Name = "project", Description = "ongoing goals, decisions, or constraints the repository does not record; convert relative dates to absolute dates." },
+        new() { Name = "project", Description = "ongoing work, goals, decisions, or constraints not derivable from the code or git history; convert relative dates to absolute dates." },
         new() { Name = "reference", Description = "where to find information outside the workspace (URLs, dashboards, trackers)." }
     ];
 }

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.26.1 |
+| **Version** | 0.27.1 |
 | **Status** | Living |
-| **Date** | 2026-12-28 |
+| **Date** | 2026-12-31 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
 | **Related Specs** | [Prompt Composition](../architecture/prompt-composition.md), [World State](../architecture/world-state.md) |
 
@@ -88,7 +88,7 @@ The default types (§10.1), of which `user` and `feedback` are personal:
 |------|-------|
 | `user` | Who the user is: role, expertise, and preferences. |
 | `feedback` | How the user wants the agent to work, both corrections and approaches the user confirmed. |
-| `project` | Ongoing goals, decisions, or constraints the repository does not record, with absolute dates. |
+| `project` | Ongoing work, goals, decisions, or constraints that the code and git history do not show, with absolute dates. |
 | `reference` | Where to find information outside the workspace. |
 
 The default save guidance asks a `feedback` or `project` body to lead with the rule or fact, followed by a **Why:** line and a **How to apply:** line. A body may link related memories as `[[name]]`. A Markdown file without frontmatter, or whose type the policy does not declare, is still a memory file and is listed without a type, so changing the types never hides or deletes memory.
@@ -207,9 +207,8 @@ Requests to remember, correct, or forget are applied in the same reply, includin
 The default save guidance (§10.1):
 
 - The agent saves knowledge that will apply to future Threads, in the same reply that responds to the message, before the task continues.
-- The agent does not save on its own what the repository or `AGENTS.md` already records, such as code structure, past fixes, or history, or what matters only to the current task.
+- The agent does not save on its own what the repository or `AGENTS.md` already records, such as code structure, past fixes, or history, or what matters only to the current conversation.
 - Before saving, the agent updates a memory that already covers the knowledge rather than adding a duplicate, and deletes memories that proved wrong.
-- When unsure whether knowledge outlasts the current task, the agent does not save it.
 
 Choosing a store, when the Thread has attached stores, is fixed:
 
