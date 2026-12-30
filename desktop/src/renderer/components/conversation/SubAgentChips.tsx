@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type JSX, type ReactNode } from 'react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
-import { isSubAgentChildClosed, isSubAgentChildWorking, isTerminalSubAgentStatus, type SubAgentChild, type SubAgentDiscovery } from '../../stores/subAgentStore'
+import { isSubAgentChildClosed, isSubAgentChildWorking, isTerminalSubAgentStatus, type ChildWorkingSources, type SubAgentChild, type SubAgentDiscovery } from '../../stores/subAgentStore'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
 import { findSubAgentChild } from '../../utils/subAgentIdentity'
 import { useToolCallRevealTarget } from '../../stores/toolCallRevealStore'
@@ -70,7 +70,7 @@ export function SubAgentChips({
     if (revealNonce != null) setShowAll(true)
   }, [revealNonce])
 
-  const { lookup, discovery } = useSubAgentLookup(parentThreadId, parsedDisplays.length > 0)
+  const { lookup, discovery, activity } = useSubAgentLookup(parentThreadId, parsedDisplays.length > 0)
   const resolved = parsedDisplays.map((display) => {
     const child = findSubAgentChild(lookup, display.childThreadId, display.agentPath, 'children')
     const name = child?.nickname ?? display.name
@@ -81,7 +81,7 @@ export function SubAgentChips({
     hasEndingAfter(endings, display.agentPath ?? display.child?.agentPath, display.createdAt)
       && !display.failed
       ? 'recorded'
-      : agentState(display, display.child, discovery, turnRunning))
+      : agentState(display, display.child, discovery, turnRunning, activity))
   const anyFailed = states.includes('failed')
   const allDone = states.every((state) => state === 'done')
   const anyRunning = states.includes('running')
@@ -112,8 +112,8 @@ export function SubAgentEndingChips({
 }): JSX.Element | null {
   const [showAll, setShowAll] = useState(false)
   const t = useT()
-  const { lookup } = useSubAgentLookup(parentThreadId, items.length > 0)
-  const entries = subAgentEndingEntries(items, lookup, running, t('toolCall.subAgent.agent'))
+  const { lookup, activity } = useSubAgentLookup(parentThreadId, items.length > 0)
+  const entries = subAgentEndingEntries(items, lookup, running, t('toolCall.subAgent.agent'), activity)
   if (entries.length === 0) return null
   const outcome = entries[0].outcome
   return (
@@ -200,13 +200,14 @@ function agentState(
   display: SubAgentChipDisplay,
   child: SubAgentChild | null,
   discovery: SubAgentDiscovery,
-  turnRunning: boolean
+  turnRunning: boolean,
+  activity: ChildWorkingSources
 ): AgentState {
   if (display.failed) return 'failed'
   if (display.pending) return 'running'
   if (child) {
     if (isSubAgentChildClosed(child)) return 'done'
-    if (isSubAgentChildWorking(child)) return 'running'
+    if (isSubAgentChildWorking(child, activity)) return 'running'
     if (isFailureStatus(child.status)) return 'failed'
     return 'done'
   }

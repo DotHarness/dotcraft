@@ -484,6 +484,7 @@ describe('AgentResponseBlock responses spanning turns', () => {
         </Profiler>
       </LocaleProvider>
     )
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
     const initialRenders = renders
 
     act(() => {
@@ -510,5 +511,122 @@ describe('AgentResponseBlock responses spanning turns', () => {
     })
 
     expect(renders).toBe(initialRenders)
+  })
+
+  it('folds a completed turn whose only intermediate work is a mid-turn subagent ending', () => {
+    const turn: ConversationTurn = {
+      id: 'turn-subagent-ending',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T11:00:00.000Z',
+      completedAt: '2026-06-10T11:01:00.000Z',
+      items: [
+        asked.items[0],
+        {
+          id: 'subagent-done',
+          type: 'userMessage',
+          status: 'completed',
+          deliveryMode: 'guidance',
+          triggerKind: 'subagent',
+          triggerLabel: 'worker',
+          triggerStatus: 'completed',
+          triggerRefId: '/root/worker',
+          createdAt: '2026-06-10T11:00:30.000Z'
+        },
+        woken.items[1]
+      ]
+    }
+    render(
+      <LocaleProvider loadSettings={false}>
+        <AgentResponseBlock turn={turn} />
+      </LocaleProvider>
+    )
+
+    const toggle = screen.getByRole('button', { expanded: false })
+    expect(screen.queryByTestId('subagent-ending-chips')).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(screen.getByTestId('subagent-ending-chips')).toBeInTheDocument()
+  })
+
+  it('settles a finished trailing tool row across streaming reasoning updates', () => {
+    vi.useFakeTimers()
+    try {
+      const firstRead = {
+        id: 'tc-first',
+        type: 'toolCall' as const,
+        status: 'completed' as const,
+        toolName: 'ReadFile',
+        toolCallId: 'call-first',
+        ...coreToolFields('ReadFile'),
+        arguments: { path: 'src/a.ts' },
+        result: 'ok',
+        success: true,
+        createdAt: '2026-06-10T11:00:00.500Z'
+      }
+      const readCall = {
+        id: 'tc-live',
+        type: 'toolCall' as const,
+        status: 'streaming' as const,
+        toolName: 'ReadFile',
+        toolCallId: 'call-live',
+        ...coreToolFields('ReadFile'),
+        arguments: { path: 'src/b.ts' },
+        createdAt: '2026-06-10T11:00:01.000Z'
+      }
+      const runningTurn: ConversationTurn = {
+        id: 'turn-live',
+        threadId: 'thread-1',
+        status: 'running',
+        startedAt: '2026-06-10T11:00:00.000Z',
+        items: [asked.items[0], firstRead, readCall]
+      }
+      useConversationStore.setState({ activeTurnId: runningTurn.id, activeItemId: readCall.id })
+      const view = render(
+        <LocaleProvider loadSettings={false}>
+          <AgentResponseBlock turn={runningTurn} />
+        </LocaleProvider>
+      )
+      expect(screen.getByText(/Reading/i)).toBeInTheDocument()
+
+      act(() => { vi.advanceTimersByTime(1100) })
+
+      const reasoning = {
+        id: 'reason-live',
+        type: 'reasoningContent' as const,
+        status: 'streaming' as const,
+        text: '',
+        createdAt: '2026-06-10T11:00:02.000Z'
+      }
+      const settledTurn: ConversationTurn = {
+        ...runningTurn,
+        items: [
+          asked.items[0],
+          firstRead,
+          { ...readCall, status: 'completed', result: 'ok', success: true },
+          reasoning
+        ]
+      }
+      act(() => {
+        useConversationStore.setState({ activeTurnId: settledTurn.id, activeItemId: reasoning.id, streamingReasoning: 'step 1' })
+      })
+      view.rerender(
+        <LocaleProvider loadSettings={false}>
+          <AgentResponseBlock turn={settledTurn} />
+        </LocaleProvider>
+      )
+
+      for (let i = 2; i <= 6; i++) {
+        act(() => {
+          vi.advanceTimersByTime(100)
+          useConversationStore.setState({ streamingReasoning: `step ${i}` })
+        })
+      }
+
+      expect(screen.queryByText(/Reading/i)).not.toBeInTheDocument()
+      expect(screen.getByText(/Explored files/i)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

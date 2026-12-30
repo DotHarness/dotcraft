@@ -6,7 +6,7 @@ import { useThreadStore } from './threadStore'
 import { useSubAgentTranscriptStore } from './subAgentTranscriptStore'
 import { getThreadConnection, requestThreadConnection } from './threadConnectionStore'
 import { syncSubAgentTaskActivity, clearSubAgentTaskActivity, resetSubAgentTaskActivity, useSubAgentTaskActivity, beginSubAgentIdleReconciliation } from './subAgentTaskActivity'
-import { childIsWorking, subAgentDescendants } from './subAgentActivity'
+import { childIsWorking, subAgentDescendants, type ChildWorkingSources } from './subAgentActivity'
 import {
   childFromWire, createPlaceholderChild,
   isSubAgentChildClosed, isTerminalSubAgentStatus, mergeExistingProgress,
@@ -14,6 +14,7 @@ import {
 } from './subAgentChildren'
 
 export { isSubAgentChildClosed, isTerminalSubAgentStatus } from './subAgentChildren'
+export { isChildRuntimeWorking, type ChildWorkingSources } from './subAgentActivity'
 export type { SubAgentChild } from './subAgentChildren'
 
 export interface SubAgentDiscovery {
@@ -394,18 +395,22 @@ export function subAgentChildRuntime(child: SubAgentChild): ThreadRuntimeSnapsho
   return useThreadStore.getState().runtimeSnapshots.get(child.childThreadId)
 }
 
-export function isSubAgentChildRunning(child: SubAgentChild): boolean {
+export function isChildRuntimeRunning(
+  child: SubAgentChild,
+  runtime: ThreadRuntimeSnapshot | undefined
+): boolean {
   if (isSubAgentChildClosed(child)) return false
-  return subAgentChildRuntime(child)?.running
+  return runtime?.running
     ?? (child.isPlaceholder === true && !isTerminalSubAgentStatus(child.status))
 }
 
-export function isSubAgentChildWorking(child: SubAgentChild): boolean {
-  const activity = useSubAgentTaskActivity.getState()
-  return childIsWorking(child, {
-    graph: useSubAgentStore.getState().childrenByParent,
+export function isSubAgentChildRunning(child: SubAgentChild): boolean {
+  return isChildRuntimeRunning(child, subAgentChildRuntime(child))
+}
+
+export function isSubAgentChildWorking(child: SubAgentChild, sources?: ChildWorkingSources): boolean {
+  return childIsWorking(child, sources ?? {
     runtimes: useThreadStore.getState().runtimeSnapshots,
-    tasks: activity.tasksByThread,
-    reconciling: activity.reconcilingThreads
+    reconciling: useSubAgentTaskActivity.getState().reconcilingThreads
   })
 }

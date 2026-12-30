@@ -65,10 +65,11 @@ export function DetailPanel({
 
   const fileCount = useConversationStore((s) => turnPatchTotals(latestTurnDiff(s.turnDiffs, s.turns)?.files ?? []).files)
   const subagents = useSubAgentStore((s) => s.childrenByParent)
-  useThreadStore((s) => s.runtimeSnapshots)
-  useSubAgentTaskActivity()
+  const runtimes = useThreadStore((s) => s.runtimeSnapshots)
+  const reconciling = useSubAgentTaskActivity((s) => s.reconcilingThreads)
   const runningSubagentCount = activeThreadId
-    ? (subagents.get(activeThreadId) ?? []).filter(isSubAgentChildWorking).length : 0
+    ? (subagents.get(activeThreadId) ?? []).filter((child) => isSubAgentChildWorking(child, { runtimes, reconciling })).length
+    : 0
 
   const sideChatAvailable = useCanOpenSideChat()
   const boardAvailable = useConnectionStore((state) => state.capabilities?.subAgentSessions === true)

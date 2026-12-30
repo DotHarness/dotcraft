@@ -521,7 +521,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     if (entry.kind === 'taskWake') return 'tool'
     if (entry.kind === 'workLoader') return 'other'
     const { item } = entry
-    if (item.type === 'userMessage' && item.deliveryMode === 'guidance') return 'user'
+    if (item.type === 'userMessage' && item.deliveryMode === 'guidance' && !isMidTurnSubAgentEnding(item)) return 'user'
     if (item.type === 'agentMessage' || item.type === 'reasoningContent') return 'assistant'
     if (item.type === 'error' || item.type === 'approvalCard' || item.type === 'systemNotice') return 'other'
     return 'tool'
@@ -538,7 +538,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     for (const entry of slice) {
       if (!isRenderableEntry(entry)) continue
       if (entry.kind === 'taskWake' && entry.opening) continue
-      if (entry.kind === 'item' && entry.item.type === 'userMessage' && entry.item.deliveryMode === 'guidance') continue
+      if (entryRenderKind(entry) === 'user') continue
       return true
     }
     return false
@@ -861,16 +861,22 @@ function sameRowHeader(a: RowHeader, b: RowHeader): boolean {
 function useHeldRowHeader(header: RowHeader, hold: boolean): RowHeader {
   const [held, setHeld] = useState(header)
   const shownAt = useRef(Date.now())
+  const settleAt = useRef<number | null>(null)
 
   useEffect(() => {
+    const now = Date.now()
+    if (hold && held.working && !header.working) {
+      if (settleAt.current === null) settleAt.current = now + SETTLE_GRACE_MS
+    } else {
+      settleAt.current = null
+    }
     if (sameRowHeader(header, held)) return
     const show = (): void => {
       shownAt.current = Date.now()
+      settleAt.current = null
       setHeld(header)
     }
-    const holdRemaining = shownAt.current + LABEL_HOLD_MS - Date.now()
-    const settleGrace = held.working && !header.working ? SETTLE_GRACE_MS : 0
-    const wait = Math.max(holdRemaining, settleGrace)
+    const wait = Math.max(shownAt.current + LABEL_HOLD_MS, settleAt.current ?? 0) - now
     if (!hold || wait <= 0) {
       show()
       return

@@ -4,7 +4,7 @@ import { useT } from '../../contexts/LocaleContext'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { useConversationStore } from '../../stores/conversationStore'
-import { isSubAgentChildRunning, isSubAgentChildWorking, useSubAgentStore, type SubAgentChild } from '../../stores/subAgentStore'
+import { isChildRuntimeRunning, isChildRuntimeWorking, type SubAgentChild } from '../../stores/subAgentStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useSubAgentTaskActivity } from '../../stores/subAgentTaskActivity'
 import { loadTranscriptFileChanges, useSubAgentTranscriptStore, type SubAgentTranscript } from '../../stores/subAgentTranscriptStore'
@@ -40,11 +40,10 @@ export function SubagentDetail({ child, onBack }: { child: SubAgentChild; onBack
   const connected = useConnectionStore((s) => s.status === 'connected')
   const connectionEpoch = useConnectionStore((s) => s.connectionEpoch)
   const projectKey = useWorkspaceProjectsStore((s) => s.foregroundProjectId)
-  useThreadStore((s) => s.runtimeSnapshots.get(childThreadId))
-  useSubAgentTaskActivity()
-  useSubAgentStore((s) => s.childrenByParent)
-  const running = isSubAgentChildRunning(child)
-  const working = isSubAgentChildWorking(child)
+  const runtime = useThreadStore((s) => s.runtimeSnapshots.get(childThreadId))
+  const reconciling = useSubAgentTaskActivity((s) => s.reconcilingThreads.has(childThreadId))
+  const running = isChildRuntimeRunning(child, runtime)
+  const working = isChildRuntimeWorking(child, runtime, reconciling)
   const viewportKey = JSON.stringify([projectKey, childThreadId])
 
   useLayoutEffect(() => {

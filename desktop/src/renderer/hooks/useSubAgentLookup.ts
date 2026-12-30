@@ -11,8 +11,8 @@ export function useSubAgentLookup(sourceThreadId: string, enabled = true) {
   const discovery = discoveryByParent.get(sourceThreadId) ?? undiscoveredSubAgents
   const threadList = useThreadStore((state) => state.threadList)
   const activeThread = useThreadStore((state) => state.activeThread)
-  useThreadStore((state) => state.runtimeSnapshots)
-  useSubAgentTaskActivity()
+  const runtimes = useThreadStore((state) => state.runtimeSnapshots)
+  const reconciling = useSubAgentTaskActivity((state) => state.reconcilingThreads)
   const supported = useConnectionStore((state) => state.capabilities?.subAgentSessions === true)
   const connectionEpoch = useConnectionStore((state) => state.connectionEpoch)
   useEffect(() => {
@@ -21,5 +21,5 @@ export function useSubAgentLookup(sourceThreadId: string, enabled = true) {
     }
   }, [sourceThreadId, enabled, supported, connectionEpoch, discovery.status])
   const lookup: SubAgentLookupSources = { sourceThreadId, childrenByParent, discoveryByParent, threadList, activeThread }
-  return { lookup, discovery }
+  return { lookup, discovery, activity: { runtimes, reconciling } }
 }

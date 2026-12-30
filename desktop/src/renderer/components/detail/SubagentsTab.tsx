@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { Square } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import {
+  isChildRuntimeRunning,
+  isChildRuntimeWorking,
   isSubAgentChildClosed,
-  isSubAgentChildRunning,
   isSubAgentChildWorking,
-  subAgentChildRuntime,
   useSubAgentStore,
   type SubAgentChild
 } from '../../stores/subAgentStore'
+import type { ThreadRuntimeSnapshot } from '../../types/thread'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
 import { useThreadStore } from '../../stores/threadStore'
 import { useSubAgentTaskActivity } from '../../stores/subAgentTaskActivity'
@@ -66,24 +67,25 @@ function SubagentList({ parentThreadId }: { parentThreadId: string | null }): JS
   const graph = useSubAgentStore((s) => s.childrenByParent)
   const children = parentThreadId ? graph.get(parentThreadId) ?? EMPTY_CHILDREN : EMPTY_CHILDREN
   const runtimes = useThreadStore((s) => s.runtimeSnapshots)
-  const taskActivity = useSubAgentTaskActivity()
+  const reconciling = useSubAgentTaskActivity((s) => s.reconcilingThreads)
   const [finishedOpen, setFinishedOpen] = useState(false)
   const [closedOpen, setClosedOpen] = useState(false)
 
-  const hasRunningSubagent = children.some(isSubAgentChildRunning)
+  const hasRunningSubagent = children.some((child) => isChildRuntimeRunning(child, runtimes.get(child.childThreadId)))
   const elapsedNowMs = useElapsedNow(hasRunningSubagent)
 
   const { active, done, closed } = useMemo(() => {
     const running: SubAgentChild[] = []
     const finished: SubAgentChild[] = []
     const closedChildren: SubAgentChild[] = []
+    const activity = { runtimes, reconciling }
     for (const child of children) {
       if (isSubAgentChildClosed(child)) closedChildren.push(child)
-      else if (isSubAgentChildWorking(child)) running.push(child)
+      else if (isSubAgentChildWorking(child, activity)) running.push(child)
       else finished.push(child)
     }
     return { active: running, done: finished, closed: closedChildren }
-  }, [children, graph, runtimes, taskActivity])
+  }, [children, runtimes, reconciling])
 
   if (children.length === 0) {
     return (
@@ -105,7 +107,14 @@ function SubagentList({ parentThreadId }: { parentThreadId: string | null }): JS
       ) : (
         <div className={styles.rows}>
           {active.map((child) => (
-            <SubagentRow key={child.childThreadId} child={child} elapsedNowMs={elapsedNowMs} onOpen={open} />
+            <SubagentRow
+              key={child.childThreadId}
+              child={child}
+              runtime={runtimes.get(child.childThreadId)}
+              reconciling={reconciling.has(child.childThreadId)}
+              elapsedNowMs={elapsedNowMs}
+              onOpen={open}
+            />
           ))}
         </div>
       )}
@@ -116,7 +125,14 @@ function SubagentList({ parentThreadId }: { parentThreadId: string | null }): JS
           {finishedOpen && (
             <div className={styles.rows}>
               {done.map((child) => (
-                <SubagentRow key={child.childThreadId} child={child} elapsedNowMs={elapsedNowMs} onOpen={open} />
+                <SubagentRow
+                  key={child.childThreadId}
+                  child={child}
+                  runtime={runtimes.get(child.childThreadId)}
+                  reconciling={reconciling.has(child.childThreadId)}
+                  elapsedNowMs={elapsedNowMs}
+                  onOpen={open}
+                />
               ))}
             </div>
           )}
@@ -129,7 +145,14 @@ function SubagentList({ parentThreadId }: { parentThreadId: string | null }): JS
           {closedOpen && (
             <div className={styles.rows}>
               {closed.map((child) => (
-                <SubagentRow key={child.childThreadId} child={child} elapsedNowMs={elapsedNowMs} onOpen={open} />
+                <SubagentRow
+                  key={child.childThreadId}
+                  child={child}
+                  runtime={runtimes.get(child.childThreadId)}
+                  reconciling={reconciling.has(child.childThreadId)}
+                  elapsedNowMs={elapsedNowMs}
+                  onOpen={open}
+                />
               ))}
             </div>
           )}
@@ -172,27 +195,31 @@ function SectionHeader({
 
 function SubagentRow({
   child,
+  runtime,
+  reconciling,
   elapsedNowMs,
   onOpen
 }: {
   child: SubAgentChild
+  runtime: ThreadRuntimeSnapshot | undefined
+  reconciling: boolean
   elapsedNowMs: number
   onOpen: (child: SubAgentChild) => void
 }): JSX.Element {
   const t = useT()
   const locale = useLocale()
   const [stopping, setStopping] = useState(false)
-  const running = isSubAgentChildRunning(child)
-  const working = isSubAgentChildWorking(child)
+  const running = isChildRuntimeRunning(child, runtime)
+  const working = isChildRuntimeWorking(child, runtime, reconciling)
   const meta = formatSubAgentMeta({ agentRole: child.agentRole })
   const ended = working ? null : endedStatus(child, t)
   const timeLabel = working
-    ? running ? formatRunningElapsed(subAgentChildRuntime(child)?.activeTurnStartedAt, elapsedNowMs) : ''
+    ? running ? formatRunningElapsed(runtime?.activeTurnStartedAt, elapsedNowMs) : ''
     : ended ?? (child.threadSummary?.lastActiveAt
       ? formatRelativeTime(child.threadSummary.lastActiveAt, new Date(elapsedNowMs), locale)
       : '')
   const canOpen = child.isPlaceholder !== true
-  const canStop = running && !!subAgentChildRuntime(child)?.activeTurnId && child.isPlaceholder !== true
+  const canStop = running && !!runtime?.activeTurnId && child.isPlaceholder !== true
   const stop = (): void => {
     setStopping(true)
     useSubAgentStore.getState().interruptChild(child).then(
