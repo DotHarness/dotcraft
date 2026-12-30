@@ -137,6 +137,7 @@ public sealed partial class CodeModeSessionTests : IDisposable
     [Fact]
     public async Task OnlyMode_AdvertisesDeferredMcpNamespacesInWorldStateAndSupportsNestedSearchTools()
     {
+        _ = typeof(CommandLineArgs).Assembly;
         var config = AppConfigTestFactory.CreateOpenAI();
         config.Tools.CodeMode.Mode = AppConfig.CodeModeSetting.Only;
         config.Tools.DeferredLoading.Strategy = AppConfig.DeferredLoadingStrategy.Simulated;
@@ -193,6 +194,62 @@ public sealed partial class CodeModeSessionTests : IDisposable
         Assert.Contains("mcp__tracker__read", output, StringComparison.Ordinal);
         Assert.Contains("Read and search workspace records.", output, StringComparison.Ordinal);
         Assert.Contains("record:123", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OnlyMode_NestedSearchTools_EnforcesMaxNestedResultBytes()
+    {
+        _ = typeof(CommandLineArgs).Assembly;
+        var config = AppConfigTestFactory.CreateOpenAI();
+        config.Tools.CodeMode.Mode = AppConfig.CodeModeSetting.Only;
+        config.Tools.DeferredLoading.Strategy = AppConfig.DeferredLoadingStrategy.Simulated;
+        var chatClient = new ExecChatClient(
+            """
+            try {
+              await tools.SearchTools({ query: "mcp__tracker" });
+              text("unexpected-success");
+            } catch (err) {
+              text(String(err));
+            }
+            """);
+        var dispatcher = new ToolDispatcher();
+        await using var host = new CodeModeWorkerHost(
+            new ManagedChildProcessFactory(),
+            _tempDir,
+            new CodeModeLimits { MaxNestedResultBytes = 64 });
+        await using var agentFactory = new AgentFactory(
+            dotcraftPath: _tempDir,
+            workspacePath: _tempDir,
+            config: config,
+            memoryStore: new MemoryStore(_tempDir),
+            skillsLoader: new SkillsLoader(_tempDir),
+            approvalService: new SessionScopedApprovalService(new AutoApproveApprovalService()),
+            blacklist: null,
+            chatClientRegistry: TestModelProviderRegistry.Create(),
+            chatClient: chatClient,
+            toolDispatcher: dispatcher,
+            toolSources: [new DeferredMcpAndExcludedToolSource()]);
+        var service = new SessionService(
+            agentFactory,
+            new StreamingFunctionInvokingChatClient(chatClient).AsAIAgent(),
+            new SessionPersistenceService(new ThreadStore(_tempDir)),
+            new SessionGate(),
+            toolSnapshotFinalizers: [new CodeModeToolFinalizer(() => config, host, new CodeModeStore(), dispatcher)]);
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            ChannelName = "test",
+            UserId = "u",
+            WorkspacePath = _tempDir
+        });
+        await service.RefreshThreadAgentAsync(thread.Id);
+
+        await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent("search oversized")]))
+        {
+        }
+
+        var output = Assert.IsType<FunctionResultContent>(chatClient.ExecResult).Result?.ToString() ?? string.Empty;
+        Assert.Contains("Script completed", output, StringComparison.Ordinal);
+        Assert.Contains(CodeModeResults.ResultTooLargeErrorCode, output, StringComparison.Ordinal);
     }
 
     public void Dispose()

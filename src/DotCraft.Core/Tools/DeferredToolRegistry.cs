@@ -358,11 +358,8 @@ public sealed class DeferredToolActivationIndex : IDeferredToolActivationView
         {
             foreach (var token in group)
             {
-                if (!document.Frequencies.ContainsKey(token)
-                    && !document.Identity.Contains(token, StringComparison.OrdinalIgnoreCase))
-                {
+                if (!document.Frequencies.ContainsKey(token))
                     return false;
-                }
             }
         }
 

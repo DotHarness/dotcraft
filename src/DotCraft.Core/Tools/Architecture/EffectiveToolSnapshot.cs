@@ -111,11 +111,14 @@ public sealed class EffectiveToolSnapshot
             .OrderBy(static group => group.Key, StringComparer.Ordinal);
         AppendGroup(entries, codeModeDeferred, DeferredToolDiscoveryChannel.CodeMode);
 
-        var directDeferred = DeferredDefinitions
-            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
-            .Select(static pair => (Namespace: pair.Key, Definitions: (IEnumerable<ToolDefinition>)pair.Value));
-        foreach (var (ns, definitions) in directDeferred)
-            AppendNamespace(entries, ns, definitions, DeferredToolDiscoveryChannel.SearchTools);
+        if (Registrations.Values.Any(IsDeferredToolSearch))
+        {
+            var directDeferred = DeferredDefinitions
+                .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+                .Select(static pair => (Namespace: pair.Key, Definitions: (IEnumerable<ToolDefinition>)pair.Value));
+            foreach (var (ns, definitions) in directDeferred)
+                AppendNamespace(entries, ns, definitions, DeferredToolDiscoveryChannel.SearchTools);
+        }
 
         return entries;
 

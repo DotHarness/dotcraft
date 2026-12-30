@@ -197,11 +197,21 @@ internal sealed class CodeModeCellRun(
             tools.Add(entry);
         }
 
-        await session.SendAsync(CodeModeProtocol.CallResult, new JsonObject
-        {
-            ["requestId"] = requestId,
-            ["value"] = new JsonObject { ["tools"] = tools }
-        }).ConfigureAwait(false);
+        var (value, error) = CodeModeResults.CheckSize(
+            new JsonObject { ["tools"] = tools },
+            new ToolName(null, CodeModeSurface.NestedSearchToolName),
+            _limits.MaxNestedResultBytes);
+        await session.SendAsync(CodeModeProtocol.CallResult, error is not null
+            ? new JsonObject
+            {
+                ["requestId"] = requestId,
+                ["error"] = error
+            }
+            : new JsonObject
+            {
+                ["requestId"] = requestId,
+                ["value"] = value
+            }).ConfigureAwait(false);
     }
 
     private static bool TryReadOptionalInt(JsonNode? node, out int value)
