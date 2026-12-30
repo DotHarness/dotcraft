@@ -11,6 +11,8 @@ describe('search provider selection', () => {
   it('keeps Keenable only when it is stored explicitly', () => {
     expect(normalizeSearchProvider('Keenable')).toBe('Keenable')
     expect(normalizeSearchProvider('keenable')).toBe('Keenable')
+    expect(normalizeSearchProvider('TinySearch')).toBe('TinySearch')
+    expect(normalizeSearchProvider('tinysearch')).toBe('TinySearch')
     expect(normalizeSearchProvider('Auto')).toBe('Auto')
     expect(normalizeSearchProvider(undefined)).toBe('Auto')
   })

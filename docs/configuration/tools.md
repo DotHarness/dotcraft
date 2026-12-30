@@ -44,14 +44,15 @@ Background commands, subagents, and workflows report back to the agent when they
 | `Tools.Web.Timeout` | Web request timeout in seconds | `30` |
 | `Tools.Web.MaxResponseBytes` | Max bytes read from a fetched page; longer pages are truncated | `5000000` |
 | `Tools.Web.SearchMaxResults` | Default search result count | `5` |
-| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` | `Auto` |
+| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` / `TinySearch` | `Auto` |
 | `Tools.Web.ExaApiKey` | Your Exa API key; empty uses `EXA_API_KEY`, and without either Exa search uses the free, rate-limited endpoint | `""` |
 | `Tools.Web.KeenableApiKey` | Your Keenable API key. Empty reads `KEENABLE_API_KEY` | `""` |
+| `Tools.Web.TinySearchApiKey` | Your TinySearch API key. Empty reads `TINYFISH_API_KEY` | `""` |
 | `Tools.Web.DeepSeekCredentialSource` | `Provider` reuses an existing provider. `ApiKey` uses an independent search key | `Provider` |
 | `Tools.Web.DeepSeekProvider` | Provider id to reuse. Empty prefers the current eligible provider, then the only available DeepSeek provider | `""` |
 | `Tools.Web.DeepSeekApiKey` | Independent search key in `ApiKey` mode. Empty reads `DEEPSEEK_API_KEY` | `""` |
 
-In Desktop, choose a search service under **Settings → Model providers → Web search**. Automatic mode searches with DeepSeek through the chat's provider when it is an authenticated official DeepSeek provider, and uses Exa otherwise. The DeepSeek credential settings apply only when DeepSeek is selected. An explicit Exa, Bing, DeepSeek, ChatGPT, or Keenable selection takes precedence outside ChatGPT subscription chats. Automatic mode never chooses ChatGPT or Keenable.
+In Desktop, choose a search service under **Settings → Model providers → Web search**. Automatic mode searches with DeepSeek through the chat's provider when it is an authenticated official DeepSeek provider, and uses Exa otherwise. The DeepSeek credential settings apply only when DeepSeek is selected. An explicit Exa, Bing, DeepSeek, ChatGPT, Keenable, or TinySearch selection takes precedence outside ChatGPT subscription chats. Automatic mode never chooses ChatGPT, Keenable, or TinySearch.
 
 ### Search with DeepSeek
 
@@ -83,6 +84,21 @@ Select **Keenable** and enter a Keenable API key, or set `KEENABLE_API_KEY`. Wit
     "Web": {
       "SearchProvider": "Keenable",
       "KeenableApiKey": "your-keenable-api-key"
+    }
+  }
+}
+```
+
+### Search with TinySearch
+
+Select **TinySearch** and enter a TinySearch API key from the [TinyFish dashboard](https://agent.tinyfish.ai/api-keys), or set `TINYFISH_API_KEY`. Without a key, search reports an error and does not send a request. Searches send no location or language, so TinySearch uses its defaults (US, English).
+
+```json
+{
+  "Tools": {
+    "Web": {
+      "SearchProvider": "TinySearch",
+      "TinySearchApiKey": "your-tinysearch-api-key"
     }
   }
 }

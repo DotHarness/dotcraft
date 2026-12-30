@@ -94,6 +94,12 @@ export function WebSearchSettingsGroup({
       icon: <Globe size={15} strokeWidth={1.75} />,
       label: 'Keenable',
       description: t('settings.llm.webSearch.keenableDescription')
+    },
+    {
+      value: 'TinySearch',
+      icon: <ProviderMark kind="tinysearch" size={15} />,
+      label: 'TinySearch',
+      description: t('settings.llm.webSearch.tinySearchDescription')
     }
   ]
   const providerOptions: SettingsSelectOption[] = [
@@ -152,6 +158,9 @@ export function WebSearchSettingsGroup({
       )}
       {selected === 'Keenable' && (
         <WebSearchApiKeyRow key="Keenable" provider="Keenable" />
+      )}
+      {selected === 'TinySearch' && (
+        <WebSearchApiKeyRow key="TinySearch" provider="TinySearch" />
       )}
       {selected === 'DeepSeek' && (
         <>
