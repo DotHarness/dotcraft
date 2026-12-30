@@ -74,6 +74,10 @@ public sealed class ThreadConfiguration
     /// <summary>Tools operate on this path, while the thread stays listed under the AppServer root workspace.</summary>
     public string? WorkspaceOverride { get; set; }
 
+    /// <summary>False turns goals off for this thread. Null or true follows the workspace setting.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Goals { get; set; }
+
     /// <summary>Relative tool paths resolve from here without changing the thread's state workspace.</summary>
     public string? Cwd { get; set; }
 

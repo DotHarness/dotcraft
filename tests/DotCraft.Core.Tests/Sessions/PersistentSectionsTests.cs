@@ -11,29 +11,24 @@ public sealed class PersistentSectionsTests
     private static readonly DateTimeOffset Start = new(2026, 12, 12, 8, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void PersistentMode_StatesUnifiedInstructions_ReplacesAndRetiresInsideTag()
+    public void PersistentMode_StatesReplacesAndRetiresInsideTag()
     {
         var section = new PersistentModeSection();
-        var withApproval = Context() with { PersistentModeInstructions = PersistentModeSection.Render("RequestUserInputAsync") };
-        var withoutApproval = Context() with { PersistentModeInstructions = PersistentModeSection.Render(null) };
+        var original = Context() with { PersistentModeInstructions = "original instructions" };
+        var changed = Context() with { PersistentModeInstructions = "changed instructions" };
 
-        var first = section.RenderDiff(withApproval, PreviousSectionState.Absent)!;
-        Assert.StartsWith("<persistent_mode>\n", first);
-        Assert.EndsWith("\n</persistent_mode>", first);
-        Assert.Contains("## Persistence", first);
-        Assert.Contains("via RequestUserInputAsync", first);
-        Assert.Contains("TodoWrite", first);
-        Assert.DoesNotContain("sleep", first, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("update_up_next", first, StringComparison.OrdinalIgnoreCase);
+        var first = section.RenderDiff(original, PreviousSectionState.Absent)!;
+        Assert.Equal("<persistent_mode>\noriginal instructions\n</persistent_mode>", first);
 
         Assert.Null(section.RenderDiff(Context(), PreviousSectionState.Absent));
 
-        var replaced = section.RenderDiff(withoutApproval, PreviousSectionState.Known(section.Snapshot(withApproval)))!;
+        var replaced = section.RenderDiff(changed, PreviousSectionState.Known(section.Snapshot(original)))!;
         Assert.StartsWith("<persistent_mode>\nThese persistent-mode instructions replace", replaced);
         Assert.EndsWith("\n</persistent_mode>", replaced);
-        Assert.DoesNotContain("via RequestUserInputAsync", replaced);
+        Assert.Contains("changed instructions", replaced);
+        Assert.DoesNotContain("original instructions", replaced);
 
-        var retired = section.RenderDiff(Context(), PreviousSectionState.Known(section.Snapshot(withoutApproval)))!;
+        var retired = section.RenderDiff(Context(), PreviousSectionState.Known(section.Snapshot(changed)))!;
         Assert.StartsWith("<persistent_mode>\n", retired);
         Assert.Contains("no longer apply", retired);
         Assert.EndsWith("\n</persistent_mode>", retired);
@@ -59,13 +54,37 @@ public sealed class PersistentSectionsTests
 
         var renewed = Budget("turn-1", clock.DeadlineAt(Start.AddHours(13)));
         Assert.False(JsonNode.DeepEquals(section.Snapshot(first), section.Snapshot(renewed)));
-        var update = section.RenderDiff(renewed, PreviousSectionState.Known(section.Snapshot(first)))!;
+        var update = section.RenderDiff(renewed, PreviousSectionState.Known(section.Snapshot(first)!))!;
         Assert.Contains("2026-12-13 21:00:00 UTC. This replaces the previous task deadline.", update);
         Assert.DoesNotContain("Be extremely persistent", update);
 
         var nextTurn = Budget("turn-2", new PersistentTurnClock(true, Start.AddHours(14)).DeadlineAt(Start.AddHours(14)));
-        Assert.Contains("Be extremely persistent", section.RenderDiff(nextTurn, PreviousSectionState.Known(section.Snapshot(renewed))));
-        Assert.Contains("no longer apply", section.RenderDiff(Context(), PreviousSectionState.Known(section.Snapshot(nextTurn))));
+        Assert.Contains("Be extremely persistent", section.RenderDiff(nextTurn, PreviousSectionState.Known(section.Snapshot(renewed)!)));
+        Assert.Contains("no longer apply", section.RenderDiff(Context(), PreviousSectionState.Known(section.Snapshot(nextTurn)!)));
+    }
+
+    [Fact]
+    public void TurnBudget_LeavesAnInheritedBudgetAsStated_InASubAgentChild()
+    {
+        var section = new PersistentTurnBudgetSection();
+        var stated = section.Snapshot(Budget("turn-1", Start.AddHours(24)))!;
+        var world = new WorldState();
+        world.AddSection(section);
+        var child = Context() with
+        {
+            Thread = new SessionThread
+            {
+                Id = "child",
+                WorkspacePath = "/workspace",
+                Source = ThreadSource.ForSubAgent(new SubAgentThreadSource { ParentThreadId = "thread", RootThreadId = "thread", Depth = 1 })
+            }
+        };
+
+        var render = world.Render(child, WorldStateSnapshot.FromSections([new(section.Id, stated)]), null);
+
+        Assert.Empty(render.Fragments);
+        Assert.True(render.Snapshot.TryGetSection(section.Id, out var kept));
+        Assert.True(JsonNode.DeepEquals(stated, kept));
     }
 
     [Fact]
@@ -81,10 +100,9 @@ public sealed class PersistentSectionsTests
     {
         var subscriptionClock = new PersistentTurnClock(clientDeadline: true, Start);
         Assert.True(subscriptionClock.TryConsumeTimeReminder(Start, force: false));
-        Assert.False(subscriptionClock.TryConsumeTimeReminder(Start.AddMinutes(2).AddSeconds(59), force: false));
-        Assert.True(subscriptionClock.TryConsumeTimeReminder(Start.AddMinutes(3), force: false));
-        Assert.False(subscriptionClock.TryConsumeTimeReminder(Start.AddMinutes(4), force: false));
-        Assert.True(subscriptionClock.TryConsumeTimeReminder(Start.AddMinutes(4), force: true));
+        Assert.False(subscriptionClock.TryConsumeTimeReminder(Start.AddMilliseconds(999), force: false));
+        Assert.True(subscriptionClock.TryConsumeTimeReminder(Start.AddSeconds(1), force: false));
+        Assert.True(subscriptionClock.TryConsumeTimeReminder(Start.AddMilliseconds(1500), force: true));
 
         var apiKeyClock = new PersistentTurnClock(clientDeadline: false, Start);
         Assert.False(apiKeyClock.TryConsumeTimeReminder(Start, force: false));

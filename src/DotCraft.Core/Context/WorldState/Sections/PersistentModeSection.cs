@@ -13,14 +13,9 @@ internal sealed class PersistentModeSection : IWorldStateSection
 
     private const string RemovalNotice = "The previously provided persistent-mode instructions no longer apply.";
 
-    private static readonly string Template = EmbeddedPrompt.Read("persistent-mode");
+    public static readonly string Instructions = EmbeddedPrompt.Read("persistent-mode");
 
     public string Id => SectionId;
-
-    public static string Render(string? approvalRequestTool) =>
-        Template.Replace(
-            "{{ approval_request_channel }}",
-            string.IsNullOrWhiteSpace(approvalRequestTool) ? "" : $" via {approvalRequestTool}");
 
     // Keep an object: JSON null would delete the section and lose that the instructions were shown.
     public JsonNode Snapshot(WorldStateContext context) =>

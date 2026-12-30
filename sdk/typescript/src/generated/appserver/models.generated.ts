@@ -3879,6 +3879,7 @@ export interface ThreadConfiguration {
   developerInstructions?: string | null;
   executionWorkspaceOverride?: string | null;
   extensions?: string[] | null;
+  goals?: boolean | null;
   mcpPolicy?: ThreadMcpPolicy | null;
   mcpServers?: ThreadMcpServerConfig[] | null;
   mode?: string;

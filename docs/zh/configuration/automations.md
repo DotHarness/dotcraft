@@ -9,7 +9,7 @@
 | `Automations.Enabled` | 是否启用 Automations 编排器 | `true` |
 | `Automations.PollingInterval` | 轮询间隔 | `00:00:10` |
 | `Automations.MaxConcurrentTasks` | 本地任务最大并发数 | `3` |
-| `Automations.TurnTimeout` | 单轮对话超时时间 | `00:30:00` |
+| `Automations.TurnTimeout` | 单轮对话超时时间。自动化唤醒使用 Persistent 的对话时不受此限制 | `00:30:00` |
 | `Automations.WorktreeRetentionEnabled` | 是否启用空闲自动化任务工作树清理 | `true` |
 | `Automations.WorktreeRetentionIdlePeriod` | 干净自动化任务工作树进入清理候选前的空闲时间 | `21.00:00:00` |
 | `Goals.Enabled` | 启用目标存储、AppServer 方法、目标上下文注入、用量统计和模型 Goal 工具 | `true` |

@@ -3,6 +3,7 @@ using DotCraft.Agents;
 using DotCraft.Automations;
 using DotCraft.Automations.Protocol;
 using DotCraft.Channels;
+using DotCraft.Configuration;
 using DotCraft.Sessions;
 using DotCraft.Tools;
 using DotCraft.Workspaces;
@@ -161,6 +162,39 @@ public sealed class AutomationLifecycleTests : IDisposable
             using (ToolHostExecutionScope.Set(new("chat", "user-turn", _root, null!, null!)))
                 await tools.Automation(AutomationToolAction.Pause, original.Id);
             Assert.Equal("paused", (await service.ReadAsync(original.Id)).Status);
+        }
+        finally
+        {
+            client.Release.TrySetResult();
+            await service.StopAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(ModelReasoningEffort.High, true)]
+    [InlineData(ModelReasoningEffort.Persistent, false)]
+    public async Task TurnTimeout_DoesNotCancelAWakeOfAPersistentThread(ModelReasoningEffort effort, bool cancelled)
+    {
+        var service = new AutomationService(
+            new AutomationsConfig { PollingInterval = TimeSpan.FromHours(1), TurnTimeout = TimeSpan.FromMilliseconds(100) },
+            new DotCraftPaths(_root, Path.Combine(_root, ".craft"), null), NullLogger<AutomationService>.Instance);
+        var client = new BlockingSessions { Configuration = new() { Reasoning = new() { Enabled = true, Effort = effort } } };
+        service.SetSessionClient(client);
+        var definition = await service.CreateAsync(Input() with { Status = "paused", ExecutionMode = "thread", TargetThreadId = "chat" });
+        await service.StartAsync();
+        try
+        {
+            var run = await service.RunAsync(definition.Id);
+            await client.Started.Task.WaitAsync(RunTimeout);
+            if (cancelled)
+            {
+                await client.Cancelled.Task.WaitAsync(RunTimeout);
+                return;
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+            Assert.False(client.Cancelled.Task.IsCompleted);
+            client.Release.TrySetResult();
+            Assert.Equal("succeeded", (await Finish(service, run)).Status);
         }
         finally
         {
@@ -469,13 +503,14 @@ public sealed class AutomationLifecycleTests : IDisposable
     private sealed class BlockingSessions : IAutomationSessionClient
     {
         public string DataPath => "unused";
+        public ThreadConfiguration? Configuration { get; init; }
         public string? UserDataPath => null;
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<string> CreateThreadAsync(string channelName, string userId, string? channelContext, ThreadConfiguration config, CancellationToken ct, string? displayName = null) => Task.FromResult(userId);
         public Task<ThreadWorktreeInfo> EnsureRunWorktreeAsync(string threadId, string taskId, CancellationToken ct) => throw new InvalidOperationException("unused");
-        public Task<SessionThread?> TryGetThreadAsync(string threadId, CancellationToken ct) => Task.FromResult<SessionThread?>(new() { Id = threadId });
+        public Task<SessionThread?> TryGetThreadAsync(string threadId, CancellationToken ct) => Task.FromResult<SessionThread?>(new() { Id = threadId, Configuration = Configuration });
         public async IAsyncEnumerable<SessionEvent> SubmitTurnAsync(string threadId, string message, [EnumeratorCancellation] CancellationToken ct,
             TurnTriggerInfo? trigger = null, Func<CancellationToken, Task>? beforeAdmission = null)
         {

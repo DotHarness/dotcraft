@@ -235,10 +235,17 @@ public sealed partial class SessionService
             : null;
     }
 
-    private EffectiveModelRuntime ResolveForkModel(SessionThread thread) =>
+    private EffectiveModelRuntime ResolveForkModel(SessionThread thread) => ResolveForkModel(thread.Configuration);
+
+    private EffectiveModelRuntime ResolveForkModel(ThreadConfiguration? configuration) =>
         AgentFactory.RuntimeContext.ChatClientRegistry.ResolveMainRuntime(
             _appConfigMonitor?.Current ?? AgentFactory.RuntimeContext.Config,
-            thread.Configuration?.ProviderId, thread.Configuration?.Model);
+            configuration?.ProviderId, configuration?.Model);
+
+    private ModelReasoningEffort ResolveDefaultEffort(ThreadConfiguration configuration) =>
+        (ModelThinkingAdapterResolver.ResolveReasoningCapability(
+            _appConfigMonitor?.Current ?? AgentFactory.RuntimeContext.Config,
+            ResolveForkModel(configuration))?.DefaultEffort ?? ProviderReasoningEffort.Medium).ToModelReasoningEffort();
 
     private async Task<IProviderConversationHistory?> InstallForkProviderHistoryAsync(
         SessionThread fork,

@@ -492,6 +492,4 @@ public sealed partial class SessionService
         }
         return new PreparedContextTokenEstimate(preparedHistory, preparedSnapshot, estimate);
     }
-
-    private bool GoalsEnabled => Goals.Enabled;
 }

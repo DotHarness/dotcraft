@@ -552,6 +552,8 @@ public sealed partial class AgentProfileStore
             resolved.DeveloperInstructions = NormalizeNullableString(requested.DeveloperInstructions);
         if (HasConfigProperty(configElement, "codeModeExcludedNamespaces"))
             resolved.CodeModeExcludedNamespaces = requested.CodeModeExcludedNamespaces == null ? null : [.. requested.CodeModeExcludedNamespaces];
+        if (HasConfigProperty(configElement, "goals"))
+            resolved.Goals = requested.Goals;
 
         return resolved;
     }
@@ -580,7 +582,8 @@ public sealed partial class AgentProfileStore
         || string.Equals(name, "reasoning", StringComparison.OrdinalIgnoreCase)
         || string.Equals(name, "speed", StringComparison.OrdinalIgnoreCase)
         || string.Equals(name, "developerInstructions", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, "codeModeExcludedNamespaces", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(name, "codeModeExcludedNamespaces", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "goals", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsBenignSerializedDefaultOverlay(JsonProperty property)
     {

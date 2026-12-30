@@ -1,3 +1,4 @@
+using DotCraft.Configuration;
 using DotCraft.Sessions;
 using DotCraft.Sessions.Wire;
 using Microsoft.Extensions.AI;
@@ -45,6 +46,28 @@ public sealed partial class SessionServiceForkTests
         Assert.InRange(boundary, runningInput + 1, question - 1);
         Assert.Equal(firstRequest.Select(MessageText), chatClient.LastMessages.Take(firstRequest.Length).Select(MessageText));
         Assert.Single(chatClient.LastMessages, message => ThreadContextItems.IsKind(message, SideChatBoundary.Kind));
+    }
+
+    [Fact]
+    public async Task ForkThreadAsync_SideChatOfAPersistentThreadStartsAtTheDefaultEffort()
+    {
+        var config = AppConfigTestFactory.CreateOpenAI("gpt-6.3-astra");
+        config.Providers["openai"].Protocol = ModelProviderProtocols.OpenAIResponses;
+        await using var agentFactory = CreateAgentFactory(config: config);
+        var service = CreateService(agentFactory);
+        var source = await service.CreateThreadAsync(MakeIdentity(), new ThreadConfiguration
+        {
+            Model = "gpt-6.3-astra",
+            Reasoning = new() { Enabled = true, Effort = ModelReasoningEffort.Persistent }
+        });
+        AddCompletedTurn(source, "turn_001", "first", "answer one");
+
+        var sideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
+        var branch = await service.ForkThreadAsync(source.Id, new ThreadForkOptions());
+
+        Assert.Equal(ModelReasoningEffort.Medium, sideChat.Configuration?.Reasoning?.Effort);
+        Assert.Equal(ModelReasoningEffort.Persistent, branch.Configuration?.Reasoning?.Effort);
+        Assert.Equal(ModelReasoningEffort.Persistent, source.Configuration?.Reasoning?.Effort);
     }
 
     [Fact]

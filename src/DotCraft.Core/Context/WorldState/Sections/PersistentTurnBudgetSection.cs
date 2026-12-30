@@ -21,14 +21,19 @@ internal sealed class PersistentTurnBudgetSection : IWorldStateSection
     public string Id => SectionId;
 
     // Consecutive Turns may start within the same clock second, so the Turn id is part of the fingerprint.
-    public JsonNode Snapshot(WorldStateContext context) =>
-        context.PersistentTurnBudget is { } budget
+    public JsonNode? Snapshot(WorldStateContext context)
+    {
+        // An empty value would retire the budget a child sees in forked history.
+        if (context.Thread.Source.SubAgent != null)
+            return null;
+        return context.PersistentTurnBudget is { } budget
             ? new JsonObject
             {
                 [InstructionsKey] = WorldStateHash.Of(budget.TurnId + "\n" + RenderInstructions(budget)),
                 [DeadlineKey] = WorldStateHash.Of(DeadlineMessage(budget))
             }
             : new JsonObject();
+    }
 
     public string? RenderDiff(WorldStateContext context, PreviousSectionState previous)
     {

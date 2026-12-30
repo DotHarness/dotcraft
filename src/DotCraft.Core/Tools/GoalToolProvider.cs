@@ -24,7 +24,7 @@ public sealed class GoalToolSource(AppConfig config) : AIFunctionToolSource
     /// <inheritdoc />
     protected override IEnumerable<AIFunction> CreateFunctions(ToolPlanningContext context)
     {
-        if (!config.Goals.Enabled)
+        if (!config.Goals.Enabled || context.GoalsDisabled)
             yield break;
 
         foreach (var function in GeneratedToolFunctions.All(_methods))

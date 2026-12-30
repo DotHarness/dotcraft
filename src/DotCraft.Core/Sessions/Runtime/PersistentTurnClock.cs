@@ -8,7 +8,7 @@ internal sealed class PersistentTurnClock(bool clientDeadline, DateTimeOffset st
 
     private static readonly TimeSpan Budget = TimeSpan.FromHours(24);
     private static readonly TimeSpan RenewAfter = TimeSpan.FromHours(12);
-    internal static readonly TimeSpan ReminderInterval = TimeSpan.FromMinutes(3);
+    internal static readonly TimeSpan ReminderInterval = TimeSpan.FromSeconds(1);
 
     private DateTimeOffset _anchor = start;
     private DateTimeOffset? _lastReminderAt;

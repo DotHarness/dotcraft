@@ -1,5 +1,5 @@
 import './setupPluginRuntime'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { ModelPicker } from '../components/conversation/ModelPicker'
@@ -302,6 +302,42 @@ describe('Persistent reasoning UI', () => {
     expect(onSelectModelWithReasoning).not.toHaveBeenCalled()
     fireEvent.click(option)
     expect(onSelectModelWithReasoning).toHaveBeenCalledWith('gpt-6.3-astra', 'persistent')
+  })
+
+  it('uses Persistent for /goal while a listed model supports it, and sends a typed objective as a message', async () => {
+    const sendRequest = vi.fn(async (method: string) => method === 'thread/goal/get' ? { goal: null } : {})
+    installDesktopApiMock({ appServer: { sendRequest, onNotification: () => () => {} }, voice: undefined })
+    useConnectionStore.setState({ status: 'connected', capabilities: { threadGoals: true } })
+    useComposerPreferencesStore.setState({
+      visibleReasoningEfforts: [...DEFAULT_VISIBLE_REASONING_EFFORTS, 'persistent']
+    })
+    const onReasoningChange = vi.fn()
+    render(
+      <LocaleProvider loadSettings={false}>
+        <InputComposer
+          threadId="thread-1"
+          workspacePath="X:\repo"
+          modelName="gpt-6.3-astra"
+          modelOptions={['gpt-6.3-astra']}
+          modelCatalog={[ASTRA_MODEL]}
+          reasoningValue="medium"
+          onReasoningChange={onReasoningChange}
+        />
+      </LocaleProvider>
+    )
+    const submit = (text: string): void => {
+      const editor = screen.getByRole('textbox')
+      editor.textContent = text
+      fireEvent.input(editor)
+      fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' })
+    }
+
+    submit('/goal')
+    expect(onReasoningChange).toHaveBeenCalledWith('persistent')
+
+    submit('/goal Fix tests')
+    await waitFor(() => expect(sendRequest.mock.calls.some(([method]) => method === 'turn/start')).toBe(true))
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/goal/set')).toBe(false)
   })
 
   it('shows the Persistent mode setting when a non-default provider advertises Persistent', () => {
