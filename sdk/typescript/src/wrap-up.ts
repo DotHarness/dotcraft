@@ -20,7 +20,7 @@ recap and ask are said to the user, in the second person. A button's label is th
       },
       ask: {
         type: "string",
-        description: `The one decision the user must make next, in one short sentence (about ${ASK_CHARS} characters), with no reason or recommendation and without listing the options the buttons give. Omit it, and actions, when nothing waits on the user.`,
+        description: `The one question, in one short sentence (about ${ASK_CHARS} characters), when the next move is the user's call — a choice, a go-ahead (to act here on what this turn found, say), an approval: the decision alone, with no reason or recommendation and without listing the options the buttons give. Omit it, and actions, when nothing waits on the user.`,
       },
       actions: {
         type: "array",
