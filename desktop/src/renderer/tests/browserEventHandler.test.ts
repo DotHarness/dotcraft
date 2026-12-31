@@ -186,6 +186,17 @@ describe('handleBrowserEvent', () => {
     expect(createBrowser).not.toHaveBeenCalled()
   })
 
+  it('tracks sound and mute separately and keeps mute when the page is unloaded', () => {
+    openBrowserTab(THREAD_A, 'tab-audio', 'https://example.com/')
+
+    handle({ type: 'audio-changed', tabId: 'tab-audio', audible: true })
+    handle({ type: 'audio-changed', tabId: 'tab-audio', audioMuted: true })
+    expect(store().getThreadState(THREAD_A).tabs[0]).toMatchObject({ audible: true, audioMuted: true })
+
+    handle({ type: 'suspended', tabId: 'tab-audio' })
+    expect(store().getThreadState(THREAD_A).tabs[0]).toMatchObject({ audible: false, audioMuted: true })
+  })
+
   it('clears the load error on subsequent load start or navigation', () => {
     openBrowserTab(THREAD_A, 'tab-err', 'http://localhost:5173/')
 

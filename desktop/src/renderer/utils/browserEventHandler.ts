@@ -21,7 +21,17 @@ export function handleBrowserEvent(
   switch (event.type) {
     case 'suspended':
     case 'restored':
-      state.updateBrowserTab(threadId, event.tabId, { suspended: event.suspended ?? event.type === 'suspended', loading: false })
+      state.updateBrowserTab(threadId, event.tabId, {
+        suspended: event.suspended ?? event.type === 'suspended',
+        loading: false,
+        ...(event.type === 'suspended' ? { audible: false } : {})
+      })
+      return
+    case 'audio-changed':
+      state.updateBrowserTab(threadId, event.tabId, {
+        ...(event.audible !== undefined ? { audible: event.audible } : {}),
+        ...(event.audioMuted !== undefined ? { audioMuted: event.audioMuted } : {})
+      })
       return
     case 'did-start-loading':
       state.updateBrowserTab(threadId, event.tabId, {

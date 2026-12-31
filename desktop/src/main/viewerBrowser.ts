@@ -224,6 +224,7 @@ export class ViewerBrowserManager {
       }
       runtime.set(params.tabId, tab)
       entry.page = page
+      if (entry.audioMuted) page.setAudioMuted(true)
       bindBrowserPageSession(page, kind, params.allowFileScheme === true)
       this.bindWebContentsEvents(win, tab)
       this.applyViewport(win, tab)
@@ -383,6 +384,14 @@ export class ViewerBrowserManager {
     const tab = this.getTab(win, tabId)
     if (!tab) return
     tab.page.reload()
+  }
+
+  setAudioMuted(win: BrowserWindow, { tabId, muted }: { tabId: string; muted: boolean }): void {
+    const entry = this.pages.get(win, tabId)
+    if (!entry) return
+    entry.audioMuted = muted
+    entry.page?.setAudioMuted(muted)
+    this.emit(win, { tabId, threadId: entry.owner.threadId, type: 'audio-changed', audioMuted: muted })
   }
 
   stop(win: BrowserWindow, tabId: string): void {

@@ -31,6 +31,7 @@ import { performAddTabAction } from '../../utils/detailTabActions'
 import { IconButton } from '../ui/IconButton'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { DetailPanelTab } from './DetailPanelTab'
+import { BrowserTabAudio } from '../detail/viewers/BrowserTabAudio'
 import { BrowserTabIcon } from '../detail/viewers/BrowserTabIcon'
 import { isPinnedDetailTab, useDetailPanelTabClose, type DetailTabRef } from './useDetailPanelTabClose'
 import { useDetailTabMenuItems } from './detailTabMenu'
@@ -218,6 +219,7 @@ export function DetailPanel({
                   title={title}
                   icon={icon}
                   label={label}
+                  status={tab.kind === 'browser' ? <BrowserTabAudio tab={tab} /> : undefined}
                   closeLabel={`${t('viewer.close')} ${label}`}
                   onActivate={() => setActiveViewerTab(tab.id)}
                   onClose={() => { void closeTab({ kind: 'viewer', id: tab.id }) }}

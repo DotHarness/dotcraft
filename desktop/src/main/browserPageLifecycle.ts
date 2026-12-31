@@ -34,6 +34,7 @@ export interface BrowserPageEntry {
   visible: boolean
   automation: boolean
   capture: boolean
+  audioMuted?: boolean
   selectedAt?: number
 }
 export type BrowserRestoreValidator = (win: BrowserWindow, url: string, context: BrowserPageOwner & { workspacePath: string }) => Promise<void>

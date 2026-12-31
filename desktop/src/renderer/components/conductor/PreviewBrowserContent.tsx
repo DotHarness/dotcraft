@@ -10,6 +10,7 @@ import { hydrateDetailPanel } from '../../hooks/useDetailPanelLifecycle'
 import { useConductorPreviewStore, type PreviewServer } from '../../stores/conductorPreviewStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import type { WatchedChat } from '../../stores/sideChatStore'
+import { BrowserTabAudio } from '../detail/viewers/BrowserTabAudio'
 import { BrowserTabIcon } from '../detail/viewers/BrowserTabIcon'
 import { BrowserViewerTab, type BrowserTabPlace } from '../detail/viewers/BrowserViewerTab'
 import { DetailPanelTab } from '../layout/DetailPanelTab'
@@ -130,6 +131,7 @@ export function PreviewBrowserContent({ chat, page, folder, draftKey, heading, o
                 title={tab.currentUrl}
                 icon={<BrowserTabIcon tab={tab} />}
                 label={tab.label}
+                status={<BrowserTabAudio tab={tab} />}
                 closeLabel={`${t('viewer.close')} ${tab.label}`}
                 onActivate={() => setShownId(tab.id)}
                 onClose={() => closeTab(tab.id)}

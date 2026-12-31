@@ -1458,6 +1458,7 @@ Surfaces beyond the conversation follow the same rules: protocol-driven behavior
 - A pinned tab stays first in the strip and has no close button, and it is left out of every close action. The conductor's `Conductor` tab is the only pinned tab.
 - A closable tab shows its close button only while the pointer is over it or it holds focus, and its title fades under the button. Middle-click closes a tab. Each tab's context menu ends with Close, Close other tabs, and Close tabs to the right.
 - A browser tab's menu first offers New tab to the right, Reload, Duplicate tab, and, for a loaded page, Copy URL (or Copy path and View source for a local preview page) and Open in system browser. Duplicate tab opens the current URL in a new focused tab immediately to its right that shares the workspace browser profile, so sign-ins carry over, but back/forward history is not copied. Local preview tabs show a readable local path in the address bar rather than the internal viewer scheme.
+- A browser tab shows a speaker after its title while its page plays sound, and for two seconds after the sound stops so short gaps do not flicker. A muted tab shows a crossed speaker instead, playing or not. The mark only reports the state: a loaded page's tab menu offers Mute tab or Unmute tab. A tab stays muted while the page navigates or is unloaded and restored in the background, and mute is not kept after the app restarts.
 - A file tab's menu first offers Copy path and, in a local workspace, Open in Explorer.
 
 **File links**

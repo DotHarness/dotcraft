@@ -2566,6 +2566,10 @@ Content beside the conversation stays quieter than the conversation itself.
 - A browser page that failed to load, crashed or lost its dev server is replaced by
   a centred state on `--bg-primary`: a 32px dimmed icon, a title, one sentence with
   the reason and what to try, the error code in mono, then the actions.
+- A browser tab marks sound with a `14px` speaker after its title in
+  `--text-secondary`, and a crossed speaker while muted. It takes no hover state,
+  because muting lives in the tab's menu. The tab keeps room for the close button
+  beside it, so the button's cross never lands on the speaker.
 - An empty detail panel is a new-tab page whose column starts a quarter of the way
   down: a pill search field that finds workspace files or opens an address in a
   browser tab, then an "Open" heading over four tiles. Tiles are icon over label

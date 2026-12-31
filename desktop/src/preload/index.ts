@@ -1346,6 +1346,9 @@ const api = {
         reload(params: { tabId: string }): Promise<void> {
           return ipcRenderer.invoke('viewer:browser:reload', params)
         },
+        setAudioMuted(params: { tabId: string; muted: boolean }): Promise<void> {
+          return ipcRenderer.invoke('viewer:browser:set-audio-muted', params)
+        },
         stop(params: { tabId: string }): Promise<void> {
           return ipcRenderer.invoke('viewer:browser:stop', params)
         },

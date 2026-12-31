@@ -97,6 +97,11 @@ export function registerViewerBrowserHandlers(context: WindowIpcContext): () => 
     if (!win || win.isDestroyed()) return
     viewerBrowserManager.reload(win, params.tabId)
   })
+  handleSafe('viewer:browser:set-audio-muted', async (event, params: { tabId: string; muted: boolean }) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    viewerBrowserManager.setAudioMuted(win, params)
+  })
   handleSafe('viewer:browser:stop', async (event, params: { tabId: string }) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (!win || win.isDestroyed()) return

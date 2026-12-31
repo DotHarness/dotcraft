@@ -1,4 +1,4 @@
-import { Code2, Copy, CopyPlus, ExternalLink, FolderOpen, Link, Plus, RotateCw, X } from 'lucide-react'
+import { Code2, Copy, CopyPlus, ExternalLink, FolderOpen, Link, Plus, RotateCw, Volume2, VolumeX, X } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { addToast } from '../../stores/toastStore'
@@ -84,6 +84,14 @@ function browserItems(tab: BrowserViewerTab, remote: boolean, t: Translate): Con
         onClick: () => { void window.api.workspace.viewer.browser.openExternal({ tabId: tab.id }) }
       }
     )
+  }
+  if ((url || localPath) && !tab.suspended) {
+    const Icon = tab.audioMuted ? Volume2 : VolumeX
+    items.push({ type: 'separator' }, {
+      label: tab.audioMuted ? t('detailPanel.tabMenu.unmute') : t('detailPanel.tabMenu.mute'),
+      icon: <Icon size={14} aria-hidden />,
+      onClick: () => { void window.api.workspace.viewer.browser.setAudioMuted({ tabId: tab.id, muted: !tab.audioMuted }) }
+    })
   }
   return items
 }

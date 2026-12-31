@@ -18,6 +18,7 @@ vi.mock('electron', () => ({
 vi.mock('../browserFocusIsolation', () => ({ browserFocusIsolation: { arm: vi.fn(), release: vi.fn() } }))
 
 import { browserFocusIsolation } from '../browserFocusIsolation'
+import { BrowserPageSnapshotStore } from '../browserPageSnapshotStore'
 import { websitePartition } from '../browserSessionPolicy'
 import { ViewerBrowserManager } from '../viewerBrowser'
 import { buildViewerUrl, authorizeViewerFile } from '../viewerFileProtocol'
@@ -47,11 +48,15 @@ function makePage(target: unknown) {
     isCurrentlyAudible: () => false, isBeingCaptured: () => false,
     getUserAgent: () => 'Mozilla/5.0 Chrome/148 Safari/537.36', getTitle: () => 'Test',
     setWindowOpenHandler: vi.fn(), loadURL: vi.fn(async (next: string) => { url = next }),
-    navigationHistory: { canGoBack: () => false, canGoForward: () => false }, close: vi.fn()
+    navigationHistory: {
+      canGoBack: () => false, canGoForward: () => false, restore: vi.fn(async () => {}),
+      getAllEntries: () => [{ url, title: 'Test' }], getActiveIndex: () => 0
+    },
+    setAudioMuted: vi.fn(), close: vi.fn()
   }) as unknown as Electron.WebContents & { loadURL: ReturnType<typeof vi.fn>; setWindowOpenHandler: ReturnType<typeof vi.fn> }
 }
-function harness() {
-  const manager = new ViewerBrowserManager()
+function harness(options?: ConstructorParameters<typeof ViewerBrowserManager>[0]) {
+  const manager = new ViewerBrowserManager(options)
   const pages = new Map<string, ReturnType<typeof makePage>>()
   const requested = new Map<number, Set<string>>()
   vi.spyOn(manager.hosts, 'request').mockImplementation(async (win, tabId, partition) => {
@@ -163,6 +168,42 @@ describe('browser window session ownership', () => {
     const frame = { url: local, isMainFrame: false, preventDefault: vi.fn() }
     ;(source as unknown as EventEmitter).emit('will-frame-navigate', frame)
     expect(frame.preventDefault).toHaveBeenCalledOnce()
+  })
+
+  it('reports a page as silent only once its sound has stayed off', async () => {
+    vi.useFakeTimers()
+    try {
+      const { manager, pages, a } = harness()
+      await manager.createTab(a, { tabId: 'music', workspacePath: '/work', initialUrl: 'https://example.com' })
+      const page = pages.get('music') as unknown as EventEmitter
+      const reports = (): boolean[] => a.webContents.send.mock.calls
+        .filter(([, payload]) => payload.type === 'audio-changed').map(([, payload]) => payload.audible)
+      page.emit('audio-state-changed', { audible: true })
+      page.emit('audio-state-changed', { audible: false })
+      page.emit('audio-state-changed', { audible: true })
+      vi.advanceTimersByTime(5_000)
+      expect(reports()).not.toContain(false)
+      page.emit('audio-state-changed', { audible: false })
+      vi.advanceTimersByTime(5_000)
+      expect(reports().at(-1)).toBe(false)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('keeps a tab muted when its page is unloaded and restored', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dotcraft-browser-mute-'))
+    try {
+      const { manager, pages, a } = harness({ snapshotStore: new BrowserPageSnapshotStore(join(root, 'pages.json')) })
+      manager.registerPersistenceOwner(a)
+      const params = { tabId: 'music', workspacePath: '/work', initialUrl: 'https://example.com' }
+      await manager.createTab(a, params)
+      const first = pages.get('music')!
+      manager.setAudioMuted(a, { tabId: 'music', muted: true })
+      expect(first.setAudioMuted).toHaveBeenCalledWith(true)
+      expect(manager.suspendTab(a, 'music')).toBe(true)
+      await manager.createTab(a, params)
+      expect(pages.get('music')).not.toBe(first)
+      expect(pages.get('music')!.setAudioMuted).toHaveBeenCalledWith(true)
+    } finally { await rm(root, { recursive: true, force: true }) }
   })
 
   it('isolates local preview grants by owner and translates file inputs through the viewer handler', async () => {

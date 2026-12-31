@@ -79,7 +79,8 @@
   transition: color 100ms ease, background-color 100ms ease;
 }
 
-.dotcraft-detail-panel-tab-shell[data-has-badge='true'] {
+.dotcraft-detail-panel-tab-shell[data-has-badge='true'],
+.dotcraft-detail-panel-tab-shell:has(.dotcraft-detail-panel-tab__audio) {
   min-width: 128px;
 }
 
@@ -157,6 +158,16 @@
 .dotcraft-detail-panel-tab__label[data-truncated='true'] {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+}
+
+.dotcraft-detail-panel-tab:has(.dotcraft-detail-panel-tab__audio) {
+  padding-right: 26px;
+}
+
+.dotcraft-detail-panel-tab__audio {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-secondary);
 }
 
 .dotcraft-detail-panel-tab__badge {

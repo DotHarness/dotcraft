@@ -16,6 +16,7 @@ export interface DetailPanelTabProps {
   icon: ReactNode
   label: string
   badge?: number
+  status?: ReactNode
   closeLabel: string
   id?: string
   ariaControls?: string
@@ -32,6 +33,7 @@ export function DetailPanelTab({
   icon,
   label,
   badge,
+  status,
   closeLabel,
   id,
   ariaControls,
@@ -126,6 +128,7 @@ export function DetailPanelTab({
           >
             {label}
           </span>
+          {status}
           {badge !== undefined && (
             <span className="dotcraft-detail-panel-tab__badge">
               {badge}

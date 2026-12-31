@@ -2,6 +2,8 @@ import { nativeImage, type BrowserWindow } from 'electron'
 import type { BrowserPageSize } from '../shared/viewer/browserFeedback'
 import type { BrowserEventPayload } from '../shared/viewer/types'
 
+const SILENCE_DELAY_MS = 2_000
+
 export interface BrowserTabRuntime {
   tabId: string
   threadId?: string
@@ -92,8 +94,20 @@ export function bindBrowserPageEvents(tab: BrowserTabRuntime, effects: PageEvent
       effects.checkpoint()
     } catch {}
   })
+  let silence: ReturnType<typeof setTimeout> | undefined
+  const reportAudible = (audible: boolean): void => {
+    if (effects.current()) effects.emit({ tabId: tab.tabId, threadId: tab.threadId, type: 'audio-changed', audible })
+  }
+  wc.on('audio-state-changed', ({ audible }) => {
+    clearTimeout(silence)
+    if (audible) reportAudible(true)
+    else silence = setTimeout(() => reportAudible(false), SILENCE_DELAY_MS)
+  })
   wc.on('render-process-gone', () => {
     if (effects.current()) effects.emit({ tabId: tab.tabId, threadId: tab.threadId, type: 'crashed' })
   })
-  wc.once('destroyed', () => { if (effects.current()) effects.destroyed() })
+  wc.once('destroyed', () => {
+    clearTimeout(silence)
+    if (effects.current()) effects.destroyed()
+  })
 }

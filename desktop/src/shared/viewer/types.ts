@@ -94,6 +94,8 @@ export interface BrowserViewerTab extends ViewerTabBase {
   restore?: BrowserRestoreIntent
   projectKey?: string
   suspended?: boolean
+  audible?: boolean
+  audioMuted?: boolean
 }
 
 export interface TerminalExitState {
@@ -320,6 +322,7 @@ export type BrowserEventType =
   | 'automation-stopped'
   | 'suspended'
   | 'restored'
+  | 'audio-changed'
 
 export interface BrowserEventPayload {
   tabId: string
@@ -342,6 +345,8 @@ export interface BrowserEventPayload {
   automationActive?: boolean
   sessionName?: string
   action?: string
+  audible?: boolean
+  audioMuted?: boolean
 }
 
 export const BROWSER_USE_OPEN_CHANNEL = 'viewer:browser:open'
