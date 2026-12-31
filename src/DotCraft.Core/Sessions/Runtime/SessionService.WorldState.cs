@@ -62,10 +62,7 @@ public sealed partial class SessionService
                 : null,
             HasActivePlan = hasActivePlan,
             ThreadGoal = threadGoal,
-            PersistentModeInstructions = persistent == null
-                ? null
-                : PersistentModeSection.Render(
-                    IsToolAvailable(toolSnapshot, AsyncQuestionTool) ? AsyncQuestionTool : null),
+            PersistentModeInstructions = persistent == null ? null : PersistentModeSection.Instructions,
             PersistentTurnBudget = persistent is { ClientDeadline: true }
                 ? new PersistentTurnBudget(
                     turnId,
@@ -117,11 +114,8 @@ public sealed partial class SessionService
         bool isChatGptOAuth,
         ProviderReasoningEffort? turnReasoning)
     {
-        if (turnReasoning != ProviderReasoningEffort.Persistent
-            || thread.Source.SubAgent != null)
-        {
+        if (turnReasoning != ProviderReasoningEffort.Persistent)
             return null;
-        }
 
         if (isChatGptOAuth)
         {
@@ -151,8 +145,6 @@ public sealed partial class SessionService
 
         return null;
     }
-
-    private const string AsyncQuestionTool = "RequestUserInputAsync";
 
     private static string ResolveCurrentTimeToolName(EffectiveToolSnapshot? snapshot)
     {
@@ -243,6 +235,7 @@ public sealed partial class SessionService
 
     private async Task<IReadOnlyList<ChatMessage>> DrainWorldStateMessagesAsync(
         SessionThread thread,
+        ThreadConfiguration configuration,
         string workspacePath,
         ToolLocation location,
         string turnId,
@@ -256,7 +249,7 @@ public sealed partial class SessionService
             return [];
 
         var hasActivePlan = agentFactory.PlanStore?.HasActivePlan(thread.Id) == true;
-        var goal = GoalsEnabled
+        var goal = Goals.IsEnabled(configuration)
             ? await persistence.GetThreadGoalAsync(thread.Id, ct).ConfigureAwait(false)
             : null;
 

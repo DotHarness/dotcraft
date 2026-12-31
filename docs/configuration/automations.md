@@ -9,7 +9,7 @@ For the concept and everyday use, read [Automations & Goals](../guide/automation
 | `Automations.Enabled` | Enables the Automations orchestrator | `true` |
 | `Automations.PollingInterval` | Polling interval | `00:00:10` |
 | `Automations.MaxConcurrentTasks` | Maximum concurrent local tasks | `3` |
-| `Automations.TurnTimeout` | Single-turn timeout | `00:30:00` |
+| `Automations.TurnTimeout` | Single-turn timeout. Does not apply when an automation wakes a chat that uses Persistent | `00:30:00` |
 | `Automations.WorktreeRetentionEnabled` | Enables retention cleanup for idle automation task worktrees | `true` |
 | `Automations.WorktreeRetentionIdlePeriod` | Idle period before a clean automation task worktree is eligible for cleanup | `21.00:00:00` |
 | `Goals.Enabled` | Enables goal storage, AppServer methods, goal context injection, usage accounting, and model goal tools | `true` |

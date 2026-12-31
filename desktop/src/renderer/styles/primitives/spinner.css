@@ -3,6 +3,10 @@
   animation: spin var(--animate-spinner) linear infinite;
 }
 
+html[data-window-unfocused] .dc-spinner {
+  animation-play-state: paused;
+}
+
 .dc-spinner__track {
   opacity: 0.3;
 }

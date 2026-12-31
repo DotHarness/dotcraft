@@ -44,7 +44,9 @@ Mode-specific tool removal is appropriate only when the mode represents a genuin
 
 ### Agent Prompts And Skills
 
-When creating or changing model-visible instructions, including system prompts, tool descriptions, and skills, read [Prompt guide](references/prompt-guide.md). It covers reference comparison, instruction placement, concise wording, and behavioral validation.
+Use the built-in `$dotcraft-api` skill (`references/prompt-audit.md`) when writing, reviewing, or auditing system prompts, tool descriptions, skills, and agent instructions.
+
+Store long static model-facing prose (system prompts, guidance sections, or session instructions with few or no runtime values) in `.md` files under the owning assembly's `Prompts/` folder (embedded resource) or `desktop/src/main/prompts/` (`?raw`); the trailing line break is not part of the prompt. Keep tool descriptions, parameter descriptions, schemas, and dynamic runtime messages beside the code they describe (`[Description]` attributes stay in C# for the tool generator). Verify byte-identical output when extracting prompt text into a file.
 
 ### Testing Rules
 

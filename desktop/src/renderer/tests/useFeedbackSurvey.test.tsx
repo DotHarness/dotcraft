@@ -6,7 +6,8 @@ import {
   FEEDBACK_UNANSWERED_COOLDOWN_MS,
   useFeedbackSurvey,
 } from '../components/conversation/useFeedbackSurvey'
-import { FeedbackSurvey, feedbackFollowUpUrl } from '../components/conversation/FeedbackSurvey'
+import { FeedbackSurveyProvider, TurnFeedbackSurvey, feedbackFollowUpUrl } from '../components/conversation/FeedbackSurvey'
+import { MessageStream } from '../components/conversation/MessageStream'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
@@ -104,6 +105,11 @@ describe('useFeedbackSurvey', () => {
     })
     installDesktopApiMock({
       settings: { get: async () => ({ feedbackSurveyCooldownUntil: cooldownUntil }), set: setSettings },
+      appServer: {
+        sendRequest: async () => ({}),
+        sendRequestRaw: async () => ({}),
+        onNotificationRaw: () => () => undefined,
+      },
     } as never)
     useConversationStore.setState({ turnStatus: 'idle', activeTurnId: null, turns: [] })
     setThread()
@@ -112,7 +118,9 @@ describe('useFeedbackSurvey', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    useThreadStore.setState({ runtimeSnapshots: new Map() })
     Object.defineProperty(document, 'hidden', { configurable: true, value: false })
   })
 
@@ -276,7 +284,9 @@ describe('useFeedbackSurvey', () => {
 
     render(
       <LocaleProvider loadSettings={false}>
-        <FeedbackSurvey threadId={THREAD_ID} options={{ random: () => 0 }} />
+        <FeedbackSurveyProvider threadId={THREAD_ID} options={{ random: () => 0 }}>
+          <TurnFeedbackSurvey />
+        </FeedbackSurveyProvider>
       </LocaleProvider>
     )
 
@@ -299,6 +309,88 @@ describe('useFeedbackSurvey', () => {
     expect(setSettings).toHaveBeenCalledTimes(1)
     expect(setSettings).toHaveBeenCalledWith({
       feedbackSurveyCooldownUntil: visibleAt + FEEDBACK_UNANSWERED_COOLDOWN_MS,
+    })
+  })
+
+  it('waits while background work holds the response open and asks once settled', async () => {
+    useThreadStore.setState({
+      runtimeSnapshots: new Map([[THREAD_ID, { hasBackgroundWork: true } as never]]),
+    })
+    const { result } = renderHook(() => useFeedbackSurvey(THREAD_ID, { random: () => 0 }))
+    vi.advanceTimersByTime(FIVE_MINUTES)
+    runTurns(3)
+    await act(async () => {})
+    expect(result.current.state).toBeNull()
+
+    act(() => {
+      useThreadStore.setState({
+        runtimeSnapshots: new Map([[THREAD_ID, { hasBackgroundWork: false } as never]]),
+      })
+    })
+    await waitFor(() => expect(result.current.state).toEqual({ phase: 'ask' }))
+  })
+
+  it('hides an unanswered question after a subsequent failed or cancelled turn', async () => {
+    const { result } = renderHook(() => useFeedbackSurvey(THREAD_ID, { random: () => 0 }))
+    vi.advanceTimersByTime(FIVE_MINUTES)
+    runTurns(3)
+    await waitFor(() => expect(result.current.state).toEqual({ phase: 'ask' }))
+
+    runTurn('turn-failed', 'failed')
+    expect(result.current.state).toBeNull()
+
+    runTurn('turn-cancelled', 'cancelled')
+    expect(result.current.state).toBeNull()
+
+    runTurn('turn-recovered', 'completed')
+    expect(result.current.state).toEqual({ phase: 'ask' })
+  })
+
+  it('mounts the survey inside the latest settled turn in MessageStream', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    useConversationStore.getState().reset()
+    useConversationStore.getState().setWorkspacePath('X:\\fixtures\\workspace')
+
+    const { container } = render(
+      <LocaleProvider loadSettings={false}>
+        <MessageStream />
+      </LocaleProvider>
+    )
+
+    vi.advanceTimersByTime(FIVE_MINUTES)
+    for (let index = 0; index < 3; index++) {
+      const id = `turn-stream-${index}`
+      act(() => useConversationStore.setState({
+        turnStatus: 'running',
+        activeTurnId: id,
+        turns: [{
+          id,
+          threadId: THREAD_ID,
+          status: 'running',
+          startedAt: new Date().toISOString(),
+          items: [{ id: `u-${index}`, type: 'userMessage', text: `Prompt ${index}` } as ConversationItem],
+        }],
+      }))
+      act(() => useConversationStore.setState({
+        turnStatus: 'idle',
+        activeTurnId: null,
+        turns: [{
+          id,
+          threadId: THREAD_ID,
+          status: 'completed',
+          startedAt: new Date().toISOString(),
+          completedAt: new Date().toISOString(),
+          items: [
+            { id: `u-${index}`, type: 'userMessage', text: `Prompt ${index}` } as ConversationItem,
+            { id: `a-${index}`, type: 'agentMessage', status: 'completed', phase: 'final', text: `Reply ${index}` } as ConversationItem,
+          ],
+        }],
+      }))
+    }
+
+    await waitFor(() => {
+      const latestTurn = container.querySelector('[data-turn-id="turn-stream-2"]')
+      expect(latestTurn?.querySelector('[role="group"][aria-label="Rate this session"]')).not.toBeNull()
     })
   })
 

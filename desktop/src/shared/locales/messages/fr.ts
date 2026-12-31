@@ -3154,6 +3154,7 @@ export const MESSAGES_FR = {
   'composer.customPill.aria': 'Retirer le profil d’agent',
   'composer.profile.changeFailed': 'Impossible de mettre à jour l’agent : {{error}}',
   'goal.system.description': 'Continuer jusqu’à atteindre l’objectif',
+  'goal.system.persistentDescription': 'Utilise désormais Persistent pour les tâches de longue durée',
   'goal.system.label': 'Objectif',
   'goal.toast.unsupported': 'Les objectifs ne sont pas disponibles depuis cet AppServer.',
   'goal.toast.emptyObjective': 'Saisissez d\'abord un objectif.',

@@ -50,6 +50,85 @@ public sealed partial class SessionServiceGoalTests : IDisposable
     }
 
     [Fact]
+    public async Task ThreadWithGoalsOff_RejectsNewGoalsAndHidesGoalTools()
+    {
+        var chatClient = new RecordingUsageChatClient([UsageUpdate(1, 1)]);
+        await using var agentFactory = CreateAgentFactory(chatClient, config =>
+            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = false });
+        var service = new SessionService(
+            agentFactory,
+            agentFactory.CreateDefaultAgent(),
+            new SessionPersistenceService(new ThreadStore(_tempDir)),
+            new SessionGate());
+        var identity = new SessionIdentity { ChannelName = "test", UserId = "user1", WorkspacePath = _tempDir };
+        var ordinary = await service.CreateThreadAsync(identity);
+        var goalless = await service.CreateThreadAsync(identity, new ThreadConfiguration { Goals = false });
+
+        await DrainAsync(service.SubmitInputAsync(ordinary.Id, [new TextContent("Hello")]));
+        Assert.Contains(chatClient.LastOptions?.Tools ?? [], tool => tool.Name == GoalToolNames.CreateGoal);
+        await DrainAsync(service.SubmitInputAsync(goalless.Id, [new TextContent("Hello")]));
+        Assert.DoesNotContain(chatClient.LastOptions?.Tools ?? [], tool => tool.Name == GoalToolNames.CreateGoal);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            service.SetThreadGoalAsync(goalless.Id, new ThreadGoalUpdate { Objective = "Ship goal M1" }));
+        Assert.Null(await service.GetThreadGoalAsync(goalless.Id));
+    }
+
+    [Fact]
+    public async Task TurningGoalsOff_LeavesTheActiveGoalInert()
+    {
+        var chatClient = new RecordingUsageChatClient([UsageUpdate(12, 8)]);
+        await using var agentFactory = CreateAgentFactory(chatClient, config =>
+            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = true });
+        var service = CreateService(agentFactory, chatClient);
+        var thread = await service.CreateThreadAsync(
+            new SessionIdentity { ChannelName = "test", UserId = "user1", WorkspacePath = _tempDir });
+        var goal = await service.SetThreadGoalAsync(thread.Id, new ThreadGoalUpdate { Objective = "Ship goal M1" });
+
+        await service.UpdateThreadConfigurationAsync(thread.Id, new ThreadConfiguration { Goals = false });
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("Hello")]));
+
+        Assert.DoesNotContain(chatClient.CapturedMessages, message => message.Text.Contains(goal.Objective));
+        Assert.False(await WaitUntilAsync(() => chatClient.StreamingCallCount > 1, TimeSpan.FromMilliseconds(300)));
+        Assert.Equal(goal, await service.GetThreadGoalAsync(thread.Id));
+        Assert.True((await service.ClearThreadGoalAsync(thread.Id)).Cleared);
+    }
+
+    [Fact]
+    public async Task TurningGoalsOffDuringATurn_AppliesFromTheNextTurn()
+    {
+        var chatClient = new ScriptedStreamingChatClient(
+            [
+                new ChatResponseUpdate(ChatRole.Assistant, [
+                    new FunctionCallContent("call-noop", "NoopTool", new Dictionary<string, object?>())
+                ])
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("done")])]);
+        await using var agentFactory = CreateAgentFactory(chatClient, config =>
+            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = true });
+        SessionService service = null!;
+        SessionThread thread = null!;
+        service = CreateStreamingService(
+            agentFactory,
+            chatClient,
+            [AIFunctionFactory.Create(async () =>
+            {
+                await service.UpdateThreadConfigurationAsync(thread.Id, new ThreadConfiguration { Goals = false });
+                return "tool ok";
+            }, name: "NoopTool")]);
+        thread = await service.CreateThreadAsync(
+            new SessionIdentity { ChannelName = "test", UserId = "user1", WorkspacePath = _tempDir });
+        await service.SetThreadGoalAsync(thread.Id, new ThreadGoalUpdate { Objective = "Ship goal M1" });
+
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("work")]));
+
+        Assert.DoesNotContain(
+            chatClient.CapturedRequests[1].Skip(chatClient.CapturedRequests[0].Count),
+            message => message.Role != ChatRole.Assistant && message.Role != ChatRole.Tool);
+        Assert.False(await WaitUntilAsync(() => chatClient.CapturedRequests.Count > 2, TimeSpan.FromMilliseconds(300)));
+    }
+
+    [Fact]
     public async Task SetThreadGoalAsync_CreatesReadableGoal()
     {
         var thread = await _service.CreateThreadAsync(new SessionIdentity
@@ -709,6 +788,8 @@ public sealed partial class SessionServiceGoalTests : IDisposable
 
     private sealed class RecordingUsageChatClient(ChatResponseUpdate[] updates) : IChatClient
     {
+        public ChatOptions? LastOptions { get; private set; }
+
         public List<ChatMessage> CapturedMessages { get; } = [];
         public int StreamingCallCount { get; private set; }
 
@@ -723,6 +804,7 @@ public sealed partial class SessionServiceGoalTests : IDisposable
             ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            LastOptions = options;
             StreamingCallCount++;
             CapturedMessages.Clear();
             CapturedMessages.AddRange(chatMessages);

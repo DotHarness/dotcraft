@@ -5,6 +5,7 @@ import type { DesktopAppServerClient } from './DesktopAppServerClient'
 import type { IpcHandlerCallbacks } from './ipcBridge'
 import type { WindowIpcMain } from './windowIpc'
 import type { DesktopPluginHttpRequest, DesktopPluginHttpResponse } from '@dotcraft/plugin'
+import type { DesktopPluginCatalog } from '../shared/desktopPluginSource'
 import { isLoopbackHostname } from '../shared/externalProjects'
 import { DesktopPluginArtifactCache } from './desktopPluginArtifactCache'
 import { DesktopPluginModules } from './desktopPluginModules'
@@ -20,6 +21,7 @@ const channels = {
 const MAX_PLUGIN_HTTP_BODY_BYTES = 4 * 1024 * 1024
 const DEFAULT_PLUGIN_HTTP_TIMEOUT_MS = 15_000
 const MAX_PLUGIN_HTTP_TIMEOUT_MS = 60_000
+const ARTIFACT_CHUNK_TIMEOUT_MS = 180_000
 
 export function validatePluginHttpUrl(rawUrl: string): URL {
   const trimmed = rawUrl?.trim() ?? ''
@@ -128,12 +130,13 @@ export function registerDesktopPluginModuleIpc(
         }
         return {
           identity: client,
+          connectionId: client.connectionId,
           remote,
           source,
           workspacePath,
           supported: callbacks.getConnectionStatus().capabilities?.desktopPluginArtifacts === true,
           list: () => client.sendRequest<PluginListResult>('plugin/list', { includeDisabled: true }),
-          read: (params) => client.sendRequest<PluginDesktopReadResult>('plugin/desktop/read', params)
+          read: (params) => client.sendRequest<PluginDesktopReadResult>('plugin/desktop/read', params, ARTIFACT_CHUNK_TIMEOUT_MS)
         }
       },
       cache: new DesktopPluginArtifactCache(path.join(app.getPath('userData'), 'desktop-plugin-cache')),
@@ -151,7 +154,7 @@ export function registerDesktopPluginModuleIpc(
     windows.set(ownerId, binding)
   }
   const manager = binding.modules
-  ipc.handle(channels.context, () => manager.context())
+  ipc.handle(channels.context, (_event, catalog?: DesktopPluginCatalog) => manager.context(catalog))
   ipc.handle(channels.setTrusted, (_event, params: { sourceKey: string; trusted: boolean }) =>
     manager.setTrusted(params.sourceKey, params.trusted)
   )

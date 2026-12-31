@@ -317,7 +317,7 @@ latest message, and stays in place while the user reads earlier text.
   drops after the call was sent, the Turn waits until the phone or a Desktop resumes the chat.
 - Live states follow Desktop: `system/event` `compacting` shows a compacting row after the last
   turn (manual without a `turnId`, automatic with one) until a terminal compaction event or turn
-  change; a repeated `streamError` shows the reconnect attempt until the turn ends; a turn the phone
+  change, in place of the working line; a repeated `streamError` shows the reconnect attempt until the turn ends; a turn the phone
   stopped reads **You stopped** until the chat reloads.
 - Failures render as on Desktop: each `error` item shows in place as an error line with its message
   and **Copy**, and a failed turn whose `error` matches no error item adds one at its end. A
@@ -403,6 +403,9 @@ updates do not rebuild a chat's transcript. Unchanged item and turn projections 
 identity, with invalidation for associated results, turn state, history replacement and workspace
 path changes. Changes summaries and details share parsed diffs; text-only updates do not parse
 unchanged diffs, and a closed Changes sheet does not derive its details.
+
+A transcript mounts the lines near the viewport, the newest ones, and those the user has touched. Space of
+the same height stands in for the others, so scrolling and keyboard movement stay smooth however much history is loaded.
 
 Offline snapshots retain complete Turns, including an oversized newest Turn. Only changes to
 persisted data schedule a save: after 400 ms idle, or at most two seconds after the first unsaved

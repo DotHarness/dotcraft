@@ -27,6 +27,7 @@ vi.mock('../desktopPluginArtifactCache', async () => {
   return {
     ...actual,
     DesktopPluginArtifactCache: class {
+      find = vi.fn().mockResolvedValue(null)
       prepare = mocks.prepare
       prune = vi.fn().mockResolvedValue(undefined)
     }
@@ -89,7 +90,7 @@ describe('Desktop extension IPC window ownership', () => {
     await expect(invoke(b.owner, 'desktop-plugin:context')).resolves.toMatchObject({ workspacePath: '/remote-b' })
     expect(clientA.sendRequest).toHaveBeenCalledOnce()
     expect(replacement.sendRequest).toHaveBeenCalledOnce()
-    expect(clientB.sendRequest).toHaveBeenCalledTimes(3)
+    expect(clientB.sendRequest).toHaveBeenCalledOnce()
   })
 
   it('rejects a pending artifact registration after its window closes without publishing a route', async () => {

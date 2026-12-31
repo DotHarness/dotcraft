@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.19.1 |
+| Version | 0.27.1 |
 | Status | Living |
-| Date | 2026-12-13 |
+| Date | 2026-12-30 |
 | Parent Specs | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Automations is the single workspace capability for scheduled agent work. The optional
@@ -25,6 +25,9 @@ agent profile, approval policy, schedule and notification policy. Enumerations:
 | workspaceMode | project, worktree |
 | approvalPolicy | workspaceScope, fullAuto |
 | notificationPolicy | important, all, failures |
+
+`Automations.TurnTimeout` cancels a run whose Turn exceeds it. It does not apply to a thread-mode run
+whose target thread's effort is `persistent` ([Model Options §3.4](model-options.md#34-persistent)).
 
 Runs auto-approve their tool calls. Under workspaceScope, file and shell tools are refused
 outside the run's workspace; under fullAuto, access outside it is auto-approved.

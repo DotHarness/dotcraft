@@ -38,13 +38,13 @@ function isOrdinaryDesktopChat(threadId: string): boolean {
     && getSpawnedFromThreadId(thread) === null
 }
 
-/** Mount once per opened thread: turns and elapsed time count from mount. */
-export function useFeedbackSurvey(threadId: string, options?: FeedbackSurveyOptions): FeedbackSurvey {
+export function useFeedbackSurvey(threadId: string | null, options?: FeedbackSurveyOptions): FeedbackSurvey {
   const turnStatus = useConversationStore((s) => s.turnStatus)
   const activeTurnId = useConversationStore((s) => s.activeTurnId)
   const latestTurn = useConversationStore((s) => s.turns.at(-1))
   const lastTurnStatus = latestTurn?.status
   const hasNextStep = latestTurn?.status === 'completed' && turnNextStep(latestTurn.items) !== null
+  const hasBackgroundWork = useThreadStore((s) => threadId !== null && s.runtimeSnapshots.get(threadId)?.hasBackgroundWork === true)
   const [state, setState] = useState<FeedbackSurveyState | null>(null)
   const [startedTurns] = useState(() => new Set<string>())
   const [startedTurnCount, setStartedTurnCount] = useState(0)
@@ -59,17 +59,19 @@ export function useFeedbackSurvey(threadId: string, options?: FeedbackSurveyOpti
   randomRef.current = options?.random
 
   useEffect(() => {
-    if (activeTurnId === null || startedTurns.has(activeTurnId)) return
+    if (threadId === null || activeTurnId === null || startedTurns.has(activeTurnId)) return
     startedTurns.add(activeTurnId)
     setStartedTurnCount(startedTurns.size)
-  }, [activeTurnId, startedTurns])
+  }, [activeTurnId, startedTurns, threadId])
 
   useEffect(() => {
     if (
-      shownInThread.current
+      threadId === null
+      || shownInThread.current
       || turnStatus !== 'idle'
       || lastTurnStatus !== 'completed'
       || hasNextStep
+      || hasBackgroundWork
       || startedTurnCount < MIN_TURNS_SINCE_OPEN
       || startedTurnCount <= evaluatedTurnCount.current
       || Date.now() - openedAt.current < MIN_MS_SINCE_OPEN
@@ -100,7 +102,7 @@ export function useFeedbackSurvey(threadId: string, options?: FeedbackSurveyOpti
     return () => {
       cancelled = true
     }
-  }, [hasNextStep, lastTurnStatus, startedTurnCount, threadId, turnStatus])
+  }, [hasBackgroundWork, hasNextStep, lastTurnStatus, startedTurnCount, threadId, turnStatus])
 
   useEffect(() => {
     if (turnStatus !== 'idle') setState((current) => current?.phase === 'thanks' ? null : current)
@@ -134,7 +136,9 @@ export function useFeedbackSurvey(threadId: string, options?: FeedbackSurveyOpti
   }, [persistCooldown])
 
   return {
-    state: turnStatus === 'idle' && !hasNextStep ? state : null,
+    state: threadId !== null && turnStatus === 'idle' && lastTurnStatus === 'completed' && !hasNextStep && !hasBackgroundWork
+      ? state
+      : null,
     markSeen,
     rate,
     dismiss,

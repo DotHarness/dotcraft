@@ -71,8 +71,18 @@ function mountRibbon(canvas: HTMLCanvasElement, origin: string) {
     const exitProgress = exit ? (now - (exit.startedAt ??= now)) / RIBBON_EXIT_MS : 0
     if (reduced || exitProgress >= 1) exit = undefined
 
+    const active = Boolean(microphone || voice.energy > VISIBLE_ENERGY || exit)
     const width = canvas.clientWidth
     const height = canvas.clientHeight
+    if (!active) {
+      if (canvas.width !== 0 || canvas.height !== 0) {
+        canvas.width = 0
+        canvas.height = 0
+      }
+      previousFrame = 0
+      return
+    }
+
     if (width > 0 && height > 0) {
       if (context === undefined) context = canvas.getContext('2d')
       if (context) {
@@ -95,7 +105,7 @@ function mountRibbon(canvas: HTMLCanvasElement, origin: string) {
       }
     }
 
-    if (!reduced && (microphone || voice.energy > VISIBLE_ENERGY || exit)) requestFrame()
+    if (!reduced) requestFrame()
     else previousFrame = 0
   }
 
@@ -112,7 +122,9 @@ function mountRibbon(canvas: HTMLCanvasElement, origin: string) {
   })
 
   const wakeForLayout = () => {
-    if (context || frame != null || useVoiceStore.getState().recording?.threadId === origin) requestFrame()
+    if (frame != null || voice.energy > VISIBLE_ENERGY || exit || useVoiceStore.getState().recording?.threadId === origin) {
+      requestFrame()
+    }
   }
   const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(wakeForLayout)
   resize?.observe(canvas)
@@ -132,6 +144,10 @@ function mountRibbon(canvas: HTMLCanvasElement, origin: string) {
       context.setTransform(1, 0, 0, 1, 0, 0)
       context.clearRect(0, 0, canvas.width, canvas.height)
     }
+    if (canvas.width !== 0 || canvas.height !== 0) {
+      canvas.width = 0
+      canvas.height = 0
+    }
   }
 }
 
@@ -141,5 +157,5 @@ export function ComposerInputEffects({ origin }: { origin: string }) {
     if (canvas.current) return mountRibbon(canvas.current, origin)
   }, [origin])
 
-  return <canvas ref={canvas} className={styles.ribbon} aria-hidden />
+  return <canvas ref={canvas} width={0} height={0} className={styles.ribbon} aria-hidden />
 }

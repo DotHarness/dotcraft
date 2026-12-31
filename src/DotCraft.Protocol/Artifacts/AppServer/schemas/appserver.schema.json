@@ -15630,6 +15630,16 @@
             }
           ]
         },
+        "goals": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "mcpPolicy": {
           "anyOf": [
             {

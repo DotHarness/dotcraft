@@ -1,4 +1,4 @@
-export type RequestPriority = 'critical' | 'interactive' | 'background'
+export type RequestPriority = 'critical' | 'interactive' | 'background' | 'idle'
 
 const CRITICAL_METHODS = new Set([
   'thread/resume',
@@ -20,6 +20,8 @@ const BACKGROUND_METHODS = new Set([
   'provider/list',
   'command/list'
 ])
+
+const IDLE_METHODS = new Set(['plugin/desktop/read'])
 
 const COALESCED_READ_METHODS = new Set([
   ...BACKGROUND_METHODS,
@@ -48,6 +50,7 @@ const NOTIFICATION_INVALIDATIONS: Record<string, readonly string[]> = {
 const THREAD_READ_METHODS = new Set(['thread/list', 'thread/read', 'thread/turns/list'])
 
 const MAX_CONCURRENT_BACKGROUND = 4
+const MAX_IDLE_WAIT_MS = 10_000
 
 interface RequestWaiter {
   resolve: (value: unknown) => void
@@ -76,14 +79,17 @@ interface PendingEntry {
 export function classifyRequestPriority(method: string): RequestPriority {
   if (CRITICAL_METHODS.has(method)) return 'critical'
   if (BACKGROUND_METHODS.has(method)) return 'background'
+  if (IDLE_METHODS.has(method)) return 'idle'
   return 'interactive'
 }
 
 export class ClientRequestQueue {
   private readonly inFlightReads = new Map<string, PendingEntry>()
   private readonly backgroundQueue: PendingEntry[] = []
+  private readonly idleQueue: PendingEntry[] = []
   private activeCritical = 0
   private activeBackground = 0
+  private activeReads = 0
 
   constructor(private readonly defaultTimeoutMs = 30_000) {}
 
@@ -103,7 +109,7 @@ export class ClientRequestQueue {
     }
   ): Promise<T> {
     const isRead = COALESCED_READ_METHODS.has(method)
-    if (!isRead) {
+    if (!isRead && !IDLE_METHODS.has(method)) {
       this.inFlightReads.clear()
     }
 
@@ -159,12 +165,7 @@ export class ClientRequestQueue {
     }
     this.attachWaiter(entry, waiter)
 
-    if (entry.priority === 'background'
-      && (this.activeCritical > 0 || this.activeBackground >= MAX_CONCURRENT_BACKGROUND)) {
-      this.backgroundQueue.push(entry)
-    } else {
-      this.dispatchEntry(entry)
-    }
+    this.dispatchOrQueue(entry)
 
     return promise
   }
@@ -189,10 +190,35 @@ export class ClientRequestQueue {
     this.inFlightReads.clear()
     this.activeCritical = 0
     this.activeBackground = 0
-    while (this.backgroundQueue.length > 0) {
-      const entry = this.backgroundQueue.shift()!
+    this.activeReads = 0
+    for (const entry of [...this.backgroundQueue.splice(0), ...this.idleQueue.splice(0)]) {
       this.failEntry(entry, reason)
     }
+  }
+
+  private canDispatch(priority: RequestPriority): boolean {
+    if (priority === 'background') return this.activeCritical === 0 && this.activeBackground < MAX_CONCURRENT_BACKGROUND
+    if (priority === 'idle') return this.activeCritical === 0 && this.activeReads === 0
+    return true
+  }
+
+  private dispatchOrQueue(entry: PendingEntry): void {
+    if (this.canDispatch(entry.priority)) {
+      this.dispatchEntry(entry)
+      return
+    }
+    this.waitingQueue(entry).push(entry)
+    if (entry.priority !== 'idle') return
+    setTimeout(() => {
+      const index = this.idleQueue.indexOf(entry)
+      if (index < 0) return
+      this.idleQueue.splice(index, 1)
+      this.dispatchEntry(entry)
+    }, MAX_IDLE_WAIT_MS)
+  }
+
+  private waitingQueue(entry: PendingEntry): PendingEntry[] {
+    return entry.priority === 'idle' ? this.idleQueue : this.backgroundQueue
   }
 
   private attachWaiter(entry: PendingEntry, waiter: RequestWaiter): void {
@@ -208,8 +234,9 @@ export class ClientRequestQueue {
         if (!entry.dispatched && entry.waiters.size === 0) {
           entry.settled = true
           this.removeCoalesced(entry)
-          const index = this.backgroundQueue.indexOf(entry)
-          if (index >= 0) this.backgroundQueue.splice(index, 1)
+          const queue = this.waitingQueue(entry)
+          const index = queue.indexOf(entry)
+          if (index >= 0) queue.splice(index, 1)
         }
       }, delay)
     }
@@ -231,6 +258,8 @@ export class ClientRequestQueue {
     entry.dispatched = true
     if (entry.priority === 'critical') this.activeCritical += 1
     else if (entry.priority === 'background') this.activeBackground += 1
+    const isRead = COALESCED_READ_METHODS.has(entry.method)
+    if (isRead) this.activeReads += 1
 
     const notifyResponses = (result: unknown): void => {
       for (const waiter of entry.waiters) waiter.onResponse?.(result)
@@ -267,17 +296,13 @@ export class ClientRequestQueue {
     ).finally(() => {
       if (entry.priority === 'critical') this.activeCritical = Math.max(0, this.activeCritical - 1)
       else if (entry.priority === 'background') this.activeBackground = Math.max(0, this.activeBackground - 1)
+      if (isRead) this.activeReads = Math.max(0, this.activeReads - 1)
       if (redispatch && !entry.settled && entry.waiters.size > 0) {
         entry.dispatched = false
-        if (entry.priority === 'background'
-          && (this.activeCritical > 0 || this.activeBackground >= MAX_CONCURRENT_BACKGROUND)) {
-          this.backgroundQueue.push(entry)
-        } else {
-          this.dispatchEntry(entry)
-        }
+        this.dispatchOrQueue(entry)
         return
       }
-      this.drainBackground()
+      this.drainWaiting()
     })
   }
 
@@ -298,13 +323,12 @@ export class ClientRequestQueue {
     }
   }
 
-  private drainBackground(): void {
-    while (
-      this.activeCritical === 0
-      && this.activeBackground < MAX_CONCURRENT_BACKGROUND
-      && this.backgroundQueue.length > 0
-    ) {
+  private drainWaiting(): void {
+    while (this.backgroundQueue.length > 0 && this.canDispatch('background')) {
       this.dispatchEntry(this.backgroundQueue.shift()!)
+    }
+    while (this.idleQueue.length > 0 && this.canDispatch('idle')) {
+      this.dispatchEntry(this.idleQueue.shift()!)
     }
   }
 }

@@ -41,7 +41,7 @@ Use `npm run dev:debug` only when attaching Playwright to Desktop through CDP.
 On Windows and macOS, run this command from `desktop/` before `npm run pack` or `npm run dist` to ship SQLite alongside the host. The Windows `build.bat` script and release CI do this automatically.
 
 ```bash
-dotnet publish ../src/DotCraft.App/DotCraft.App.csproj -c Release -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -o resources/bin
+dotnet publish ../src/DotCraft.App/DotCraft.App.csproj -c Release -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -p:EnableCompressionInSingleFile=false -o resources/bin
 ```
 
 Installer artifacts are written to `desktop/dist/`.

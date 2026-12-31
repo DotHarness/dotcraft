@@ -265,7 +265,7 @@ Body.
     }
 
     [Fact]
-    public async Task RefreshThread_KeepsAutoCompactWindowOnTheSameModel()
+    public async Task RefreshThread_KeepsAutoCompactWindowAndGoalsSwitchOnTheSameModel()
     {
         using var harness = new AppServerTestHarness(workspaceCraftPath: _workspaceCraftPath);
         await harness.InitializeAsync();
@@ -281,7 +281,7 @@ Body.
         await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadStart, new
         {
             identity = new { channelName = "appserver", userId = "test_user", workspacePath = harness.Identity.WorkspacePath },
-            config = new { agentProfileId = "stable-reviewer" }
+            config = new { agentProfileId = "stable-reviewer", goals = false }
         }));
         string threadId;
         System.Text.Json.Nodes.JsonObject windowed;
@@ -317,6 +317,7 @@ Body.
         AppServerTestHarness.AssertIsSuccessResponse(readResponse);
         var config = readResponse.RootElement.GetProperty("result").GetProperty("thread").GetProperty("configuration");
         Assert.Equal(300_000, config.GetProperty("autoCompactWindow").GetInt32());
+        Assert.False(config.GetProperty("goals").GetBoolean());
     }
 
     [Fact]

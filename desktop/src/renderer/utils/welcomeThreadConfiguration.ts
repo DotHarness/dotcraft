@@ -16,6 +16,7 @@ export interface WelcomeThreadConfigurationInput {
   approvalPolicy?: Extract<ApprovalPolicyWire, 'prompt' | 'autoApprove'>
   approvalPolicyExplicit: boolean
   agentProfileId?: string | null
+  goalsReplaced?: boolean
 }
 
 export function buildWelcomeThreadConfiguration(
@@ -41,6 +42,7 @@ export function buildWelcomeThreadConfiguration(
   }
   config.reasoning = { ...input.reasoning }
   if (input.speed) config.speed = input.speed
+  if (input.goalsReplaced) config.goals = false
 
   return config
 }

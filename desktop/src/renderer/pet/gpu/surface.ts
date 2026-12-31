@@ -15,6 +15,7 @@ interface Request {
 
 export class PetSurface {
   private session?: { canvas: HTMLCanvasElement; worker: Worker }
+  private minFrameMs = 0
   private active?: Request
   private shown?: Request['live']
   private sequence = 0
@@ -50,6 +51,7 @@ export class PetSurface {
       }
     }
     worker.postMessage({ type: 'init', canvas: offscreen }, [offscreen])
+    if (this.minFrameMs > 0) worker.postMessage({ type: 'throttle', minFrameMs: this.minFrameMs })
     return this.session
   }
 
@@ -100,6 +102,13 @@ export class PetSurface {
   disconnect() {
     this.outputFailed = undefined
     this.session?.worker.postMessage({ type: 'output', port: null })
+  }
+
+  setMinFrameMs(ms: number) {
+    const next = Math.max(0, ms)
+    if (next === this.minFrameMs) return
+    this.minFrameMs = next
+    this.session?.worker.postMessage({ type: 'throttle', minFrameMs: next })
   }
 
   suspend(seat: HTMLElement) {

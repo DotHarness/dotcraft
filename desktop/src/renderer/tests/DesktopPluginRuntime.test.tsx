@@ -289,6 +289,47 @@ describe('DesktopPluginRuntime', () => {
     error.mockRestore()
   })
 
+  it('retries a failed remote download without a toast until it loads', async () => {
+    vi.useFakeTimers()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const deps = dependencies(() => ({}))
+      deps.registerModule.mockRejectedValueOnce(new Error('timed out'))
+      const onError = vi.fn()
+      runtime = new DesktopPluginRuntime({ ...deps, onError, isRemoteSource: () => true })
+      runtime.reconcile([plugin()], 'a'.repeat(64))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(onError).toHaveBeenCalledOnce()
+      expect(useToastStore.getState().toasts).toEqual([])
+      expect(useDesktopPluginRegistry.getState().generations.size).toBe(0)
+
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(deps.registerModule).toHaveBeenCalledTimes(2)
+      expect(useDesktopPluginRegistry.getState().generations.size).toBe(1)
+    } finally {
+      error.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops a scheduled remote retry once the plugin is no longer wanted', async () => {
+    vi.useFakeTimers()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const deps = dependencies(() => ({}))
+      deps.registerModule.mockRejectedValue(new Error('timed out'))
+      runtime = new DesktopPluginRuntime({ ...deps, isRemoteSource: () => true })
+      runtime.reconcile([plugin()], 'a'.repeat(64))
+      await vi.advanceTimersByTimeAsync(0)
+      runtime.reconcile([], 'a'.repeat(64))
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(deps.registerModule).toHaveBeenCalledOnce()
+    } finally {
+      error.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['revision', 'disable'] as const)(
     'never publishes a stale async activation after %s changes',
     async (change) => {

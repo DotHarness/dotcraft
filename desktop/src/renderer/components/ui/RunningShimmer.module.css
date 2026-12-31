@@ -7,6 +7,7 @@
   background-color: var(--shimmer-base);
   background-clip: text;
   -webkit-text-fill-color: transparent;
+  isolation: isolate;
 }
 
 .sweep {
@@ -44,6 +45,10 @@
 
 .root[data-sweep] .highlight {
   animation-name: counter-sweep;
+}
+
+:global(html[data-window-unfocused]) .root[data-sweep] :is(.sweep, .highlight) {
+  animation-play-state: paused;
 }
 
 @keyframes sweep {

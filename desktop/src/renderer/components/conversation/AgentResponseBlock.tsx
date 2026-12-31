@@ -23,6 +23,7 @@ import {
 } from './responseWorkStream'
 import { ResponseCompletionContent } from './ResponseCompletionContent'
 import { ServerPreviewCard } from './ServerPreviewCard'
+import { TurnFeedbackSurvey } from './FeedbackSurvey'
 import { TurnNextStep } from './TurnNextStep'
 import { startedServer } from '../../utils/startedServer'
 import { isThreadActionToolItem, isWrapUpItem, parseThreadToolAction, threadTaskCardKind } from '../../utils/threadToolDisplay'
@@ -86,6 +87,7 @@ interface AgentResponseBlockProps {
   readOnly?: boolean
   showsTurnStatus?: boolean
   transcriptNextStep?: ReactNode
+  feedbackSurvey?: ReactNode
   renderTurnCompletion?: (turnIds: readonly string[]) => ReactNode
   loadTurnItems?: TurnItemsExpansionLoader
   leadingTurns?: readonly ConversationTurn[]
@@ -128,6 +130,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   readOnly = false,
   showsTurnStatus = !readOnly,
   transcriptNextStep,
+  feedbackSurvey,
   renderTurnCompletion,
   loadTurnItems,
   leadingTurns = NO_TURNS
@@ -215,6 +218,9 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     : <ResponseCompletionContent threadId={turn.threadId} turnIds={responseTurnIds} />
   const nextStep = !turnCompleted ? null
     : readOnly ? transcriptNextStep : <TurnNextStep turnId={turn.id} />
+  const turnFeedbackSurvey = !turnCompleted || awaitingTasks || !isLastVisibleTurn ? null
+    : feedbackSurvey !== undefined ? feedbackSurvey
+    : readOnly ? null : <TurnFeedbackSurvey />
   const showsStatusSeat = isLastVisibleTurn && showsTurnStatus
   const replyStatusSeat = showsStatusSeat && footerAgentMessageId ? <TurnStatusSeat turn={turn} leadingTurns={leadingTurns} running={isRunning} inReply /> : null
   const anyOmitsWork = leadingTurns.some(turnOmitsWork) || turnOmitsWork(turn)
@@ -459,7 +465,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
                 showFooter={isFooterMessage && !awaitingTasks}
                 completedGoal={isFooterMessage ? completedGoalForTurn : null}
                 afterContent={isFooterMessage
-                  ? <>{item.questions && <AsyncQuestionAnswerButton item={item} turn={owningTurn} />}{turnCompletionContent}{nextStep}{replyStatusSeat}</>
+                  ? <>{item.questions && <AsyncQuestionAnswerButton item={item} turn={owningTurn} />}{turnCompletionContent}{nextStep}{replyStatusSeat}{turnFeedbackSurvey}</>
                   : item.questions ? <AsyncQuestionAnswerButton item={item} turn={owningTurn} /> : undefined}
               />
             )
@@ -668,6 +674,8 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       {!footerAgentMessageId && nextStep}
 
       {showsStatusSeat && !footerAgentMessageId && <TurnStatusSeat turn={turn} leadingTurns={leadingTurns} running={isRunning} />}
+
+      {!footerAgentMessageId && turnFeedbackSurvey}
 
       <TurnWorkingLine
         turnId={turn.id}

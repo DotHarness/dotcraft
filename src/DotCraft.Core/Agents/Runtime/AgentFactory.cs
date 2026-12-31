@@ -660,7 +660,7 @@ public sealed class AgentFactory : IAsyncDisposable
             ?? _chatClientRegistry.GetChatClient(runtime);
         var steeringMode = baseChatClient.GetService<ModelSteeringPolicy>()?.Mode ?? ModelSteeringMode.Immediate;
         var chatClientBuilder = new ChatClientBuilder(baseChatClient);
-        var reasoning = ResolveRequestReasoning(ctx, runtime);
+        var reasoning = ctx.EffectiveReasoning;
         ProviderChatClientAdapters.UseProviderAdapters(
             chatClientBuilder,
             ctx.Config,
@@ -1046,21 +1046,6 @@ public sealed class AgentFactory : IAsyncDisposable
             return modeDecision.Kind == ModeToolPolicyDecisionKind.Allow
                 ? threadPolicy(context)
                 : modeDecision;
-        };
-    }
-
-    private static AppConfig.ReasoningConfig ResolveRequestReasoning(AgentRuntimeContext ctx, EffectiveModelRuntime runtime)
-    {
-        var reasoning = ctx.EffectiveReasoning;
-        if (ctx.CurrentThreadSource?.SubAgent == null || reasoning.Effort != ModelReasoningEffort.Persistent)
-            return reasoning;
-        var defaultEffort = ModelThinkingAdapterResolver.ResolveReasoningCapability(ctx.Config, runtime)?.DefaultEffort
-            ?? ProviderReasoningEffort.Medium;
-        return new AppConfig.ReasoningConfig
-        {
-            Enabled = reasoning.Enabled,
-            Effort = defaultEffort.ToModelReasoningEffort(),
-            Output = reasoning.Output
         };
     }
 

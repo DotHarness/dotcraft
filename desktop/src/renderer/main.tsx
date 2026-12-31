@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { LocaleProvider } from './contexts/LocaleContext'
+import { DEFAULT_LOCALE, ensureLocaleLoaded, normalizeLocale } from '../shared/locales'
 import { applyTheme, resolveTheme } from './utils/theme'
 import { applyAppearanceDom, applyThemeSeeds } from './utils/appearance'
 import { resolveAppearanceSettings } from '../shared/appearance'
@@ -19,10 +20,13 @@ import { SetUpProjectDialogHost } from './components/projectActions/SetUpProject
 import { SelectMenuHost } from './components/ui/SelectMenu'
 import './styles/index.css'
 import { observeDesktopPetOwnership } from './components/desktopPet/desktopPetOwnership'
+import { observeWindowFocus } from './utils/windowFocus'
 import { DesktopPet } from './components/desktopPet/DesktopPet'
 import { hydratePlainComposerDrafts } from './utils/plainComposerDraft'
 
 const isPetWindow = document.documentElement.hasAttribute('data-desktop-pet-window')
+const stopWindowFocus = isPetWindow ? () => {} : observeWindowFocus()
+window.addEventListener('beforeunload', stopWindowFocus, { once: true })
 const stopPetOwnership = isPetWindow ? () => {} : observeDesktopPetOwnership()
 window.addEventListener('beforeunload', stopPetOwnership, { once: true })
 
@@ -37,16 +41,23 @@ const initialAppearance = window.api?.initialAppearance
 applyThemeSeeds(initialAppearance?.accent ?? null, initialAppearance?.themeSeeds)
 applyTheme(initialTheme, { syncTitleBarOverlay: !isPetWindow })
 
-const settingsReady = Promise.resolve(window.api?.settings?.get?.())
-  .then((settings) => {
-    if (!settings) return
-    if (!isPetWindow) hydratePlainComposerDrafts(settings.composerTextDrafts)
-    const appearance = resolveAppearanceSettings(settings)
-    applyAppearanceDom(appearance)
-    useUIStore.getState().setDiffMarkers(appearance.diffMarkers)
-  })
-  .catch(() => {
-  })
+const initialLocale = normalizeLocale(window.api?.initialLocale ?? DEFAULT_LOCALE)
+const settingsReady = Promise.all([
+  ensureLocaleLoaded(initialLocale).catch(() => {}),
+  Promise.resolve(window.api?.settings?.get?.())
+    .then(async (settings) => {
+      if (!settings) return
+      const settingsLocale = normalizeLocale(settings.locale ?? initialLocale)
+      if (settingsLocale !== initialLocale) {
+        await ensureLocaleLoaded(settingsLocale).catch(() => {})
+      }
+      if (!isPetWindow) hydratePlainComposerDrafts(settings.composerTextDrafts)
+      const appearance = resolveAppearanceSettings(settings)
+      applyAppearanceDom(appearance)
+      useUIStore.getState().setDiffMarkers(appearance.diffMarkers)
+    })
+    .catch(() => {})
+])
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {

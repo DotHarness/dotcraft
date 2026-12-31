@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-lightgrey)](https://github.com/DotHarness/dotcraft/releases)
 
-[中文](./README_ZH.md) · [Documentation](https://www.dotcraft.net/) · [Live demo](https://www.dotcraft.net/demo/) · [Quick Start](https://www.dotcraft.net/start/)
+[中文](./README_ZH.md) · [Documentation](https://www.dotcraft.net/) · [Quick Start](https://www.dotcraft.net/start/)
 
 </div>
 
@@ -18,7 +18,7 @@ DotCraft is the open-source agent built on .NET. Use the desktop app to code and
 
 - **Built the .NET way.** Embed the runtime behind DotCraft Desktop in your .NET app, or connect an existing product through the SDKs and MCP. .NET extensions add tools and lifecycle logic, and the agent can write one and swap it in while the host keeps running. React plugins reshape Desktop's interface.
 - **One agent, many doors.** Desktop, the CLI, your IDE, your phone and chat bots share one workspace, so a task started in one can be picked up in another. Connect Desktop to DotCraft on a server over SSH, or let the agent work on another computer through Satellite.
-- **Your deployment, your costs.** Run it on your machine or your own server, with any compatible model provider or your ChatGPT subscription. Byte-stable prompt prefixes let providers reuse their cache.
+- **Your deployment, your costs.** Run it on your machine or your own server, with the model provider you choose or your ChatGPT subscription. Long chats reuse the provider's prompt cache, so you pay less for context you already sent.
 - **One set of keys for the team.** One machine holds the API keys and sign-ins; DotCraft on everyone else's machine calls models through it, without storing keys or reaching providers directly.
 
 ## Quick start
@@ -27,7 +27,7 @@ DotCraft is the open-source agent built on .NET. Use the desktop app to code and
 
 1. Download the installer for Windows, macOS or Linux from [Releases](https://github.com/DotHarness/dotcraft/releases).
 2. Open a project folder as a workspace.
-3. Connect a model: any OpenAI-compatible or Anthropic-compatible provider with an API key, or sign in with your ChatGPT subscription.
+3. Connect a model: sign in with your ChatGPT subscription or OpenRouter account, or add an API key for OpenAI, Anthropic, Google Gemini or DeepSeek. Any other OpenAI-compatible or Anthropic-compatible service works too.
 
 **CLI**
 
@@ -45,21 +45,20 @@ See [Getting started](https://www.dotcraft.net/start/) for the full walkthrough.
 
 ## Desktop
 
-<p align="center"><a href="https://www.dotcraft.net/start/desktop"><img src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/desktop.webp" width="830" alt="DotCraft Desktop on Plan: ship dark mode. Two subagents, Theme toggle and Snapshot key screens, have finished, and the agent is running npm run test:contrast before it calls the work done."></a></p>
+<p align="center"><a href="https://www.dotcraft.net/start/desktop"><img src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/desktop.webp" width="830" alt="The Conductor in DotCraft Desktop: one message starts two chats, one for the 2.4 release notes and one for a flaky upload test. It reports back that the test fix needs approval."></a></p>
 
-A workbench where the agent plans in your project, hands parts to subagents, and checks the result before it says done.
+Hand over work in one message, follow it across your projects, and step in only when you're needed.
 
 **Ready out of the box**
 
-- **Plan** drafts the steps first and waits for your go-ahead.
-- **Subagents** split a task and work on the parts side by side.
-- **In-app Browser** opens your app so the agent can check its own work, and you can point at anything to change.
-- **Computer Use** lets the agent operate the Windows apps you allow.
-- **Agent Builder** turns a description into a reusable agent.
-- **Automations**, **Goals**, **Dreams** and **Dynamic Workflows** keep work moving when you are away.
-- **Your pet** lives on the composer and finds things to wear while agents work. Put it on your desktop to see which chats are thinking, waiting for your approval, or ready.
+- **Conductor**: give it a request, and it starts chats in the right projects, follows them and reports back.
+- **Plan and subagents**: approve the steps first, then independent parts run side by side.
+- **Browser and computer use**: the agent opens your app to check its own changes, and operates the Windows apps you allow.
+- **Memory and agents**: your preferences and project decisions carry into later chats, and a description becomes an agent you can reuse.
+- **Auto-fix**: when a pull request you watch has failed checks, conflicts or review comments, its chat wakes up to fix them. Waiting uses no tokens.
+- **Automations**: scheduled tasks, goals and workflows keep moving while you are away.
 
-[Desktop guide](https://www.dotcraft.net/start/desktop) · [Subagents](https://www.dotcraft.net/guide/subagents) · [Agent profiles](https://www.dotcraft.net/guide/agent-profiles) · [Automations](https://www.dotcraft.net/guide/automations)
+[Desktop guide](https://www.dotcraft.net/start/desktop) · [Subagents](https://www.dotcraft.net/guide/subagents) · [Computer use](https://www.dotcraft.net/guide/computer-use) · [Memory](https://www.dotcraft.net/guide/memory) · [Agent profiles](https://www.dotcraft.net/guide/agent-profiles) · [Auto-fix](https://www.dotcraft.net/guide/pull-request-auto-fix) · [Automations](https://www.dotcraft.net/guide/automations)
 
 ## Mobile
 
@@ -67,9 +66,9 @@ A workbench where the agent plans in your project, hands parts to subagents, and
 
 Keep up with your agent from your phone while it works on your computer. See what's running, answer approvals and questions, add a message or stop a chat, and start new chats in any project.
 
-**Get it:** [download](https://github.com/DotHarness/dotcraft/releases) the Android app, then scan the code under **Settings → Connections → Phones** in Desktop.
+**Get it:** [download](https://github.com/DotHarness/dotcraft/releases) the Android app, then scan the code under **Settings → Connections → Control this PC** (**Control this Mac** on macOS) in Desktop.
 
-[Phone app guide](https://www.dotcraft.net/start/mobile) · [Access from anywhere](https://www.dotcraft.net/contribute/lifecycle/hub#access-from-anywhere)
+[Phone app guide](https://www.dotcraft.net/start/mobile) · [Access from anywhere](https://www.dotcraft.net/start/mobile#access-from-anywhere)
 
 ## CLI
 

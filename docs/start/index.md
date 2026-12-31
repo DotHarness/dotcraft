@@ -18,7 +18,7 @@ To keep project instructions from Claude Code or another agent, [import them](..
 
 ## 3. Configure a model
 
-Select **Start setup** and choose your interface language. Under **Model access**, pick a provider you've already saved, or connect a new one: **Sign in with ChatGPT**, an OpenAI or Anthropic API key, or another OpenAI-compatible service. Then pick a default model; every project starts with it. To use a different model in one project, switch it in that project's chat box, or ask `$dotcraft-guide` in a chat to switch for you.
+Select **Start setup** and choose your interface language. Under **Model access**, pick a provider you've already saved, or connect a new one: **Sign in with ChatGPT**, an API key for OpenAI, Anthropic, Google Gemini, or DeepSeek, an OpenRouter account, or another service compatible with OpenAI or Anthropic. Then pick a default model; every project starts with it. To use a different model in one project, switch it in that project's chat box, or ask `$dotcraft-guide` in a chat to switch for you.
 
 The outline on the left shows what you've chosen so far, and you can select any finished step to change it. When everything looks right, select **Start using DotCraft**.
 

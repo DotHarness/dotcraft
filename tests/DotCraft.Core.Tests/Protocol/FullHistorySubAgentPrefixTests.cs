@@ -79,6 +79,52 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
             childRequest.Messages.Take(parentRequest.Messages.Count).Select(Describe));
     }
 
+    [Theory]
+    [InlineData("all")]
+    [InlineData("none")]
+    public async Task ChildOfAPersistentParent_RunsPersistentWithItsInstructions(string forkTurns)
+    {
+        var client = new RecordingChatClient();
+        await using var factory = CreateFactory(client, ModelProviderProtocols.OpenAIResponses, model: "gpt-6.3-astra");
+        var service = CreateService(factory);
+        var parent = await service.CreateThreadAsync(
+            new SessionIdentity { ChannelName = "test", UserId = "user", WorkspacePath = _workspace },
+            new ThreadConfiguration
+            {
+                Model = "gpt-6.3-astra",
+                Reasoning = new() { Enabled = true, Effort = ModelReasoningEffort.Persistent }
+            });
+        await foreach (var _ in service.SubmitInputAsync(parent.Id, [new TextContent("parent request")]))
+        {
+        }
+
+        await SubAgentSessionControl.SpawnAgentAsync(
+            new SubAgentSessionContext
+            {
+                SessionService = service,
+                ParentThread = parent,
+                ParentTurnId = parent.Turns[^1].Id,
+                RootThreadId = parent.Id,
+                ParentModelHistory = client.Requests[^1].Messages
+            },
+            new SubAgentSpawnOptions
+            {
+                AgentPrompt = "inspect the change",
+                TaskName = "inspect",
+                ForkTurns = forkTurns,
+                MaxDepth = 1
+            },
+            waitForCompletion: false,
+            CancellationToken.None);
+        await WaitUntilAsync(() => client.Requests.Count > 1);
+
+        Assert.All(client.Requests.Take(2), static request =>
+        {
+            Assert.Equal(ProviderReasoningEffort.Persistent, request.Effort);
+            Assert.Single(request.Messages, static message => message.Text.Contains("<persistent_mode>", StringComparison.Ordinal));
+        });
+    }
+
     [Fact]
     public async Task Compaction_RestatesInstructionsForParentAndFullHistoryChild_AndKeepsChildClientContext()
     {
@@ -352,7 +398,8 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
         string? ThreadId,
         IReadOnlyList<ChatMessage> Messages,
         IReadOnlyList<string> Tools,
-        string? Instructions);
+        string? Instructions,
+        ProviderReasoningEffort? Effort);
 
     private sealed class FakeClientContext : IThreadSystemPromptContextProvider
     {
@@ -422,7 +469,8 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
                 ToolExecutionRuntimeScope.Current?.ThreadId,
                 chatMessages.Select(static message => message.Clone()).ToList(),
                 tools,
-                options?.Instructions);
+                options?.Instructions,
+                ProviderReasoningOptions.Resolve(options));
             lock (_gate)
                 _requests.Add(request);
             return request;

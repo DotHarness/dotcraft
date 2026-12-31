@@ -29,7 +29,7 @@ import { PersistentWorkingTimer } from './PersistentWorkingTimer'
 import { RunningTurnChangesPill } from './RunningTurnChangesPill'
 import changesPillStyles from './RunningTurnChangesPill.module.css'
 import { StreamRetryNotice } from './StreamRetryNotice'
-import { FeedbackSurvey } from './FeedbackSurvey'
+import { FeedbackSurveyProvider } from './FeedbackSurvey'
 import { SystemStatusDivider } from './SystemStatusDivider'
 import { ConversationColumn } from './ConversationColumn'
 import {
@@ -317,63 +317,63 @@ function MessageStreamContent({ readOnly = false, sendScrollRequest = null, view
           streamingMessage={streamingMessage}
           revealTurn={chat ? undefined : revealFindTurn}
         />
-        <ConversationColumn ref={columnRef} className="dc-conversation-column-stack">
-          {chat ? (
-            <ChatTranscript
-              readOnly={readOnly}
-              turns={turns}
-              channelMessages={channelMessages}
-              hiddenTurnIds={hiddenTurnIds}
-              gapIdBeforeTurn={gapIdBeforeTurn}
-              historyComplete={historyHeadLoaded && historyGaps.length === 0}
-              activeTurnId={activeTurnId}
-              working={turnStatus === 'running' && !systemLabel}
-              waitingForAnswer={turnStatus === 'waitingInput' || turnStatus === 'waitingApproval'}
-              streamingReasoning={streamingReasoning}
+        <FeedbackSurveyProvider threadId={!readOnly && !chat ? activeThreadId : null} scrollContainerRef={scrollRef}>
+          <ConversationColumn ref={columnRef} className="dc-conversation-column-stack">
+            {chat ? (
+              <ChatTranscript
+                readOnly={readOnly}
+                turns={turns}
+                channelMessages={channelMessages}
+                hiddenTurnIds={hiddenTurnIds}
+                gapIdBeforeTurn={gapIdBeforeTurn}
+                historyComplete={historyHeadLoaded && historyGaps.length === 0}
+                activeTurnId={activeTurnId}
+                working={turnStatus === 'running' && !systemLabel}
+                waitingForAnswer={turnStatus === 'waitingInput' || turnStatus === 'waitingApproval'}
+                streamingReasoning={streamingReasoning}
+              />
+            ) : (
+              <VirtualizedTurnList
+                cacheKey={resolvedViewportKey}
+                entries={turnEntries}
+                scrollController={scrollController}
+                renderEntry={renderTurnEntry}
+                onWindowStart={onWindowStart}
+                handleRef={virtualListRef}
+                responseHosts={responseHosts}
+                editingKey={editing ? turnEntries.find(entry => entry.gapId === undefined && entry.turnId === editing.turnId)?.key : undefined}
+              />
+            )}
+
+            {!chat && editing && !turns.some((turn) =>
+              turn.id === editing.turnId && turn.items.some((item) => item.id === editing.itemId)
+            ) && (
+              <UserMessageBlock
+                text={editing.draftText}
+                nativeInputParts={editing.inputParts}
+                editing
+                editText={editing.draftText}
+                editSubmitting={editing.submitting}
+                editSubmitDisabled={
+                  turnStatus !== 'idle' || editing.submitting || !hasInlineEditContent(editing.draftText, editing.inputParts)
+                }
+                onEditTextChange={changeDraft}
+                onCancelEdit={cancelEdit}
+                onSubmitEdit={() => { void submitEdit() }}
+              />
+            )}
+
+            {systemLabel && visibleTurns.length === 0 && <SystemStatusDivider labelKey={systemLabel} />}
+
+            {streamRetry && <StreamRetryNotice status={streamRetry} />}
+
+            <div
+              className="dc-conversation-bottom-clearance"
+              style={{ height: bottomClearancePx }}
+              aria-hidden="true"
             />
-          ) : (
-            <VirtualizedTurnList
-              cacheKey={resolvedViewportKey}
-              entries={turnEntries}
-              scrollController={scrollController}
-              renderEntry={renderTurnEntry}
-              onWindowStart={onWindowStart}
-              handleRef={virtualListRef}
-              responseHosts={responseHosts}
-              editingKey={editing ? turnEntries.find(entry => entry.gapId === undefined && entry.turnId === editing.turnId)?.key : undefined}
-            />
-          )}
-
-          {!chat && editing && !turns.some((turn) =>
-            turn.id === editing.turnId && turn.items.some((item) => item.id === editing.itemId)
-          ) && (
-            <UserMessageBlock
-              text={editing.draftText}
-              nativeInputParts={editing.inputParts}
-              editing
-              editText={editing.draftText}
-              editSubmitting={editing.submitting}
-              editSubmitDisabled={
-                turnStatus !== 'idle' || editing.submitting || !hasInlineEditContent(editing.draftText, editing.inputParts)
-              }
-              onEditTextChange={changeDraft}
-              onCancelEdit={cancelEdit}
-              onSubmitEdit={() => { void submitEdit() }}
-            />
-          )}
-
-          {systemLabel && visibleTurns.length === 0 && <SystemStatusDivider labelKey={systemLabel} />}
-
-          {streamRetry && <StreamRetryNotice status={streamRetry} />}
-
-          {!readOnly && activeThreadId && <FeedbackSurvey key={activeThreadId} threadId={activeThreadId} scrollContainerRef={scrollRef} />}
-
-          <div
-            className="dc-conversation-bottom-clearance"
-            style={{ height: bottomClearancePx }}
-            aria-hidden="true"
-          />
-        </ConversationColumn>
+          </ConversationColumn>
+        </FeedbackSurveyProvider>
       </div>
 
       {!chat && (

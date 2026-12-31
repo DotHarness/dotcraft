@@ -222,6 +222,8 @@ public sealed partial class SessionService
             return true;
         if (!string.Equals(config.Mode, "agent", StringComparison.OrdinalIgnoreCase))
             return true;
+        if (config.Goals == false)
+            return true;
         if (config.McpServers is not null)
             return true;
         if (config.Extensions is { Length: > 0 })
@@ -454,6 +456,7 @@ public sealed partial class SessionService
             threadRuntimeState.FileVersions,
             inheritTools ? thread.DynamicToolDeclarations : [])
         {
+            GoalsDisabled = config.Goals == false,
             HasExactTools = !inheritTools,
             ReplacesSystemPrompt = !inheritPrompt
         };

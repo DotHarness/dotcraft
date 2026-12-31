@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { create } from 'zustand'
 import { normalizeLocale, translate } from '../../shared/locales'
-import type { DesktopPluginSource } from '../../shared/desktopPluginSource'
+import type { DesktopPluginCatalog, DesktopPluginSource } from '../../shared/desktopPluginSource'
 import { projectIdentity, projectLabel, workspaceSlug } from '../components/conversation/workspaceProjectMenu'
 import { PluginInterfaceList } from '../components/plugins/PluginInterfaceList'
 import { requestConfirmDialog, type ConfirmDialogRequest } from '../components/ui/ConfirmDialog'
@@ -42,6 +42,16 @@ export function retryDesktopPlugins(): void { retry?.() }
 export async function authorizeDesktopPlugins(): Promise<void> { await authorize?.() }
 export async function revokeDesktopPlugins(): Promise<void> { await revoke?.() }
 
+function installedInterfaces(): DesktopPluginCatalog | undefined {
+  const sourceKey = useDesktopPluginSource.getState().source?.sourceKey
+  const { plugins, hasCompleteCatalog } = usePluginStore.getState()
+  if (!sourceKey || !hasCompleteCatalog) return undefined
+  return {
+    sourceKey,
+    plugins: plugins.flatMap(({ id, installed, desktop }) => installed && desktop?.revision ? [{ id, revision: desktop.revision }] : [])
+  }
+}
+
 function projectName(source: DesktopPluginSource): string {
   const { projects, foregroundProjectId } = useWorkspaceProjectsStore.getState()
   const project = projects.find(candidate => projectIdentity(candidate) === foregroundProjectId)
@@ -69,7 +79,7 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
     const current = () => !stopped && token === issued && workspaceEpoch === usePluginStore.getState().workspaceEpoch
     useDesktopPluginSource.setState({ busy: true })
     try {
-      const source = await window.api.desktopPlugins.context()
+      const source = await window.api.desktopPlugins.context(installedInterfaces())
       if (!current()) return
       if (useDesktopPluginSource.getState().source?.sourceKey !== source.sourceKey) {
         if (!retainingLocal || source.remote) runtime.reconcile([])

@@ -14,10 +14,10 @@ Without being asked, DotCraft also saves knowledge that later chats will need. E
 |---|---|
 | `user` | Your role, expertise, and preferences |
 | `feedback` | How you want DotCraft to work, both corrections and approaches you confirmed |
-| `project` | Goals, decisions, and constraints the repository doesn't record, with exact dates |
+| `project` | Ongoing work, goals, decisions, and constraints that the code and git history don't show, with exact dates |
 | `reference` | Where to find information outside the workspace, such as a dashboard or an issue tracker |
 
-DotCraft doesn't save on its own what the repository or `AGENTS.md` already records, such as code structure, past fixes, or history, or anything that only matters to the current task. When it isn't sure something will matter later, it doesn't save it. It updates an existing memory instead of adding a duplicate, and deletes memories that turned out to be wrong.
+DotCraft doesn't save on its own what the repository or `AGENTS.md` already records, such as code structure, past fixes, or history, or anything that only matters to the current chat. It updates an existing memory instead of adding a duplicate, and deletes memories that turned out to be wrong.
 
 ## Where memory lives
 

@@ -69,14 +69,9 @@ import { ThreadGoalRail } from './ThreadGoalRail'
 import { GoalEditDialog, GoalReplaceConfirmDialog, GoalResumeConfirmDialog } from './GoalDialogs'
 import { useThreadGoalControls } from './useThreadGoalControls'
 import { ModelPicker, type ReasoningQuickValue } from './ModelPicker'
-import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
 import { PersistentModelPickerPopover } from './PersistentModelPickerPopover'
-import {
-  PERSISTENT_SYSTEM_ACTION_ID,
-  findPersistentModels,
-  isPersistentSlashCommand,
-  modelSupportsPersistent
-} from './persistentSlashCommand'
+import { PERSISTENT_SYSTEM_ACTION_ID, isPersistentSlashCommand } from './persistentSlashCommand'
+import { usePersistentCommand } from './usePersistentCommand'
 import type { InferenceSpeedWire, ModelCatalogItem } from '../../stores/modelCatalogStore'
 import { useProviderSummary } from '../../stores/providersStore'
 import { ProviderUsageBadge } from './ProviderUsageBadge'
@@ -263,10 +258,18 @@ function InputComposerCore({
   const [files, setFiles] = useState<ComposerFileAttachment[]>(() => [...(initialDraft?.files ?? [])])
   const [goalComposeMode, setGoalComposeMode] = useState(false)
   const [profilePickerOpen, setProfilePickerOpen] = useState(false)
-  const [persistentPickerOpen, setPersistentPickerOpen] = useState(false)
-  const visibleReasoningEfforts = useComposerPreferencesStore((s) => s.visibleReasoningEfforts)
-  const persistentSettingEnabled = visibleReasoningEfforts.includes('persistent')
-  const persistentModels = useMemo(() => findPersistentModels(modelCatalog), [modelCatalog])
+  const selectPersistent = useCallback(() => onReasoningChange?.('persistent'), [onReasoningChange])
+  const selectModelWithPersistent = useCallback((model: string): void => {
+    if (onSelectModelWithReasoning) {
+      onSelectModelWithReasoning(model, 'persistent')
+    } else {
+      onModelChange?.(model)
+      onReasoningChange?.('persistent')
+    }
+  }, [onModelChange, onReasoningChange, onSelectModelWithReasoning])
+  const persistent = usePersistentCommand({
+    available: ownsThreadControls, modelCatalog, modelName, selectPersistent, selectModelWithPersistent
+  })
   const [dragOver, setDragOver] = useState(false)
   const [dragOverThread, setDragOverThread] = useState(false)
   const [editorFocused, setEditorFocused] = useState(false)
@@ -341,7 +344,7 @@ function InputComposerCore({
   const composerPrefill = useUIStore((s) => isSideChat ? null : s.composerPrefill)
   const canUseCommandPicker = capabilities?.commandManagement === true
   const canUseSkillPicker = capabilities?.skillsManagement === true
-  const canUseThreadGoals = ownsModeControls && capabilities?.threadGoals === true
+  const canUseThreadGoals = ownsModeControls && capabilities?.threadGoals === true && activeThread?.configuration?.goals !== false
   const goalControls = useThreadGoalControls({ threadId, canUseThreadGoals })
   const currentGoal = goalControls.currentGoal
   const showGoalRail = canUseThreadGoals && !isAgentBuilder && currentGoal != null && currentGoal.status !== 'complete'
@@ -464,7 +467,7 @@ function InputComposerCore({
           icon: <RefreshCw size={15} strokeWidth={2} aria-hidden />
         })
       }
-      if (ownsThreadControls && persistentSettingEnabled) {
+      if (persistent.enabled) {
         actions.push({
           id: PERSISTENT_SYSTEM_ACTION_ID,
           label: t('composer.system.persistent'),
@@ -473,11 +476,11 @@ function InputComposerCore({
           icon: <InfinityIcon size={15} strokeWidth={2} aria-hidden />
         })
       }
-      if (canUseThreadGoals) {
+      if (canUseThreadGoals || persistent.replacesGoal) {
         actions.push({
           id: 'goal',
           label: t('goal.system.label'),
-          description: t('goal.system.description'),
+          description: t(persistent.replacesGoal ? 'goal.system.persistentDescription' : 'goal.system.description'),
           keywords: ['goal', '目标'],
           icon: <Target size={15} strokeWidth={2} aria-hidden />
         })
@@ -493,7 +496,7 @@ function InputComposerCore({
       }
       return actions
     },
-    [canCompactCurrentThread, canOpenSideChat, canUseAgentProfiles, canUseCommandPicker, canUseSystemActions, canUseThreadGoals, creatorControls.action, hasProfile, initAvailable, ownsModeControls, ownsThreadControls, persistentSettingEnabled, reloadSkillsAvailable, threadId, t]
+    [canCompactCurrentThread, canOpenSideChat, canUseAgentProfiles, canUseCommandPicker, canUseSystemActions, canUseThreadGoals, creatorControls.action, hasProfile, initAvailable, ownsModeControls, ownsThreadControls, persistent.enabled, persistent.replacesGoal, reloadSkillsAvailable, threadId, t]
   )
 
   useEffect(() => {
@@ -1060,12 +1063,9 @@ function InputComposerCore({
       return
     }
 
-    if (ownsThreadControls && persistentSettingEnabled && isPersistentSlashCommand(trimmed)) {
-      if (modelSupportsPersistent(modelCatalog, modelName)) {
-        onReasoningChange?.('persistent')
-      } else {
-        setPersistentPickerOpen(true)
-      }
+    const goalCommand: GoalSlashCommand | null = ownsThreadControls ? parseGoalSlashCommand(trimmed) : null
+    if ((persistent.enabled && isPersistentSlashCommand(trimmed)) || (persistent.replacesGoal && goalCommand?.kind === 'show')) {
+      persistent.activate()
       resetComposerInput()
       return
     }
@@ -1086,8 +1086,7 @@ function InputComposerCore({
       return
     }
 
-    const goalCommand: GoalSlashCommand | null = ownsThreadControls ? parseGoalSlashCommand(trimmed) : null
-    if (goalCommand) {
+    if (goalCommand && !(persistent.replacesGoal && goalCommand.kind === 'set')) {
       const clearInput = await executeGoalCommand(goalCommand)
       if (clearInput) {
         resetComposerInput()
@@ -1155,7 +1154,7 @@ function InputComposerCore({
     } finally {
       sendInFlightRef.current = false
     }
-  }, [clearComposerForSubmission, compactCurrentThread, conductor, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, submitFollowUp, clearEditPosition, confirmPausedSubmission, images, isAgentBuilder, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsModeControls, ownsThreadControls, restoreComposerSubmission, runtime?.queue, targetThreadId, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
+  }, [clearComposerForSubmission, compactCurrentThread, conductor, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, submitFollowUp, clearEditPosition, confirmPausedSubmission, images, isAgentBuilder, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsModeControls, ownsThreadControls, restoreComposerSubmission, runtime?.queue, targetThreadId, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, persistent.enabled, persistent.replacesGoal, persistent.activate, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
 
   useEffect(() => registerComposerVoiceTarget(threadId, {
     capture: captureComposerDraft,
@@ -1338,13 +1337,8 @@ function InputComposerCore({
       setProfilePickerOpen(true)
       return
     }
-    if (actionId === PERSISTENT_SYSTEM_ACTION_ID) {
-      if (!persistentSettingEnabled) return
-      if (modelSupportsPersistent(modelCatalog, modelName)) {
-        onReasoningChange?.('persistent')
-      } else {
-        setPersistentPickerOpen(true)
-      }
+    if (actionId === PERSISTENT_SYSTEM_ACTION_ID || (actionId === 'goal' && persistent.replacesGoal)) {
+      persistent.activate()
       return
     }
     if (actionId === 'compact') {
@@ -1368,7 +1362,7 @@ function InputComposerCore({
     } else {
       enterGoalComposeMode()
     }
-  }, [canOpenSideChat, currentGoal, enterGoalComposeMode, goalComposeMode, goalControls, compactCurrentThread, creatorControls, modelCatalog, modelName, onReasoningChange, ownsModeControls, persistentSettingEnabled, reloadSkills, sendMessage, toggleMode, t, threadId])
+  }, [canOpenSideChat, currentGoal, enterGoalComposeMode, goalComposeMode, goalControls, compactCurrentThread, creatorControls, ownsModeControls, persistent.activate, persistent.replacesGoal, reloadSkills, sendMessage, toggleMode, t, threadId])
 
   const onSelectSkill = useCallback((skillName: string): void => {
     richRef.current?.insertSkillTag(skillName)
@@ -1525,18 +1519,10 @@ function InputComposerCore({
                 }}
               />
               <PersistentModelPickerPopover
-                visible={persistentPickerOpen}
-                models={persistentModels}
-                onPick={(nextModel) => {
-                  setPersistentPickerOpen(false)
-                  if (onSelectModelWithReasoning) {
-                    onSelectModelWithReasoning(nextModel, 'persistent')
-                  } else {
-                    onModelChange?.(nextModel)
-                    onReasoningChange?.('persistent')
-                  }
-                }}
-                onDismiss={() => setPersistentPickerOpen(false)}
+                visible={persistent.pickerOpen}
+                models={persistent.models}
+                onPick={persistent.pick}
+                onDismiss={persistent.closePicker}
               />
               <CommandSearchPopover
                 query={commandPopoverQuery}
@@ -1585,7 +1571,7 @@ function InputComposerCore({
                   }}
                   onDismissSuggestion={promptSuggestion.dismiss}
                   disabled={isWaitingApproval || isWaitingInput}
-                  suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistentPickerOpen || modelLoading}
+                  suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistent.pickerOpen || modelLoading}
                   voiceOrigin={threadId}
                   onToggleModeShortcut={!ownsModeControls ? undefined : () => {
                     void toggleMode()

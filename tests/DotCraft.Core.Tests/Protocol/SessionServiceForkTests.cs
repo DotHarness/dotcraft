@@ -465,9 +465,9 @@ public sealed partial class SessionServiceForkTests : IDisposable
         return new SessionService(agentFactory, defaultAgent, _persistence, new SessionGate(), traceCollector: traceCollector);
     }
 
-    private AgentFactory CreateAgentFactory(IChatClient? chatClient = null, IToolSource[]? toolSources = null)
+    private AgentFactory CreateAgentFactory(IChatClient? chatClient = null, IToolSource[]? toolSources = null, AppConfig? config = null)
     {
-        var config = AppConfigTestFactory.CreateOpenAI();
+        config ??= AppConfigTestFactory.CreateOpenAI();
         return new AgentFactory(
             dotcraftPath: _tempDir,
             workspacePath: _tempDir,

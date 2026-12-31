@@ -57,14 +57,9 @@ import { useComposerFileReferenceRequest } from './useComposerFileReferenceReque
 import { useComposerPrefillRequest } from './useComposerPrefillRequest'
 import { useComposerImageAttachmentRequest } from './useComposerImageAttachmentRequest'
 import { CommandSearchPopover } from './CommandSearchPopover'
-import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
 import { PersistentModelPickerPopover } from './PersistentModelPickerPopover'
-import {
-  PERSISTENT_SYSTEM_ACTION_ID,
-  findPersistentModels,
-  isPersistentSlashCommand,
-  modelSupportsPersistent
-} from './persistentSlashCommand'
+import { PERSISTENT_SYSTEM_ACTION_ID, isPersistentSlashCommand } from './persistentSlashCommand'
+import { usePersistentCommand } from './usePersistentCommand'
 import { useComposerCommandPicker } from './useComposerCommandPicker'
 import { useSlashSkills } from './useSlashSkills'
 import { CREATOR_SYSTEM_ACTION_ID, isCreatorSlashCommand, useComposerCreatorControls } from './useComposerCreator'
@@ -257,10 +252,14 @@ function ConversationWelcomeCore({
   const canUseThreadGoals = capabilities?.threadGoals === true
   const canUseAgentProfiles = capabilities?.agentProfileManagement === true
   const [profilePickerOpen, setProfilePickerOpen] = useState(false)
-  const [persistentPickerOpen, setPersistentPickerOpen] = useState(false)
-  const visibleReasoningEfforts = useComposerPreferencesStore((s) => s.visibleReasoningEfforts)
-  const persistentSettingEnabled = visibleReasoningEfforts.includes('persistent')
-  const persistentModels = useMemo(() => findPersistentModels(modelCatalog), [modelCatalog])
+  const { handleReasoningChange, handleSelectModelWithReasoning } = modelControls
+  const selectPersistent = useCallback(() => handleReasoningChange('persistent'), [handleReasoningChange])
+  const selectModelWithPersistent = useCallback((model: string): void => {
+    void handleSelectModelWithReasoning(model, 'persistent')
+  }, [handleSelectModelWithReasoning])
+  const persistent = usePersistentCommand({
+    available: true, modelCatalog, modelName, selectPersistent, selectModelWithPersistent
+  })
   const resolvedProfileName = useResolvedProfileName(selectedProfileId ?? undefined, workspacePath)
   const canUseSystemActions = true
   const canUseSlashPicker = canUseCommandPicker || canUseSkillPicker || canUseThreadGoals || canUseSystemActions
@@ -327,7 +326,7 @@ function ConversationWelcomeCore({
           icon: <Bot size={15} strokeWidth={2} aria-hidden />
         })
       }
-      if (persistentSettingEnabled) {
+      if (persistent.enabled) {
         actions.push({
           id: PERSISTENT_SYSTEM_ACTION_ID,
           label: t('composer.system.persistent'),
@@ -336,18 +335,18 @@ function ConversationWelcomeCore({
           icon: <InfinityIcon size={15} strokeWidth={2} aria-hidden />
         })
       }
-      if (canUseThreadGoals) {
+      if (canUseThreadGoals || persistent.replacesGoal) {
         actions.push({
           id: 'goal',
           label: t('goal.system.label'),
-          description: t('goal.system.description'),
+          description: t(persistent.replacesGoal ? 'goal.system.persistentDescription' : 'goal.system.description'),
           keywords: ['goal', '目标'],
           icon: <Target size={15} strokeWidth={2} aria-hidden />
         })
       }
       return actions
     },
-    [canUseAgentProfiles, canUseCommandPicker, canUseThreadGoals, creatorControls.action, initAvailable, persistentSettingEnabled, selectedProfileId, t]
+    [canUseAgentProfiles, canUseCommandPicker, canUseThreadGoals, creatorControls.action, initAvailable, persistent.enabled, persistent.replacesGoal, selectedProfileId, t]
   )
 
   const toggleWelcomeMode = useCallback((): void => {
@@ -545,8 +544,9 @@ function ConversationWelcomeCore({
     speed: speedValue,
     approvalPolicy: welcomeApprovalPolicy,
     approvalPolicyExplicit: welcomeApprovalPolicyDirty,
-    agentProfileId: selectedProfileId
-  }), [modelName, providerId, reasoningConfig, selectedProfileId, speedValue, welcomeApprovalPolicy, welcomeApprovalPolicyDirty, welcomeMode])
+    agentProfileId: selectedProfileId,
+    goalsReplaced: persistent.replacesGoal && !goalComposeMode
+  }), [goalComposeMode, modelName, persistent.replacesGoal, providerId, reasoningConfig, selectedProfileId, speedValue, welcomeApprovalPolicy, welcomeApprovalPolicyDirty, welcomeMode])
 
   const startWelcomeThread = useCallback(async (firstMessage: string, displayName?: string, target = captureComposerAttachmentTarget()): Promise<ThreadSummary> => {
     const identity = {
@@ -766,12 +766,9 @@ function ConversationWelcomeCore({
       return
     }
 
-    if (persistentSettingEnabled && isPersistentSlashCommand(trimmed)) {
-      if (modelSupportsPersistent(modelCatalog, modelName)) {
-        modelControls.handleReasoningChange('persistent')
-      } else {
-        setPersistentPickerOpen(true)
-      }
+    const goalCommand = parseGoalSlashCommand(trimmed)
+    if ((persistent.enabled && isPersistentSlashCommand(trimmed)) || (persistent.replacesGoal && goalCommand?.kind === 'show')) {
+      persistent.activate()
       richRef.current?.clear()
       setImages([])
       setFiles([])
@@ -789,8 +786,7 @@ function ConversationWelcomeCore({
       return
     }
 
-    const goalCommand = parseGoalSlashCommand(trimmed)
-    if (goalCommand) {
+    if (goalCommand && !(persistent.replacesGoal && goalCommand.kind === 'set')) {
       const clearInput = await executeWelcomeGoalCommand(goalCommand)
       if (clearInput) {
         richRef.current?.clear()
@@ -882,6 +878,9 @@ function ConversationWelcomeCore({
     draftProjectKey,
     executeWelcomeGoalCommand,
     goalComposeMode,
+    persistent.activate,
+    persistent.enabled,
+    persistent.replacesGoal,
     createGoalBackedThread,
     locale,
     remoteWorkspace,
@@ -937,19 +936,14 @@ function ConversationWelcomeCore({
       setProfilePickerOpen(true)
       return
     }
-    if (actionId === PERSISTENT_SYSTEM_ACTION_ID) {
-      if (!persistentSettingEnabled) return
-      if (modelSupportsPersistent(modelCatalog, modelName)) {
-        modelControls.handleReasoningChange('persistent')
-      } else {
-        setPersistentPickerOpen(true)
-      }
+    if (actionId === PERSISTENT_SYSTEM_ACTION_ID || (actionId === 'goal' && persistent.replacesGoal)) {
+      persistent.activate()
       return
     }
     if (actionId !== 'goal') return
     if (goalComposeMode) setGoalComposeMode(false)
     else enterGoalComposeMode()
-  }, [creatorControls, enterGoalComposeMode, goalComposeMode, modelCatalog, modelControls, modelName, persistentSettingEnabled, sendFromWelcome, toggleWelcomeMode])
+  }, [creatorControls, enterGoalComposeMode, goalComposeMode, persistent.activate, persistent.replacesGoal, sendFromWelcome, toggleWelcomeMode])
 
   const onDragOver = useCallback((e: React.DragEvent): void => {
     e.preventDefault()
@@ -1101,13 +1095,10 @@ function ConversationWelcomeCore({
                       }}
                     />
                     <PersistentModelPickerPopover
-                      visible={persistentPickerOpen}
-                      models={persistentModels}
-                      onPick={(nextModel) => {
-                        setPersistentPickerOpen(false)
-                        void modelControls.handleSelectModelWithReasoning(nextModel, 'persistent')
-                      }}
-                      onDismiss={() => setPersistentPickerOpen(false)}
+                      visible={persistent.pickerOpen}
+                      models={persistent.models}
+                      onPick={persistent.pick}
+                      onDismiss={persistent.closePicker}
                     />
                     <CommandSearchPopover
                       query={commandPopoverQuery}
@@ -1133,7 +1124,7 @@ function ConversationWelcomeCore({
                         ref={richRef}
                         chrome="minimal"
                         disabled={busy}
-                        suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistentPickerOpen || modelLoading}
+                        suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistent.pickerOpen || modelLoading}
                         voiceOrigin={voiceThreadId}
                         onToggleModeShortcut={toggleWelcomeMode}
                         placeholder={

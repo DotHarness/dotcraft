@@ -34,7 +34,7 @@ internal sealed class HubSatelliteListener : IAsyncDisposable
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
-        var builder = WebApplication.CreateBuilder(WebHostOptions.Create());
+        var builder = WebApplication.CreateSlimBuilder(WebHostOptions.Create());
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new NonOwningLoggerProvider(loggerFactory));
         var app = builder.Build();

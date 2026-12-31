@@ -213,7 +213,7 @@ jobs:
       run: |
         rm -rf desktop/resources/bin
         dotnet publish src/DotCraft.App/DotCraft.App.csproj -c Release -r ${{ matrix.runtime_id }} --no-build \
-          -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -o desktop/resources/bin
+          -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -p:EnableCompressionInSingleFile=false -o desktop/resources/bin
 
     - name: Stage computer use driver for desktop - Windows
       if: runner.os == 'Windows'
@@ -244,6 +244,8 @@ jobs:
       env:
         # No code signing cert in CI; skip discovery so macOS/Windows builds do not fail.
         CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        # macOS runners default to a ~2 GB V8 heap, which OOMs during electron-vite production builds.
+        NODE_OPTIONS: --max-old-space-size=4096
 
     - name: Verify packaged Desktop host
       if: runner.os != 'Linux'

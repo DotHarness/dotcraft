@@ -58,7 +58,7 @@ const COMMIT_STAGGER = 34
 const COMPOSING_PEAK = 0.45
 
 function mountTyping(canvas: HTMLCanvasElement, card: HTMLElement, origin: string, effect: ComposerTypingEffect) {
-  const context = canvas.getContext('2d')
+  let context: CanvasRenderingContext2D | null | undefined
   const dots: Dot[] = []
   let frame: number | null = null
   let last = 0
@@ -68,8 +68,20 @@ function mountTyping(canvas: HTMLCanvasElement, card: HTMLElement, origin: strin
   let composing = ''
   let disposed = false
 
+  function releaseCanvas() {
+    if (canvas.width !== 0 || canvas.height !== 0) {
+      canvas.width = 0
+      canvas.height = 0
+    }
+  }
+
   function render(now: number) {
     frame = null
+    if (dots.length === 0) {
+      releaseCanvas()
+      return
+    }
+    if (context === undefined) context = canvas.getContext('2d')
     if (!context) return
     const width = canvas.clientWidth
     const height = canvas.clientHeight
@@ -83,6 +95,7 @@ function mountTyping(canvas: HTMLCanvasElement, card: HTMLElement, origin: strin
     context.globalCompositeOperation = theme === 'dark' ? 'lighter' : 'source-over'
     drawDots(context, dots, now, { x: bounds.left, y: bounds.top }, (hue) => colorAt(hue, theme))
     if (dots.length > 0) frame = window.requestAnimationFrame(render)
+    else releaseCanvas()
   }
 
   function beat(drift: number) {
@@ -214,6 +227,7 @@ function mountTyping(canvas: HTMLCanvasElement, card: HTMLElement, origin: strin
     card.removeEventListener('compositionstart', onCompositionStart)
     card.removeEventListener('compositionend', onCompositionEnd)
     if (frame != null) window.cancelAnimationFrame(frame)
+    releaseCanvas()
   }
 }
 
@@ -226,5 +240,5 @@ export function ComposerTypingEffects({ origin, effect }: { origin: string; effe
     return mountTyping(element, card, origin, effect)
   }, [origin, effect])
 
-  return <canvas ref={canvas} className={styles.layer} aria-hidden />
+  return <canvas ref={canvas} width={0} height={0} className={styles.layer} aria-hidden />
 }

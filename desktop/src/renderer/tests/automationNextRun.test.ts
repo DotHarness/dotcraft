@@ -1,5 +1,8 @@
-import { expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
+import { ensureLocaleLoaded } from '../../shared/locales'
 import { automationNextRun } from '../utils/automationNextRun'
+
+beforeAll(() => ensureLocaleLoaded('zh-Hans'))
 
 const now = Date.parse('2026-09-09T00:00:00Z')
 it('formats future hours and days and never describes overdue runs as past activity', () => {

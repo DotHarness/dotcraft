@@ -5,11 +5,12 @@ import { fileURLToPath } from 'url'
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const desktopDir = path.resolve(scriptDir, '..')
 
-function run(command, args) {
+function run(command, args, env = process.env) {
   const result = spawnSync(command, args, {
     cwd: desktopDir,
     stdio: 'inherit',
-    shell: false
+    shell: false,
+    env
   })
   if (result.error) {
     console.error(`[dist-package] Failed to run ${command}: ${result.error.message}`)
@@ -20,12 +21,24 @@ function run(command, args) {
   }
 }
 
-function runNpm(args) {
+function withMinHeapLimit(minHeapMb = 4096) {
+  const current = process.env.NODE_OPTIONS ?? ''
+  if (/--max-old-space-size(?:=|\s+)\d+/i.test(current)) {
+    return process.env
+  }
+  const flag = `--max-old-space-size=${minHeapMb}`
+  return {
+    ...process.env,
+    NODE_OPTIONS: current ? `${current} ${flag}` : flag
+  }
+}
+
+function runNpm(args, env = process.env) {
   const npmCli = process.env.npm_execpath
   if (npmCli) {
-    run(process.execPath, [npmCli, ...args])
+    run(process.execPath, [npmCli, ...args], env)
   } else {
-    run(process.platform === 'win32' ? 'npm.cmd' : 'npm', args)
+    run(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, env)
   }
 }
 
@@ -37,7 +50,7 @@ run(process.execPath, [
   target.platform,
   target.arch
 ])
-runNpm(['run', 'build'])
+runNpm(['run', 'build'], withMinHeapLimit())
 run(process.execPath, [
   '--require',
   './scripts/electron-builder-rename-retry.cjs',

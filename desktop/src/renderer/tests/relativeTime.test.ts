@@ -1,5 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { beforeAll, describe, it, expect } from 'vitest'
+import { ensureLocaleLoaded } from '../../shared/locales'
 import { formatActivityTime, formatRelativeTime } from '../utils/relativeTime'
+
+beforeAll(() => Promise.all(['zh-Hans', 'ja', 'fr', 'de', 'ko', 'es'].map((locale) => ensureLocaleLoaded(locale as 'zh-Hans'))))
 
 const now = new Date('2024-06-15T14:00:00Z')
 const MINUTE = 60 * 1000

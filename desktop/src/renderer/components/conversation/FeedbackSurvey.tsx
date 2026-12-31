@@ -1,9 +1,15 @@
-import { useEffect, useRef, type JSX, type Ref, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, type JSX, type ReactNode, type Ref, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
-import { useFeedbackSurvey, type FeedbackRating, type FeedbackSurveyOptions, type FeedbackSurveyState } from './useFeedbackSurvey'
+import {
+  useFeedbackSurvey,
+  type FeedbackRating,
+  type FeedbackSurvey as FeedbackSurveyHandle,
+  type FeedbackSurveyOptions,
+  type FeedbackSurveyState
+} from './useFeedbackSurvey'
 import css from './FeedbackSurvey.module.css'
 
 const REPOSITORY_URL = 'https://github.com/DotHarness/dotcraft'
@@ -50,19 +56,36 @@ export function FeedbackSurveyRow({ state, onRate, onFollowUp, onDismiss, rowRef
   )
 }
 
-interface FeedbackSurveyProps {
-  threadId: string
+interface FeedbackSurveyContextValue extends FeedbackSurveyHandle {
   scrollContainerRef?: RefObject<HTMLElement | null>
-  options?: FeedbackSurveyOptions
 }
 
-export function FeedbackSurvey({ threadId, scrollContainerRef, options }: FeedbackSurveyProps): JSX.Element | null {
+const FeedbackSurveyContext = createContext<FeedbackSurveyContextValue | null>(null)
+
+interface FeedbackSurveyProviderProps {
+  threadId: string | null
+  scrollContainerRef?: RefObject<HTMLElement | null>
+  options?: FeedbackSurveyOptions
+  children: ReactNode
+}
+
+export function FeedbackSurveyProvider({ threadId, scrollContainerRef, options, children }: FeedbackSurveyProviderProps): JSX.Element {
   const { state, markSeen, rate, dismiss } = useFeedbackSurvey(threadId, options)
+  const value = useMemo(
+    () => ({ state, markSeen, rate, dismiss, scrollContainerRef }),
+    [dismiss, markSeen, rate, scrollContainerRef, state]
+  )
+  return <FeedbackSurveyContext.Provider value={value}>{children}</FeedbackSurveyContext.Provider>
+}
+
+export function TurnFeedbackSurvey(): JSX.Element | null {
+  const survey = useContext(FeedbackSurveyContext)
+  const state = survey?.state ?? null
   const rowRef = useRef<HTMLDivElement | null>(null)
   const asking = state?.phase === 'ask'
 
   useEffect(() => {
-    if (!asking) return undefined
+    if (!asking || !survey) return undefined
     const node = rowRef.current
     if (!node) return undefined
 
@@ -75,7 +98,7 @@ export function FeedbackSurvey({ threadId, scrollContainerRef, options }: Feedba
       done = true
       observer?.disconnect()
       document.removeEventListener('visibilitychange', check)
-      markSeen()
+      survey.markSeen()
     }
 
     const check = (): void => {
@@ -90,7 +113,7 @@ export function FeedbackSurvey({ threadId, scrollContainerRef, options }: Feedba
           inView = Boolean(entry?.isIntersecting && entry.intersectionRatio >= MIN_VISIBLE_RATIO)
           check()
         },
-        { root: scrollContainerRef?.current ?? null, threshold: MIN_VISIBLE_RATIO }
+        { root: survey.scrollContainerRef?.current ?? null, threshold: MIN_VISIBLE_RATIO }
       )
       observer.observe(node)
     } else {
@@ -101,19 +124,19 @@ export function FeedbackSurvey({ threadId, scrollContainerRef, options }: Feedba
       observer?.disconnect()
       document.removeEventListener('visibilitychange', check)
     }
-  }, [asking, markSeen, scrollContainerRef])
+  }, [asking, survey])
 
-  if (state === null) return null
+  if (!survey || state === null) return null
   return (
     <FeedbackSurveyRow
       rowRef={rowRef}
       state={state}
-      onRate={rate}
+      onRate={survey.rate}
       onFollowUp={(rating) => {
         void window.api.shell.openExternal(feedbackFollowUpUrl(rating, window.api.platform))
-        dismiss()
+        survey.dismiss()
       }}
-      onDismiss={dismiss}
+      onDismiss={survey.dismiss}
     />
   )
 }

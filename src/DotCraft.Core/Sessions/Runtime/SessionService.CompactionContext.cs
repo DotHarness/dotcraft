@@ -23,15 +23,15 @@ public sealed partial class SessionService
         bool turnContinues = true)
     {
         ReleaseStableContextPages(thread.Id);
-        var modeName = _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime)
+        var configuration = _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime)
             && runtime.TryGetTurn(turnId, out var turnRuntime)
             && turnRuntime.Context is { } turnContext
-                ? turnContext.Configuration.Mode
-                : thread.Configuration?.Mode;
-        var mode = modeName?.Equals("plan", StringComparison.OrdinalIgnoreCase) == true
+                ? turnContext.Configuration
+                : thread.Configuration;
+        var mode = configuration?.Mode?.Equals("plan", StringComparison.OrdinalIgnoreCase) == true
             ? AgentMode.Plan
             : AgentMode.Agent;
-        var goal = GoalsEnabled ? await persistence.GetThreadGoalAsync(thread.Id, ct) : null;
+        var goal = Goals.IsEnabled(configuration) ? await persistence.GetThreadGoalAsync(thread.Id, ct) : null;
         var carrier = ResolveThreadContextCarrier(thread, modelRuntime);
         var update = await BuildWorldStateUpdateAsync(
             thread, turnId, workspace.Cwd, workspace, previous, carrier,

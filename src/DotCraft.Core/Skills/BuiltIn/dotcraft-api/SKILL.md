@@ -1,6 +1,6 @@
 ---
 name: dotcraft-api
-description: Build applications with DotCraft's public SDKs, Harness, AppServer protocol, Channel adapters and modules, dynamic tools, Desktop or .NET extensions, and MCP Apps. Use when connecting to, embedding, or publicly extending DotCraft; not for changing DotCraft itself.
+description: Build applications with DotCraft's public SDKs, Harness, AppServer protocol, Channel adapters and modules, dynamic tools, Desktop or .NET extensions, and MCP Apps, or audit prompts, tool descriptions, and skills. Use when connecting to, embedding, or publicly extending DotCraft, or when running a prompt audit.
 ---
 
 # DotCraft API
@@ -27,7 +27,7 @@ The site describes the latest public release. Do not use a repository checkout, 
 When writing code, inspect the project's package manifest and the installed package declarations:
 
 - TypeScript: `@dotcraft/sdk` and its exported `.d.ts` files; `@dotcraft/plugin` for Desktop extensions.
-- .NET client: `DotCraft.Sdk` and its `DotCraft.Protocol` dependency.
+- .NET client: `DotCraft.Sdk` and its bundled `DotCraft.Protocol` assembly.
 - In-process hosting: `DotCraft.Harness`, or the narrower `DotCraft.Runtime`, `DotCraft.Core`, and `DotCraft.Agents.*` packages the project references instead.
 - Managed plugins: `DotCraft.Core`.
 
@@ -41,7 +41,7 @@ Do not invent a method, DTO, event, option, or manifest field. If neither the of
 | Harness | A .NET application that owns and runs the agent runtime in-process. |
 | AppServer protocol | A custom client or unsupported language that implements JSON-RPC directly. |
 | Channel adapter or module | Connect a messaging platform through AppServer, optionally packaged as a plugin for host-managed setup and lifecycle. |
-| Public extension | App Binding, Runtime Dynamic Tools, Desktop extensions, managed .NET extensions, or MCP Apps. |
+| Public extension | Runtime Dynamic Tools, Desktop extensions, managed .NET extensions, or MCP Apps. |
 
 Configuring an installed DotCraft workspace is a product-usage task rather than API development. Plugin scaffolding belongs to the plugin-creation workflow; this skill explains the public contracts used by the result.
 
@@ -51,8 +51,9 @@ Configuring an installed DotCraft workspace is a product-usage task rather than 
 - [references/harness-hosting.md](references/harness-hosting.md) — in-process .NET ownership and hosting routes.
 - [references/protocol.md](references/protocol.md) — direct AppServer transport and handshake routes.
 - [references/extending.md](references/extending.md) — public extension surfaces and their contract locations.
+- [references/prompt-audit.md](references/prompt-audit.md) — audit or refine prompts, tool descriptions, skills, and agent instructions (standalone workflow; follow its own steps and verification).
 
-## Verify before finishing
+## Verify API changes before finishing
 
 - Build or typecheck the external project.
 - Confirm every API name against its installed public types.

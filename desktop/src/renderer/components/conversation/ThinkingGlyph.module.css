@@ -2,6 +2,7 @@
   display: block;
   flex-shrink: 0;
   overflow: visible;
+  isolation: isolate;
 }
 
 .glyph * {
@@ -32,6 +33,10 @@
 
 .glyph[data-thinking] .core {
   animation: core-swell 3s ease-in-out infinite;
+}
+
+:global(html[data-window-unfocused]) .glyph[data-thinking] :is(.spin, .drop, .core) {
+  animation-play-state: paused;
 }
 
 @keyframes spin-third {

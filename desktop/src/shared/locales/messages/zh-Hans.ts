@@ -3483,6 +3483,7 @@ export const MESSAGES_ZH_HANS = {
   'desktopPlugins.contributionFailed': '此插件视图无法显示。',
   'desktopPlugins.conversationViews': '对话视图',
   'goal.system.description': '持续工作直到目标完成',
+  'goal.system.persistentDescription': '现在使用 Persistent 处理长时间任务',
   'goal.system.label': '目标',
   'goal.panel.title': '目标',
   'goal.objective.placeholder': '描述你的目标，并给出可衡量的完成标准以获得最佳效果…',

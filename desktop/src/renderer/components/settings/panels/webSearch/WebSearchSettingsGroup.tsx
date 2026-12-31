@@ -91,7 +91,7 @@ export function WebSearchSettingsGroup({
     },
     {
       value: 'Keenable',
-      icon: <Globe size={15} strokeWidth={1.75} />,
+      icon: <ProviderMark kind="keenable" size={15} />,
       label: 'Keenable',
       description: t('settings.llm.webSearch.keenableDescription')
     },

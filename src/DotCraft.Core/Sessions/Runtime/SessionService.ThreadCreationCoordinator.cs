@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DotCraft.Configuration;
 using DotCraft.Agents;
 using DotCraft.Tools;
 
@@ -160,6 +161,8 @@ public sealed partial class SessionService
                 : source.Configuration != null
                     ? ThreadConfigurationCloner.Clone(source.Configuration)
                     : owner.CaptureThreadConfigurationForNewThread(null);
+            if (options.Purpose == ThreadForkPurpose.SideChat && config.Reasoning is { Effort: ModelReasoningEffort.Persistent } reasoning)
+                reasoning.Effort = owner.ResolveDefaultEffort(config);
             config.MemoryScope = source.Configuration?.MemoryScope;
             config.MemoryStores = source.Configuration?.MemoryStores is { } stores ? [.. stores] : null;
             config.SharedMemory = source.Configuration?.SharedMemory;
