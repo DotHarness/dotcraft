@@ -46,7 +46,7 @@ Background commands, subagents, and workflows report back to the agent when they
 | `Tools.Web.SearchMaxResults` | Default search result count | `5` |
 | `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` / `TinySearch` | `Auto` |
 | `Tools.Web.ExaApiKey` | Your Exa API key; empty uses `EXA_API_KEY`, and without either Exa search uses the free, rate-limited endpoint | `""` |
-| `Tools.Web.KeenableApiKey` | Your Keenable API key. Empty reads `KEENABLE_API_KEY` | `""` |
+| `Tools.Web.KeenableApiKey` | Your Keenable API key. Empty uses `KEENABLE_API_KEY`, and without either Keenable search uses the free, rate-limited endpoint | `""` |
 | `Tools.Web.TinySearchApiKey` | Your TinySearch API key. Empty reads `TINYFISH_API_KEY` | `""` |
 | `Tools.Web.DeepSeekCredentialSource` | `Provider` reuses an existing provider. `ApiKey` uses an independent search key | `Provider` |
 | `Tools.Web.DeepSeekProvider` | Provider id to reuse. Empty prefers the current eligible provider, then the only available DeepSeek provider | `""` |
@@ -76,7 +76,9 @@ Remote model service providers also reuse their server-side credentials when the
 
 ### Search with Keenable
 
-Select **Keenable** and enter a Keenable API key, or set `KEENABLE_API_KEY`. Without a key, search reports an error and does not send a request.
+Select **Keenable** to search right away using its free, IP-rate-limited public endpoint without an API key. Keyless requests share per-second, hourly, and monthly per-IP limits and send a fixed `X-Keenable-Title: DotCraft` header that names the app and carries no user data.
+
+To lift the keyless limits, enter a Keenable API key or set `KEENABLE_API_KEY`:
 
 ```json
 {

@@ -23,7 +23,7 @@ public sealed partial class AppConfig
         [ConfigField(Sensitive = true, Hint = "Exa API key; empty uses EXA_API_KEY or the free rate-limited endpoint", Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
         public string ExaApiKey { get; set; } = string.Empty;
 
-        [ConfigField(Sensitive = true, Hint = "Keenable API key; empty uses KEENABLE_API_KEY", Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
+        [ConfigField(Sensitive = true, Hint = "Keenable API key. Empty uses KEENABLE_API_KEY or the free rate-limited endpoint", Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
         public string KeenableApiKey { get; set; } = string.Empty;
 
         [ConfigField(Sensitive = true, Hint = "TinySearch API key; empty uses TINYFISH_API_KEY", Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
