@@ -1962,7 +1962,7 @@ export const MESSAGES_KO = {
   'settings.llm.webSearch.exaKeyAutoHint': '선택 사항이며, 자동 모드에서 Exa를 사용할 때 적용됩니다.',
   'settings.llm.webSearch.keenableDescription': '무료 사용 제한, API 키 사용 가능.',
   'settings.llm.webSearch.keenableKey': 'Keenable API 키',
-  'settings.llm.webSearch.keenableKeyHint': '비워 두면 횟수가 제한된 무료 서비스를 사용합니다.',
+  'settings.llm.webSearch.keenableKeyHint': '비워 두면 설정된 KEENABLE_API_KEY를 우선 사용하고, 없으면 횟수가 제한된 무료 서비스를 사용합니다.',
   'settings.llm.webSearch.tinySearchDescription': 'API 키가 필요합니다.',
   'settings.llm.webSearch.tinySearchKey': 'TinySearch API 키',
   'settings.llm.webSearch.tinySearchKeyHint': 'TINYFISH_API_KEY로도 설정할 수 있습니다.',

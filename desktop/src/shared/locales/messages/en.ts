@@ -1779,7 +1779,7 @@ export const MESSAGES_EN = {
   'settings.llm.webSearch.exaKeyAutoHint': 'Optional, used when Auto searches with Exa.',
   'settings.llm.webSearch.keenableDescription': 'Limited free use, or use an API key.',
   'settings.llm.webSearch.keenableKey': 'Keenable API key',
-  'settings.llm.webSearch.keenableKeyHint': 'Leave empty to use the free, rate-limited service.',
+  'settings.llm.webSearch.keenableKeyHint': 'Leave empty to use KEENABLE_API_KEY if set, or the free, rate-limited service.',
   'settings.llm.webSearch.tinySearchDescription': 'Requires an API key.',
   'settings.llm.webSearch.tinySearchKey': 'TinySearch API key',
   'settings.llm.webSearch.tinySearchKeyHint': 'Can also be set with TINYFISH_API_KEY.',

@@ -1960,7 +1960,7 @@ export const MESSAGES_FR = {
   'settings.llm.webSearch.exaKeyAutoHint': 'Facultatif, utilisé quand le mode automatique recherche avec Exa.',
   'settings.llm.webSearch.keenableDescription': 'Gratuit limité, ou utilisez une clé API.',
   'settings.llm.webSearch.keenableKey': 'Clé API Keenable',
-  'settings.llm.webSearch.keenableKeyHint': 'Laissez vide pour utiliser le service gratuit, limité en fréquence.',
+  'settings.llm.webSearch.keenableKeyHint': 'Laissez vide pour utiliser KEENABLE_API_KEY si définie, ou sinon le service gratuit, limité en fréquence.',
   'settings.llm.webSearch.tinySearchDescription': 'Nécessite une clé API.',
   'settings.llm.webSearch.tinySearchKey': 'Clé API TinySearch',
   'settings.llm.webSearch.tinySearchKeyHint': 'Peut aussi être défini avec TINYFISH_API_KEY.',
