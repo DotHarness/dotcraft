@@ -7,7 +7,7 @@ import { isSecretStored } from './webSearchModel'
 import styles from './WebSearchSettingsGroup.module.css'
 
 interface Props {
-  provider: 'Exa' | 'DeepSeek' | 'Keenable'
+  provider: 'Exa' | 'DeepSeek' | 'Keenable' | 'TinySearch'
   optional?: boolean
 }
 
@@ -39,16 +39,20 @@ export function WebSearchApiKeyRow({ provider, optional = false }: Props): JSX.E
           ? t('settings.llm.webSearch.exaKey')
           : provider === 'Keenable'
             ? t('settings.llm.webSearch.keenableKey')
-            : t('settings.llm.webSearch.deepSeekKey')
+            : provider === 'TinySearch'
+              ? t('settings.llm.webSearch.tinySearchKey')
+              : t('settings.llm.webSearch.deepSeekKey')
       }
       description={
         provider === 'DeepSeek'
           ? t('settings.llm.webSearch.deepSeekKeyHint')
           : provider === 'Keenable'
             ? t('settings.llm.webSearch.keenableKeyHint')
-            : optional
-              ? t('settings.llm.webSearch.exaKeyAutoHint')
-              : stored ? undefined : t('settings.llm.webSearch.exaKeyHint')
+            : provider === 'TinySearch'
+              ? t('settings.llm.webSearch.tinySearchKeyHint')
+              : optional
+                ? t('settings.llm.webSearch.exaKeyAutoHint')
+                : stored ? undefined : t('settings.llm.webSearch.exaKeyHint')
       }
       htmlFor={id}
       control={

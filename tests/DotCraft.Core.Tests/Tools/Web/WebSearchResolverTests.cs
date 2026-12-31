@@ -34,6 +34,27 @@ public sealed class WebSearchResolverTests
     }
 
     [Fact]
+    public void AutoNeverSelectsTinySearchEvenWhenAKeyIsConfigured()
+    {
+        var config = Config("https://gateway.example");
+        config.Tools.Web.TinySearchApiKey = "tinysearch-key";
+        var result = WebSearchResolver.Resolve(config, ModelProviderResolver.ResolveProvider(config), environment: _ => "env-key");
+        Assert.Equal("Exa", result.Provider);
+        Assert.Null(result.ApiKey);
+    }
+
+    [Fact]
+    public void TinySearchUsesConfigThenEnvironmentAndReportsAMissingKey()
+    {
+        var config = Config();
+        config.Tools.Web.SearchProvider = "tinysearch";
+        Assert.Contains("TINYFISH_API_KEY", WebSearchResolver.Resolve(config, environment: _ => null).Error);
+        Assert.Equal("env-key", WebSearchResolver.Resolve(config, environment: name => name == "TINYFISH_API_KEY" ? "env-key" : null).ApiKey);
+        config.Tools.Web.TinySearchApiKey = " config-key ";
+        Assert.Equal("config-key", WebSearchResolver.Resolve(config, environment: _ => "env-key").ApiKey);
+    }
+
+    [Fact]
     public void KeenableUsesConfigThenEnvironmentAndReportsAMissingKey()
     {
         var config = Config();

@@ -26,8 +26,10 @@ internal static class WebSearchResolver
             return ResolveChatGpt(config);
         if (selected.Equals(WebSearchProvider.Keenable, StringComparison.OrdinalIgnoreCase))
             return ResolveKeenable(web, environment ?? Environment.GetEnvironmentVariable);
+        if (selected.Equals(WebSearchProvider.TinySearch, StringComparison.OrdinalIgnoreCase))
+            return ResolveTinySearch(web, environment ?? Environment.GetEnvironmentVariable);
         if (!automatic && !selected.Equals(WebSearchProvider.DeepSeek, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException($"Unsupported Tools.Web.SearchProvider '{web.SearchProvider}'. Supported values: Auto, Exa, Bing, DeepSeek, ChatGPT, Keenable.");
+            throw new ArgumentException($"Unsupported Tools.Web.SearchProvider '{web.SearchProvider}'. Supported values: Auto, Exa, Bing, DeepSeek, ChatGPT, Keenable, TinySearch.");
         if (automatic)
         {
             return current?.WebSearchBackend == ProviderWebSearchBackend.DeepSeek && IsAvailable(config, current)
@@ -84,6 +86,14 @@ internal static class WebSearchResolver
         return string.IsNullOrWhiteSpace(key)
             ? new(WebSearchProvider.Keenable, Error: "Set Tools.Web.KeenableApiKey or KEENABLE_API_KEY.")
             : new(WebSearchProvider.Keenable, key.Trim());
+    }
+
+    private static WebSearchTarget ResolveTinySearch(AppConfig.WebToolsConfig web, Func<string, string?> environment)
+    {
+        var key = string.IsNullOrWhiteSpace(web.TinySearchApiKey) ? environment("TINYFISH_API_KEY") : web.TinySearchApiKey;
+        return string.IsNullOrWhiteSpace(key)
+            ? new(WebSearchProvider.TinySearch, Error: "Set Tools.Web.TinySearchApiKey or TINYFISH_API_KEY.")
+            : new(WebSearchProvider.TinySearch, key.Trim());
     }
 
     private static WebSearchTarget ResolveChatGpt(AppConfig config)

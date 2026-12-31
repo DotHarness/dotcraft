@@ -13,4 +13,6 @@ public static class WebSearchProvider
     public const string ChatGpt = "ChatGPT";
 
     public const string Keenable = "Keenable";
+
+    public const string TinySearch = "TinySearch";
 }

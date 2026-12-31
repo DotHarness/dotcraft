@@ -14,6 +14,11 @@ describe('search provider selection', () => {
     expect(normalizeSearchProvider('Auto')).toBe('Auto')
     expect(normalizeSearchProvider(undefined)).toBe('Auto')
   })
+
+  it('keeps TinySearch only when it is stored explicitly', () => {
+    expect(normalizeSearchProvider('TinySearch')).toBe('TinySearch')
+    expect(normalizeSearchProvider('tinysearch')).toBe('TinySearch')
+  })
 })
 
 describe('search provider metadata', () => {

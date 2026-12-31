@@ -6,7 +6,7 @@ export function isSecretStored(value: unknown): boolean {
 
 export function normalizeSearchProvider(
   value: unknown
-): 'Auto' | 'Exa' | 'Bing' | 'DeepSeek' | 'ChatGPT' | 'Keenable' {
+): 'Auto' | 'Exa' | 'Bing' | 'DeepSeek' | 'ChatGPT' | 'Keenable' | 'TinySearch' {
   switch (typeof value === 'string' ? value.toLowerCase() : '') {
     case 'exa':
       return 'Exa'
@@ -18,6 +18,8 @@ export function normalizeSearchProvider(
       return 'ChatGPT'
     case 'keenable':
       return 'Keenable'
+    case 'tinysearch':
+      return 'TinySearch'
     default:
       return 'Auto'
   }
