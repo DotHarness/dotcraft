@@ -53,7 +53,7 @@ import { ThreadPullRemovals } from './threadPulls/removals'
 import { threadRepositories } from './threadPulls/repositories'
 import { forgeRefNumberLabel } from '../shared/forgeReferences'
 import { REMOVED_THREAD_PULLS_CHANGED_CHANNEL } from '../shared/threadPulls'
-import { DEFAULT_LOCALE, normalizeLocale, translate } from '../shared/locales'
+import { DEFAULT_LOCALE, ensureLocaleLoaded, normalizeLocale, translate } from '../shared/locales'
 import { normalizePullRequestAutoFixSettings, PULL_WATCHES_CHANGED_CHANNEL } from '../shared/pullRequestAutoFix'
 import { DesktopOwnedThreads } from './threadTasks/ownedThreads'
 import { DesktopOwnedChannelStore } from './threadTasks/ownedChannelStore'
@@ -231,6 +231,7 @@ export class DesktopApplication implements DesktopApplicationServices {
   }
 
   async start(argv: string[]): Promise<void> {
+    await ensureLocaleLoaded(normalizeLocale(this.settings.locale ?? DEFAULT_LOCALE))
     registerDesktopApplicationIpc(this)
     registerCreatorModeIpc(this)
     registerPullWatchIpc(this)
@@ -369,6 +370,9 @@ export class DesktopApplication implements DesktopApplicationServices {
       if (!quietOnly) window.emitWorkspaceProjects()
     }
     if (quietOnly) return
+    if (partial.locale !== undefined) {
+      await ensureLocaleLoaded(normalizeLocale(this.settings.locale ?? DEFAULT_LOCALE))
+    }
     if (partial.voice !== undefined || partial.locale !== undefined) refreshVoiceAvailability()
     if (partial.autoInstallUpdates !== undefined) this.updater?.refreshAutoInstall()
     if (!this.lifecycle.isStopping) void this.tray?.refresh()

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { ensureLocaleLoaded } from '../../shared/locales'
+
+beforeAll(() => ensureLocaleLoaded('zh-Hans'))
 import { AppWindow, MessageSquare, MessageSquareText, Search } from 'lucide-react'
 import { BrowserCursorGlyph } from '../components/ui/BrowserCursorGlyph'
 import { TerminalGlyph } from '../components/ui/TerminalGlyph'

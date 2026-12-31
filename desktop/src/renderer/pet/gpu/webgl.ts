@@ -161,7 +161,7 @@ function updateWorld(joints: Joint[]) {
 }
 
 export function createRenderer(canvas: OffscreenCanvas) {
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: false, stencil: true })
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: false, stencil: true, powerPreference: 'low-power' })
   if (!gl || !gl.getContextAttributes()?.stencil) throw new Error('WebGL2 with stencil is unavailable.')
   const program = createProgram(gl)
   gl.useProgram(program)

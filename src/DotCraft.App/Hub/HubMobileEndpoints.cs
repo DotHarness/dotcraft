@@ -31,7 +31,8 @@ internal sealed class HubMobileListener : IAsyncDisposable
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken = default)
     {
-        var builder = WebApplication.CreateBuilder(WebHostOptions.Create());
+        var builder = WebApplication.CreateSlimBuilder(WebHostOptions.Create());
+        builder.WebHost.UseKestrelHttpsConfiguration();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new NonOwningLoggerProvider(loggerFactory));
         var address = ParseHost(host);

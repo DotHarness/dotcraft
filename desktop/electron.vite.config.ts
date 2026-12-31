@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import pkg from './package.json'
 import { bundledScriptPlugin } from './bundledScriptPlugin'
+import { vscodeIconsSubsetPlugin } from './vscodeIconsSubsetPlugin'
 
 const reactPlugin = () =>
   react({
@@ -16,6 +17,7 @@ export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin({ exclude: ['@dotcraft/sdk'] })],
     build: {
+      minify: 'esbuild',
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),
@@ -28,6 +30,7 @@ export default defineConfig({
   preload: {
     plugins: [externalizeDepsPlugin({ exclude: ['@dotcraft/sdk'] })],
     build: {
+      minify: 'esbuild',
       rollupOptions: {
         input: {
           index: resolve('src/preload/index.ts'),
@@ -47,6 +50,7 @@ export default defineConfig({
       }
     },
     build: {
+      minify: 'esbuild',
       rollupOptions: {
         input: {
           index: resolve('src/renderer/index.html'),
@@ -59,6 +63,6 @@ export default defineConfig({
     worker: {
       format: 'es'
     },
-    plugins: [bundledScriptPlugin(), reactPlugin(), tailwindcss({ optimize: false })]
+    plugins: [vscodeIconsSubsetPlugin(), bundledScriptPlugin(), reactPlugin(), tailwindcss({ optimize: false })]
   }
 })

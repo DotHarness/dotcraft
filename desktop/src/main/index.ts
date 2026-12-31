@@ -7,6 +7,7 @@ import { configureAppIdentity } from './appIdentity'
 import { computerUseManager } from './computerUse/runtime'
 import { installStandardIoErrorGuard } from './standardIoGuards'
 import { cdpDebuggingEndpoint, enableCdpDebuggingFromSettings } from './cdpDebugging'
+import { applyChromiumMemoryFlags } from './chromiumMemoryFlags'
 import { setDesktopCdpEndpoint } from './desktopRuntimeThreadTools'
 
 registerViewerScheme()
@@ -17,6 +18,7 @@ configureAppIdentity()
 const singleInstance = app.isPackaged && process.platform !== 'darwin'
 if (singleInstance && !app.requestSingleInstanceLock()) app.exit(0)
 else {
+  applyChromiumMemoryFlags()
   enableCdpDebuggingFromSettings()
   setDesktopCdpEndpoint(cdpDebuggingEndpoint())
   let application: DesktopApplication | null = null

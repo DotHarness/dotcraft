@@ -25,6 +25,23 @@ public sealed class HubProcessesTests : IDisposable
         Assert.True(process.GetProperty("memoryBytes").GetInt64() > 0);
     }
 
+    [Fact]
+    public void ReadMemory_ReturnsNullForInvalidPidAndReportsCurrentProcessWithoutHeapChurn()
+    {
+        Assert.Null(HubProcessesApi.ReadMemory(-1));
+
+        var warmup = HubProcessesApi.ReadMemory(Environment.ProcessId);
+        Assert.True(warmup > 0);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var reading = HubProcessesApi.ReadMemory(Environment.ProcessId);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(reading > 0);
+        if (OperatingSystem.IsWindows())
+            Assert.Equal(0, allocated);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_userProfile))

@@ -480,10 +480,9 @@ ipcRenderer.on('window:native-theme-updated', (_event: Electron.IpcRendererEvent
   nativeThemeUpdatedDispatcher.dispatch(prefersDark)
 })
 
-let visibilityChangeToken = 0
-let activeVisibilityChangeCallback: ((state: WindowVisibilityState) => void) | null = null
+const visibilityChangedDispatcher = new TokenMulticastDispatcher<WindowVisibilityState>()
 ipcRenderer.on('window:visibility-changed', (_event: Electron.IpcRendererEvent, state: WindowVisibilityState) => {
-  activeVisibilityChangeCallback?.(state)
+  visibilityChangedDispatcher.dispatch(state)
 })
 
 let oratorioSubscriptionCount = 0
@@ -773,13 +772,7 @@ const api = {
     },
 
     onVisibilityChanged(callback: (state: WindowVisibilityState) => void): () => void {
-      const token = ++visibilityChangeToken
-      activeVisibilityChangeCallback = callback
-      return () => {
-        if (visibilityChangeToken === token) {
-          activeVisibilityChangeCallback = null
-        }
-      }
+      return visibilityChangedDispatcher.subscribe(callback)
     },
 
     getWorkspacePath(): Promise<string> {

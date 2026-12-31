@@ -213,7 +213,7 @@ jobs:
       run: |
         rm -rf desktop/resources/bin
         dotnet publish src/DotCraft.App/DotCraft.App.csproj -c Release -r ${{ matrix.runtime_id }} --no-build \
-          -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -o desktop/resources/bin
+          -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -p:EnableCompressionInSingleFile=false -o desktop/resources/bin
 
     - name: Stage computer use driver for desktop - Windows
       if: runner.os == 'Windows'

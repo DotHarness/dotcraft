@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { translate, type AppLocale, type MessageKey } from '../../shared/locales'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { ensureLocaleLoaded, translate, type AppLocale, type MessageKey } from '../../shared/locales'
+
+beforeAll(() => ensureLocaleLoaded('zh-Hans'))
 import { getChannelVisualMeta } from '../components/ui/channelMeta'
 import { surfaceLabel, usageKeyLabel, type TFn } from '../components/settings/usage/usageLabels'
 
