@@ -35,7 +35,7 @@
   animation: core-swell 3s ease-in-out infinite;
 }
 
-:global(html[data-window-unfocused]) .glyph[data-thinking] :is(.spin, .drop, .core) {
+:global(html[data-window-hidden]) .glyph[data-thinking] :is(.spin, .drop, .core) {
   animation-play-state: paused;
 }
 

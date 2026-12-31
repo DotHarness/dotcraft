@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  WINDOW_HIDDEN_ATTR,
   WINDOW_UNFOCUSED_ATTR,
   isWindowFocused,
   observeWindowFocus,
@@ -10,12 +11,13 @@ describe('observeWindowFocus', () => {
   const originalApi = window.api
 
   afterEach(() => {
+    document.documentElement.removeAttribute(WINDOW_HIDDEN_ATTR)
     document.documentElement.removeAttribute(WINDOW_UNFOCUSED_ATTR)
     document.documentElement.removeAttribute('data-desktop-pet-window')
     Object.defineProperty(window, 'api', { value: originalApi, configurable: true, writable: true })
   })
 
-  it('uses native window visibility so moving focus into an iframe does not mark the app unfocused', async () => {
+  it('distinguishes iframe focus, visible window blur and hiding or restoring without focus', async () => {
     let emit: ((state: { focused: boolean; visible: boolean; minimized: boolean }) => void) | undefined
     Object.defineProperty(window, 'api', {
       configurable: true,
@@ -43,8 +45,17 @@ describe('observeWindowFocus', () => {
     emit?.({ focused: false, visible: true, minimized: false })
     expect(document.documentElement.hasAttribute(WINDOW_UNFOCUSED_ATTR)).toBe(true)
     expect(isWindowFocused()).toBe(false)
+    expect(document.documentElement.hasAttribute(WINDOW_HIDDEN_ATTR)).toBe(false)
 
+    emit?.({ focused: false, visible: true, minimized: true })
+    expect(document.documentElement.hasAttribute(WINDOW_HIDDEN_ATTR)).toBe(true)
+    emit?.({ focused: false, visible: true, minimized: false })
+    expect(document.documentElement.hasAttribute(WINDOW_HIDDEN_ATTR)).toBe(false)
+
+    emit?.({ focused: false, visible: false, minimized: false })
+    expect(document.documentElement.hasAttribute(WINDOW_HIDDEN_ATTR)).toBe(true)
     emit?.({ focused: true, visible: true, minimized: false })
+    expect(document.documentElement.hasAttribute(WINDOW_HIDDEN_ATTR)).toBe(false)
     expect(document.documentElement.hasAttribute(WINDOW_UNFOCUSED_ATTR)).toBe(false)
     expect(isWindowFocused()).toBe(true)
     expect(seen).toEqual([false, true])

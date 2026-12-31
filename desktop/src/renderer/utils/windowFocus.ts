@@ -1,27 +1,32 @@
+import type { WindowVisibilityState } from '../../preload/api.d'
+
+export const WINDOW_HIDDEN_ATTR = 'data-window-hidden'
 export const WINDOW_UNFOCUSED_ATTR = 'data-window-unfocused'
 
 const listeners = new Set<(focused: boolean) => void>()
-let nativeWindowFocused: boolean | null = null
+let nativeWindowState: WindowVisibilityState | null = null
 
 function isDetachedPetWindow(): boolean {
   return document.documentElement.hasAttribute('data-desktop-pet-window')
 }
 
-export function isWindowFocused(): boolean {
-  if (isDetachedPetWindow()) return true
-  if (document.hidden) return false
-  if (nativeWindowFocused !== null) return nativeWindowFocused
-  return typeof document.hasFocus === 'function' ? document.hasFocus() : true
+function isWindowHidden(): boolean {
+  return document.hidden || nativeWindowState?.visible === false || nativeWindowState?.minimized === true
 }
 
-function syncFocusState(focused: boolean): void {
-  const effective = isDetachedPetWindow() ? true : focused
-  const wasUnfocused = document.documentElement.hasAttribute(WINDOW_UNFOCUSED_ATTR)
-  const nextUnfocused = !effective
-  if (wasUnfocused !== nextUnfocused) {
-    document.documentElement.toggleAttribute(WINDOW_UNFOCUSED_ATTR, nextUnfocused)
-    for (const listener of listeners) listener(effective)
-  }
+export function isWindowFocused(): boolean {
+  if (isDetachedPetWindow()) return true
+  if (isWindowHidden()) return false
+  return nativeWindowState?.focused ?? document.hasFocus()
+}
+
+function syncWindowState(focused: boolean): void {
+  const root = document.documentElement
+  root.toggleAttribute(WINDOW_HIDDEN_ATTR, isWindowHidden())
+  const wasFocused = !root.hasAttribute(WINDOW_UNFOCUSED_ATTR)
+  if (wasFocused === focused) return
+  root.toggleAttribute(WINDOW_UNFOCUSED_ATTR, !focused)
+  for (const listener of listeners) listener(focused)
 }
 
 export function subscribeWindowFocus(listener: (focused: boolean) => void): () => void {
@@ -31,21 +36,26 @@ export function subscribeWindowFocus(listener: (focused: boolean) => void): () =
   }
 }
 
+function clearWindowAttributes(): void {
+  document.documentElement.removeAttribute(WINDOW_HIDDEN_ATTR)
+  document.documentElement.removeAttribute(WINDOW_UNFOCUSED_ATTR)
+}
+
 export function observeWindowFocus(): () => void {
   if (isDetachedPetWindow()) {
-    document.documentElement.removeAttribute(WINDOW_UNFOCUSED_ATTR)
+    clearWindowAttributes()
     return () => {}
   }
 
+  const onVisibility = () => syncWindowState(isWindowFocused())
   const windowApi = window.api?.window
   if (windowApi?.onVisibilityChanged) {
     let active = true
     let receivedEvent = false
-    const applyState = (state: { focused: boolean; visible: boolean; minimized: boolean }) => {
-      nativeWindowFocused = state.focused && state.visible && !state.minimized
-      syncFocusState(nativeWindowFocused && !document.hidden)
+    const applyState = (state: WindowVisibilityState) => {
+      nativeWindowState = state
+      onVisibility()
     }
-    const onVisibility = () => syncFocusState(isWindowFocused())
     const unsubscribe = windowApi.onVisibilityChanged((state) => {
       receivedEvent = true
       applyState(state)
@@ -59,18 +69,17 @@ export function observeWindowFocus(): () => void {
 
     return () => {
       active = false
-      nativeWindowFocused = null
+      nativeWindowState = null
       unsubscribe()
       document.removeEventListener('visibilitychange', onVisibility)
-      document.documentElement.removeAttribute(WINDOW_UNFOCUSED_ATTR)
+      clearWindowAttributes()
     }
   }
 
-  const onFocus = () => syncFocusState(!document.hidden)
-  const onBlur = () => syncFocusState(false)
-  const onVisibility = () => syncFocusState(isWindowFocused())
+  const onFocus = () => syncWindowState(!document.hidden)
+  const onBlur = () => syncWindowState(false)
 
-  syncFocusState(isWindowFocused())
+  onVisibility()
   window.addEventListener('focus', onFocus)
   window.addEventListener('blur', onBlur)
   window.addEventListener('pointerdown', onFocus, true)
@@ -83,6 +92,6 @@ export function observeWindowFocus(): () => void {
     window.removeEventListener('pointerdown', onFocus, true)
     window.removeEventListener('keydown', onFocus, true)
     document.removeEventListener('visibilitychange', onVisibility)
-    document.documentElement.removeAttribute(WINDOW_UNFOCUSED_ATTR)
+    clearWindowAttributes()
   }
 }

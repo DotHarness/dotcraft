@@ -44,7 +44,7 @@
   animation-delay: -1.51s;
 }
 
-:global(html[data-window-unfocused]) .glyph[data-motion] * {
+:global(html[data-window-hidden]) .glyph[data-motion] * {
   animation-play-state: paused;
 }
 

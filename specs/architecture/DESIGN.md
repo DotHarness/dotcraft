@@ -594,6 +594,11 @@ not translate, scale, rotate, bounce, or spring a control on press. Transform
 motion is allowed only in the documented cases below, and always honors the
 shared reduced-motion preference.
 
+Spinners, the thinking glyph, and live tool icons keep moving while the window
+is visible, even when another window has focus. They pause while hidden or
+minimized and resume as soon as the window is visible again. Text shimmer and
+cursor blink pause on focus loss.
+
 ### Disclosure
 
 Every expand/collapse toggle uses the shared disclosure chevron (`14px`, stroke

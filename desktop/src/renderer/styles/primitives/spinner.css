@@ -3,7 +3,7 @@
   animation: spin var(--animate-spinner) linear infinite;
 }
 
-html[data-window-unfocused] .dc-spinner {
+html[data-window-hidden] .dc-spinner {
   animation-play-state: paused;
 }
 
