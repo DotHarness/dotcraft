@@ -7,7 +7,7 @@ import { LocaleProvider } from '../contexts/LocaleContext'
 const workspacePath = '/workspace/project'
 
 function renderReply(text: string, scope: ImageReadScope = { workspacePath }) {
-  vi.stubGlobal('api', { platform: 'win32', titleBarOverlayHeight: 32 })
+  vi.stubGlobal('api', { platform: 'win32', titleBarOverlayRightReserve: 0 })
   onTestFinished(() => { vi.unstubAllGlobals() })
   return render(
     <LocaleProvider loadSettings={false}>

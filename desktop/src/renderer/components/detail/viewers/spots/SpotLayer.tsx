@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { MessageSquarePlus } from 'lucide-react'
 import type { FileAnnotationContext } from '../../../../../shared/composerContext'
 import type { FileRevealRequest } from '../../../../../shared/viewer/types'
 import { useT } from '../../../../contexts/LocaleContext'
@@ -14,17 +13,20 @@ const CARD_WIDTH = 340
 const CARD_EDGE = 12
 const CARD_GAP = 12
 const REVEAL_MARGIN = 80
+// Fixed, so focusing the comment field does not scroll the page to an unplaced card.
+const UNPLACED: CSSProperties = { position: 'fixed', top: 0, left: 0, opacity: 0, width: CARD_WIDTH }
 const ORIGIN = { top: 0, left: 0, width: 0, height: 0 }
 
 interface SpotLayerProps {
   path: string
   page?: number
   scroller: RefObject<HTMLDivElement | null>
+  commenting: boolean
   reveal: FileRevealRequest | null
   onRevealed: (revision: number) => void
 }
 
-export function SpotLayer({ path, page, scroller, reveal, onRevealed }: SpotLayerProps): JSX.Element | null {
+export function SpotLayer({ path, page, scroller, commenting, reveal, onRevealed }: SpotLayerProps): JSX.Element | null {
   const t = useT()
   const layer = useRef<HTMLDivElement>(null)
   const { threadId, saved, drafts, start } = useFileAnnotations(path)
@@ -78,12 +80,14 @@ export function SpotLayer({ path, page, scroller, reveal, onRevealed }: SpotLaye
   }, [onRevealed, page, reveal, scroller])
 
   if (!threadId) return null
+  const aim = commenting && !origin && cards.length === 0 ? pointer : null
   const dragging = origin && pointer ? spotBetween(origin, pointer) : null
   return (
-    <div className={styles.layer} data-commenting={cards.length > 0 || undefined}>
+    <div ref={layer} className={styles.layer} data-commenting={cards.length > 0 || undefined}>
       <div
-        ref={layer}
         className={styles.surface}
+        data-aiming={aim ? '' : undefined}
+        hidden={!commenting}
         role="button"
         tabIndex={0}
         aria-label={page ? t('viewer.comment.page', { file: basename(path), page }) : t('viewer.comment.file', { file: basename(path) })}
@@ -105,11 +109,7 @@ export function SpotLayer({ path, page, scroller, reveal, onRevealed }: SpotLaye
       />
       {dragging ? <Outline spot={dragging} /> : null}
       {revealed && cards.length === 0 ? <Outline spot={revealed} /> : null}
-      {pointer && !origin && cards.length === 0 ? (
-        <span className={styles.hint} style={{ left: `${pointer.x}%`, top: `${pointer.y}%` }} aria-hidden="true">
-          <MessageSquarePlus size={14} />{t('lineComment.comment')}
-        </span>
-      ) : null}
+      {aim ? <Outline spot={{ ...aim, width: 0, height: 0 }} /> : null}
       {cards.map((annotation) => <Outline key={annotation.id} spot={spotOf(annotation.location)} />)}
       {markers.filter(({ id }) => id !== openId).map((annotation) => {
         const spot = spotOf(annotation.location)
@@ -154,16 +154,17 @@ function SpotCard({ spot: { x, y, width, height }, layer, scroller, children }: 
   children: ReactNode
 }): JSX.Element {
   const card = useRef<HTMLDivElement>(null)
-  const [place, setPlace] = useState<CSSProperties>({ opacity: 0, width: CARD_WIDTH })
+  const [place, setPlace] = useState<CSSProperties>(UNPLACED)
   useLayoutEffect(() => {
     const sheet = layer.current!
     const view = scroller.current!
     const position = (): void => {
       const rect = sheet.getBoundingClientRect()
       const frame = view.getBoundingClientRect()
-      const cardWidth = Math.min(CARD_WIDTH, view.clientWidth - 2 * CARD_EDGE)
+      const inset = parseFloat(getComputedStyle(view).paddingLeft)
+      const cardWidth = Math.min(CARD_WIDTH, view.clientWidth - inset - 2 * CARD_EDGE)
       const cardHeight = card.current!.offsetHeight
-      const left = Math.max(frame.left + CARD_EDGE, Math.min(rect.left + x / 100 * rect.width, frame.right - cardWidth - CARD_EDGE))
+      const left = Math.max(frame.left + inset + CARD_EDGE, Math.min(rect.left + x / 100 * rect.width, frame.right - cardWidth - CARD_EDGE))
       const below = rect.top + (y + height) / 100 * rect.height + CARD_GAP
       const above = rect.top + y / 100 * rect.height - CARD_GAP - cardHeight
       const last = frame.bottom - cardHeight - CARD_EDGE

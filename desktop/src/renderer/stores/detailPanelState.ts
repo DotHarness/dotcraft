@@ -1,4 +1,4 @@
-import type { ViewerTab, ViewerContentClass, FileNavigationHint, BrowserViewerTab, TerminalViewerTab, BrowserRestoreIntent } from '../../shared/viewer/types'
+import type { ViewerTab, ViewerContentClass, ViewerImage, FileNavigationHint, BrowserViewerTab, TerminalViewerTab, BrowserRestoreIntent } from '../../shared/viewer/types'
 import type { PanelScope, PanelSystemTab, PanelActiveTab } from '../../shared/viewer/panelState'
 import type { FileReveal } from './viewerTabLabels'
 
@@ -39,6 +39,7 @@ export interface ViewerTabActions {
     reveal?: FileReveal
     replaceTabId?: string
   }): string
+  openImage(params: { threadId: string; image: ViewerImage; label: string }): string
   openBrowser(params: {
     threadId: string
     tabId?: string

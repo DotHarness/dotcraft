@@ -78,6 +78,7 @@ const APP_SERVER_DEFAULT: ApiOverrides<Api>['appServer'] = {
 export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
   const api = strictApi({
     titleBarOverlayHeight: 0,
+    titleBarOverlayRightReserve: 0,
     initialRestoreLastSession: false,
     ...overrides,
     settings: {

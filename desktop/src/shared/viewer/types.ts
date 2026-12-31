@@ -1,6 +1,7 @@
+import type { AppServerConnectionSource } from '../appServerBoundary'
 import type { FileAnnotationLocation, FileAnnotationTargetKind } from '../composerContext'
 
-export type ViewerKind = 'newTab' | 'files' | 'file' | 'browser' | 'terminal' | 'workflow' | 'automation' | 'sideChat'
+export type ViewerKind = 'newTab' | 'files' | 'file' | 'image' | 'browser' | 'terminal' | 'workflow' | 'automation' | 'sideChat'
 export type * from './browserFeedback'
 
 export type ViewerContentClass = 'text' | 'image' | 'pdf' | 'spreadsheet' | 'presentation' | 'video' | 'unsupported'
@@ -49,6 +50,20 @@ export interface FileViewerTab extends ViewerTabBase {
   navigationRevision?: number
   pendingReveal?: FileRevealRequest
   wordWrap?: boolean
+}
+
+export interface ViewerImage {
+  key: string
+  src: string
+  title?: string
+  address?: string
+  localPath?: string
+  scope?: { source?: AppServerConnectionSource; workspacePath?: string }
+}
+
+export interface ImageViewerTab extends ViewerTabBase {
+  kind: 'image'
+  image: ViewerImage
 }
 
 export type BrowserRestoreIntent = 'none' | 'required'
@@ -119,6 +134,7 @@ export type ViewerTab =
   | NewTabViewerTab
   | FilesViewerTab
   | FileViewerTab
+  | ImageViewerTab
   | BrowserViewerTab
   | TerminalViewerTab
   | WorkflowViewerTab

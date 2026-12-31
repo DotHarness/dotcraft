@@ -1,17 +1,20 @@
-import { lazy, Suspense, useCallback } from 'react'
+import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react'
 import { useT } from '../../contexts/LocaleContext'
+import { useConversationStore } from '../../stores/conversationStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { useUIStore } from '../../stores/uiStore'
-import { AlertTriangle, Folder, FolderOpen } from 'lucide-react'
-import { ViewerHeader } from './ViewerHeader'
+import { AlertTriangle, FolderOpen } from 'lucide-react'
+import { ImageTabHeader } from './ImageTabHeader'
+import { FilesTabHeader, ViewerHeader } from './ViewerHeader'
 import { WorkspaceExplorer } from './WorkspaceExplorer'
 import { ExplorerDock } from './ExplorerDock'
 import { SideChatTab } from '../sideChat/SideChatTab'
 import { AutomationViewerTab } from '../automations/AutomationViewerTab'
-import { IconButton } from '../ui/IconButton'
 import { useFileEditorStore } from '../../stores/fileEditorStore'
 import { isMarkdownPath, previewUnavailableReason } from './viewers/filePreview'
 import { FileViewer } from './viewers/FileViewer'
+import { ImageContentViewer } from './viewers/ImageContentViewer'
+import { ViewerHeaderSlotContext } from './viewers/ImageZoomPill'
 import { useFileViewerRestore } from '../../hooks/useFileViewerRestore'
 
 const LazyBrowserViewerTab = lazy(() =>
@@ -34,11 +37,12 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
     if (!currentThreadId) return null
     return s.getThreadState(currentThreadId).tabs.find((t) => t.id === tabId) ?? null
   })
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
+  const remoteWorkspace = useConversationStore((s) => s.remoteWorkspaceActive)
   const restoringFile = useFileViewerRestore(tab)
   const setWordWrap = useDetailPanelStore((s) => s.setWordWrap)
   const explorerVisible = useUIStore((s) => s.explorerVisible)
   const explorerWidth = useUIStore((s) => s.explorerWidth)
-  const setExplorerVisible = useUIStore((s) => s.setExplorerVisible)
   const slideSidebarVisible = useUIStore((s) => s.slideSidebarVisible)
   const toggleSlideSidebar = useUIStore((s) => s.toggleSlideSidebar)
   const editorSession = useFileEditorStore((s) => s.sessions.get(tabId))
@@ -55,40 +59,6 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
 
   if (tab.errorMessage && tab.kind !== 'browser') {
     return <CenteredNotice message={tab.errorMessage} />
-  }
-
-  if (tab.kind === 'files') {
-    return (
-      <div style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ height: 38, flexShrink: 0, display: 'flex', alignItems: 'center', padding: '0 8px 0 14px', borderBottom: '1px solid var(--glass-border)' }}>
-          <span style={{ flex: 1, color: 'var(--text-primary)', fontSize: 13 }}>/</span>
-          <IconButton
-            size={28}
-            active={explorerVisible}
-            activeTone="neutral"
-            aria-pressed={explorerVisible}
-            label={explorerVisible ? t('viewer.closeExplorer') : t('viewer.openExplorer')}
-            tooltipLabel={explorerVisible ? t('viewer.closeExplorer') : t('viewer.openExplorer')}
-            onClick={() => setExplorerVisible(!explorerVisible)}
-            icon={explorerVisible
-              ? <FolderOpen size={16} aria-hidden style={{ display: 'block' }} />
-              : <Folder size={16} aria-hidden style={{ display: 'block' }} />}
-          />
-        </div>
-        <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <div style={{ flex: 1, minWidth: 160, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--text-secondary)', textAlign: 'center', padding: 24 }}>
-            <FolderOpen size={28} strokeWidth={1.5} aria-hidden style={{ opacity: 0.72 }} />
-            <strong style={{ color: 'var(--text-primary)', fontSize: 14, fontWeight: 600 }}>{t('quickOpen.title')}</strong>
-            <span style={{ fontSize: 12 }}>{t('viewer.openFileHint')}</span>
-          </div>
-          {explorerVisible && (
-            <ExplorerDock width={explorerWidth} onDrag={handleExplorerDrag}>
-              <WorkspaceExplorer />
-            </ExplorerDock>
-          )}
-        </div>
-      </div>
-    )
   }
 
   const suspenseFallback = (
@@ -115,43 +85,13 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
     )
   }
 
-  const markdown = isMarkdownPath(tab.absolutePath)
-  const isPlainText = tab.contentClass === 'text' && !markdown
-  const wordWrap = tab.wordWrap !== false
-
-  return (
+  const withExplorer = (header: ReactNode, content: ReactNode): JSX.Element => (
     <div style={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-      <ViewerHeader
-        absolutePath={tab.absolutePath}
-        relativePath={tab.relativePath}
-        isText={isPlainText}
-        wordWrap={wordWrap}
-        onToggleWordWrap={() => {
-          if (currentThreadId) setWordWrap(currentThreadId, tab.id, !wordWrap)
-        }}
-        markdownMode={markdown ? (editorSession?.mode ?? 'preview') : undefined}
-        onToggleMarkdownMode={markdown ? () => {
-          const currentMode = editorSession?.mode ?? 'preview'
-          void switchEditorMode(tab.id, currentMode === 'preview' ? 'source' : 'preview')
-        } : undefined}
-        slideSidebar={tab.contentClass === 'presentation' && !previewUnavailableReason(tab.contentClass, tab.sizeBytes)
-          ? { visible: slideSidebarVisible, onToggle: toggleSlideSidebar }
-          : undefined}
-      />
+      {header}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
         <div style={{ flex: '1 1 0', minWidth: 160, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <FileViewer
-            absolutePath={tab.absolutePath}
-            relativePath={tab.relativePath}
-            tabId={tab.id}
-            sizeBytes={tab.sizeBytes}
-            contentClass={tab.contentClass}
-            wordWrap={wordWrap}
-            navigationHint={tab.navigationHint}
-            navigationRevision={tab.navigationRevision}
-          />
+          <ViewerHeaderSlotContext.Provider value={headerSlot}>{content}</ViewerHeaderSlotContext.Provider>
         </div>
-
         {explorerVisible && (
           <ExplorerDock width={explorerWidth} onDrag={handleExplorerDrag}>
             <WorkspaceExplorer />
@@ -159,6 +99,59 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
         )}
       </div>
     </div>
+  )
+
+  if (tab.kind === 'files') {
+    return withExplorer(
+      <FilesTabHeader slotRef={setHeaderSlot} />,
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--text-secondary)', textAlign: 'center', padding: 24 }}>
+        <FolderOpen size={28} strokeWidth={1.5} aria-hidden style={{ opacity: 0.72 }} />
+        <strong style={{ color: 'var(--text-primary)', fontSize: 14, fontWeight: 600 }}>{t('quickOpen.title')}</strong>
+        <span style={{ fontSize: 12 }}>{t('viewer.openFileHint')}</span>
+      </div>
+    )
+  }
+
+  if (tab.kind === 'image') {
+    return withExplorer(
+      <ImageTabHeader image={tab.image} label={tab.label} threadId={currentThreadId!} slotRef={setHeaderSlot} />,
+      <ImageContentViewer key={tab.id} image={tab.image} remoteWorkspace={remoteWorkspace} />
+    )
+  }
+
+  const markdown = isMarkdownPath(tab.absolutePath)
+  const isPlainText = tab.contentClass === 'text' && !markdown
+  const wordWrap = tab.wordWrap !== false
+
+  return withExplorer(
+    <ViewerHeader
+      slotRef={setHeaderSlot}
+      absolutePath={tab.absolutePath}
+      relativePath={tab.relativePath}
+      isText={isPlainText}
+      wordWrap={wordWrap}
+      onToggleWordWrap={() => {
+        if (currentThreadId) setWordWrap(currentThreadId, tab.id, !wordWrap)
+      }}
+      markdownMode={markdown ? (editorSession?.mode ?? 'preview') : undefined}
+      onToggleMarkdownMode={markdown ? () => {
+        const currentMode = editorSession?.mode ?? 'preview'
+        void switchEditorMode(tab.id, currentMode === 'preview' ? 'source' : 'preview')
+      } : undefined}
+      slideSidebar={tab.contentClass === 'presentation' && !previewUnavailableReason(tab.contentClass, tab.sizeBytes)
+        ? { visible: slideSidebarVisible, onToggle: toggleSlideSidebar }
+        : undefined}
+    />,
+    <FileViewer
+      absolutePath={tab.absolutePath}
+      relativePath={tab.relativePath}
+      tabId={tab.id}
+      sizeBytes={tab.sizeBytes}
+      contentClass={tab.contentClass}
+      wordWrap={wordWrap}
+      navigationHint={tab.navigationHint}
+      navigationRevision={tab.navigationRevision}
+    />
   )
 }
 

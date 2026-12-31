@@ -1,0 +1,147 @@
+.rail {
+  position: absolute;
+  top: 16px;
+  bottom: 24px;
+  left: 0;
+  z-index: 2;
+  width: 174px;
+  pointer-events: none;
+}
+
+.rail[data-open] {
+  pointer-events: auto;
+}
+
+.marks {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  width: 28px;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  padding: 0 0 0 8px;
+  border: 0;
+  background: transparent;
+  cursor: var(--cursor-interaction);
+  pointer-events: auto;
+}
+
+.rail[data-open] .marks {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mark {
+  width: 12px;
+  height: 2px;
+  flex: none;
+  border-radius: 1px;
+  background: var(--text-tertiary);
+  opacity: 0.4;
+}
+
+.mark:first-child {
+  margin-top: auto;
+}
+
+.mark:last-child {
+  margin-bottom: auto;
+}
+
+.mark[data-current] {
+  width: 16px;
+  background: var(--text-primary);
+  opacity: 1;
+}
+
+.panel {
+  position: absolute;
+  inset: 0 0 0 8px;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 8px 6px;
+  border-radius: 12px;
+  background: var(--glass-surface-strong);
+  box-shadow: var(--glass-shadow-soft);
+  transform: translateX(calc(-100% - 24px));
+  visibility: hidden;
+  transition: transform var(--duration-base) var(--ease-expand), visibility 0s var(--duration-base);
+}
+
+.rail[data-open] .panel {
+  transform: none;
+  visibility: visible;
+  transition: transform var(--duration-base) var(--ease-expand);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 8px 8px;
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+  user-select: none;
+}
+
+.list {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.thumbnail {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-secondary-size);
+  cursor: var(--cursor-interaction);
+}
+
+.thumbnail:hover {
+  background: var(--bg-hover);
+}
+
+.thumbnail[aria-current] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+
+.thumbnail:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.thumbnail [data-sheet] {
+  overflow: hidden;
+  margin: 0;
+  border-radius: 6px;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .rail[data-open] .panel {
+    transition: none;
+  }
+}

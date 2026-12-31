@@ -6,7 +6,7 @@ import { useAutoScroll } from '../../hooks/useAutoScroll'
 import { useShallow } from 'zustand/react/shallow'
 import { useConversationStore, type PendingApproval } from '../../stores/conversationStore'
 import { captureThreadConnection } from '../../stores/threadConnectionStore'
-import { useConductorPreviewStore } from '../../stores/conductorPreviewStore'
+import { useConductorPreviewStore, type PreviewPage } from '../../stores/conductorPreviewStore'
 import { isSideChatRunning, useSideChatStore, type SideChat } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
@@ -23,6 +23,7 @@ import { collectConversationImages, ConversationImagesContext, ImageReadScopeCon
 import { RequestUserInputComposer } from '../conversation/RequestUserInputComposer'
 import { ScrollToBottomButton } from '../conversation/ScrollToBottomButton'
 import { ConversationColumn } from '../conversation/ConversationColumn'
+import { ComposerDock, ComposerDockProvider } from '../conversation/imagePreview/composerDock'
 import { transcriptDockLayout } from '../conversation/queuedInputDockLayout'
 import { placeResponses } from '../conversation/responseRuns'
 import { TranscriptTurn } from '../conversation/TranscriptTurn'
@@ -50,16 +51,19 @@ export function SideChatTab({ tabId }: { tabId: string }): JSX.Element | null {
 function useChatFiles({ parentThreadId, threadId, followed, identityWorkspacePath, effectiveWorkspacePath, remoteWorkspace, label, createdAt }: SideChat): ConversationFiles | null {
   const inherited = useContext(ConversationFilesContext)
   const projectId = followed?.projectId
-  const own = useMemo<ConversationFiles | null>(() => threadId && projectId && identityWorkspacePath ? {
-    workspacePath: effectiveWorkspacePath || identityWorkspacePath,
-    ...(remoteWorkspace ? {} : {
-      open: ({ absolutePath, ...place }) => useConductorPreviewStore.getState().open({
-        parentThreadId,
-        chat: { threadId, projectId, workspacePath: identityWorkspacePath, title: label, createdAt },
-        page: { kind: 'file', path: absolutePath, ...place }
-      })
+  const own = useMemo<ConversationFiles | null>(() => {
+    if (!threadId || !projectId || !identityWorkspacePath) return null
+    const open = (page: PreviewPage): void => useConductorPreviewStore.getState().open({
+      parentThreadId,
+      chat: { threadId, projectId, workspacePath: identityWorkspacePath, title: label, createdAt },
+      page
     })
-  } : null, [createdAt, effectiveWorkspacePath, identityWorkspacePath, label, parentThreadId, projectId, remoteWorkspace, threadId])
+    return {
+      workspacePath: effectiveWorkspacePath || identityWorkspacePath,
+      openImage: (image) => open({ kind: 'image', image }),
+      ...(remoteWorkspace ? {} : { open: ({ absolutePath, ...place }) => open({ kind: 'file', path: absolutePath, ...place }) })
+    }
+  }, [createdAt, effectiveWorkspacePath, identityWorkspacePath, label, parentThreadId, projectId, remoteWorkspace, threadId])
   return inherited ?? own
 }
 
@@ -143,6 +147,7 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
   return (
     <ConversationFilesContext.Provider value={files}>
       <ImageReadScopeContext.Provider value={imageScope}>
+        <ComposerDockProvider threadId={chat.key} workspacePath={workspacePath} remoteWorkspace={remoteWorkspace}>
         <div className={styles.root} data-conversation-surface="" data-side-chat={chat.key} onKeyDown={onKeyDown}>
           <SideChatTranscript
             chat={chat}
@@ -151,7 +156,7 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
             focusRequest={focusRequest}
             queuedInputCount={queuedInputCount}
           />
-          {readOnly ? null : expired ? (
+          {readOnly ? null : <ComposerDock>{expired ? (
             <div className={styles.expired} role="status">
               <span>{t('sideChat.expired')}</span>
               <Button size="sm" variant="secondary" onClick={() => {
@@ -204,8 +209,9 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
                 onModelCatalogRetry: modelControls.onModelCatalogRetry
               } : { providerId: chat.providerId })}
             />
-          )}
+          )}</ComposerDock>}
         </div>
+        </ComposerDockProvider>
       </ImageReadScopeContext.Provider>
     </ConversationFilesContext.Provider>
   )

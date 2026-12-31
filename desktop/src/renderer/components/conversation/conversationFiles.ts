@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { FileNavigationHint } from '../../../shared/viewer/types'
+import type { FileNavigationHint, ViewerImage } from '../../../shared/viewer/types'
 import type { FileReveal } from '../../stores/detailPanelStore'
 import type { WebLinkDestination } from '../../utils/webLinks'
 
@@ -13,6 +13,7 @@ export interface ConversationFile {
 export interface ConversationFiles {
   readonly workspacePath: string
   readonly open?: (file: ConversationFile) => void
+  readonly openImage: (image: ViewerImage) => void
   readonly webDestination?: WebLinkDestination
 }
 

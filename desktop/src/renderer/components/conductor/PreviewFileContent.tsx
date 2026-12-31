@@ -13,6 +13,7 @@ import { prepareFileViewer } from '../../utils/fileViewer'
 import { OpenTargetButton } from '../conversation/OpenTargetButton'
 import { isMarkdownPath, previewUnavailableReason } from '../detail/viewers/filePreview'
 import { FileViewer } from '../detail/viewers/FileViewer'
+import { ViewerHeaderSlotContext } from '../detail/viewers/ImageZoomPill'
 import { UnavailableNotice } from '../detail/viewers/UnavailableNotice'
 import { ViewerChatContext, type ViewerChat } from '../detail/viewers/viewerChat'
 import { IconButton } from '../ui/IconButton'
@@ -95,16 +96,18 @@ export function PreviewFileContent({ page, revision, tabId, relativePath, worksp
       ) : null}
       <div className={`${styles.page} ${styles.file}`} aria-busy={!file && !failed}>
         {file ? (
-          <FileViewer
-            absolutePath={file.absolutePath}
-            relativePath={relativePath}
-            tabId={tabId}
-            sizeBytes={file.sizeBytes}
-            contentClass={file.contentClass}
-            wordWrap
-            navigationHint={page.hint}
-            navigationRevision={revision}
-          />
+          <ViewerHeaderSlotContext.Provider value={actions}>
+            <FileViewer
+              absolutePath={file.absolutePath}
+              relativePath={relativePath}
+              tabId={tabId}
+              sizeBytes={file.sizeBytes}
+              contentClass={file.contentClass}
+              wordWrap
+              navigationHint={page.hint}
+              navigationRevision={revision}
+            />
+          </ViewerHeaderSlotContext.Provider>
         ) : failed ? (
           <UnavailableNotice absolutePath={page.path} relativePath={relativePath} reason={{ kind: 'load', onRetry: retry }} />
         ) : <div className={styles.notice}><Spinner size={18} /></div>}

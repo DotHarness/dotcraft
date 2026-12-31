@@ -1,0 +1,35 @@
+.active::view-transition {
+  pointer-events: none;
+}
+
+.active::view-transition-group(*) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.active::view-transition-old(root) {
+  display: none;
+}
+
+.active::view-transition-new(root) {
+  animation: none;
+}
+
+.active::view-transition-old(image-preview-scrim) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
+
+.active::view-transition-old(image-preview-image),
+.active::view-transition-new(image-preview-composer) {
+  animation: none;
+}
+
+.active::view-transition-old(image-preview-image) {
+  height: 100%;
+}
+
+.active::view-transition-new(image-preview-image),
+.active::view-transition-old(image-preview-composer) {
+  display: none;
+}

@@ -44,3 +44,7 @@
     gap: 4px;
   }
 }
+
+.status {
+  display: contents;
+}

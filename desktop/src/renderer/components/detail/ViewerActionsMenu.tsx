@@ -7,6 +7,7 @@ import { Copy, FileText, WrapText } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { addToast } from '../../stores/toastStore'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
+import pill from '../ui/HeaderPill.module.css'
 import { MoreActionsButton } from '../ui/MoreActionsButton'
 
 interface ViewerActionsMenuProps {
@@ -65,6 +66,8 @@ export function ViewerActionsMenu({
       <MoreActionsButton
         ref={buttonRef}
         size={28}
+        radius={14}
+        className={pill.pill}
         label={t('viewer.moreActions')}
         open={position != null}
         onClick={toggleOpen}

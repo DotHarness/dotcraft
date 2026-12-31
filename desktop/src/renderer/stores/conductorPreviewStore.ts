@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { FileNavigationHint } from '../../shared/viewer/types'
+import type { FileNavigationHint, ViewerImage } from '../../shared/viewer/types'
 import type { FileReveal } from './detailPanelStore'
 import type { WatchedChat } from './sideChatStore'
 
@@ -16,7 +16,12 @@ export interface PreviewServer {
   readonly name: string
 }
 
-export type PreviewPage = PreviewFile | PreviewServer
+export interface PreviewImage {
+  readonly kind: 'image'
+  readonly image: ViewerImage
+}
+
+export type PreviewPage = PreviewFile | PreviewServer | PreviewImage
 
 export interface ConductorPreview {
   readonly parentThreadId: string

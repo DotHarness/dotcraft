@@ -1,0 +1,5 @@
+.home,
+.host {
+  flex-shrink: 0;
+  min-width: 0;
+}

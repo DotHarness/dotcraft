@@ -1,4 +1,4 @@
-import { useRef, useState, lazy, Suspense } from 'react'
+import { useRef, useState } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import type { SystemDetailTab } from '../../stores/detailPanelStore'
 import { useDetailPanelPresentation } from '../../stores/detailPanelPresentation'
@@ -13,6 +13,7 @@ import { ChangesTab } from '../detail/ChangesTab'
 import { PlanTab } from '../detail/PlanTab'
 import { SubagentsTab } from '../detail/SubagentsTab'
 import { BoardTab } from '../detail/BoardTab'
+import { ViewerTab } from '../detail/ViewerTab'
 import { SourcesTab } from '../conversation/summary/SourcesTab'
 import { ConductorIcon } from '../conductor/ConductorIcon'
 import { ConductorTab } from '../conductor/ConductorTab'
@@ -207,7 +208,7 @@ export function DetailPanel({
                       ? <SideChatTabIcon sideChatKey={tab.sideChatKey} />
                     : tab.kind === 'files'
                       ? <FolderOpen size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
-                      : <FileTypeIcon path={tab.relativePath} size={14} />
+                      : <FileTypeIcon path={tab.kind === 'image' ? 'image.png' : tab.relativePath} size={14} />
               return (
                 <DetailPanelTab
                   key={tab.id}
@@ -279,24 +280,10 @@ export function DetailPanel({
           <SourcesTab key={activeThreadId} threadId={activeThreadId} workspacePath={workspacePath || null} />
         )}
         {detailPanelVisible && activeViewerTab && activeViewerTab.kind !== 'newTab' && (
-          <ViewerTabContainer tabId={activeViewerTab.id} />
+          <ViewerTab tabId={activeViewerTab.id} />
         )}
       </div>
 
     </div>
-  )
-}
-
-const LazyViewerTab = lazy(() => import('../detail/ViewerTab').then((m) => ({ default: m.ViewerTab })))
-
-function ViewerTabContainer({ tabId }: { tabId: string }): JSX.Element {
-  return (
-    <Suspense fallback={
-      <div style={{ padding: '24px', color: 'var(--text-secondary)', fontSize: '13px' }}>
-        Loading…
-      </div>
-    }>
-      <LazyViewerTab tabId={tabId} />
-    </Suspense>
   )
 }

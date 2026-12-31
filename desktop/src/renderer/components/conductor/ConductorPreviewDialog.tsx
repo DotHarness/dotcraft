@@ -20,6 +20,7 @@ import { DialogCloseButton } from '../ui/DialogCloseButton'
 import { Spinner } from '../ui/Spinner'
 import { PreviewBrowserContent } from './PreviewBrowserContent'
 import { PreviewFileContent } from './PreviewFileContent'
+import { PreviewImageContent } from './PreviewImageContent'
 import { PreviewPageContent } from './PreviewPageContent'
 import styles from './ConductorPreviewDialog.module.css'
 
@@ -181,7 +182,8 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
   const clipPath = usePageHole(pageBody)
   const [view, setView] = useState<'page' | 'chat'>('page')
   const { side, failed: chatFailed, retry } = useWatchedChat(parentThreadId, chat)
-  const name = page.kind === 'file' ? basename(page.path) : page.name
+  const name = page.kind === 'file' ? basename(page.path)
+    : page.kind === 'image' ? page.image.title?.trim() || t('imagePreview.untitled') : page.name
   const workspacePath = side?.effectiveWorkspacePath || chat.workspacePath
   const address = page.kind === 'file' ? toWorkspaceRelativePath(workspacePath, page.path) : ''
 
@@ -201,6 +203,7 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
     open: ({ absolutePath, ...place }) => useConductorPreviewStore.getState().open({
       parentThreadId, chat, page: { kind: 'file', path: absolutePath, ...place }
     }),
+    openImage: (image) => useConductorPreviewStore.getState().open({ parentThreadId, chat, page: { kind: 'image', image } }),
     webDestination: 'systemBrowser'
   }), [chat, parentThreadId, workspacePath])
 
@@ -265,7 +268,7 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
                 {page.kind === 'server' ? null : (
                   <>
                     <span className={styles.title}>{name}</span>
-                    {address !== name ? <span className={styles.address}>{address}</span> : null}
+                    {address && address !== name ? <span className={styles.address}>{address}</span> : null}
                   </>
                 )}
               </span>
@@ -273,7 +276,7 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
                 <SegmentedControl
                   value={view}
                   options={[
-                    { value: 'page', label: t(tabId ? 'conductor.preview.file' : 'conductor.preview.page') },
+                    { value: 'page', label: t(page.kind === 'image' ? 'imagePreview.untitled' : tabId ? 'conductor.preview.file' : 'conductor.preview.page') },
                     { value: 'chat', label: t('conductor.preview.chat') }
                   ]}
                   onChange={setView}
@@ -297,6 +300,8 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
                 />
               ) : page.kind === 'file' ? (
                 <PreviewPageContent chat={chat} page={page} chatKey={side?.key ?? null} running={running} actions={actions} onPageShown={setPageBody} />
+              ) : page.kind === 'image' ? (
+                <PreviewImageContent key={page.image.key} image={page.image} workspacePath={workspacePath} side={side} actions={actions} />
               ) : (
                 <PreviewBrowserContent
                   chat={chat}

@@ -180,8 +180,14 @@ export function AttachmentStrip({
       </div>
       {previewIndex != null && (
         <ImageLightbox
-          images={images.map((img) => ({ key: img.tempPath, src: img.dataUrl, title: img.fileName }))}
+          images={images.map((img) => ({
+            key: img.tempPath,
+            src: img.dataUrl,
+            title: img.fileName,
+            localPath: img.source === 'client' ? undefined : img.tempPath
+          }))}
           initialIndex={previewIndex}
+          offersPanel={false}
           onClose={() => setPreviewIndex(null)}
         />
       )}

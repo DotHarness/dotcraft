@@ -50,7 +50,8 @@ it('sends a comment on an image to the chat that made it, not to the conductor',
   render(<LocaleProvider><ConductorPreviewDialog /></LocaleProvider>)
   fireEvent.load(await screen.findByAltText('hero.png'))
 
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Comment on hero.png' }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('button', { name: 'Comment' }))
+  fireEvent.keyDown(await screen.findByRole('button', { name: 'Comment on hero.png' }), { key: 'Enter' })
   const input = screen.getByRole('textbox')
   fireEvent.change(input, { target: { value: 'Lighter sky' } })
   fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })

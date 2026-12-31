@@ -54,7 +54,7 @@ import { captureComposerAttachmentTarget, prepareComposerAttachments, describeCo
 import { droppedWebLink, insertDroppedLink } from './composerLinkDrop'
 import { PendingMessageIndicator } from './PendingMessageIndicator'
 import { RichInputArea, type ComposerSubmitOptions, type RichInputAreaHandle } from './RichInputArea'
-import { registerComposerSend } from './composerSend'
+import { notifyComposerSubmit, registerComposerSend } from './composerSend'
 import { AttachmentStrip } from './AttachmentStrip'
 import { ComposerContextAttachments } from './ComposerContextAttachments'
 import { FileSearchPopover } from './FileSearchPopover'
@@ -626,6 +626,7 @@ function InputComposerCore({
   const clearComposerForSubmission = useCallback((): void => {
     resetComposerInput()
     savePlainComposerDraft(threadId, '')
+    notifyComposerSubmit(threadId)
   }, [resetComposerInput, threadId])
 
   const restoreComposerSubmission = useCallback((submission: ComposerDraftSnapshot): void => {

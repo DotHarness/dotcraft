@@ -1,4 +1,6 @@
+import type { ViewerImage } from '../../../../shared/viewer/types'
 import type { ContextMenuEntry } from '../../ui/ContextMenu'
+import { useDetailPanelStore } from '../../../stores/detailPanelStore'
 import { addToast } from '../../../stores/toastStore'
 import { useUIStore } from '../../../stores/uiStore'
 import { resolveGalleryImageSrc, type GalleryImage } from './galleryImages'
@@ -63,13 +65,19 @@ export async function downloadImage(image: GalleryImage, t: Translate, locale: s
   }
 }
 
-async function addImageToChat(image: GalleryImage, t: Translate): Promise<void> {
+export function openImageTab(image: ViewerImage, threadId: string, t: Translate): void {
+  const panel = useDetailPanelStore.getState()
+  panel.setActiveViewerTab(panel.openImage({ threadId, image, label: image.title?.trim() || t('imagePreview.untitled') }))
+  panel.setDetailPanelVisible(true)
+}
+
+async function addImageToChat(image: GalleryImage, t: Translate, threadId?: string): Promise<void> {
   try {
     const blob = await imageSourceToBlob(await resolveGalleryImageSrc(image))
     const mimeType = blob.type || 'image/png'
     const dataUrl = await blobToDataUrl(blob)
     const fileName = image.title?.trim() || `image.${imageExtension(mimeType)}`
-    useUIStore.getState().requestComposerImageAttachment({ dataUrl, fileName, mimeType })
+    useUIStore.getState().requestComposerImageAttachment({ threadId, dataUrl, fileName, mimeType })
   } catch {
     addToast(t('conversation.reference.openFailed'), 'warning')
   }
@@ -101,12 +109,18 @@ function revealImageLabel(t: Translate): string {
 
 export function imageContextMenuEntries(
   image: GalleryImage,
-  { t, locale, onOpen, allowAddToChat = true }: { t: Translate; locale: string; onOpen?: () => void; allowAddToChat?: boolean }
+  { t, locale, onOpen, allowAddToChat = true, addToChatThreadId }: {
+    t: Translate
+    locale: string
+    onOpen?: () => void
+    allowAddToChat?: boolean
+    addToChatThreadId?: string
+  }
 ): ContextMenuEntry[] {
   const entries: ContextMenuEntry[] = []
   if (onOpen) entries.push({ label: t('conversation.image.open'), onClick: onOpen })
   if (allowAddToChat) {
-    entries.push({ label: t('conversation.image.addToChat'), onClick: () => { void addImageToChat(image, t) } })
+    entries.push({ label: t('conversation.image.addToChat'), onClick: () => { void addImageToChat(image, t, addToChatThreadId) } })
   }
   if (canCopyImages()) {
     entries.push({ label: t('conversation.copyImage'), onClick: () => { void copyImage(image, t) } })

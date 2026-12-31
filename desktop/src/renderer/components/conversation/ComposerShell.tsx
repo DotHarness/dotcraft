@@ -431,9 +431,11 @@ export function ComposerShell({
         </div>
       </div>
       {showBelowFooter && (
-        <DesktopPluginSurface name="composer.status" context={desktopPluginSurfaceContext}>
-          {belowFooter}
-        </DesktopPluginSurface>
+        <div className={css.status} data-composer-status="">
+          <DesktopPluginSurface name="composer.status" context={desktopPluginSurfaceContext}>
+            {belowFooter}
+          </DesktopPluginSurface>
+        </div>
       )}
     </div>
     </>

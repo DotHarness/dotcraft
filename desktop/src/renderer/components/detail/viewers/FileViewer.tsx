@@ -2,11 +2,12 @@ import { lazy, Suspense, type ComponentType } from 'react'
 import type { FileNavigationHint, ViewerContentClass } from '../../../../shared/viewer/types'
 import { useT } from '../../../contexts/LocaleContext'
 import { isMarkdownPath, previewUnavailableReason, type FilePreviewProps } from './filePreview'
+import { ImageViewer } from './ImageViewer'
 import { UnavailableNotice } from './UnavailableNotice'
 
 const LazyFileEditor = lazy(() => import('./FileEditor').then((m) => ({ default: m.FileEditor })))
 const PREVIEWS: Partial<Record<ViewerContentClass, ComponentType<FilePreviewProps>>> = {
-  image: lazy(() => import('./ImageViewer').then((m) => ({ default: m.ImageViewer }))),
+  image: ImageViewer,
   pdf: lazy(() => import('./pdf/PdfViewer').then((m) => ({ default: m.PdfViewer }))),
   spreadsheet: lazy(() => import('./spreadsheet/SpreadsheetViewer').then((m) => ({ default: m.SpreadsheetViewer }))),
   presentation: lazy(() => import('./presentation/PresentationViewer').then((m) => ({ default: m.PresentationViewer }))),

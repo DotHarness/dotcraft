@@ -15,15 +15,16 @@ export async function pdfPageSize(pdf: PDFDocumentProxy, number: number): Promis
 export function PdfPage({ pdf, number, scale, estimate, scroller, children }: {
   pdf: PDFDocumentProxy
   number: number
-  scale: number
+  scale: number | ((size: SheetSize) => number)
   estimate: SheetSize
   scroller: RefObject<HTMLDivElement | null>
-  children: ReactNode
+  children?: ReactNode
 }): JSX.Element {
   const sheet = useRef<HTMLDivElement>(null)
   const drawing = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const [size, setSize] = useState(estimate)
+  const shown = typeof scale === 'number' ? scale : scale(size)
 
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => setNear(entry!.isIntersecting), { root: scroller.current, rootMargin: '100% 0px' })
@@ -43,7 +44,7 @@ export function PdfPage({ pdf, number, scale, estimate, scroller, children }: {
       const [page, own] = await Promise.all([pdf.getPage(number), pdfPageSize(pdf, number)])
       if (disposed) return
       setSize(own)
-      const density = Math.min(window.devicePixelRatio * scale, Math.sqrt(MAX_PIXELS / (own.width * own.height)))
+      const density = Math.min(window.devicePixelRatio * (typeof scale === 'number' ? scale : scale(own)), Math.sqrt(MAX_PIXELS / (own.width * own.height)))
       const viewport = page.getViewport({ scale: CSS_PIXELS_PER_POINT * density })
       const canvas = document.createElement('canvas')
       canvas.width = Math.round(viewport.width)
@@ -63,7 +64,7 @@ export function PdfPage({ pdf, number, scale, estimate, scroller, children }: {
   }, [near, number, pdf, scale])
 
   return (
-    <div ref={sheet} className={`${styles.sheet} ${styles.page}`} data-sheet style={{ width: size.width * scale, height: size.height * scale }}>
+    <div ref={sheet} className={`${styles.sheet} ${styles.page}`} data-sheet style={{ width: size.width * shown, height: size.height * shown }}>
       <div ref={drawing} />
       {near ? children : null}
     </div>

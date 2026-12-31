@@ -2034,13 +2034,38 @@ The answer sits 8px from the surrounding Markdown and spans the column width.
 
 Generated, attached, tool output, and assistant Markdown images open in one
 fullscreen preview over a dark scrim. It pages through every image in the
-conversation with previous/next buttons in side gutters and arrow keys. It opens at Zoom to fit. Download and Close
-are separate round buttons at the top right, below the Windows caption buttons; a
-bottom pill holds zoom out, the current percent as plain text, and zoom in.
-Ctrl/⌘ + wheel and pinch zoom between 10% and 400% around the pointer, dragging
-pans a large image, and `+`, `-`, `0` zoom in, out, and to fit. `Esc` or a scrim
-click closes it; a press that moves more than 5px is a drag, not a close.
-Switching images returns to Zoom to fit.
+conversation with previous/next buttons in side gutters and arrow keys, and opens
+at Zoom to fit. The scrim, controls, and image fade in together without moving.
+
+- **Header.** One row of separate `32px` pills on `--bg-elevated`, level with the
+  Windows caption buttons and ending before them. The leading pill names the image
+  (or reads Image) and opens the shared image menu. The trailing group is the zoom
+  pill, Open with its app menu, View in side panel, Download, and Close. Open
+  appears only for an image saved on this machine. View in side panel appears for
+  every image beside a chat composer, except an attachment that is not sent yet.
+- **Zoom.** The zoom pill reads Fit or the current percent and opens the preset
+  menu. Ctrl/⌘ + wheel and pinch zoom between 10% and 400% around the pointer,
+  dragging pans a large image, and `+`, `-`, `0` zoom in, out, and to fit.
+  Switching images returns to Zoom to fit.
+- **Composer.** The chat's own composer moves to the bottom of the preview with its
+  draft, attachments, and settings, and returns when the preview closes. The status
+  row under it stays behind. Sending closes the preview. Its menus open above the
+  preview. A preview without a chat composer, such as on Welcome or in a subagent
+  transcript, has none, and the image takes the space.
+- **Comment.** A single Comment pill sits centred `8px` above the composer and is
+  the only image tool. While pressed, clicking the image comments on a point and
+  dragging comments on an area, with the same card, outline, and marker as an image
+  in the side panel. The pressed pill takes a neutral fill, never the accent. Over
+  the image the pointer becomes the dot a click would leave. Saved
+  markers stay visible when it is off.
+- **View in side panel.** One continuous move.
+  The image travels and scales from the preview to its place in the side panel and
+  the composer returns to the chat over `280ms` while the scrim fades over `180ms`.
+  The panel is already in place underneath. The preview stays when the file cannot
+  be opened. With reduced motion, the panel simply replaces the preview.
+- **Closing.** `Esc` or a scrim click first leaves commenting, then closes. `Esc`
+  belongs to an open menu, comment card, or composer popover before the preview. A
+  press that moves more than 5px is a drag, not a close.
 
 An image's context menu offers open, add to chat, copy, copy image address (only
 for a web image), reveal on disk (only when saved on this machine), and download a
@@ -2575,9 +2600,28 @@ Content beside the conversation stays quieter than the conversation itself.
   header switches between source and preview with one icon button that shows the
   mode it switches to (code for source, eye for preview) rather than a pressed
   state, and each mode keeps its own selection and scroll.
-- A file viewer header orders its actions overflow menu, view-mode toggle, Open,
+- A file viewer header is one row of separate `28px` pills on `--bg-elevated`, the
+  same layout as the [image preview](#image-preview) header: the path leads and
+  the actions trail. The actions run overflow menu, view-mode toggle, Open,
   explorer toggle: the view-mode toggle sits beside Open as the file's own
-  control, and the explorer toggle closes the row as the panel control.
+  control, and the explorer toggle closes the row as the panel control. A narrow
+  path keeps the filename in view. Before a file is chosen the path pill holds only
+  the root: the workspace's drive, such as `F:`, or `/` where there are no drives.
+- An image that has no file opens in the panel with its content. Its header leads
+  with the image's name, which opens the shared image menu, and has Download where
+  a file has Open.
+- Images and PDFs share one layout. The [image preview](#image-preview)'s zoom
+  pill leads the header actions, and its Comment pill sits centred at the bottom,
+  starts off in every tab, and `Esc` leaves it. An image sits directly on the
+  panel surface with the Comment pill below it. PDF pages scroll on
+  `--bg-tertiary` under the Comment pill, and the last page scrolls clear of it.
+- A PDF with several pages has a page rail on its leading edge: one `12×2px` marker
+  per page in `--text-tertiary` at 40%, the current page's `16px` in `--text-primary`.
+  Resting the pointer on it for `120ms`, or focusing it, slides an elevated `166px`
+  panel in over the pages with the page count, a dock button, and numbered page
+  thumbnails. The current page's row takes the accent at 10% and an accent number. The
+  panel closes once the pointer and focus have left it, and docking keeps it open and
+  moves the pages beside it.
 - File-link navigation marks the target with a restrained full-line background and
   gutter marker from `--bg-navigation` and `--border-navigation`, distinct from
   selection, the active line, and search matches, preserving syntax colours. It

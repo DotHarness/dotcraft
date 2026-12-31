@@ -1,0 +1,56 @@
+.pill,
+.group {
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--border-default);
+  color: var(--text-primary);
+}
+
+.pill:hover:not(:disabled),
+.pill[aria-expanded='true'] {
+  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-elevated);
+}
+
+.pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.group {
+  --toolbar-control-height: var(--header-pill-size, 28px);
+  --toolbar-control-radius: 999px;
+
+  display: flex;
+  border-radius: 999px;
+}
+
+.group :global(.dc-button) {
+  color: var(--text-primary);
+}
+
+.menu {
+  display: inline-flex;
+  min-width: 0;
+  height: var(--header-pill-size, 28px);
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--type-ui-size);
+  font-variant-numeric: tabular-nums;
+  cursor: var(--cursor-interaction);
+  user-select: none;
+}
+
+.menu svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.label {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

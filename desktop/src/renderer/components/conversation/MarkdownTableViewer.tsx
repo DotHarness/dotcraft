@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { LayerBoundary } from '../../contexts/LayerContext'
 import { IconButton } from '../ui/IconButton'
+import { ComposerDockContext } from './imagePreview/composerDock'
 import styles from './MarkdownTable.module.css'
 
 export function MarkdownTableViewer({ children, onClose }: { children: ReactNode; onClose: () => void }): JSX.Element {
@@ -55,7 +56,9 @@ export function MarkdownTableViewer({ children, onClose }: { children: ReactNode
       >
         <IconButton ref={closeButton} className={styles.viewerClose} size={40} radius={20} icon={<X size={18} aria-hidden />} label={t('common.close')} onClick={onClose} />
         <div className={styles.viewer}>
-          <div className={`markdown-body ${styles.viewerContent}`} role="region" aria-label={t('markdown.table.title')} tabIndex={0}>{children}</div>
+          <div className={`markdown-body ${styles.viewerContent}`} role="region" aria-label={t('markdown.table.title')} tabIndex={0}>
+            <ComposerDockContext.Provider value={null}>{children}</ComposerDockContext.Provider>
+          </div>
         </div>
       </div>
     </LayerBoundary>,

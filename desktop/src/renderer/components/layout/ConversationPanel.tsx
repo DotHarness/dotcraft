@@ -20,6 +20,7 @@ import { useUIStore } from '../../stores/uiStore'
 import { ThreadHeader } from '../conversation/ThreadHeader'
 import { MessageStream } from '../conversation/MessageStream'
 import { ConversationColumn } from '../conversation/ConversationColumn'
+import { ComposerDock, ComposerDockProvider } from '../conversation/imagePreview/composerDock'
 import { ErrorBlock } from '../conversation/ErrorBlock'
 import { InputComposer, type InputComposerSubmitPayload } from '../conversation/InputComposer'
 import { PlanApprovalComposer } from '../conversation/PlanApprovalComposer'
@@ -348,6 +349,7 @@ function ConversationPanelContent({
   const covered = covers > 0 && !hasContent
 
   return (
+    <ComposerDockProvider threadId={thread.id} workspacePath={activeEffectiveWorkspacePath} remoteWorkspace={remoteWorkspace}>
     <ConversationAsideProvider
       thread={threadSurfaceContext}
       style={{ ...(floatingChat.active ? floatingPanelStyle : panelStyle), ...spaceTint }}
@@ -455,6 +457,7 @@ function ConversationPanelContent({
       </div>
 
       {covered ? null : (
+      <ComposerDock>
       <ConductorPausedComposer threadId={thread.id}>
       {!restoring && composerApproval ? (
         <DesktopPluginSurface name="composer" context={desktopPluginSurfaceContext}>
@@ -525,8 +528,10 @@ function ConversationPanelContent({
         />
       )}
       </ConductorPausedComposer>
+      </ComposerDock>
       )}
     </ConversationAsideProvider>
+    </ComposerDockProvider>
   )
 }
 

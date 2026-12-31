@@ -40,6 +40,7 @@ export function useImagePreview(source: 'conversation' | 'attachment' = 'convers
         <ImageLightbox
           images={preview.images}
           initialIndex={preview.index}
+          offersPanel={source === 'conversation'}
           onClose={() => setPreview(null)}
         />
       )}

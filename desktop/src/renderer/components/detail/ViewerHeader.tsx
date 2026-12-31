@@ -2,15 +2,15 @@
  * Header bar shown above file viewers. Browser and terminal tabs keep their own
  * chrome and never render this header.
  */
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { ChevronRight, Code2, Eye, Folder, FolderOpen, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useUIStore } from '../../stores/uiStore'
 import { useConversationStore } from '../../stores/conversationStore'
-import { FileTypeIcon } from '../ui/FileTypeIcon'
 import { OpenTargetButton } from '../conversation/OpenTargetButton'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { ViewerActionsMenu } from './ViewerActionsMenu'
+import pill from '../ui/HeaderPill.module.css'
 import { IconButton } from '../ui/IconButton'
 import type { FileEditorMode } from '../../stores/fileEditorStore'
 import { PathCrumbMenu } from './PathCrumbMenu'
@@ -25,6 +25,58 @@ interface ViewerHeaderProps {
   markdownMode?: FileEditorMode
   onToggleMarkdownMode?: () => void
   slideSidebar?: { visible: boolean; onToggle: () => void }
+  slotRef: (slot: HTMLElement | null) => void
+}
+
+export function ViewerHeaderBar({ slotRef, leading, children }: {
+  slotRef: (slot: HTMLElement | null) => void
+  leading: ReactNode
+  children?: ReactNode
+}): JSX.Element {
+  const t = useT()
+  const explorerVisible = useUIStore((s) => s.explorerVisible)
+  const toggleExplorer = useUIStore((s) => s.toggleExplorer)
+  return (
+    <div style={headerStyle}>
+      {leading}
+      <div style={actionsStyle}>
+        <div ref={slotRef} style={{ display: 'contents' }} />
+        {children}
+        <IconButton
+          size={28}
+          radius={14}
+          className={pill.pill}
+          label={explorerVisible ? t('viewer.closeExplorer') : t('viewer.openExplorer')}
+          tooltipLabel={explorerVisible ? t('viewer.closeExplorer') : t('viewer.openExplorer')}
+          tooltipPlacement="bottom"
+          aria-pressed={explorerVisible}
+          active={explorerVisible}
+          activeTone="neutral"
+          onClick={toggleExplorer}
+          icon={explorerVisible
+            ? <FolderOpen size={16} aria-hidden style={{ display: 'block' }} />
+            : <Folder size={16} aria-hidden style={{ display: 'block' }} />}
+        />
+      </div>
+    </div>
+  )
+}
+
+function PathPill({ navRef, children }: { navRef?: Ref<HTMLElement>; children: ReactNode }): JSX.Element {
+  const t = useT()
+  return (
+    <nav ref={navRef} aria-label={t('viewer.filePath')} className={pill.group} style={crumbsScrollStyle}>{children}</nav>
+  )
+}
+
+export function FilesTabHeader({ slotRef }: { slotRef: (slot: HTMLElement | null) => void }): JSX.Element {
+  const drive = useConversationStore((s) => /^[a-z]:/i.exec(s.workspacePath)?.[0].toUpperCase())
+  return (
+    <ViewerHeaderBar
+      slotRef={slotRef}
+      leading={<PathPill><span className="dc-path-crumb" data-current>{drive ?? '/'}</span></PathPill>}
+    />
+  )
 }
 
 /** Splits a relativePath into ordered segments + the forward-slashed abs prefix. */
@@ -48,11 +100,10 @@ export function ViewerHeader({
   onToggleWordWrap,
   markdownMode,
   onToggleMarkdownMode,
-  slideSidebar
+  slideSidebar,
+  slotRef
 }: ViewerHeaderProps): JSX.Element {
   const t = useT()
-  const explorerVisible = useUIStore((s) => s.explorerVisible)
-  const toggleExplorer = useUIStore((s) => s.toggleExplorer)
   const projectRoot = useConversationStore((s) => s.workspacePath)
   const remote = useConversationStore((s) => s.remoteWorkspaceActive)
   const crumbsRef = useRef<HTMLElement>(null)
@@ -68,13 +119,15 @@ export function ViewerHeader({
   // Keep the filename (end of the trail) visible by default.
   useEffect(() => {
     const el = crumbsRef.current
-    if (el) el.scrollLeft = el.scrollWidth
+    if (!el) return
+    const observer = new ResizeObserver(() => { el.scrollLeft = el.scrollWidth })
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [relativePath])
 
-  return (
-    <div style={headerStyle}>
-      <nav ref={crumbsRef} aria-label={t('viewer.filePath')} style={crumbsScrollStyle}>
-        <FileTypeIcon path={relativePath} size={15} style={{ marginRight: 2 }} />
+  const path = (
+    <>
+      <PathPill navRef={crumbsRef}>
         {segments.map((segment, index) => {
           const isLast = index === segments.length - 1
           const open = openCrumb?.index === index
@@ -104,7 +157,7 @@ export function ViewerHeader({
             </span>
           )
         })}
-      </nav>
+      </PathPill>
 
       {openCrumb && (
         <PathCrumbMenu
@@ -117,42 +170,50 @@ export function ViewerHeader({
           onClose={closeCrumb}
         />
       )}
+    </>
+  )
 
-      <div style={actionsStyle}>
-        <ViewerActionsMenu
-          absolutePath={absolutePath}
-          isText={isText}
-          wordWrap={wordWrap}
-          onToggleWordWrap={onToggleWordWrap}
+  return (
+    <ViewerHeaderBar slotRef={slotRef} leading={path}>
+      <ViewerActionsMenu
+        absolutePath={absolutePath}
+        isText={isText}
+        wordWrap={wordWrap}
+        onToggleWordWrap={onToggleWordWrap}
+      />
+
+      {markdownMode && onToggleMarkdownMode && (
+        <IconButton
+          size={28}
+          radius={14}
+          className={pill.pill}
+          label={markdownMode === 'preview' ? t('viewer.viewSource') : t('viewer.viewPreview')}
+          tooltipLabel={markdownMode === 'preview' ? t('viewer.viewSource') : t('viewer.viewPreview')}
+          tooltipPlacement="bottom"
+          onClick={onToggleMarkdownMode}
+          icon={markdownMode === 'preview'
+            ? <Code2 size={16} aria-hidden style={{ display: 'block' }} />
+            : <Eye size={16} aria-hidden style={{ display: 'block' }} />}
         />
+      )}
 
-        {markdownMode && onToggleMarkdownMode && (
-          <IconButton
-            size={28}
-            label={markdownMode === 'preview' ? t('viewer.viewSource') : t('viewer.viewPreview')}
-            tooltipLabel={markdownMode === 'preview' ? t('viewer.viewSource') : t('viewer.viewPreview')}
-            tooltipPlacement="bottom"
-            onClick={onToggleMarkdownMode}
-            icon={markdownMode === 'preview'
-              ? <Code2 size={16} aria-hidden style={{ display: 'block' }} />
-              : <Eye size={16} aria-hidden style={{ display: 'block' }} />}
-          />
-        )}
+      {slideSidebar && (
+        <IconButton
+          size={28}
+          radius={14}
+          className={pill.pill}
+          label={slideSidebar.visible ? t('viewer.slides.hideSidebar') : t('viewer.slides.showSidebar')}
+          tooltipLabel={slideSidebar.visible ? t('viewer.slides.hideSidebar') : t('viewer.slides.showSidebar')}
+          tooltipPlacement="bottom"
+          onClick={slideSidebar.onToggle}
+          icon={slideSidebar.visible
+            ? <PanelLeftClose size={16} aria-hidden style={{ display: 'block' }} />
+            : <PanelLeftOpen size={16} aria-hidden style={{ display: 'block' }} />}
+        />
+      )}
 
-        {slideSidebar && (
-          <IconButton
-            size={28}
-            label={slideSidebar.visible ? t('viewer.slides.hideSidebar') : t('viewer.slides.showSidebar')}
-            tooltipLabel={slideSidebar.visible ? t('viewer.slides.hideSidebar') : t('viewer.slides.showSidebar')}
-            tooltipPlacement="bottom"
-            onClick={slideSidebar.onToggle}
-            icon={slideSidebar.visible
-              ? <PanelLeftClose size={16} aria-hidden style={{ display: 'block' }} />
-              : <PanelLeftOpen size={16} aria-hidden style={{ display: 'block' }} />}
-          />
-        )}
-
-        {!remote && (
+      {!remote && (
+        <div className={pill.group}>
           <OpenTargetButton
             targetPath={absolutePath}
             projectRoot={projectRoot}
@@ -160,25 +221,11 @@ export function ViewerHeader({
             tooltipLabel={t('detailPanel.openFileTitle', { path: relativePath })}
             menuAriaLabel={t('detailPanel.openFileMenuAria')}
             showPrimaryLabel
-            variant="outline"
+            variant="ghost"
           />
-        )}
-
-        <IconButton
-          size={28}
-          label={explorerVisible ? t('viewer.closeExplorer') : t('viewer.openExplorer')}
-          tooltipLabel={explorerVisible ? t('viewer.closeExplorer') : t('viewer.openExplorer')}
-          tooltipPlacement="bottom"
-          aria-pressed={explorerVisible}
-          active={explorerVisible}
-          activeTone="neutral"
-          onClick={toggleExplorer}
-          icon={explorerVisible
-              ? <FolderOpen size={16} aria-hidden style={{ display: 'block' }} />
-              : <Folder size={16} aria-hidden style={{ display: 'block' }} />}
-        />
-      </div>
-    </div>
+        </div>
+      )}
+    </ViewerHeaderBar>
   )
 }
 
@@ -188,7 +235,7 @@ const headerStyle: CSSProperties = {
   gap: '8px',
   height: '38px',
   flexShrink: 0,
-  padding: '0 8px 0 12px',
+  padding: '0 8px',
   boxSizing: 'border-box',
   borderBottom: '1px solid var(--glass-border)'
 }
@@ -197,7 +244,9 @@ const crumbsScrollStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: '2px',
-  flex: 1,
+  height: '28px',
+  padding: '0 8px',
+  boxSizing: 'border-box',
   minWidth: 0,
   overflowX: 'auto',
   overflowY: 'hidden',
@@ -216,6 +265,7 @@ const crumbGroupStyle: CSSProperties = {
 const actionsStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: '4px',
+  gap: '6px',
+  marginLeft: 'auto',
   flexShrink: 0
 }

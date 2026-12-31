@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { DetailPanelStore } from './detailPanelState'
-import type { ViewerTab, FilesViewerTab, FileViewerTab, BrowserViewerTab, TerminalViewerTab, WorkflowViewerTab, AutomationViewerTab, SideChatViewerTab } from '../../shared/viewer/types'
+import type { ViewerTab, FilesViewerTab, FileViewerTab, ImageViewerTab, BrowserViewerTab, TerminalViewerTab, WorkflowViewerTab, AutomationViewerTab, SideChatViewerTab } from '../../shared/viewer/types'
 import { normalizeBrowserUrl } from '../../shared/viewer/linkResolver'
 import { sameFilePath } from '../../shared/workspaceProjectKey'
 import { computeLabels, applyFileNavigationHint, revealRequest } from './viewerTabLabels'
@@ -34,7 +34,7 @@ function withoutReplacedNewTab(tabs: ViewerTab[], replaceTabId: string | undefin
 }
 
 export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<DetailPanelStore,
-  'openFiles' | 'openFile' | 'openBrowser' | 'openTerminal' | 'runInTerminal' | 'openWorkflow' | 'openAutomation' | 'openSideChat' | 'focusBrowserTabByUrl'>> = (set, get) => ({
+  'openFiles' | 'openFile' | 'openImage' | 'openBrowser' | 'openTerminal' | 'runInTerminal' | 'openWorkflow' | 'openAutomation' | 'openSideChat' | 'focusBrowserTabByUrl'>> = (set, get) => ({
     openFiles({ threadId, initialLabel, replaceTabId }) {
       const threadState = get().getThreadState(threadId)
       const existing = threadState.tabs.find((tab): tab is FilesViewerTab => tab.kind === 'files')
@@ -154,6 +154,22 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
         }
       })
       return newTab.id
+    },
+
+    openImage({ threadId, image, label }) {
+      const threadState = get().getThreadState(threadId)
+      const existing = threadState.tabs.find((tab) => tab.kind === 'image' && tab.image.key === image.key)
+      const tab: ImageViewerTab = { id: existing?.id ?? nextViewerTabId(), kind: 'image', label, image }
+      set((state) => {
+        const next = new Map(state.byThread)
+        next.set(get().scopeKey(threadId), {
+          ...threadState,
+          tabs: existing ? threadState.tabs : insertTab(threadState.tabs, tab),
+          activeTabId: tab.id
+        })
+        return { byThread: next }
+      })
+      return tab.id
     },
 
     openBrowser({
