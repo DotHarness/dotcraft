@@ -43,12 +43,19 @@ export function LocaleProvider({ children, loadSettings = true }: { children: Re
   }, [loadSettings])
 
   useEffect(() => {
-    document.documentElement.lang = localeToHtmlLang(locale)
-    if (isLocaleLoaded(locale)) return
+    const applyLanguage = () => {
+      document.documentElement.lang = localeToHtmlLang(locale)
+    }
+    if (isLocaleLoaded(locale)) {
+      applyLanguage()
+      return
+    }
     let active = true
     void ensureLocaleLoaded(locale)
       .then(() => {
-        if (active) setCatalogRevision((n) => n + 1)
+        if (!active) return
+        applyLanguage()
+        setCatalogRevision((n) => n + 1)
       })
       .catch(() => {})
     return () => {
@@ -57,7 +64,10 @@ export function LocaleProvider({ children, loadSettings = true }: { children: Re
   }, [locale])
 
   useEffect(() => subscribeLocaleLoaded((loaded) => {
-    if (loaded === locale) setCatalogRevision((n) => n + 1)
+    if (loaded === locale) {
+      document.documentElement.lang = localeToHtmlLang(locale)
+      setCatalogRevision((n) => n + 1)
+    }
   }), [locale])
 
   const setUiLocale = useCallback((next: AppLocale) => {
