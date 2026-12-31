@@ -12,8 +12,17 @@ export interface LinkedChatGit {
   worktreePath?: string
 }
 
+export type LinkedChatTodoStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled'
+
+export interface LinkedChatTodo {
+  id: string
+  content: string
+  status: LinkedChatTodoStatus
+}
+
 export interface LinkedChatProgress {
   step: number
+  done: number
   total: number
 }
 
@@ -27,6 +36,7 @@ export interface LinkedChatSummary {
   waitingFor?: LinkedChatWait
   detail?: string
   progress?: LinkedChatProgress
+  todos?: LinkedChatTodo[]
   followed?: true
   unread?: true
   git?: LinkedChatGit

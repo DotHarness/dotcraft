@@ -6,6 +6,7 @@ import { useUIStore } from '../../stores/uiStore'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import type { ChatOrigin } from '../../utils/chatTranscript'
 import { openFollowedChat, useFollowedChatDetails } from '../conductor/followedChats'
+import { FollowedChatTodos, hasActiveFollowedChatTodos } from '../conductor/FollowedChatTodos'
 import { openThread } from '../sidebar/projectConnectionActions'
 import { SidebarEntryDetailsCard } from '../sidebar/SidebarEntryDetailsCard'
 import styles from './ChatTranscript.module.css'
@@ -72,7 +73,10 @@ export function FollowedChatName({ chat, parentThreadId, label = chat.title }: {
   label?: string
 }): JSX.Element {
   const t = useT()
-  const { content } = useFollowedChatDetails(chat)
+  const { content: detailsContent } = useFollowedChatDetails(chat)
+  const content = hasActiveFollowedChatTodos(chat)
+    ? <FollowedChatTodos todos={chat.todos} live={chat.status === 'running'} />
+    : detailsContent
   return (
     <SidebarEntryDetailsCard label={chat.title} width={260} interactive content={content} wrapperStyle={{ display: 'flex', minWidth: 0 }}>
       <button type="button" className={styles.originLabel} onClick={() => openFollowedChat(parentThreadId, chat, t)}>

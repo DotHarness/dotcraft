@@ -31,7 +31,6 @@ import { TurnArtifactCards } from '../conversation/TurnArtifacts'
 import { TranscriptTurnsContext } from '../conversation/useWebCitationSources'
 import { Button } from '../ui/Button'
 import styles from './SideChat.module.css'
-import { ThreadPullRequests } from '../conversation/summary/PullRequestsSection'
 import { useFollowedModelControls } from './useFollowedModelControls'
 
 const NO_TURN_COMPLETION = (): null => null
@@ -152,13 +151,6 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
             focusRequest={focusRequest}
             queuedInputCount={queuedInputCount}
           />
-          {chat.followed && chat.threadId && !readOnly && !expired && (
-            <ThreadPullRequests
-              threadId={chat.threadId}
-              workspacePath={chat.identityWorkspacePath ?? undefined}
-              followedProjectId={chat.followed.projectId}
-            />
-          )}
           {readOnly ? null : expired ? (
             <div className={styles.expired} role="status">
               <span>{t('sideChat.expired')}</span>

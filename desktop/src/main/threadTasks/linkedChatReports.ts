@@ -34,6 +34,11 @@ export function finalReply(items: readonly LinkedTurnItem[] | undefined): string
     item.payload.deliveryMode !== 'async' && item.payload.text)?.payload?.text
 }
 
+export function latestAgentMessage(items: readonly LinkedTurnItem[] | undefined): string | undefined {
+  return items?.findLast(item => item.type === 'agentMessage' &&
+    item.payload?.deliveryMode !== 'async' && item.payload?.text?.trim())?.payload?.text
+}
+
 export function turnWrapUp(items: readonly LinkedTurnItem[] | undefined): WrapUpCall | undefined {
   const payload = items?.findLast(({ type, payload }) => type === 'dynamicToolCall' && payload?.toolName === WRAP_UP_TOOL.name &&
     payload.namespace === WRAP_UP_TOOL.namespace && payload.success === true)?.payload

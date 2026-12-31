@@ -450,15 +450,24 @@ describe('following linked chats', () => {
     expect(questions.has(PARENT.threadId)).toBe(false)
   })
 
-  it('tracks the first unfinished step and clears progress when the plan is done', async () => {
+  it('tracks unfinished step progress and todos, clearing both when the plan is done', async () => {
     const { chats, child } = await fixture()
     const update = (status: string) => chats.handleNotification(child.connection, 'plan/updated', {
-      threadId: CHILD.threadId, todos: [{ status }, { status: 'completed' }]
+      threadId: CHILD.threadId,
+      todos: [
+        { id: '1', content: 'Verify build', status },
+        { id: '2', content: 'Read code', status: 'completed' }
+      ]
     })
     update('pending')
-    expect(chats.find(PARENT, CHILD.threadId)?.progress).toEqual({ step: 0, total: 2 })
+    expect(chats.find(PARENT, CHILD.threadId)?.progress).toEqual({ step: 0, done: 1, total: 2 })
+    expect(chats.find(PARENT, CHILD.threadId)?.todos).toEqual([
+      { id: '1', content: 'Verify build', status: 'pending' },
+      { id: '2', content: 'Read code', status: 'completed' }
+    ])
     update('completed')
     expect(chats.find(PARENT, CHILD.threadId)?.progress).toBeUndefined()
+    expect(chats.find(PARENT, CHILD.threadId)?.todos).toBeUndefined()
   })
 
   it('describes where the chat stands as it works, waits, and ends', async () => {
@@ -474,7 +483,7 @@ describe('following linked chats', () => {
     ] }
     chats.handleNotification(child.connection, 'plan/updated', { threadId: CHILD.threadId, ...child.state.header.plan })
     expect(detail()).toBe('Run the tests')
-    expect(chats.find(PARENT, CHILD.threadId)?.progress).toEqual({ step: 1, total: 2 })
+    expect(chats.find(PARENT, CHILD.threadId)?.progress).toEqual({ step: 1, done: 1, total: 2 })
 
     child.state.items = [{ turnId: 'turn', item: { type: 'approvalRequest', payload: { operation: 'npm publish', target: '/repo' } } }]
     runtime(chats, child, { activeTurnId: 'turn', waitingOnApproval: true })
@@ -494,6 +503,57 @@ describe('following linked chats', () => {
     runtime(chats, child, { running: false })
     await settle()
     expect(detail()).toBe('Published 0.18.2 to npm')
+  })
+
+  it('keeps the latest valid message across reasoning, tool calls, and turns without a final reply', async () => {
+    const { chats, child } = await fixture()
+    const detail = () => chats.find(PARENT, CHILD.threadId)?.detail
+    runtime(chats, child, { activeTurnId: 'turn-1', running: true })
+    await settle()
+    expect(detail()).toBeUndefined()
+
+    chats.handleNotification(child.connection, 'item/completed', {
+      threadId: CHILD.threadId,
+      item: { type: 'agentMessage', payload: { text: 'Checking the test output first. More detail.', phase: 'commentary' } }
+    })
+    expect(detail()).toBe('Checking the test output first')
+
+    chats.handleNotification(child.connection, 'item/completed', {
+      threadId: CHILD.threadId,
+      item: { type: 'reasoningContent', payload: { text: 'Internal thought' } }
+    })
+    chats.handleNotification(child.connection, 'item/completed', {
+      threadId: CHILD.threadId,
+      item: { type: 'toolCall', payload: { toolName: 'Exec' } }
+    })
+    expect(detail()).toBe('Checking the test output first')
+
+    child.state.turns = [turn('turn-1', 'completed', [agentMessage('Checking the test output first.', 'commentary')])]
+    runtime(chats, child, { running: false })
+    await settle()
+    expect(detail()).toBe('Checking the test output first')
+
+    child.state.turns = [turn('turn-2', 'stopped', [])]
+    runtime(chats, child, { activeTurnId: 'turn-2', running: true })
+    expect(detail()).toBe('Checking the test output first')
+    runtime(chats, child, { running: false })
+    await settle()
+    expect(detail()).toBe('Checking the test output first')
+  })
+
+  it('falls back to the next pending step when no to-do is in progress', async () => {
+    const { chats, child } = await fixture()
+    runtime(chats, child, { activeTurnId: 'turn', running: true })
+    await settle()
+    chats.handleNotification(child.connection, 'plan/updated', {
+      threadId: CHILD.threadId,
+      todos: [
+        { id: '1', content: 'Inspect logs', status: 'completed' },
+        { id: '2', content: 'Patch the handler', status: 'pending' }
+      ]
+    })
+    expect(chats.find(PARENT, CHILD.threadId)?.detail).toBe('Patch the handler')
+    expect(chats.find(PARENT, CHILD.threadId)?.progress).toEqual({ step: 1, done: 1, total: 2 })
   })
 
   it('leaves out a question the next-step box did not show', async () => {

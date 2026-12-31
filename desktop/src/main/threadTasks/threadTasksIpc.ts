@@ -101,7 +101,7 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
   ipc.handle('threadTasks:linked-chats', (_event, value: unknown): LinkedChatSummary[] => {
     const threadId = requireString(value, 'threadId')
     const links = host.tasks.linkedChats?.listForThread(threadId) ?? []
-    return links.map(({ child, status, waitingFor, detail, progress, followed, unread, git, pulls, createdAt }) => ({
+    return links.map(({ child, status, waitingFor, detail, progress, todos, followed, unread, git, pulls, createdAt }) => ({
       threadId: child.threadId,
       projectId: child.projectId,
       projectName: child.projectName,
@@ -111,6 +111,7 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
       ...(waitingFor ? { waitingFor } : {}),
       ...(detail ? { detail } : {}),
       ...(progress ? { progress } : {}),
+      ...(todos?.length ? { todos } : {}),
       ...(followed ? { followed } : {}),
       ...(unread ? { unread } : {}),
       ...(git ? { git } : {}),

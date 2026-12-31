@@ -37,6 +37,19 @@
   flex: 1 1 auto;
 }
 
+.runningMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.progress {
+  color: var(--text-dimmed);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
 .more {
   display: block;
   box-sizing: border-box;

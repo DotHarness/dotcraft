@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { ForgePullSummary } from '../../shared/forgeReferences'
-import type { LinkedChatGit, LinkedChatOutcome, LinkedChatProgress, LinkedChatRequest, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
+import type { LinkedChatGit, LinkedChatOutcome, LinkedChatProgress, LinkedChatRequest, LinkedChatStatus, LinkedChatTodo, LinkedChatWait } from '../../shared/linkedChats'
 
 import { linkedChatDetail, type LinkedChatLines } from './linkedChatDetail'
 
@@ -27,6 +27,7 @@ export interface LinkedChat {
   question?: string
   detail?: string
   progress?: LinkedChatProgress
+  todos?: LinkedChatTodo[]
   unread?: true
   git?: LinkedChatGit
   pulls?: ForgePullSummary[]
@@ -61,7 +62,7 @@ export function linkedChatRefKey(ref: LinkedChatRef): string {
 }
 
 export function viewLinkedChat(link: StoredLinkedChat): LinkedChat {
-  const { parent, child, status, followed, waitingFor, question, progress, unread, git, backgroundTerminals, createdAt } = link
+  const { parent, child, status, followed, waitingFor, question, progress, todos, unread, git, backgroundTerminals, createdAt } = link
   const detail = linkedChatDetail(link)
   return {
     parent: { ...parent },
@@ -72,6 +73,7 @@ export function viewLinkedChat(link: StoredLinkedChat): LinkedChat {
     ...(question ? { question } : {}),
     ...(detail ? { detail } : {}),
     ...(progress ? { progress: { ...progress } } : {}),
+    ...(todos?.length ? { todos: todos.map((todo) => ({ ...todo })) } : {}),
     ...(unread ? { unread } : {}),
     ...(git ? { git: { ...git } } : {}),
     ...(link.pulls?.length ? { pulls: link.pulls } : {}),

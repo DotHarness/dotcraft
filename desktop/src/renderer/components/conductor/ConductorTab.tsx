@@ -173,7 +173,23 @@ function ChatRowStatus({ chat, shown, pull, relativeTime }: {
   relativeTime: string | undefined
 }): JSX.Element | null {
   const t = useT()
-  if (chat.status === 'waitingForInput' || chat.status === 'running') return <FollowedChatMark chat={chat} />
+  if (chat.status === 'running') {
+    const progress = chat.progress && chat.progress.done < chat.progress.total ? chat.progress : null
+    return (
+      <span className={styles.runningMeta}>
+        {progress ? (
+          <span
+            className={styles.progress}
+            aria-label={t('conversation.todo.progress', { done: progress.done, total: progress.total })}
+          >
+            {progress.done}/{progress.total}
+          </span>
+        ) : null}
+        <FollowedChatMark chat={chat} />
+      </span>
+    )
+  }
+  if (chat.status === 'waitingForInput') return <FollowedChatMark chat={chat} />
   if (!shown && chat.unread && (chat.status === 'failed' || chat.status === 'completed')) {
     return (
       <span className="dc-status-indicator" role="img" aria-label={t(chat.status === 'failed' ? 'threadActionCard.status.failed' : 'threadEntry.unread')}>

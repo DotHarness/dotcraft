@@ -105,7 +105,6 @@ export function useFollowedChatDetails(chat: LinkedChatSummary): {
       <ThreadEntryDetailsContent
         title={chat.title}
         projectName={chat.projectName}
-        origin={<FollowedChatMark chat={chat} />}
         relativeTime={relativeTime}
         branchLabel={chat.git?.branch || chat.git?.worktreeBranch || null}
         pull={pull}

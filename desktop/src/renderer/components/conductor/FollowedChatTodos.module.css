@@ -1,0 +1,72 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  padding: 9px 11px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 7px;
+  color: var(--text-secondary);
+}
+
+.mark {
+  display: inline-flex;
+  height: var(--type-secondary-line-height);
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dimmed);
+}
+
+.text {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.item[data-status='in_progress'],
+.item[data-status='in_progress'] .mark {
+  color: var(--text-primary);
+}
+
+.mark .spinner {
+  color: var(--text-secondary);
+  animation-duration: 1.6s;
+}
+
+.mark .spinner :global(.dc-spinner__track) {
+  stroke: var(--border-default);
+  opacity: 1;
+}
+
+.item[data-status='completed'],
+.item[data-status='cancelled'] {
+  color: var(--text-dimmed);
+}
+
+.item[data-status='cancelled'] .text {
+  text-decoration: line-through;
+}
+
+.note {
+  padding-inline-start: 21px;
+  color: var(--text-dimmed);
+  font-size: var(--type-micro-size, 11px);
+  line-height: var(--type-secondary-line-height);
+}

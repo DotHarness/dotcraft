@@ -5,24 +5,17 @@ import { useT } from '../../../contexts/LocaleContext'
 import { useThreadPulls } from '../../../stores/threadPulls'
 import { PullRequestLink, type ChatPull } from '../forgeReferences/PullRequestLink'
 import { GLYPH, Row, Section } from './SummaryRows'
-import styles from './PullRequestsSection.module.css'
 
 const VISIBLE_LIMIT = 5
 
-export function ThreadPullRequests({ threadId, workspacePath, followedProjectId }: {
+export function ThreadPullRequests({ threadId, workspacePath }: {
   threadId: string
   workspacePath?: string
-  followedProjectId?: string
 }): JSX.Element | null {
-  const pulls = useThreadPulls(threadId, followedProjectId)
+  const pulls = useThreadPulls(threadId)
   if (!pulls.length) return null
   const rows = pulls.map((pull) => ({ pull, threadId, workspacePath }))
-  if (followedProjectId == null) return <PullRequestsSection key={threadId} sectionKey="pull-requests" rows={rows} />
-  return (
-    <div className={`${styles.compact} dc-scrollbar-stable`}>
-      <PullRequestsSection key={threadId} sectionKey="followed-pull-requests" rows={rows} defaultExpanded={false} />
-    </div>
-  )
+  return <PullRequestsSection key={threadId} sectionKey="pull-requests" rows={rows} />
 }
 
 export function PullRequestsSection({ rows, sectionKey, defaultExpanded }: {

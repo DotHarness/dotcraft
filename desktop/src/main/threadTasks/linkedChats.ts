@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { WRAP_UP_TOOL } from '@dotcraft/sdk/wrap-up'
 import { readAppServerErrorFields } from '../../shared/appServerError'
 import { personTookPart } from './turnOrigins'
-import { currentProgress, currentStep, endingLine, requestLine, type LinkedChatLines, type PlanWire } from './linkedChatDetail'
+import { currentProgress, currentStep, endingLine, liveMessageLine, liveTurnLine, planTodos, requestLine, type LinkedChatLines, type PlanWire } from './linkedChatDetail'
 import { finalReply, formatBatch, formatEnding, formatRequest, turnWrapUp, type LinkedTurnItem, type RequestPayload } from './linkedChatReports'
 import {
   linkedChatRefKey,
@@ -299,7 +299,8 @@ export class DesktopLinkedChats {
       return
     }
     if (method !== 'thread/status/changed' && method !== 'thread/deleted' &&
-      method !== 'thread/archived' && method !== 'thread/unarchived' && method !== 'thread/renamed' && method !== 'thread/readState/changed' && method !== 'plan/updated') return
+      method !== 'thread/archived' && method !== 'thread/unarchived' && method !== 'thread/renamed' &&
+      method !== 'thread/readState/changed' && method !== 'plan/updated' && method !== 'item/completed') return
 
     const event = params as {
       threadId?: string
@@ -307,6 +308,7 @@ export class DesktopLinkedChats {
       runtime?: RuntimeSnapshot
       readState?: ReadStateWire | null
       todos?: PlanWire['todos']
+      item?: unknown
     } | null
     if (!event?.threadId) return
     const ref = { threadId: event.threadId, projectId: connection.projectId, workspacePath: connection.workspacePath }
@@ -328,6 +330,9 @@ export class DesktopLinkedChats {
         this.rename(link, event.displayName)
       } else if (method === 'plan/updated') {
         this.setPlan(link, event)
+      } else if (method === 'item/completed') {
+        const line = liveMessageLine(event.item)
+        if (line) this.setLine(link, 'live', line)
       } else if (method === 'thread/readState/changed') {
         if (event.readState) this.setUnread(link, event.readState)
       } else if (event.runtime) {
@@ -545,7 +550,11 @@ export class DesktopLinkedChats {
       }
       if (!earlier && latestTerminal && revision === state.revision) {
         this.setQuestion(link, latest)
-        this.setLine(link, 'ending', endingLine(latest))
+        const ending = endingLine(latest)
+        if (ending) this.setLine(link, 'ending', ending)
+      } else if (!latestTerminal && revision === state.revision) {
+        const live = liveTurnLine(latest)
+        if (live) this.setLine(link, 'live', live)
       }
       for (const turn of ended.reverse()) {
         state.endedTurns.delete(turn.id)
@@ -572,11 +581,19 @@ export class DesktopLinkedChats {
 
   private setPlan(link: StoredLinkedChat, plan: PlanWire | null | undefined): void {
     const progress = currentProgress(plan)
-    if (link.progress?.step !== progress?.step || link.progress?.total !== progress?.total) {
+    const todos = planTodos(plan)
+    let dirty = false
+    if (link.progress?.step !== progress?.step || link.progress?.done !== progress?.done || link.progress?.total !== progress?.total) {
       if (progress) link.progress = progress
       else delete link.progress
-      this.store.save()
+      dirty = true
     }
+    if (JSON.stringify(link.todos ?? null) !== JSON.stringify(todos ?? null)) {
+      if (todos) link.todos = todos
+      else delete link.todos
+      dirty = true
+    }
+    if (dirty) this.store.save()
     this.setLine(link, 'step', currentStep(plan))
   }
 

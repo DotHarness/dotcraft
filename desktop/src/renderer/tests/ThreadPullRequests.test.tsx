@@ -6,18 +6,15 @@ import { ConductorPullsSection } from '../components/conductor/ConductorPullsSec
 import { openForgeLink } from '../components/conversation/forgeReferences/openForgeLink'
 import { SummaryHeaderAction } from '../components/conversation/summary/SummaryHeaderAction'
 import { resetView } from '../components/conversation/summary/view'
-import { SideChatView } from '../components/sideChat/SideChatTab'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useLinkedChatsStore } from '../stores/linkedChatsStore'
 import * as autoFix from '../stores/pullRequestAutoFixStore'
-import type { SideChat } from '../stores/sideChatStore'
 import { useLinkedChatPulls, useThreadPulls } from '../stores/threadPulls'
 import { installDesktopApiMock } from './desktopApiMock'
 
 vi.mock('../stores/threadPulls', () => ({ useThreadPulls: vi.fn(), useLinkedChatPulls: vi.fn() }))
 vi.mock('../components/conversation/forgeReferences/openForgeLink', () => ({ openForgeLink: vi.fn() }))
 vi.mock('../components/conversation/summary/store', () => ({ useSummaryState: () => null }))
-vi.mock('../components/conversation/InputComposer', () => ({ InputComposer: () => null }))
 
 const context = { threadId: 'chat', workspacePath: null, busy: false }
 const first: ForgePullSummary = {
@@ -106,20 +103,6 @@ it('deduplicates across followed chats, preferring the watch owner until unfollo
   act(() => useLinkedChatsStore.getState().setLinkedChats('conductor', [newer]))
   fireEvent.click(screen.getByRole('button', { name: /Auto-fix.*org\/api/ }))
   expect(toggle).toHaveBeenLastCalledWith('newer', first, '/new')
-})
-
-it('offers a collapsed list on a followed tab using the actual child, not the tab or conductor', () => {
-  const chat: SideChat = {
-    key: 'tab', parentThreadId: 'conductor', threadId: 'child', tabId: 'tab-id', label: 'Followed',
-    followed: { projectId: 'app' }, identityWorkspacePath: '/app', cwd: undefined, executionWorkspaceOverride: undefined,
-    createdAt: first.createdAt, status: 'ready', turns: [], live: null, contextUsage: null, unread: false,
-    interruptingTurnId: null, pendingApprovals: [], pendingUserInput: null
-  }
-  vi.mocked(useThreadPulls).mockImplementation((id, project) => id === 'child' && project === 'app' ? [second] : [])
-  render(<LocaleProvider loadSettings={false}><SideChatView chat={chat} /></LocaleProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'Pull requests', expanded: false }))
-  fireEvent.click(screen.getByRole('button', { name: /Auto-fix.*org\/app/ }))
-  expect(toggle).toHaveBeenCalledWith('child', second, '/app')
 })
 
 it('lists merged pull requests flat after active ones without a separate Merged group', () => {
