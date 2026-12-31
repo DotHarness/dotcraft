@@ -61,7 +61,7 @@ cd desktop
 if exist resources\bin (
     rmdir /s /q resources\bin
 )
-call dotnet publish "..\src\DotCraft.App\DotCraft.App.csproj" -c Release -r win-x64 --no-build -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -o resources\bin
+call dotnet publish "..\src\DotCraft.App\DotCraft.App.csproj" -c Release -r win-x64 --no-build -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -p:EnableCompressionInSingleFile=false -o resources\bin
 if %ERRORLEVEL% neq 0 (
     echo Failed to publish the embedded DotCraft host for Desktop.
     cd ..

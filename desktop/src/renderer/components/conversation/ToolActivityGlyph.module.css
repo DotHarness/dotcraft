@@ -2,6 +2,7 @@
   display: block;
   flex-shrink: 0;
   overflow: visible;
+  isolation: isolate;
 }
 
 .glyph * {
@@ -41,6 +42,10 @@
 
 .glyph[data-motion="web"] .meridian[data-trailing] {
   animation-delay: -1.51s;
+}
+
+:global(html[data-window-unfocused]) .glyph[data-motion] * {
+  animation-play-state: paused;
 }
 
 @keyframes prompt {

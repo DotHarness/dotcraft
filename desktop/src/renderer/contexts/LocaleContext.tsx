@@ -9,8 +9,11 @@ import {
 } from 'react'
 import {
   DEFAULT_LOCALE,
+  ensureLocaleLoaded,
+  isLocaleLoaded,
   localeToHtmlLang,
   normalizeLocale,
+  subscribeLocaleLoaded,
   translate,
   type AppLocale,
   type MessageKey
@@ -29,6 +32,7 @@ export function LocaleProvider({ children, loadSettings = true }: { children: Re
   const [locale, setLocale] = useState<AppLocale>(() =>
     normalizeLocale(window.api?.initialLocale ?? DEFAULT_LOCALE)
   )
+  const [catalogRevision, setCatalogRevision] = useState(0)
 
   useEffect(() => {
     if (!loadSettings) return
@@ -40,16 +44,32 @@ export function LocaleProvider({ children, loadSettings = true }: { children: Re
 
   useEffect(() => {
     document.documentElement.lang = localeToHtmlLang(locale)
+    if (isLocaleLoaded(locale)) return
+    let active = true
+    void ensureLocaleLoaded(locale)
+      .then(() => {
+        if (active) setCatalogRevision((n) => n + 1)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
   }, [locale])
+
+  useEffect(() => subscribeLocaleLoaded((loaded) => {
+    if (loaded === locale) setCatalogRevision((n) => n + 1)
+  }), [locale])
 
   const setUiLocale = useCallback((next: AppLocale) => {
     setLocale(normalizeLocale(next))
   }, [])
 
   const t = useCallback(
-    (key: MessageKey | string, vars?: Record<string, string | number>) =>
-      translate(locale, key, vars),
-    [locale]
+    (key: MessageKey | string, vars?: Record<string, string | number>) => {
+      void catalogRevision
+      return translate(locale, key, vars)
+    },
+    [locale, catalogRevision]
   )
 
   const value = useMemo(

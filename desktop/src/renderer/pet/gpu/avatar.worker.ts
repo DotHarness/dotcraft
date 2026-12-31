@@ -6,6 +6,7 @@ type Request =
   | { type: 'init'; canvas: OffscreenCanvas }
   | { type: 'output'; port: MessagePort | null }
   | { type: 'mirror'; enabled: boolean }
+  | { type: 'throttle'; minFrameMs: number }
   | { type: 'prepare'; id: number; key: string; atlas?: Atlas; offsets: number[]; scale: number; samples: Sample[] }
   | { type: 'sample'; id: number; samples: Sample[] }
   | { type: 'stop' }
@@ -23,13 +24,46 @@ let activeId: number | undefined
 let failed = false
 let scale = 1
 let frame = 0
+let throttleTimer = 0
+let minFrameMs = 0
 let samples: Sample[] = []
 const overrides = new Map<number, Sample>()
 let ready = false
 
+function cancelScheduled() {
+  if (frame) {
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
+  if (throttleTimer) {
+    self.clearTimeout(throttleTimer)
+    throttleTimer = 0
+  }
+}
+
+function scheduleImmediate() {
+  if (throttleTimer) {
+    self.clearTimeout(throttleTimer)
+    throttleTimer = 0
+  }
+  if (!frame) frame = requestAnimationFrame(tick)
+}
+
+function scheduleNext() {
+  if (frame || throttleTimer) return
+  if (minFrameMs > 0 && !output) {
+    throttleTimer = self.setTimeout(() => {
+      throttleTimer = 0
+      if (current && !frame) frame = requestAnimationFrame(tick)
+    }, minFrameMs)
+    return
+  }
+  frame = requestAnimationFrame(tick)
+}
+
 function fail() {
   failed = true
-  cancelAnimationFrame(frame)
+  cancelScheduled()
   postMessage({ type: 'failed' })
 }
 
@@ -75,7 +109,7 @@ function connect(port: MessagePort | null) {
       remoteScale = data
       dirty = true
     }
-    if (current && !frame && !pending && (dirty || current.scene.tracks.length)) frame = requestAnimationFrame(tick)
+    if (current && !pending && (dirty || current.scene.tracks.length)) scheduleImmediate()
   }
 }
 
@@ -88,7 +122,7 @@ function tick() {
       ready = true
       postMessage({ type: 'ready', id: activeId })
     }
-    if (current.scene.tracks.length && (mirror || !pending)) frame = requestAnimationFrame(tick)
+    if (current.scene.tracks.length && (mirror || !pending)) scheduleNext()
   } catch {
     fail()
   }
@@ -103,10 +137,15 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       renderer = createRenderer(data.canvas)
       return
     }
+    if (data.type === 'throttle') {
+      minFrameMs = Math.max(0, data.minFrameMs)
+      if (minFrameMs === 0 && throttleTimer && current) scheduleImmediate()
+      return
+    }
     if (data.type === 'output' || data.type === 'mirror') {
       if (data.type === 'output') connect(data.port)
       else mirror = data.enabled
-      if (current && !frame) frame = requestAnimationFrame(tick)
+      if (current) scheduleImmediate()
       return
     }
     if (data.type === 'prepare') {
@@ -116,8 +155,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
         postMessage({ type: 'miss', id: data.id })
         return
       }
-      cancelAnimationFrame(frame)
-      frame = 0
+      cancelScheduled()
       overrides.clear()
       activeId = data.id
       current = next
@@ -129,8 +167,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       draw(current)
       renderer.check()
     } else if (data.type === 'stop') {
-      cancelAnimationFrame(frame)
-      frame = 0
+      cancelScheduled()
       current = undefined
       activeId = undefined
       samples = []
@@ -141,7 +178,7 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
       if (data.type === 'scale') scale = data.scale
       else samples.push(...data.samples)
     }
-    if (!frame) frame = requestAnimationFrame(tick)
+    scheduleImmediate()
   } catch {
     fail()
   } finally {

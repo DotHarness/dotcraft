@@ -1,15 +1,23 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { isWindowFocused, subscribeWindowFocus } from '../../utils/windowFocus'
 import { PetSurface } from './surface'
 import styles from './AcceleratedPet.module.css'
 
+const UNFOCUSED_PET_FRAME_MS = 83
 const Surface = createContext<PetSurface | null>(null)
 
 function useSurface(shared: PetSurface | null) {
   const [local] = useState(() => new PetSurface())
   useLayoutEffect(() => {
     if (shared) return
+    const syncCadence = (focused: boolean) => {
+      local.setMinFrameMs(focused ? 0 : UNFOCUSED_PET_FRAME_MS)
+    }
+    syncCadence(isWindowFocused())
+    const stopFocus = subscribeWindowFocus(syncCadence)
     window.addEventListener('resize', local.resize)
     return () => {
+      stopFocus()
       window.removeEventListener('resize', local.resize)
       local.dispose()
     }

@@ -413,6 +413,8 @@
   min-width: 0;
   vertical-align: top;
   overflow: hidden;
+  contain: layout paint;
+  isolation: isolate;
 }
 
 .dc-tool-handoff-outgoing,

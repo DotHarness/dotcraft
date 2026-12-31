@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LOCALE, normalizeLocale } from '.'
+import { DEFAULT_LOCALE, ensureLocaleLoaded, isLocaleLoaded, normalizeLocale, translate } from '.'
 import { MESSAGES_DE } from './messages/de'
 import { MESSAGES_EN } from './messages/en'
 import { MESSAGES_ES } from './messages/es'
@@ -53,5 +53,14 @@ describe('desktop locales', () => {
     )
 
     expect(extra).toEqual([])
+  })
+
+  it('loads non-English catalogs on demand while falling back to English before load', async () => {
+    expect(isLocaleLoaded('en')).toBe(true)
+    expect(translate('en', 'debug.performance.title')).toBe(MESSAGES_EN['debug.performance.title'])
+
+    await ensureLocaleLoaded('zh-Hans')
+    expect(isLocaleLoaded('zh-Hans')).toBe(true)
+    expect(translate('zh-Hans', 'debug.performance.title')).toBe(MESSAGES_ZH_HANS['debug.performance.title'])
   })
 })

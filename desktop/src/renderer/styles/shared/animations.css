@@ -23,6 +23,10 @@
   animation: blink var(--animate-cursor-blink) step-end infinite;
 }
 
+html[data-window-unfocused] .animate-cursor-blink {
+  animation-play-state: paused;
+}
+
 @keyframes delayed-reveal {
   from {
     visibility: hidden;
