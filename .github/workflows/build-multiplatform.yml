@@ -244,6 +244,8 @@ jobs:
       env:
         # No code signing cert in CI; skip discovery so macOS/Windows builds do not fail.
         CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        # macOS runners default to a ~2 GB V8 heap, which OOMs during electron-vite production builds.
+        NODE_OPTIONS: --max-old-space-size=4096
 
     - name: Verify packaged Desktop host
       if: runner.os != 'Linux'
