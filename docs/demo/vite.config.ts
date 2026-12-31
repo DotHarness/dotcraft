@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { bundledScriptPlugin } from '../../desktop/bundledScriptPlugin'
+import { vscodeIconsSubsetPlugin } from '../../desktop/vscodeIconsSubsetPlugin'
 
 const desktopRenderer = resolve(__dirname, '../../desktop/src/renderer')
 const sdkSource = resolve(__dirname, '../../sdk/typescript/src')
@@ -61,7 +62,7 @@ export default defineConfig({
       'sucrase'
     ]
   },
-  plugins: [bundledScriptPlugin(), react(), tailwindcss()],
+  plugins: [vscodeIconsSubsetPlugin(), bundledScriptPlugin(), react(), tailwindcss()],
   server: {
     fs: {
       allow: [repoRoot]

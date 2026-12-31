@@ -69,7 +69,9 @@ export function vscodeIconsSubsetPlugin() {
       this.addWatchFile(FILE_TYPE_ICONS_PATH)
       const source = readFileSync(FILE_TYPE_ICONS_PATH, 'utf8')
       const usedNames = extractUsedVscodeIconNames(source)
-      const fullPath = require.resolve('@iconify-json/vscode-icons/icons.json')
+      const fullPath = require.resolve('@iconify-json/vscode-icons/icons.json', {
+        paths: [process.cwd(), import.meta.dirname]
+      })
       const full = JSON.parse(readFileSync(fullPath, 'utf8')) as IconifyJson
       const subset = buildVscodeIconsSubset(full, usedNames)
       return `export const icons = ${JSON.stringify(subset)};\nexport default { icons };`
