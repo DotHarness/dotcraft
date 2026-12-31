@@ -2091,13 +2091,17 @@ their tool rows.
 ### Feedback prompt
 
 After sustained use, DotCraft occasionally asks how the session is going. The
-question is one outlined row at the end of the transcript, in its flow, so it covers
-nothing and scrolls with the conversation.
+question is one outlined row inside the latest settled turn, below its final reply
+and completion cards (in the same turn-end slot as the Wrap Up next-step card, above
+the hover-revealed message action row and working-line space), so it stays attached
+to the response it asks about and well clear of the composer, bottom transcript fade,
+and floating transcript controls.
 
-- The row sits in a transparent box with a 1px `--border-default` outline and 8px
-  radius, carrying plain body text, Bad, Fine, and Good as ghost buttons, and a
-  frameless dismiss on its trailing edge. It has no fill, shadow, icon, or entrance
-  motion, and stays at least 44px tall unless the column is too narrow for one line.
+- The row sits in a transparent box with a 1px `--border-default` outline, 8px
+  radius, and 8px top separation, carrying plain body text, Bad, Fine, and Good as
+  ghost buttons, and a frameless dismiss on its trailing edge. It has no fill,
+  shadow, icon, or entrance motion, stays at least 44px tall on one line, and
+  right-aligns its action group if narrow widths wrap it onto a second line.
 - Cadence is governed by a persisted cooldown timestamp rather than a one-time flag.
   Once a prompt actually enters view (at least half visible in the transcript
   viewport while the window is visible), it records a 2-day cooldown so an unseen
@@ -2107,9 +2111,10 @@ nothing and scrolls with the conversation.
 - Eligibility is checked at most once per completed turn in an ordinary Desktop chat
   after at least three turns started and five minutes passed since that chat was
   opened, using a 25% sampling rate and showing at most once per opened chat.
-  Sub-agent, channel, hidden, failed, stopped, and next-step-card turns do not
-  qualify.
-- The row hides while a turn runs or when a next-step card occupies the end of the
+  Sub-agent, channel, hidden, failed, stopped, background-work, and next-step-card
+  turns do not qualify.
+- The row hides while a turn runs, while background work holds the response open,
+  after a failed or stopped turn, or when a next-step card occupies the end of the
   turn, and leaves with the chat when the user switches away.
 - A rating replaces the row with one thanks line and one ghost action: Star on GitHub
   after Good, Tell us more after Bad or Fine, which opens a prefilled new issue the
