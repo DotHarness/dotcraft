@@ -21,7 +21,15 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.m4v': 'video/mp4',
   '.webm': 'video/webm',
-  '.mov': 'video/quicktime'
+  '.mov': 'video/quicktime',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
+  '.oga': 'audio/ogg',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.wav': 'audio/wav'
 }
 
 export function mimeForExtension(ext: string): string {

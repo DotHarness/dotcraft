@@ -16,6 +16,7 @@ export interface BrowserTabRuntime {
   automationSessionName?: string
   automationActive?: boolean
   authPopups: Set<BrowserWindow>
+  singlePage?: boolean
   agentViewport?: BrowserPageSize
   visit?: { url: string; historyIndex: number; id?: string }
 }

@@ -16,6 +16,7 @@ import { FileViewer } from './viewers/FileViewer'
 import { ImageContentViewer } from './viewers/ImageContentViewer'
 import { ViewerHeaderSlotContext } from './viewers/ImageZoomPill'
 import { useFileViewerRestore } from '../../hooks/useFileViewerRestore'
+import { isHtmlFilePath } from '../../utils/viewerUrlAddress'
 
 const LazyBrowserViewerTab = lazy(() =>
   import('./viewers/BrowserViewerTab').then((m) => ({ default: m.BrowserViewerTab }))
@@ -120,7 +121,9 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
   }
 
   const markdown = isMarkdownPath(tab.absolutePath)
-  const isPlainText = tab.contentClass === 'text' && !markdown
+  const html = tab.contentClass === 'text' && !remoteWorkspace && isHtmlFilePath(tab.absolutePath)
+  const previewMode = markdown || html ? (editorSession?.mode ?? 'preview') : undefined
+  const isPlainText = tab.contentClass === 'text' && !markdown && previewMode !== 'preview'
   const wordWrap = tab.wordWrap !== false
 
   return withExplorer(
@@ -133,11 +136,8 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
       onToggleWordWrap={() => {
         if (currentThreadId) setWordWrap(currentThreadId, tab.id, !wordWrap)
       }}
-      markdownMode={markdown ? (editorSession?.mode ?? 'preview') : undefined}
-      onToggleMarkdownMode={markdown ? () => {
-        const currentMode = editorSession?.mode ?? 'preview'
-        void switchEditorMode(tab.id, currentMode === 'preview' ? 'source' : 'preview')
-      } : undefined}
+      previewMode={previewMode}
+      onTogglePreviewMode={previewMode && (() => { void switchEditorMode(tab.id, previewMode === 'preview' ? 'source' : 'preview') })}
       slideSidebar={tab.contentClass === 'presentation' && !previewUnavailableReason(tab.contentClass, tab.sizeBytes)
         ? { visible: slideSidebarVisible, onToggle: toggleSlideSidebar }
         : undefined}
@@ -148,6 +148,7 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
       tabId={tab.id}
       sizeBytes={tab.sizeBytes}
       contentClass={tab.contentClass}
+      html={html}
       wordWrap={wordWrap}
       navigationHint={tab.navigationHint}
       navigationRevision={tab.navigationRevision}

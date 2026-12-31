@@ -34,7 +34,7 @@ export function registerViewerBrowserHandlers(context: WindowIpcContext): () => 
   registerBrowserFeedbackIpc(viewerBrowserManager, ipc)
   handleSafe(
     'viewer:browser:create',
-    async (event, params: { tabId: string; threadId?: string; workspacePath: string; projectKey?: string; browserStorageId?: string; initialUrl?: string; restore?: BrowserRestoreIntent }) => {
+    async (event, params: { tabId: string; threadId?: string; workspacePath: string; projectKey?: string; browserStorageId?: string; initialUrl?: string; restore?: BrowserRestoreIntent; singlePage?: boolean }) => {
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!win || win.isDestroyed()) {
         throw new Error('Browser window not available')
@@ -47,7 +47,8 @@ export function registerViewerBrowserHandlers(context: WindowIpcContext): () => 
         projectKey: params.projectKey,
         browserStorageId: params.browserStorageId,
         restore: params.restore,
-        initialUrl: params.initialUrl
+        initialUrl: params.initialUrl,
+        singlePage: params.singlePage
       })
     }
   )

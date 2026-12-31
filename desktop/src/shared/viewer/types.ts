@@ -4,7 +4,7 @@ import type { FileAnnotationLocation, FileAnnotationTargetKind } from '../compos
 export type ViewerKind = 'newTab' | 'files' | 'file' | 'image' | 'browser' | 'terminal' | 'workflow' | 'automation' | 'sideChat'
 export type * from './browserFeedback'
 
-export type ViewerContentClass = 'text' | 'image' | 'pdf' | 'spreadsheet' | 'presentation' | 'video' | 'unsupported'
+export type ViewerContentClass = 'text' | 'image' | 'pdf' | 'spreadsheet' | 'presentation' | 'video' | 'audio' | 'unsupported'
 
 /** A target a viewer scrolls to and selects once; `revision` distinguishes repeated requests. */
 export interface FileRevealRequest {
@@ -19,6 +19,7 @@ export interface FileNavigationHint {
   column?: number
   fragment?: string
   query?: string
+  source?: boolean
 }
 
 interface ViewerTabBase {

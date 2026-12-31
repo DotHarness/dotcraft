@@ -22,8 +22,8 @@ interface ViewerHeaderProps {
   isText: boolean
   wordWrap: boolean
   onToggleWordWrap: () => void
-  markdownMode?: FileEditorMode
-  onToggleMarkdownMode?: () => void
+  previewMode?: FileEditorMode
+  onTogglePreviewMode?: () => void
   slideSidebar?: { visible: boolean; onToggle: () => void }
   slotRef: (slot: HTMLElement | null) => void
 }
@@ -98,8 +98,8 @@ export function ViewerHeader({
   isText,
   wordWrap,
   onToggleWordWrap,
-  markdownMode,
-  onToggleMarkdownMode,
+  previewMode,
+  onTogglePreviewMode,
   slideSidebar,
   slotRef
 }: ViewerHeaderProps): JSX.Element {
@@ -182,16 +182,16 @@ export function ViewerHeader({
         onToggleWordWrap={onToggleWordWrap}
       />
 
-      {markdownMode && onToggleMarkdownMode && (
+      {previewMode && onTogglePreviewMode && (
         <IconButton
           size={28}
           radius={14}
           className={pill.pill}
-          label={markdownMode === 'preview' ? t('viewer.viewSource') : t('viewer.viewPreview')}
-          tooltipLabel={markdownMode === 'preview' ? t('viewer.viewSource') : t('viewer.viewPreview')}
+          label={previewMode === 'preview' ? t('viewer.viewSource') : t('viewer.viewPreview')}
+          tooltipLabel={previewMode === 'preview' ? t('viewer.viewSource') : t('viewer.viewPreview')}
           tooltipPlacement="bottom"
-          onClick={onToggleMarkdownMode}
-          icon={markdownMode === 'preview'
+          onClick={onTogglePreviewMode}
+          icon={previewMode === 'preview'
             ? <Code2 size={16} aria-hidden style={{ display: 'block' }} />
             : <Eye size={16} aria-hidden style={{ display: 'block' }} />}
         />

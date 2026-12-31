@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { RotateCw } from 'lucide-react'
+import { useEmbeddedPage } from '../../browser/useEmbeddedPage'
 import { useT } from '../../contexts/LocaleContext'
 import type { PreviewFile } from '../../stores/conductorPreviewStore'
 import type { WatchedChat } from '../../stores/sideChatStore'
@@ -9,8 +10,11 @@ import { BrowserPageFeedback } from '../detail/viewers/BrowserPageFeedback'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Spinner } from '../ui/Spinner'
-import { usePreviewPage } from './usePreviewPage'
 import styles from './ConductorPreviewDialog.module.css'
+
+function openWebPage(url: string): void {
+  if (/^https?:/i.test(url)) void window.api.shell.openExternal(url)
+}
 
 export function PreviewPageContent({ chat, page, chatKey, running, actions, onPageShown }: {
   chat: WatchedChat
@@ -22,7 +26,15 @@ export function PreviewPageContent({ chat, page, chatKey, running, actions, onPa
 }): JSX.Element {
   const t = useT()
   const body = useRef<HTMLDivElement>(null)
-  const { tabId, state, reload } = usePreviewPage(chat, page, body, onPageShown)
+  const { workspacePath, projectId } = chat
+  const { path } = page
+  const resolveUrl = useCallback(async () => {
+    const { url } = await window.api.workspace.viewer.toViewerUrl({ absolutePath: path, scope: { workspacePath, projectKey: projectId } })
+    return url
+  }, [path, projectId, workspacePath])
+  const { tabId, state, reload } = useEmbeddedPage(body, {
+    workspacePath, projectKey: projectId, resolveUrl, onOpenLink: openWebPage, raised: true, onPageShown
+  })
 
   const run = useCallback((operation: () => Promise<unknown>): void => {
     operation().catch((error: unknown) => addToast(error instanceof Error ? error.message : String(error), 'error'))

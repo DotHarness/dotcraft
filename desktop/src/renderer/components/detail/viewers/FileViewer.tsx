@@ -11,17 +11,19 @@ const PREVIEWS: Partial<Record<ViewerContentClass, ComponentType<FilePreviewProp
   pdf: lazy(() => import('./pdf/PdfViewer').then((m) => ({ default: m.PdfViewer }))),
   spreadsheet: lazy(() => import('./spreadsheet/SpreadsheetViewer').then((m) => ({ default: m.SpreadsheetViewer }))),
   presentation: lazy(() => import('./presentation/PresentationViewer').then((m) => ({ default: m.PresentationViewer }))),
-  video: lazy(() => import('./video/VideoViewer').then((m) => ({ default: m.VideoViewer })))
+  video: lazy(() => import('./media/VideoViewer').then((m) => ({ default: m.VideoViewer }))),
+  audio: lazy(() => import('./media/AudioViewer').then((m) => ({ default: m.AudioViewer })))
 }
 
 interface FileViewerProps extends FilePreviewProps {
   contentClass: ViewerContentClass
+  html?: boolean
   wordWrap: boolean
   navigationHint?: FileNavigationHint
   navigationRevision?: number
 }
 
-export function FileViewer({ contentClass, wordWrap, navigationHint, navigationRevision, ...preview }: FileViewerProps): JSX.Element {
+export function FileViewer({ contentClass, html = false, wordWrap, navigationHint, navigationRevision, ...preview }: FileViewerProps): JSX.Element {
   const t = useT()
   const { absolutePath, relativePath, tabId, sizeBytes } = preview
   const unavailable = previewUnavailableReason(contentClass, sizeBytes)
@@ -33,7 +35,8 @@ export function FileViewer({ contentClass, wordWrap, navigationHint, navigationR
         <LazyFileEditor
           tabId={tabId}
           absolutePath={absolutePath}
-          markdown={isMarkdownPath(absolutePath)}
+          relativePath={relativePath}
+          previewAs={isMarkdownPath(absolutePath) ? 'markdown' : html ? 'html' : undefined}
           wordWrap={wordWrap}
           navigationHint={navigationHint}
           navigationRevision={navigationRevision}

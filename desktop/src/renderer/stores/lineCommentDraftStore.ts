@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ComposerContextRecord, DiffAnnotationContext, LineCommentContext } from '../../shared/composerContext'
+import type { ComposerContextRecord, DiffAnnotationContext, FileAnnotationContext, LineCommentContext } from '../../shared/composerContext'
 import { sameFilePath } from '../../shared/workspaceProjectKey'
 
 const EMPTY: LineCommentContext[] = []
@@ -41,13 +41,13 @@ export function lineHasComment(
   return saved.some(matches) || useLineCommentDraftStore.getState().getDrafts(threadId).some(matches)
 }
 
-export function fileTargetHasComment(
+export function findFileComment(
   threadId: string,
   saved: readonly ComposerContextRecord[],
   path: string,
-  target: string
-): boolean {
-  const matches = (entry: ComposerContextRecord) =>
+  { target, location: { x, y } }: Pick<FileAnnotationContext, 'target' | 'location'>
+): FileAnnotationContext | undefined {
+  return [...saved, ...useLineCommentDraftStore.getState().getDrafts(threadId)].find((entry): entry is FileAnnotationContext =>
     entry.kind === 'fileAnnotation' && sameFilePath(entry.path, path) && entry.target === target
-  return saved.some(matches) || useLineCommentDraftStore.getState().getDrafts(threadId).some(matches)
+      && entry.location.x === x && entry.location.y === y)
 }

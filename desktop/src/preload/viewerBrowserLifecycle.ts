@@ -9,6 +9,7 @@ export interface BrowserCreateParams {
   browserStorageId?: string
   restore?: BrowserRestoreIntent
   initialUrl?: string
+  singlePage?: boolean
 }
 export interface BrowserSnapshot {
   tabId: string

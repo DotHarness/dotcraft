@@ -19,6 +19,7 @@ export interface BrowserPageParams {
   skipStartPageLoad?: boolean
   automation?: boolean
   temporary?: boolean
+  singlePage?: boolean
 }
 export interface BrowserPageEntry {
   win: BrowserWindow

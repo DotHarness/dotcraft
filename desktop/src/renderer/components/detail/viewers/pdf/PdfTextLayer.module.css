@@ -1,0 +1,68 @@
+.text {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  overflow: clip;
+  color-scheme: only light;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  transform-origin: 0 0;
+}
+
+.text[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.text[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.text[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+  white-space: pre;
+}
+
+.text span:not(:global(.markedContent)) {
+  z-index: 1;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+
+.text :global(.markedContent) {
+  display: contents;
+}
+
+.text ::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: transparent;
+}
+
+.text br::selection {
+  background: transparent;
+}
+
+.end {
+  position: absolute;
+  z-index: 0;
+  inset: 100% 0 0;
+  cursor: default;
+  user-select: none;
+}
+
+/* While selecting, this covers the gaps between runs so that dragging across one does not select the rest of the page. */
+.text[data-selecting] .end {
+  top: 0;
+}

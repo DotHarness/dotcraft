@@ -6,6 +6,7 @@ import { useT } from '../../../../contexts/LocaleContext'
 import { FindPanel } from '../../../../find/FindPanel'
 import { useFindStore } from '../../../../stores/findStore'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../../../ui/ContextMenu'
+import { openExternalLink } from '../externalLink'
 import { ViewerZoomControl } from '../ViewerZoomControl'
 import { clampZoom } from '../viewerZoom'
 import { FilterMenu } from './FilterMenu'
@@ -30,7 +31,6 @@ import {
 } from './sheetSelection'
 import { useSheetComments } from './useSheetComments'
 
-const LINK_SCHEMES = /^(https?:|mailto:)/i
 
 function writeClipboard({ text, html }: ClipboardPayload): Promise<void> {
   return navigator.clipboard.write([
@@ -230,9 +230,7 @@ export function SpreadsheetSheetView(props: SpreadsheetSheetViewProps): JSX.Elem
           setSelection(selectColumns(extend && selection ? selection.anchor.column : column, column, rowCount))
         }
         onRowDown={(row, extend) => setSelection(selectRows(extend && selection ? selection.anchor.row : row, row, columnCount))}
-        onLink={(url) => {
-          if (LINK_SCHEMES.test(url)) void window.api.shell.openExternal(url).catch(() => undefined)
-        }}
+        onLink={openExternalLink}
         onContextMenu={onContextMenu}
         onFilter={(column, anchor) => setFilter({ column, anchor })}
         onKeyDown={onKeyDown}

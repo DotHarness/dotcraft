@@ -1,0 +1,13 @@
+.link {
+  position: absolute;
+  border-radius: 2px;
+}
+
+.link:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

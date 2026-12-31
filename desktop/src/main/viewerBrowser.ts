@@ -219,7 +219,8 @@ export class ViewerBrowserManager {
         projectKey: entry.owner.projectKey, browserStorageId: entry.browserStorageId, page,
         desiredVisible: false, boundsInitialized: false,
         currentUrl: initialUrl, title: entry.snapshot?.title ?? DEFAULT_START_TITLE,
-        faviconDataUrl: entry.snapshot?.faviconDataUrl, automationActive: entry.automation, authPopups: new Set()
+        faviconDataUrl: entry.snapshot?.faviconDataUrl, automationActive: entry.automation, authPopups: new Set(),
+        singlePage: params.singlePage === true
       }
       runtime.set(params.tabId, tab)
       entry.page = page

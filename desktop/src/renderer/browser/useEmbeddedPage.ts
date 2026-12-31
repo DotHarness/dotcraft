@@ -1,36 +1,34 @@
 import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from 'react'
-import { raiseBrowserGuest } from '../../browser/browserGuestHost'
-import type { PreviewFile } from '../../stores/conductorPreviewStore'
-import type { WatchedChat } from '../../stores/sideChatStore'
+import { raiseBrowserGuest } from './browserGuestHost'
 
-export type PreviewPageState = 'loading' | 'ready' | 'failed'
+export type EmbeddedPageState = 'loading' | 'ready' | 'failed'
 
-async function pageUrl({ workspacePath, projectId }: WatchedChat, page: PreviewFile): Promise<string> {
-  const { url } = await window.api.workspace.viewer.toViewerUrl({
-    absolutePath: page.path,
-    scope: { workspacePath, projectKey: projectId }
-  })
-  return url
+export interface EmbeddedPageOptions {
+  workspacePath: string
+  projectKey?: string
+  resolveUrl: () => Promise<string>
+  onOpenLink: (url: string) => void
+  visible?: boolean
+  raised?: boolean
+  singlePage?: boolean
+  onPageShown?: (body: HTMLElement | null) => void
 }
 
-export function usePreviewPage(
-  chat: WatchedChat,
-  page: PreviewFile,
-  body: RefObject<HTMLElement | null>,
-  onPageShown: (body: HTMLElement | null) => void
-): {
+export function useEmbeddedPage(body: RefObject<HTMLElement | null>, {
+  workspacePath, projectKey, resolveUrl, onOpenLink, visible = true, raised = false, singlePage = false, onPageShown
+}: EmbeddedPageOptions): {
   tabId: string | null
-  state: PreviewPageState
+  state: EmbeddedPageState
   reload: () => void
 } {
   const [tabId, setTabId] = useState<string | null>(null)
-  const [state, setState] = useState<PreviewPageState>('loading')
+  const [state, setState] = useState<EmbeddedPageState>('loading')
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const { browser } = window.api.workspace.viewer
     const id = `preview-page:${crypto.randomUUID()}`
-    const lower = raiseBrowserGuest(id)
+    const lower = raised ? raiseBrowserGuest(id) : undefined
     let disposed = false
     let failed = false
     setState('loading')
@@ -41,24 +39,22 @@ export function usePreviewPage(
       else if (event.type === 'did-fail-load' || event.type === 'crashed') {
         failed = true
         setState('failed')
-      } else if (event.type === 'request-new-tab' && event.url && /^https?:/i.test(event.url)) {
-        void window.api.shell.openExternal(event.url)
-      }
+      } else if (event.type === 'request-new-tab' && event.url) onOpenLink(event.url)
     })
     void (async () => {
-      const initialUrl = await pageUrl(chat, page)
+      const initialUrl = await resolveUrl()
       if (disposed) return
-      await browser.create({ tabId: id, workspacePath: chat.workspacePath, projectKey: chat.projectId, initialUrl })
+      await browser.create({ tabId: id, workspacePath, projectKey, initialUrl, singlePage })
       if (!disposed) setTabId(id)
     })().catch(() => { if (!disposed) setState('failed') })
     return () => {
       disposed = true
       stopListening()
-      lower()
+      lower?.()
       setTabId(null)
       void browser.destroy({ tabId: id })
     }
-  }, [attempt, chat, page])
+  }, [attempt, onOpenLink, projectKey, raised, resolveUrl, singlePage, workspacePath])
 
   useLayoutEffect(() => {
     const element = body.current
@@ -66,34 +62,38 @@ export function usePreviewPage(
     const { browser } = window.api.workspace.viewer
     const place = (): void => {
       const { left, top, width, height } = element.getBoundingClientRect()
-      const visible = state === 'ready' && width > 1 && height > 1
-      if (visible) {
+      const shown = visible && state === 'ready' && width > 1 && height > 1
+      if (shown) {
         void browser.setBounds({ tabId, x: Math.round(left), y: Math.round(top), width: Math.round(width), height: Math.round(height) })
       }
-      void browser.setVisible({ tabId, visible })
-      onPageShown(visible ? element : null)
+      void browser.setVisible({ tabId, visible: shown })
+      onPageShown?.(shown ? element : null)
     }
     place()
     const observer = new ResizeObserver(place)
     observer.observe(element)
+    const panel = element.closest('[data-detail-panel-viewport]')
+    if (panel) observer.observe(panel)
     window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', place)
-      onPageShown(null)
+      window.removeEventListener('scroll', place, true)
+      onPageShown?.(null)
     }
-  }, [body, onPageShown, state, tabId])
+  }, [body, onPageShown, state, tabId, visible])
 
   const reload = useCallback(() => {
     if (state !== 'ready' || !tabId) {
       setAttempt((value) => value + 1)
       return
     }
-    void pageUrl(chat, page).then(
+    void resolveUrl().then(
       () => window.api.workspace.viewer.browser.reload({ tabId }),
       () => setState('failed')
     )
-  }, [chat, page, state, tabId])
+  }, [resolveUrl, state, tabId])
 
   return { tabId, state, reload }
 }

@@ -3,7 +3,7 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import type { SheetSize } from '../spots/SheetScroller'
 import styles from '../spots/spots.module.css'
 
-const CSS_PIXELS_PER_POINT = 96 / 72
+export const CSS_PIXELS_PER_POINT = 96 / 72
 const MAX_PIXELS = 16_000_000
 const ZOOM_SETTLE_MS = 120
 

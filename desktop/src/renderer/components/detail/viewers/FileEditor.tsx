@@ -45,14 +45,16 @@ import { markdownEditing } from './markdownEditing'
 import { EditorFind } from './EditorFind'
 import { FileReview } from './FileReview'
 import { FileEditorComments, lineCommentField } from './FileEditorComments'
-import { fileNavigation } from './fileNavigation'
+import { fileNavigation, opensSource } from './fileNavigation'
+import { HtmlPreview } from './HtmlPreview'
 import { useFileNavigation } from './useFileNavigation'
 import './file-editor.css'
 
 interface FileEditorProps {
   tabId: string
   absolutePath: string
-  markdown: boolean
+  relativePath: string
+  previewAs?: 'markdown' | 'html'
   wordWrap: boolean
   navigationHint?: FileNavigationHint
   navigationRevision?: number
@@ -62,7 +64,8 @@ const externalUpdate = Annotation.define<boolean>()
 export function FileEditor({
   tabId,
   absolutePath,
-  markdown: isMarkdown,
+  relativePath,
+  previewAs,
   wordWrap,
   navigationHint,
   navigationRevision = 0
@@ -76,13 +79,14 @@ export function FileEditor({
   const [revision, setRevision] = useState(0)
   const [finding, setFinding] = useState(false)
   const session = useFileEditorStore((state) => state.sessions.get(tabId))
-  const mode = session?.mode ?? (isMarkdown ? 'preview' : 'source')
-  const preview = isMarkdown && mode === 'preview'
+  const mode = session?.mode ?? (previewAs ? 'preview' : 'source')
+  const preview = previewAs === 'markdown' && mode === 'preview'
+  const page = previewAs === 'html' && mode === 'preview'
   const readOnly = Boolean(session?.readOnlyReason || session?.review)
 
   useEffect(() => {
-    void useFileEditorStore.getState().load(tabId, absolutePath, isMarkdown)
-  }, [tabId, absolutePath, isMarkdown])
+    void useFileEditorStore.getState().load(tabId, absolutePath, previewAs !== undefined)
+  }, [tabId, absolutePath, previewAs])
 
   const extensions = (): Extension[] => [
     ...(preview
@@ -254,6 +258,16 @@ export function FileEditor({
       <div className="dc-file-editor__centered">
         {t('viewer.readFailed')} — {session.error}
       </div>
+    )
+  if (page && (session.lastNavigationRevision === navigationRevision || !opensSource(navigationHint)))
+    return (
+      <HtmlPreview
+        key={absolutePath}
+        tabId={tabId}
+        absolutePath={absolutePath}
+        relativePath={relativePath}
+        version={session.version}
+      />
     )
 
   return (

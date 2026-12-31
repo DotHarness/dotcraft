@@ -13,6 +13,7 @@ const PREVIEW_SIZE_LIMITS: Partial<Record<ViewerContentClass, number>> = {
   spreadsheet: 40 * MIB,
   presentation: 40 * MIB,
   video: 256 * MIB,
+  audio: 256 * MIB,
   pdf: 100 * MIB
 }
 

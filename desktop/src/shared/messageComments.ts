@@ -53,6 +53,8 @@ function artifactType({ targetKind, location }: FileAnnotationContext): string {
     case 'point':
     case 'area':
       return location.page ? 'pdf' : 'image'
+    case 'text':
+      return 'pdf'
   }
 }
 
@@ -71,11 +73,13 @@ function describeTarget({ targetKind, location }: FileAnnotationContext): string
     case 'slide':
       return `slide selection on Slide ${location.slide}`
     case 'point':
-    case 'area': {
+    case 'area':
+    case 'text': {
       const { x = 0, y = 0, width = 0, height = 0, page } = location
-      const across = targetKind === 'area' ? `${x}%-${tenth(x + width)}%` : `${x}%`
-      const down = targetKind === 'area' ? `${y}%-${tenth(y + height)}%` : `${y}%`
-      return `${targetKind} ${across} from the left and ${down} from the top of ${page ? `Page ${page}` : 'the image'}`
+      const across = targetKind === 'point' ? `${x}%` : `${x}%-${tenth(x + width)}%`
+      const down = targetKind === 'point' ? `${y}%` : `${y}%-${tenth(y + height)}%`
+      const what = targetKind === 'text' ? `text ${JSON.stringify(location.text)} at` : targetKind
+      return `${what} ${across} from the left and ${down} from the top of ${page ? `Page ${page}` : 'the image'}`
     }
   }
 }
@@ -156,16 +160,17 @@ function parseTarget(text: string): Pick<FileAnnotationContext, 'targetKind' | '
   if (element) return { targetKind: 'element', location: { slide: Number(element[1]), elementId: element[2] } }
   const slide = /^slide selection on Slide (\d+)$/.exec(text)
   if (slide) return { targetKind: 'slide', location: { slide: Number(slide[1]) } }
-  const spot = /^(point|area) ([\d.]+)%(?:-([\d.]+)%)? from the left and ([\d.]+)%(?:-([\d.]+)%)? from the top of (?:Page (\d+)|the image)$/.exec(text)
+  const spot = /^(point|area|text ("(?:[^"\\]|\\.)*") at) ([\d.]+)%(?:-([\d.]+)%)? from the left and ([\d.]+)%(?:-([\d.]+)%)? from the top of (?:Page (\d+)|the image)$/.exec(text)
   if (!spot) return null
-  const [x, right, y, bottom] = [spot[2], spot[3], spot[4], spot[5]].map(Number)
+  const [x, right, y, bottom] = [spot[3], spot[4], spot[5], spot[6]].map(Number)
   return {
-    targetKind: spot[1] as 'point' | 'area',
+    targetKind: spot[2] ? 'text' : spot[1] as 'point' | 'area',
     location: {
-      ...(spot[6] ? { page: Number(spot[6]) } : {}),
+      ...(spot[7] ? { page: Number(spot[7]) } : {}),
       x,
       y,
-      ...(spot[1] === 'area' ? { width: tenth(right - x), height: tenth(bottom - y) } : {})
+      ...(spot[1] === 'point' ? {} : { width: tenth(right - x), height: tenth(bottom - y) }),
+      ...(spot[2] ? { text: JSON.parse(spot[2]) as string } : {})
     }
   }
 }

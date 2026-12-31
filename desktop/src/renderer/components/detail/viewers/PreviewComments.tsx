@@ -2,7 +2,7 @@ import { MessageSquarePlus, MessageSquareText } from 'lucide-react'
 import type { FileAnnotationContext, LineCommentContext } from '../../../../shared/composerContext'
 import { useT } from '../../../contexts/LocaleContext'
 import { useComposerContextStore } from '../../../stores/composerContextStore'
-import { fileTargetHasComment, useLineCommentDraftStore } from '../../../stores/lineCommentDraftStore'
+import { findFileComment, useLineCommentDraftStore } from '../../../stores/lineCommentDraftStore'
 import { LineCommentCard } from '../../code/LineCommentCard'
 import { sendComposer } from '../../conversation/composerSend'
 import { Button } from '../../ui/Button'
@@ -43,10 +43,8 @@ export function useFileAnnotations(path: string): FileAnnotations {
   const drafts = pending.filter(isFileAnnotation(path))
   const start: FileAnnotations['start'] = (annotation) => {
     if (!threadId) return null
-    if (fileTargetHasComment(threadId, saved, path, annotation.target)) {
-      const existing = [...saved, ...drafts].find((entry) => entry.target === annotation.target)
-      return existing?.id ?? null
-    }
+    const existing = findFileComment(threadId, saved, path, annotation)
+    if (existing) return existing.id
     const id = crypto.randomUUID()
     useLineCommentDraftStore.getState().open(threadId, { ...annotation, id, kind: 'fileAnnotation', path, comment: '' })
     return id

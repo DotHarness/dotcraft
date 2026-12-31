@@ -61,6 +61,14 @@
 .layer {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+}
+
+.surface,
+.marker,
+.action,
+.card {
+  pointer-events: auto;
 }
 
 .surface {
@@ -135,7 +143,13 @@
   box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
 }
 
-.marker {
+.quote {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.marker,
+.action {
   position: absolute;
   width: 0;
   height: 0;

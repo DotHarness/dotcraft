@@ -14,7 +14,8 @@ const comments: LineCommentContext[] = [
   { id: 'comment-5', kind: 'fileAnnotation', path: '/workspace/deck.pptx', target: 'Slide 2 · Title', targetKind: 'element', location: { slide: 2, elementId: 'sp-4' }, comment: 'Shorter title\n\nKeep the date' },
   { id: 'comment-6', kind: 'fileAnnotation', path: '/workspace/deck.pptx', target: 'Slide 3', targetKind: 'slide', location: { slide: 3 }, comment: 'Drop this slide' },
   { id: 'comment-7', kind: 'fileAnnotation', path: '/workspace/hero.png', target: 'Point 41%, 25%', targetKind: 'point', location: { x: 40.5, y: 25 }, comment: 'Lighter sky' },
-  { id: 'comment-8', kind: 'fileAnnotation', path: '/workspace/report.pdf', target: 'Page 3 · Area 10%, 20% to 60%, 45%', targetKind: 'area', location: { page: 3, x: 10.1, y: 20, width: 50.2, height: 25.3 }, comment: 'Redraw this chart' }
+  { id: 'comment-8', kind: 'fileAnnotation', path: '/workspace/report.pdf', target: 'Page 3 · Area 10%, 20% to 60%, 45%', targetKind: 'area', location: { page: 3, x: 10.1, y: 20, width: 50.2, height: 25.3 }, comment: 'Redraw this chart' },
+  { id: 'comment-9', kind: 'fileAnnotation', path: '/workspace/report.pdf', target: 'Page 3 · “The "new" plan”', targetKind: 'text', location: { page: 3, x: 10.1, y: 20, width: 50.2, height: 2.3, text: 'The "new" plan' }, comment: 'Say which plan' }
 ]
 
 const lines = (count: number, prefix: string) => Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`)

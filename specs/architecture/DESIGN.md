@@ -2599,7 +2599,8 @@ Content beside the conversation stays quieter than the conversation itself.
   layout; closed code fences keep their rendered boundary and language label. The
   header switches between source and preview with one icon button that shows the
   mode it switches to (code for source, eye for preview) rather than a pressed
-  state, and each mode keeps its own selection and scroll.
+  state, and each mode keeps its own selection and scroll. HTML files use the same
+  button, and their preview is the page itself, filling the panel under the header.
 - A file viewer header is one row of separate `28px` pills on `--bg-elevated`, the
   same layout as the [image preview](#image-preview) header: the path leads and
   the actions trail. The actions run overflow menu, view-mode toggle, Open,
@@ -2615,6 +2616,11 @@ Content beside the conversation stays quieter than the conversation itself.
   starts off in every tab, and `Esc` leaves it. An image sits directly on the
   panel surface with the Comment pill below it. PDF pages scroll on
   `--bg-tertiary` under the Comment pill, and the last page scrolls clear of it.
+- PDF text selects like any document text. The selection's floating Comment action
+  opens the shared comment card, and the commented lines keep a 16% accent tint
+  while it is open. Find uses the shared find bar and match colours. A locked PDF
+  shows one centred column in place of the pages: a lock glyph, its title, a label
+  over a `240px` password field, the error beneath it, and Unlock (`primary`).
 - A PDF with several pages has a page rail on its leading edge: one `12×2px` marker
   per page in `--text-tertiary` at 40%, the current page's `16px` in `--text-primary`.
   Resting the pointer on it for `120ms`, or focusing it, slides an elevated `166px`
@@ -2670,6 +2676,10 @@ Content beside the conversation stays quieter than the conversation itself.
   play/pause, seek, elapsed / total time, mute with volume, fullscreen, and an
   options menu with Playback speed (0.25–2×), Picture in picture, and Save video
   as…. Space toggles playback and the arrow keys seek.
+- Audio shows one card, up to `32rem` wide, centred on the main surface: a `40px`
+  waveform tile tinted 14% accent, the file name over its format, a round play
+  button, and an options menu with Playback speed and Save audio as…. The seek bar
+  and elapsed / total time sit below a hairline, and the keys match video.
 - The Refresh for latest offer after a file changes on disk and the notice for a
   preview that is unavailable (type, size, or load failure) are neutral notices,
   never an error tone.

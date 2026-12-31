@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist'
+import { getDocument, GlobalWorkerOptions, PasswordResponses, type PDFDocumentLoadingTask, type PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 GlobalWorkerOptions.workerSrc = workerUrl
@@ -21,18 +21,38 @@ class BundledResources {
   }
 }
 
-export function usePdfDocument(absolutePath: string, version: number): { pdf: PDFDocumentProxy | null; failed: boolean } {
-  const [state, setState] = useState<{ pdf: PDFDocumentProxy | null; failed: boolean }>({ pdf: null, failed: false })
+export interface PdfLock {
+  incorrect: boolean
+  unlock: (password: string) => void
+}
+
+interface PdfState {
+  pdf: PDFDocumentProxy | null
+  lock: PdfLock | null
+  failed: boolean
+}
+
+export function usePdfDocument(absolutePath: string, version: number): PdfState {
+  const [state, setState] = useState<PdfState>({ pdf: null, lock: null, failed: false })
   useEffect(() => {
     let disposed = false
+    let task: PDFDocumentLoadingTask | undefined
     void (async () => {
       const data = await window.api.workspace.viewer.readPdf({ absolutePath })
       if (disposed) return
-      const pdf = await getDocument({ data, BinaryDataFactory: BundledResources, useWorkerFetch: false }).promise
-      if (disposed) void pdf.loadingTask.destroy()
-      else setState({ pdf, failed: false })
-    })().catch(() => { if (!disposed) setState({ pdf: null, failed: true }) })
-    return () => { disposed = true }
+      task = getDocument({ data, BinaryDataFactory: BundledResources, useWorkerFetch: false })
+      task.onPassword = (unlock: PdfLock['unlock'], reason: number) => {
+        if (!disposed) setState({ pdf: null, lock: { unlock, incorrect: reason === PasswordResponses.INCORRECT_PASSWORD }, failed: false })
+      }
+      const pdf = await task.promise
+      if (disposed) return
+      task = undefined
+      setState({ pdf, lock: null, failed: false })
+    })().catch(() => { if (!disposed) setState({ pdf: null, lock: null, failed: true }) })
+    return () => {
+      disposed = true
+      void task?.destroy()
+    }
   }, [absolutePath, version])
   const { pdf } = state
   useEffect(() => () => { void pdf?.loadingTask.destroy() }, [pdf])

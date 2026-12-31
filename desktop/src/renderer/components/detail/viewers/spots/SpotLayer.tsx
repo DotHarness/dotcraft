@@ -4,14 +4,15 @@ import type { FileRevealRequest } from '../../../../../shared/viewer/types'
 import { useT } from '../../../../contexts/LocaleContext'
 import { useLineCommentDraftStore } from '../../../../stores/lineCommentDraftStore'
 import { basename } from '../../../../utils/path'
-import { PreviewCommentCard, PreviewCommentMarker, useFileAnnotations } from '../PreviewComments'
-import { spotAnnotation, spotBetween, spotOf, type Spot } from './spotTarget'
+import { PreviewCommentAction, PreviewCommentCard, PreviewCommentMarker, useFileAnnotations } from '../PreviewComments'
+import { around, passageAnnotation, spotAnnotation, spotBetween, spotOf, type Passage, type Spot } from './spotTarget'
 import styles from './spots.module.css'
 
 const DRAG_PX = 5
 const CARD_WIDTH = 340
 const CARD_EDGE = 12
 const CARD_GAP = 12
+const ACTION_WIDTH = 120
 const REVEAL_MARGIN = 80
 // Fixed, so focusing the comment field does not scroll the page to an unplaced card.
 const UNPLACED: CSSProperties = { position: 'fixed', top: 0, left: 0, opacity: 0, width: CARD_WIDTH }
@@ -22,16 +23,17 @@ interface SpotLayerProps {
   page?: number
   scroller: RefObject<HTMLDivElement | null>
   commenting: boolean
+  passage?: Passage | null
   reveal: FileRevealRequest | null
   onRevealed: (revision: number) => void
 }
 
-export function SpotLayer({ path, page, scroller, commenting, reveal, onRevealed }: SpotLayerProps): JSX.Element | null {
+export function SpotLayer({ path, page, scroller, commenting, passage, reveal, onRevealed }: SpotLayerProps): JSX.Element | null {
   const t = useT()
   const layer = useRef<HTMLDivElement>(null)
   const { threadId, saved, drafts, start } = useFileAnnotations(path)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [revealed, setRevealed] = useState<Spot | null>(null)
+  const [revealed, setRevealed] = useState<FileAnnotationContext['location'] | null>(null)
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null)
   const here = ({ location }: FileAnnotationContext): boolean => location.page === page
@@ -44,10 +46,12 @@ export function SpotLayer({ path, page, scroller, commenting, reveal, onRevealed
     return { x: within((clientX - rect.left) / rect.width), y: within((clientY - rect.top) / rect.height) }
   }
 
-  const comment = (spot: Spot): void => {
+  const open = (annotation: Parameters<typeof start>[0]): void => {
     for (const draft of drafts) if (!draft.comment.trim()) useLineCommentDraftStore.getState().close(threadId!, draft.id)
-    setOpenId(start(spotAnnotation(spot, page)))
+    setRevealed(null)
+    setOpenId(start(annotation))
   }
+  const comment = (spot: Spot): void => open(spotAnnotation(spot, page))
 
   const finish = (event: PointerEvent<HTMLDivElement>): void => {
     if (!origin) return
@@ -64,7 +68,6 @@ export function SpotLayer({ path, page, scroller, commenting, reveal, onRevealed
   useEffect(() => {
     if (!reveal || reveal.location.page !== page) return
     const spot = spotOf(reveal.location)
-    const { target } = spotAnnotation(spot, page)
     const view = scroller.current!
     const rect = layer.current?.getBoundingClientRect()
     if (rect) {
@@ -74,14 +77,18 @@ export function SpotLayer({ path, page, scroller, commenting, reveal, onRevealed
         top: rect.top + spot.y / 100 * rect.height - frame.top - REVEAL_MARGIN
       })
     }
-    setRevealed(spot)
-    setOpenId(markersRef.current.find((entry) => entry.target === target)?.id ?? null)
+    setRevealed(reveal.location)
+    setOpenId(markersRef.current.find(({ location }) => {
+      const own = spotOf(location)
+      return own.x === spot.x && own.y === spot.y && own.width === spot.width && own.height === spot.height
+    })?.id ?? null)
     onRevealed(reveal.revision)
   }, [onRevealed, page, reveal, scroller])
 
   if (!threadId) return null
   const aim = commenting && !origin && cards.length === 0 ? pointer : null
   const dragging = origin && pointer ? spotBetween(origin, pointer) : null
+  const quoted = passage && !commenting ? around(passage.lines) : null
   return (
     <div ref={layer} className={styles.layer} data-commenting={cards.length > 0 || undefined}>
       <div
@@ -108,20 +115,31 @@ export function SpotLayer({ path, page, scroller, commenting, reveal, onRevealed
         }}
       />
       {dragging ? <Outline spot={dragging} /> : null}
-      {revealed && cards.length === 0 ? <Outline spot={revealed} /> : null}
+      {revealed && cards.length === 0 ? <Place location={revealed} /> : null}
       {aim ? <Outline spot={{ ...aim, width: 0, height: 0 }} /> : null}
-      {cards.map((annotation) => <Outline key={annotation.id} spot={spotOf(annotation.location)} />)}
+      {cards.map((annotation) => <Place key={annotation.id} location={annotation.location} />)}
       {markers.filter(({ id }) => id !== openId).map((annotation) => {
         const spot = spotOf(annotation.location)
         return (
           <span key={annotation.id}>
-            {spot.width ? <Outline spot={spot} /> : null}
+            {spot.width ? <Place location={annotation.location} /> : null}
             <span className={styles.marker} style={{ left: `${spot.x + spot.width}%`, top: `${spot.y}%` }}>
               <PreviewCommentMarker box={ORIGIN} annotation={annotation} onOpen={() => setOpenId(annotation.id)} />
             </span>
           </span>
         )
       })}
+      {quoted ? (
+        <span className={styles.action} style={{ left: `min(${quoted.x}%, 100% - ${ACTION_WIDTH}px)`, top: `${quoted.y + quoted.height}%` }}>
+          <PreviewCommentAction
+            box={ORIGIN}
+            onComment={() => {
+              document.getSelection()?.removeAllRanges()
+              open(passageAnnotation(passage!))
+            }}
+          />
+        </span>
+      ) : null}
       {cards.map((annotation) => (
         <SpotCard key={annotation.id} spot={spotOf(annotation.location)} layer={layer} scroller={scroller}>
           <PreviewCommentCard
@@ -134,6 +152,17 @@ export function SpotLayer({ path, page, scroller, commenting, reveal, onRevealed
         </SpotCard>
       ))}
     </div>
+  )
+}
+
+function Place({ location }: { location: FileAnnotationContext['location'] }): JSX.Element {
+  if (!location.lines) return <Outline spot={spotOf(location)} />
+  return (
+    <>
+      {location.lines.map(({ x, y, width, height }) => (
+        <span key={`${x} ${y}`} className={styles.quote} style={{ left: `${x}%`, top: `${y}%`, width: `${width}%`, height: `${height}%` }} />
+      ))}
+    </>
   )
 }
 

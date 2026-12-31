@@ -22,7 +22,7 @@ export interface FileReview {
 export interface FileEditorSession {
   tabId: string
   absolutePath: string
-  markdown: boolean
+  previewable: boolean
   status: 'loading' | 'ready' | 'error'
   text: string
   baseText: string
@@ -43,7 +43,7 @@ export interface FileEditorSession {
 }
 interface FileEditorStore {
   sessions: Map<string, FileEditorSession>
-  load(tabId: string, absolutePath: string, markdown: boolean): Promise<void>
+  load(tabId: string, absolutePath: string, previewable: boolean): Promise<void>
   updateText(tabId: string, text: string): void
   setSnapshot(tabId: string, mode: FileEditorMode, snapshot: EditorSnapshot): void
   markNavigationHandled(tabId: string, revision: number): void
@@ -108,7 +108,7 @@ function applyDisk(tabId: string, result: ReadTextResult): void {
   patch(tabId, (session) => {
     if (
       disk.text === session.text ||
-      (session.markdown && session.mode === 'preview' && session.text === session.baseText)
+      (session.previewable && session.mode === 'preview' && session.text === session.baseText)
     ) {
       return {
         ...session,
@@ -148,7 +148,7 @@ function applyDisk(tabId: string, result: ReadTextResult): void {
 
 export const useFileEditorStore = create<FileEditorStore>((set, get) => ({
   sessions: new Map(),
-  async load(tabId, absolutePath, markdown) {
+  async load(tabId, absolutePath, previewable) {
     if (get().sessions.get(tabId)?.absolutePath === absolutePath) return
     get().discard(tabId)
     const { connectionKey } = useConnectionStore.getState()
@@ -162,7 +162,7 @@ export const useFileEditorStore = create<FileEditorStore>((set, get) => ({
       sessions: new Map(state.sessions).set(tabId, {
         tabId,
         absolutePath,
-        markdown,
+        previewable,
         status: 'loading',
         text: '',
         baseText: '',
@@ -171,7 +171,7 @@ export const useFileEditorStore = create<FileEditorStore>((set, get) => ({
         sizeBytes: 0,
         hasUtf8Bom: false,
         lineEnding: 'lf',
-        mode: markdown ? 'preview' : 'source',
+        mode: previewable ? 'preview' : 'source',
         saveState: 'idle',
         snapshots: {},
         focusRevision: 0

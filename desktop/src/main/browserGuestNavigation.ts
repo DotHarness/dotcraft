@@ -8,6 +8,7 @@ export interface NavigableBrowserTab {
   threadId?: string
   page: Electron.WebContents
   authPopups: Set<BrowserWindow>
+  singlePage?: boolean
 }
 export type BrowserNavigationDecision = 'allow' | 'external-handoff' | 'blocked' | 'new-tab'
 
@@ -39,6 +40,10 @@ export function classifyTabNavigation(tab: NavigableBrowserTab, url: string): Br
   return decision === 'allow' && browserSessionKind(url) !== authority.kind ? 'new-tab' : decision
 }
 
+function sameDocument(current: string, next: string): boolean {
+  return current.replace(/[?#].*/, '') === next.replace(/[?#].*/, '')
+}
+
 function controlledPopup(details: Electron.HandlerDetails): boolean {
   const name = details.frameName.trim().toLowerCase()
   return details.disposition === 'new-window' || details.features.trim() !== ''
@@ -63,7 +68,13 @@ export class BrowserGuestNavigation {
   }
 
   bind(win: BrowserWindow, tab: NavigableBrowserTab, page = tab.page): void {
-    page.on('will-navigate', (event, url) => { if (this.boundary(win, tab, url)) event.preventDefault() })
+    page.on('will-navigate', (event, url) => {
+      if (this.boundary(win, tab, url)) event.preventDefault()
+      else if (tab.singlePage && page === tab.page && !sameDocument(page.getURL(), url)) {
+        event.preventDefault()
+        this.emit(win, { tabId: tab.tabId, threadId: tab.threadId, type: 'request-new-tab', url })
+      }
+    })
     page.on('will-redirect', (event, url, _inPlace, isMainFrame) => {
       if (this.boundary(win, tab, url, isMainFrame)) event.preventDefault()
     })

@@ -214,6 +214,7 @@ export function InlineReferenceLink({
                     workspacePath,
                     absolutePath: contextMenu.targetPath,
                     forceNew: false,
+                    hint: { source: true },
                     t
                   })
                 }

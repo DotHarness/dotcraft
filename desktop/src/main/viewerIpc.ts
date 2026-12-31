@@ -31,6 +31,7 @@ const SPREADSHEET_EXTENSIONS = new Set(['.xlsx', '.xlsm', '.csv', '.tsv'])
 const PRESENTATION_EXTENSIONS = new Set(['.pptx'])
 
 const VIDEO_EXTENSIONS = new Set(['.mp4', '.webm', '.mov', '.m4v'])
+const AUDIO_EXTENSIONS = new Set(['.aac', '.flac', '.m4a', '.mp3', '.oga', '.ogg', '.opus', '.wav'])
 
 /** Well-known text / source extensions (non-exhaustive; fallback uses magic byte check). */
 const TEXT_EXTENSIONS = new Set([
@@ -140,6 +141,7 @@ export function contentClassForExtension(ext: string): ViewerContentClass | null
   if (SPREADSHEET_EXTENSIONS.has(ext)) return 'spreadsheet'
   if (PRESENTATION_EXTENSIONS.has(ext)) return 'presentation'
   if (VIDEO_EXTENSIONS.has(ext)) return 'video'
+  if (AUDIO_EXTENSIONS.has(ext)) return 'audio'
   if (TEXT_EXTENSIONS.has(ext)) return 'text'
   return null
 }

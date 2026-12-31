@@ -63,7 +63,7 @@ function browserItems(tab: BrowserViewerTab, remote: boolean, t: Translate): Con
         label: t('viewer.browser.viewSource'),
         icon: <Code2 size={14} aria-hidden />,
         onClick: () => {
-          void openFileViewer({ threadId, workspacePath, absolutePath: localPath, forceNew: false, t })
+          void openFileViewer({ threadId, workspacePath, absolutePath: localPath, forceNew: false, hint: { source: true }, t })
         }
       })
     }

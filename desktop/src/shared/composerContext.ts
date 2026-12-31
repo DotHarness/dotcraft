@@ -35,7 +35,7 @@ export type DiffAnnotationContext = ContextBase & {
   comment: string
 }
 
-export type FileAnnotationTargetKind = 'range' | 'object' | 'slide' | 'element' | 'point' | 'area'
+export type FileAnnotationTargetKind = 'range' | 'object' | 'slide' | 'element' | 'point' | 'area' | 'text'
 
 export type FileAnnotationLocation = {
   sheet?: string
@@ -50,6 +50,8 @@ export type FileAnnotationLocation = {
   y?: number
   width?: number
   height?: number
+  text?: string
+  lines?: Array<{ x: number; y: number; width: number; height: number }>
 }
 
 export type FileAnnotationContext = ContextBase & {

@@ -4,8 +4,6 @@ import type { BrowserPageSize } from '../../../../shared/viewer/browserFeedback'
 import { useT } from '../../../contexts/LocaleContext'
 import { raiseBrowserGuest } from '../../../browser/browserGuestHost'
 import { useDetailPanelStore } from '../../../stores/detailPanelStore'
-import { useDetailPanelPresentation } from '../../../stores/detailPanelPresentation'
-import { useTransientOverlayStore } from '../../../stores/transientOverlayStore'
 import { useUIStore } from '../../../stores/uiStore'
 import { openPageTabs } from './browserAddressSuggestions'
 import { BrowserDeviceHandles, BrowserDeviceToolbar } from './BrowserDeviceToolbar'
@@ -14,6 +12,7 @@ import { BrowserPageError } from './BrowserPageError'
 import { BrowserPageFeedback } from './BrowserPageFeedback'
 import { BrowserToolbar } from './BrowserToolbar'
 import { useBrowserFeedback } from './useBrowserFeedback'
+import { useViewerTabOnScreen } from './useViewerTabOnScreen'
 import { resolveAddressInput } from '../../../../shared/viewer/browserAddress'
 import { formatBrowserAddress } from '../../../utils/viewerUrlAddress'
 import { pageImageAttachment } from '../../../utils/pageImage'
@@ -71,10 +70,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
   const panelProjectKey = useDetailPanelStore((s) => s.getCurrentScope()?.projectKey)
   const projectKey = placeProjectKey ?? panelProjectKey
   const updateBrowserTab = useDetailPanelStore((s) => s.updateBrowserTab)
-  const activeMainView = useUIStore((s) => s.activeMainView)
-  const quickOpen = useUIStore((s) => s.quickOpenVisible)
-  const blocked = useTransientOverlayStore((s) => s.nativeViewBlockerCount > 0)
-  const { activeDetailTab, detailPanelVisible } = useDetailPanelPresentation()
+  const onScreen = useViewerTabOnScreen(tabId)
 
   const [readyTab, setReadyTab] = useState<string | null>(null)
   const [openAttempt, setOpenAttempt] = useState(0)
@@ -90,13 +86,7 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
 
   const pageError = crashed ? 'crashed' : loadError
   const isBlank = !currentUrl || currentUrl === 'about:blank' || currentUrl.startsWith('data:')
-  const isActiveBrowserSurface = existsTab && (place ? place.visible : (
-    activeMainView === 'conversation' &&
-    detailPanelVisible &&
-    !quickOpen &&
-    !blocked &&
-    activeDetailTab.kind === 'viewer' &&
-    activeDetailTab.id === tabId))
+  const isActiveBrowserSurface = existsTab && (place ? place.visible : onScreen)
   const pageVisible = isActiveBrowserSurface && !isBlank && !pageError && !serverCoversPage && readyTab === tabId
 
   useEffect(() => {

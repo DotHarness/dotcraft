@@ -1,6 +1,6 @@
 import { PANEL_SYSTEM_TABS, type PanelActiveTab, type PanelCheckpoint, type PanelSystemTab } from './panelState'
 import type { ViewerTab, ViewerContentClass } from './types'
-const CONTENT_CLASSES: ViewerContentClass[] = ['text', 'image', 'pdf', 'spreadsheet', 'presentation', 'video', 'unsupported']
+const CONTENT_CLASSES: ViewerContentClass[] = ['text', 'image', 'pdf', 'spreadsheet', 'presentation', 'video', 'audio', 'unsupported']
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const string = (value: unknown): value is string => typeof value === 'string'
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)

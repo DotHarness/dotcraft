@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import type { EditorView } from '@codemirror/view'
 import type { FileNavigationHint } from '../../../../shared/viewer/types'
 import { useFileEditorStore } from '../../../stores/fileEditorStore'
-import { fileNavigationRange, navigateFile } from './fileNavigation'
+import { fileNavigationRange, navigateFile, opensSource } from './fileNavigation'
 
 interface FileNavigationOptions {
   tabId: string
@@ -21,12 +21,13 @@ export function useFileNavigation({
   useEffect(() => {
     const store = useFileEditorStore.getState()
     const session = store.sessions.get(tabId)
-    if (!view.current || status !== 'ready' || review || session?.lastNavigationRevision === revision) return
+    if (status !== 'ready' || review || session?.lastNavigationRevision === revision) return
     let cancelled = false
     let frame: number | undefined
-    if (session?.markdown && mode === 'preview' && fileNavigationRange(view.current.state, hint)) {
+    const toSource = view.current ? fileNavigationRange(view.current.state, hint) : opensSource(hint)
+    if (session?.previewable && mode === 'preview' && toSource) {
       void store.switchMode(tabId, 'source')
-    } else {
+    } else if (view.current) {
       // The editor's snapshot restoration frame was queued first; explicit navigation wins after it.
       frame = requestAnimationFrame(() => {
         if (cancelled || !view.current) return

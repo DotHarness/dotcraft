@@ -21,7 +21,7 @@ function sheetsIn(scroller: HTMLElement): Element[] {
   return [...scroller.querySelectorAll('[data-sheet]')]
 }
 
-function mostVisiblePage(scroller: HTMLElement, current: number): number {
+export function mostVisiblePage(scroller: HTMLElement, current: number): number {
   const view = scroller.getBoundingClientRect()
   const shown = sheetsIn(scroller).map((sheet) => {
     const { top, bottom, height } = sheet.getBoundingClientRect()
@@ -29,6 +29,11 @@ function mostVisiblePage(scroller: HTMLElement, current: number): number {
   })
   const most = Math.max(...shown)
   return shown[current - 1] === most ? current : shown.indexOf(most) + 1
+}
+
+export function scrollToPage(scroller: HTMLElement, page: number, from = 0): void {
+  const { top, height } = sheetsIn(scroller)[page - 1]!.getBoundingClientRect()
+  scroller.scrollBy({ top: top + from * height - scroller.getBoundingClientRect().top - PAGE_GAP })
 }
 
 export function PageRail({ pdf, estimate, scroller, docked, onDockedChange }: {
@@ -78,9 +83,8 @@ export function PageRail({ pdf, estimate, scroller, docked, onDockedChange }: {
   }, [current, open])
 
   const jump = (page: number): void => {
-    const view = scroller.current!
     setCurrent(page)
-    view.scrollBy({ top: sheetsIn(view)[page - 1]!.getBoundingClientRect().top - view.getBoundingClientRect().top - PAGE_GAP })
+    scrollToPage(scroller.current!, page)
   }
 
   const pages = Array.from({ length: pdf.numPages }, (_, index) => index + 1)

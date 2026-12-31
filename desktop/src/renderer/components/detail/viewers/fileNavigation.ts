@@ -27,6 +27,10 @@ export function fileNavigationRange(
   return { line, endLine, anchor: Math.min(target.to, target.from + column - 1) }
 }
 
+export function opensSource(hint: FileNavigationHint | undefined): boolean {
+  return hint?.source === true || hint?.line !== undefined
+}
+
 const navigationTransaction = Annotation.define<boolean>()
 const setNavigationRange = StateEffect.define<FileNavigationRange | undefined>()
 

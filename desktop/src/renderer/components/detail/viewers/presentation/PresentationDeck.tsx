@@ -7,6 +7,7 @@ import { FindPanel } from '../../../../find/FindPanel'
 import { useFindStore } from '../../../../stores/findStore'
 import { useUIStore } from '../../../../stores/uiStore'
 import type { PreviewBox } from '../PreviewComments'
+import { openExternalLink } from '../externalLink'
 import { ViewerZoomControl } from '../ViewerZoomControl'
 import { clampZoom } from '../viewerZoom'
 import { DeckFooter, SlideNotes, SlideStepper } from './DeckChrome'
@@ -16,7 +17,6 @@ import { SlideGrid, SlideRail } from './SlideThumbnails'
 import { findSlideMatches, firstMatchFrom, fitScale, NARROW_DECK_WIDTH, scaleFrame, slideForKey, stepMatchIndex } from './slideNavigation'
 import { useSlideComments, type SlideSelection } from './useSlideComments'
 
-const LINK_SCHEMES = /^(https?:|mailto:)/i
 const SLIDE_ACTION_INSET = 40
 
 interface PresentationDeckProps {
@@ -214,9 +214,7 @@ export function PresentationDeck({ absolutePath, deck, reveal, onRevealed }: Pre
                 comments.openCard(null)
                 setSelection(next)
               }}
-              onLink={(url) => {
-                if (LINK_SCHEMES.test(url)) void window.api.shell.openExternal(url).catch(() => undefined)
-              }}
+              onLink={openExternalLink}
               focusRef={(element) => {
                 stageRef.current = element
               }}
