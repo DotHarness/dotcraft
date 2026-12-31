@@ -46,7 +46,7 @@
 | `Tools.Web.SearchMaxResults` | 联网搜索默认返回结果数 | `5` |
 | `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` / `TinySearch` | `Auto` |
 | `Tools.Web.ExaApiKey` | 你的 Exa API Key。为空时读取 `EXA_API_KEY`，两者都没有时 Exa 搜索使用有频率限制的免费接口 | `""` |
-| `Tools.Web.KeenableApiKey` | 你的 Keenable API Key。为空时读取 `KEENABLE_API_KEY` | `""` |
+| `Tools.Web.KeenableApiKey` | 你的 Keenable API Key。为空时读取 `KEENABLE_API_KEY`，两者都没有时 Keenable 搜索使用有频率限制的免费接口 | `""` |
 | `Tools.Web.TinySearchApiKey` | 你的 TinySearch API Key。为空时读取 `TINYFISH_API_KEY` | `""` |
 | `Tools.Web.DeepSeekCredentialSource` | `Provider` 复用已有提供商，`ApiKey` 使用独立搜索密钥 | `Provider` |
 | `Tools.Web.DeepSeekProvider` | 要复用的提供商 ID。为空时优先使用当前可用的提供商，否则使用唯一可用的 DeepSeek 提供商 | `""` |
@@ -76,7 +76,9 @@
 
 ### 使用 Keenable 搜索
 
-选择 **Keenable**，并填写 Keenable API Key，或设置 `KEENABLE_API_KEY`。没有密钥时，搜索会报错，并且不会发出请求。
+选择 **Keenable** 后无需填写 API Key，即可直接使用有频率限制的免费公共接口。免密钥请求按 IP 共享每秒、每小时和月度免费额度，并携带固定的 `X-Keenable-Title: DotCraft` 请求头（只标明应用名称，不含用户数据）。
+
+如需解除免密钥限额，请填写 Keenable API Key 或设置 `KEENABLE_API_KEY`：
 
 ```json
 {

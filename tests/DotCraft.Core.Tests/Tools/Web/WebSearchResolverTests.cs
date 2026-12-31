@@ -55,12 +55,15 @@ public sealed class WebSearchResolverTests
     }
 
     [Fact]
-    public void KeenableUsesConfigThenEnvironmentAndReportsAMissingKey()
+    public void KeenableUsesConfigThenEnvironmentAndAllowsKeyless()
     {
         var config = Config();
         config.Tools.Web.SearchProvider = "Keenable";
-        Assert.Contains("KEENABLE_API_KEY", WebSearchResolver.Resolve(config, environment: _ => null).Error);
-        Assert.Equal("env-key", WebSearchResolver.Resolve(config, environment: _ => "env-key").ApiKey);
+        var keyless = WebSearchResolver.Resolve(config, environment: _ => null);
+        Assert.Equal("Keenable", keyless.Provider);
+        Assert.Null(keyless.ApiKey);
+        Assert.Null(keyless.Error);
+        Assert.Equal("env-key", WebSearchResolver.Resolve(config, environment: name => name == "KEENABLE_API_KEY" ? "env-key" : null).ApiKey);
         config.Tools.Web.KeenableApiKey = " config-key ";
         Assert.Equal("config-key", WebSearchResolver.Resolve(config, environment: _ => "env-key").ApiKey);
     }

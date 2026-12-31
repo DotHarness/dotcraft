@@ -84,7 +84,7 @@ internal static class WebSearchResolver
     {
         var key = string.IsNullOrWhiteSpace(web.KeenableApiKey) ? environment("KEENABLE_API_KEY") : web.KeenableApiKey;
         return string.IsNullOrWhiteSpace(key)
-            ? new(WebSearchProvider.Keenable, Error: "Set Tools.Web.KeenableApiKey or KEENABLE_API_KEY.")
+            ? new(WebSearchProvider.Keenable)
             : new(WebSearchProvider.Keenable, key.Trim());
     }
 

@@ -47,7 +47,7 @@ export function WebSearchApiKeyRow({ provider, optional = false }: Props): JSX.E
         provider === 'DeepSeek'
           ? t('settings.llm.webSearch.deepSeekKeyHint')
           : provider === 'Keenable'
-            ? t('settings.llm.webSearch.keenableKeyHint')
+            ? stored ? undefined : t('settings.llm.webSearch.keenableKeyHint')
             : provider === 'TinySearch'
               ? t('settings.llm.webSearch.tinySearchKeyHint')
               : optional
