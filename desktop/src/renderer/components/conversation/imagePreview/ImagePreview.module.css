@@ -10,6 +10,7 @@
   -webkit-app-region: no-drag;
 
   --header-pill-size: 32px;
+  --header-pill-font-size: var(--type-ui-size);
 }
 
 /* Below the composer's menus, dialogs, and toasts. */

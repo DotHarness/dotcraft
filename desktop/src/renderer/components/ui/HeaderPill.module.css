@@ -5,9 +5,22 @@
   color: var(--text-primary);
 }
 
+/* Outranks the button primitives, which load after this module. */
+.pill:global(.dc-icon-button) {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
 .pill:hover:not(:disabled),
-.pill[aria-expanded='true'] {
+.pill[aria-expanded='true'],
+.pill:global(.dc-icon-button):hover:not(:disabled),
+.pill:global(.dc-icon-button)[aria-expanded='true'],
+.pill:global(.dc-icon-button)[data-active][data-active-tone='neutral'] {
   background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-elevated);
+}
+
+.pill:global(.dc-icon-button)[data-active][data-active-tone='neutral']:hover:not(:disabled) {
+  background: linear-gradient(var(--bg-hover-strong), var(--bg-hover-strong)), var(--bg-elevated);
 }
 
 .pill:focus-visible {
@@ -23,8 +36,9 @@
   border-radius: 999px;
 }
 
-.group :global(.dc-button) {
+.group :global(.dc-button[data-variant]) {
   color: var(--text-primary);
+  font-size: var(--header-pill-font-size, 12px);
 }
 
 .menu {
@@ -37,7 +51,7 @@
   border: 0;
   border-radius: 999px;
   font: inherit;
-  font-size: var(--type-ui-size);
+  font-size: var(--header-pill-font-size, 12px);
   font-variant-numeric: tabular-nums;
   cursor: var(--cursor-interaction);
   user-select: none;
