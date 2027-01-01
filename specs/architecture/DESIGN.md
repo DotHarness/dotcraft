@@ -2610,8 +2610,10 @@ Content beside the conversation stays quieter than the conversation itself.
   the actions trail. The actions run overflow menu, view-mode toggle, Open,
   explorer toggle: the view-mode toggle sits beside Open as the file's own
   control, and the explorer toggle closes the row as the panel control. A narrow
-  path keeps the filename in view. Before a file is chosen the path pill holds only
-  the root: the workspace's drive, such as `F:`, or `/` where there are no drives.
+  path keeps the filename in view. A path segment only brightens its text on hover
+  or while its folder menu is open, with no fill inside the pill. Before a file is
+  chosen the path pill holds only the root: the workspace's drive, such as `F:`, or
+  `/` where there are no drives.
 - An image that has no file opens in the panel with its content. Its header leads
   with the image's name, which opens the shared image menu, and has Download where
   a file has Open.

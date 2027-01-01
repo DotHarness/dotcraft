@@ -26,7 +26,7 @@
   line-height: 1.2;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: color 100ms ease, background-color 100ms ease;
+  transition: color 100ms ease;
 }
 
 .dc-path-crumb[data-current] {
@@ -41,7 +41,6 @@ button.dc-path-crumb {
 button.dc-path-crumb:hover,
 button.dc-path-crumb[aria-expanded='true'] {
   color: var(--text-primary);
-  background: var(--sidebar-control-hover);
 }
 
 button.dc-path-crumb:focus {
