@@ -93,4 +93,39 @@ public sealed class AppServerRestorationTests
         } while (cursor is not null);
         Assert.Equal(Enumerable.Range(0, 205).Select(index => $"item_{index:D3}"), ids);
     }
+
+    [Fact]
+    public async Task ResumeThread_DifferentThreadsDoNotBlockEachOtherAcrossAttachmentGate()
+    {
+        using var harness = new CoreAppServerTestHarness();
+        await harness.InitializeAsync();
+        var threadA = await harness.Service.CreateThreadAsync(harness.Identity);
+        var threadB = await harness.Service.CreateThreadAsync(harness.Identity);
+
+        var threadAEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseThreadA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Service.OnBeforeObserveThreadAsync = async (threadId, ct) =>
+        {
+            if (threadId == threadA.Id)
+            {
+                threadAEntered.TrySetResult();
+                await releaseThreadA.Task.WaitAsync(ct);
+            }
+        };
+
+        var resumeA = harness.ExecuteRequestAsync(harness.BuildRequest(Methods.ThreadResume, new { threadId = threadA.Id }));
+        await threadAEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await harness.ExecuteRequestAsync(harness.BuildRequest(Methods.ThreadResume, new { threadId = threadB.Id }))
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        using var responseB = await harness.Transport.ReadNextSentAsync();
+        CoreAppServerTestHarness.AssertIsSuccessResponse(responseB);
+        Assert.Equal(threadB.Id, responseB.RootElement.GetProperty("result").GetProperty("thread").GetProperty("id").GetString());
+
+        releaseThreadA.TrySetResult();
+        await resumeA.WaitAsync(TimeSpan.FromSeconds(5));
+        using var responseA = await harness.Transport.ReadNextSentAsync();
+        CoreAppServerTestHarness.AssertIsSuccessResponse(responseA);
+        Assert.Equal(threadA.Id, responseA.RootElement.GetProperty("result").GetProperty("thread").GetProperty("id").GetString());
+    }
 }

@@ -13,9 +13,9 @@ import { installDesktopApiMock } from './desktopApiMock'
 import type { Thread } from '../types/thread'
 
 vi.mock('../components/conversation/ThreadHeader', () => ({ ThreadHeader: () => null }))
-vi.mock('../components/conversation/MessageStream', () => ({ MessageStream: () => {
+vi.mock('../components/conversation/MessageStream', () => ({ MessageStream: ({ readOnly }: { readOnly?: boolean }) => {
   const turns = useConversationStore((state) => state.turns)
-  return <div role="log">{turns.flatMap(turn => turn.items.map(item => item.text))}</div>
+  return <div role="log" data-readonly={readOnly ? 'true' : 'false'}>{turns.flatMap(turn => turn.items.map(item => item.text))}</div>
 } }))
 const { submitDraft, submitRejected } = vi.hoisted(() => ({ submitDraft: vi.fn(), submitRejected: vi.fn() }))
 vi.mock('../components/conversation/InputComposer', () => ({
@@ -130,5 +130,34 @@ describe('restored composer selection', () => {
       useThreadStore.getState().setActiveThreadId('thread')
     })
     expect(useUIStore.getState().planApprovalDismissed['plan-turn']).toBe(true)
+  })
+
+  it('renders cached preview turns read-only while restoring and unlocks interaction once ready', async () => {
+    const summary = { ...useThreadStore.getState().activeThread!, id: 'preview-thread', displayName: 'Preview' }
+    useThreadStore.getState().setThreadList([summary], 'workspace')
+    useThreadStore.getState().setActiveThread(null)
+    useThreadStore.getState().setActiveThreadId(summary.id)
+    openThreadState(summary.id)
+    const gate = beginThreadRestoration(summary.id)
+    useConversationStore.getState().setTurns([{
+      id: 'turn-preview', threadId: summary.id, status: 'completed', startedAt: summary.createdAt,
+      items: [{ id: 'answer-preview', type: 'agentMessage', status: 'completed', text: 'Preview answer', createdAt: summary.createdAt }]
+    }])
+
+    render(<LocaleProvider><ConversationPanel workspacePath="workspace" /></LocaleProvider>)
+    const log = screen.getByRole('log')
+    expect(log).toHaveTextContent('Preview answer')
+    expect(log).toHaveAttribute('data-readonly', 'true')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
+    expect(submitDraft).not.toHaveBeenCalled()
+
+    act(() => {
+      useThreadStore.getState().setActiveThread(summary)
+      finishThreadRestoration(gate)
+    })
+    expect(screen.getByRole('log')).toHaveAttribute('data-readonly', 'false')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
+    expect(submitDraft).toHaveBeenCalledTimes(1)
+    releaseThreadState(summary.id)
   })
 })

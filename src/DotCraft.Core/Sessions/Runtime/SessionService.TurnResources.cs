@@ -34,6 +34,7 @@ public sealed partial class SessionService
             ? context.ChatClientRegistry.ResolveMainRuntime(config, providerId, runtime.Thread.Configuration?.Model)
             : null;
         if (isExplicit || !_hasExplicitDefaultAgent || _forcePerThreadAgents || runtime.ToolSnapshotDirty
+            || runtime.SubAgentModelCatalogPendingRefresh
             || (modelRuntime is not null && runtime.Agent is not null))
             await EnsurePerThreadAgentIfMissingAsync(runtime.Thread.Id, runtime.Thread, ct, modelRuntime).ConfigureAwait(false);
         if (runtime.McpManager is { } mcp)

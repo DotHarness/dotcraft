@@ -443,7 +443,7 @@ Notices are persisted through the normal rollout path, survive reload and paged 
 ```
 
 - `CreateThread(identity)` → `Active`. Session Core assigns the id and sets `CreatedAt` and `LastActiveAt`.
-- `ResumeThread(threadId)` keeps an Active thread Active. Any compatible adapter may resume it; Archived threads cannot be resumed. An unloaded thread is loaded from rollout (state and model history), a runtime agent session is constructed, and `LastActiveAt` updates.
+- `ResumeThread(threadId)` keeps an Active thread Active. Any compatible adapter may resume it; Archived threads cannot be resumed. An unloaded thread is loaded from rollout (state and model history) and a runtime agent session is constructed without appending a rollout status record solely for opening the thread.
 - `Active` → `Archived` on explicit request or archival policy. Archived threads are read-only: listable and inspectable, not resumable. Archiving a parent archives its SubAgent subtree. Archive reads only lifecycle metadata and subtree relationships for unloaded threads. It does not scan history, repair its projection, recover interrupted work, or create execution runtimes. Already-loaded threads retain their runtime cleanup and command serialization.
 - `Archived` → `Active` on explicit restore. Restoring a parent also restores descendants reached through open SubAgent edges. Restore updates stored lifecycle state and last activity without replaying history, repairing historical projections, recovering interrupted work, or loading an execution runtime. Retrying an interrupted restore completes the transition if the rollout moved but its persisted status is still archived. An already-loaded Thread keeps its command serialization. Restore may recreate a missing checkout only when its worktree binding is verified.
 
@@ -565,7 +565,7 @@ An MCP App view action does not belong to the completed Turn that produced its s
 ### 5.5 Cross-Channel Resume Semantics
 
 1. **Discovery**: the adapter calls `FindThreads(identity, includeArchived, crossChannelOrigins)` and presents the result or picks the most recently active thread (Section 9.5).
-2. **Resume**: `ResumeThread(threadId)` loads the Thread, sets it `Active`, and updates `LastActiveAt`.
+2. **Resume**: `ResumeThread(threadId)` loads the Thread and prepares its Active runtime without appending a rollout status record.
 3. **Session load**: Session Core rebuilds request-local model history from the rollout's exact model-history records and latest usable compaction checkpoint. Domain Items are a fallback only where exact records are absent.
 4. **Ready**: `SubmitInput` starts a new Turn attributed to the resuming channel.
 

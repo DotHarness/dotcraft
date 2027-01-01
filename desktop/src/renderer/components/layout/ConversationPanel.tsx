@@ -441,10 +441,17 @@ function ConversationPanelContent({
           </ThreadCreatingContent>
         ) : !hasContent && pendingWelcomeTurn?.threadId === thread.id ? (
           <ThreadCreatingContent submission={pendingWelcomeTurn} />
-        ) : openingThread || !conversationReady ? (
+        ) : !conversationReady || ((openingThread || restoring) && !hasContent) ? (
           loadingIndicator
         ) : hasContent ? (
-          <MessageStream key={viewportKey} viewportKey={viewportKey} sendScrollRequest={scrollRequest} captureTurnSettings={modelControls.captureTurnSettings} persistentWorking={modelControls.reasoningValue === 'persistent'} />
+          <MessageStream
+            key={viewportKey}
+            viewportKey={viewportKey}
+            readOnly={restoring || Boolean(openingThread)}
+            sendScrollRequest={scrollRequest}
+            captureTurnSettings={modelControls.captureTurnSettings}
+            persistentWorking={modelControls.reasoningValue === 'persistent'}
+          />
         ) : isAgentBuilder ? (
           <AgentBuilderChatEmptyState
             onPick={(text) => {

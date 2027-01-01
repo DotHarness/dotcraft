@@ -120,6 +120,30 @@ describe('DesktopAppServerClient', () => {
     }
   })
 
+  it('uses an extended timeout for thread/resume while keeping thread/turns/list on the default deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const resume = client.sendRequest('thread/resume', { threadId: 'thread-slow' })
+      const resumeOutcome = resume.then(value => ({ value }), error => ({ error }))
+      const resumeReq = await readRequest()
+
+      const list = client.sendRequest('thread/turns/list', { threadId: 'thread-slow', limit: 5 })
+      const listOutcome = list.then(value => ({ value }), error => ({ error }))
+      await readRequest()
+
+      await vi.advanceTimersByTimeAsync(31_000)
+      const listResult = await listOutcome
+      expect('error' in listResult && listResult.error instanceof Error ? listResult.error.message : '').toMatch(/timed out/i)
+
+      await vi.advanceTimersByTimeAsync(45_000)
+      const resumePayload = { thread: { id: 'thread-slow' }, currentState: { turnId: null, pendingRequests: [] } }
+      push({ jsonrpc: '2.0', id: resumeReq.id, result: resumePayload })
+      expect(await resumeOutcome).toEqual({ value: resumePayload })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('forwards raw notifications and server requests without blocking JSON-RPC', async () => {
     const notifications: Array<[string, unknown]> = []
     client.onNotification((method, params) => notifications.push([method, params]))

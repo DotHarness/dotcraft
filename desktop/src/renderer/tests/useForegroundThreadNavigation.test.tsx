@@ -451,4 +451,24 @@ describe('foreground warm navigation', () => {
     expect(useUIStore.getState().activeMainView).toBe('conversation')
     expect(useThreadStore.getState().activeThreadId).toBe(b.id)
   })
+
+  it('resumes a retained selection after reconnect without waiting for thread/list to finish', async () => {
+    const view = render(<View path="/b" />)
+    await act(async () => { useThreadStore.getState().setActiveThreadId(b.id) })
+    expect(screen.getByRole('log')).toHaveTextContent('Answer thread-b')
+
+    const pendingList = deferred<{ data: Thread[] }>()
+    sendRequest.mockImplementation(method => method === 'thread/list' ? pendingList.promise : Promise.resolve({}))
+    sendConnectionRequest.mockClear()
+
+    await act(async () => {
+      connect('/b', '/b-2')
+      view.rerender(<View path="/b" />)
+    })
+
+    expect(useThreadStore.getState().activeThreadId).toBe(b.id)
+    expect(sendConnectionRequest.mock.calls.some(([key, method, params]) =>
+      key === '/b' && method === 'thread/resume' && params.threadId === b.id)).toBe(true)
+    expect(screen.getByRole('log')).toHaveTextContent('Answer thread-b')
+  })
 })

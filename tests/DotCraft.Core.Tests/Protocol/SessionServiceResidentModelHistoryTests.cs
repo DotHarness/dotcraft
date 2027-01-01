@@ -70,6 +70,36 @@ public sealed class SessionServiceResidentModelHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task ColdResume_DoesNotAppendRolloutRecordsOrRewriteProjection()
+    {
+        await using var factory = CreateFactory("plain");
+        var store = new ThreadStore(CraftPath);
+        var service = CreateService(factory, store);
+        await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        }, threadId: ThreadId);
+        await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent("hello cold resume")]));
+        await store.FlushAndCloseAsync();
+
+        var rolloutPath = Directory.GetFiles(CraftPath, ThreadId + ".jsonl", SearchOption.AllDirectories).Single();
+        var rolloutBefore = await File.ReadAllTextAsync(rolloutPath);
+        var lastWriteBefore = File.GetLastWriteTimeUtc(rolloutPath);
+
+        var coldStore = new ThreadStore(CraftPath);
+        await using var coldFactory = CreateFactory("plain");
+        var cold = CreateService(coldFactory, coldStore);
+        var resumed = await cold.ResumeThreadAsync(ThreadId);
+        await coldStore.FlushAndCloseAsync();
+
+        Assert.Equal(ThreadId, resumed.Id);
+        Assert.Equal(ThreadStatus.Active, resumed.Status);
+        Assert.Single(resumed.Turns);
+        Assert.Equal(rolloutBefore, await File.ReadAllTextAsync(rolloutPath));
+        Assert.Equal(lastWriteBefore, File.GetLastWriteTimeUtc(rolloutPath));
+    }
+
+    [Fact]
     public async Task ResumeThread_WithoutPendingRecovery_DoesNotReplayRolloutUntilTurnRuns()
     {
         await using var factory = CreateFactory("plain");

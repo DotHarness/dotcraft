@@ -102,7 +102,11 @@ public sealed partial class SessionService
     }
 
     private async Task EnsurePerThreadAgentIfMissingAsync(
-        string threadId, SessionThread thread, CancellationToken ct, EffectiveModelRuntime? modelRuntime = null)
+        string threadId,
+        SessionThread thread,
+        CancellationToken ct,
+        EffectiveModelRuntime? modelRuntime = null,
+        bool allowOnlineModelCatalogFetch = true)
     {
         if (thread.Composition?.InheritTools != false && _runtimeRegistry.TryGetRuntime(threadId, out var mcpRuntime))
             await mcpRuntime.McpRefresh.WaitAsync(ct).ConfigureAwait(false);
@@ -111,7 +115,8 @@ public sealed partial class SessionService
         if (!cacheThreadAgent
             && _runtimeRegistry.TryGetRuntime(threadId, out var existingRuntime)
             && existingRuntime.LatestToolSnapshot != null
-            && !existingRuntime.ToolSnapshotDirty)
+            && !existingRuntime.ToolSnapshotDirty
+            && (!allowOnlineModelCatalogFetch || !existingRuntime.SubAgentModelCatalogPendingRefresh))
         {
             return;
         }
@@ -122,20 +127,22 @@ public sealed partial class SessionService
             {
                 var snapshotMissing = !_runtimeRegistry.TryGetRuntime(threadId, out var cachedRuntime)
                                       || cachedRuntime.LatestToolSnapshot == null
-                                      || cachedRuntime.ToolSnapshotDirty;
+                                      || cachedRuntime.ToolSnapshotDirty
+                                      || (allowOnlineModelCatalogFetch && cachedRuntime.SubAgentModelCatalogPendingRefresh);
                 var dialectChanged = modelRuntime is { } model
                     && (cachedRuntime?.AgentResponsesDialect is not { } dialect
                         || dialect != (model.UseResponsesLite, model.SupportsFreeformTools));
                 if (!HasThreadAgent(threadId) || snapshotMissing || dialectChanged || thread.Composition?.BuiltInTools is { Count: > 0 })
-                    SetThreadAgent(threadId, await BuildAgentForThreadAsync(thread, ct, modelRuntime));
+                    SetThreadAgent(threadId, await BuildAgentForThreadAsync(thread, ct, modelRuntime, allowOnlineModelCatalogFetch));
                 return;
             }
 
             if (!_runtimeRegistry.TryGetRuntime(threadId, out var runtime)
                 || runtime.LatestToolSnapshot == null
-                || runtime.ToolSnapshotDirty)
+                || runtime.ToolSnapshotDirty
+                || (allowOnlineModelCatalogFetch && runtime.SubAgentModelCatalogPendingRefresh))
             {
-                var builtAgent = await BuildAgentForThreadAsync(thread, ct, modelRuntime);
+                var builtAgent = await BuildAgentForThreadAsync(thread, ct, modelRuntime, allowOnlineModelCatalogFetch);
                 // Building resolves thread-specific SubAgent model choices, so re-evaluate before falling back to defaultAgent.
                 if (RequiresPerThreadAgent(thread, builtAgent.ResponsesDialect is not null))
                     SetThreadAgent(threadId, builtAgent);
@@ -295,13 +302,14 @@ public sealed partial class SessionService
     private async Task<(ChatClientAgent Agent, (bool Lite, bool FreeformTools)? ResponsesDialect)> BuildAgentForThreadAsync(
         SessionThread thread,
         CancellationToken ct,
-        EffectiveModelRuntime? modelRuntime = null)
+        EffectiveModelRuntime? modelRuntime = null,
+        bool allowOnlineModelCatalogFetch = true)
     {
         var previousSessionKey = TracingChatClient.CurrentSessionKey;
         TracingChatClient.CurrentSessionKey = thread.Id;
         try
         {
-            return await BuildAgentForThreadCoreAsync(thread, ct, modelRuntime);
+            return await BuildAgentForThreadCoreAsync(thread, ct, modelRuntime, allowOnlineModelCatalogFetch);
         }
         finally
         {
@@ -312,7 +320,8 @@ public sealed partial class SessionService
     private async Task<(ChatClientAgent Agent, (bool Lite, bool FreeformTools)? ResponsesDialect)> BuildAgentForThreadCoreAsync(
         SessionThread thread,
         CancellationToken ct,
-        EffectiveModelRuntime? modelRuntime)
+        EffectiveModelRuntime? modelRuntime,
+        bool allowOnlineModelCatalogFetch)
     {
         var threadId = thread.Id;
         var threadRuntimeState = _runtimeRegistry.SetThread(thread);
@@ -421,11 +430,27 @@ public sealed partial class SessionService
 
         if (inheritTools && snapshotSources.Any(static source => source is CoreToolSource))
         {
-            config.SubAgentModelCatalogSnapshot = await SubAgentModelCatalogSnapshots.CreateAsync(
+            var refreshStrategy = allowOnlineModelCatalogFetch
+                ? ModelCatalogRefreshStrategy.OnlineIfUncached
+                : ModelCatalogRefreshStrategy.CacheOnly;
+            var (catalogSnapshot, missedCache) = await SubAgentModelCatalogSnapshots.CreateWithCacheStatusAsync(
                 currentConfig,
                 baseCtx.ChatClientRegistry.ProviderRegistry,
                 runtime.ProviderId,
+                refreshStrategy,
                 ct).ConfigureAwait(false);
+            if (allowOnlineModelCatalogFetch
+                || !missedCache
+                || config.SubAgentModelCatalogSnapshot is null
+                || !string.Equals(config.SubAgentModelCatalogSnapshot.ProviderId, runtime.ProviderId, StringComparison.OrdinalIgnoreCase))
+            {
+                config.SubAgentModelCatalogSnapshot = catalogSnapshot;
+            }
+            threadRuntimeState.SubAgentModelCatalogPendingRefresh = !allowOnlineModelCatalogFetch && missedCache;
+        }
+        else
+        {
+            threadRuntimeState.SubAgentModelCatalogPendingRefresh = false;
         }
 
         var providerCapabilities = new List<string>();

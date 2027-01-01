@@ -24,6 +24,30 @@ public sealed class ModelProviderCatalogCacheTests
     }
 
     [Fact]
+    public async Task FetchAsync_CacheOnlySkipsOnlineFetchAndReadsWarmCache()
+    {
+        var provider = new CountingCatalogProvider();
+        var registry = new ModelProviderRegistry([provider]);
+        var config = CreateConfig(apiKey: "key-cache-only");
+
+        var miss = await ModelProviderCatalog.FetchAsync(
+            config, registry, "test-provider", ModelCatalogRefreshStrategy.CacheOnly);
+        Assert.False(miss.Success);
+        Assert.Equal(0, provider.FetchCount);
+
+        var fetched = await ModelProviderCatalog.FetchAsync(
+            config, registry, "test-provider", ModelCatalogRefreshStrategy.OnlineIfUncached);
+        Assert.True(fetched.Success);
+        Assert.Equal(1, provider.FetchCount);
+
+        var hit = await ModelProviderCatalog.FetchAsync(
+            config, registry, "test-provider", ModelCatalogRefreshStrategy.CacheOnly);
+        Assert.True(hit.Success);
+        Assert.Equal(1, provider.FetchCount);
+        Assert.Equal(["model-a"], hit.Models.Select(model => model.Id));
+    }
+
+    [Fact]
     public async Task FetchAsync_QueriesProviderForEveryOnlineRequest()
     {
         var provider = new CountingCatalogProvider();

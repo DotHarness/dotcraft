@@ -139,7 +139,7 @@ A revised plan becomes actionable after its own successful planning Turn complet
 ### 6.1 Open or cold-reopen a conversation
 
 1. Reuse a warm attached view when available.
-2. Otherwise stage incoming notifications/requests and keep cached content visible. Use the resume response for the initial page, not a parallel history read. Read-only previews remain available for archived threads and when resume fails.
+2. Otherwise stage incoming notifications/requests and keep cached or read-ahead summary content visible read-only while gating interactive actions. Use the resume response for the initial page, not a parallel history read. Read-only previews remain available for archived threads, remote background read-ahead, and when resume fails or retries after a remote timeout.
 3. Resume with the five-Turn summary opening page.
 4. Apply the response at the ordered transport/IPC response boundary, reconcile staged requests, then release subsequent events.
 5. Expose the current interaction and continue loading visible history on demand.
