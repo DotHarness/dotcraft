@@ -82,12 +82,12 @@ float dashCoverage(float path) {
 
 void main() {
   vec4 c = texture(atlas, uv);
-  if (c.a < maskThreshold) discard;
   float reference = c.r / max(c.a, .00001);
   if (stopCount > 0) c.rgb = gradient() * c.a;
   else if (lightCount >= 0) c.rgb = grain(reference) * c.a;
   else if (ink.a > 0.) c.rgb = ink.rgb * c.a;
   if (stroke.z > 0.) c *= dashCoverage(reference);
+  if (c.a < maskThreshold) discard;
   float luma = dot(c.rgb, vec3(.213, .715, .072));
   c.rgb = clamp(mix(vec3(luma), c.rgb, filters.z) * filters.y, 0., c.a);
   pixel = c * filters.x;

@@ -28,8 +28,6 @@ export async function compileAtlas(svg: SVGSVGElement, animations: Animation[]):
   const moving = new Set<Element>(svg.querySelectorAll(rigParts))
   const split = new Set<Element>()
   const painted = new Map<Element, { fill?: Paint; stroke?: Paint }>()
-  // The moving arms live in a clipPath outside the material group, even when the paint is static.
-  for (const el of svg.querySelectorAll('.dca-part-material > rect')) moving.add(el)
   for (const el of motion.byNode.keys()) moving.add(el)
   for (const animation of svg.getAnimations({ subtree: true })) {
     const target = (animation.effect as KeyframeEffect).target
@@ -54,6 +52,13 @@ export async function compileAtlas(svg: SVGSVGElement, animations: Animation[]):
     }
   }
   if (motion.veil) for (const el of svg.querySelectorAll(veilParts)) moving.add(el)
+  // A moving clip or mask, such as the arms, needs its own stencil even when the art it reveals is static.
+  for (const el of svg.querySelectorAll('[clip-path], [style*="clip-path"], [mask]')) {
+    const stencil = defs.get(reference(getComputedStyle(el).clipPath)) ?? defs.get(reference(el.getAttribute('mask') ?? ''))
+    if (el.firstElementChild && stencil && Array.from(stencil.querySelectorAll('*')).some(shape => moving.has(shape))) {
+      moving.add(el.firstElementChild)
+    }
+  }
   for (const target of moving) {
     for (let n = target.parentElement as Element | null; n && n !== svg && !split.has(n); n = n.parentElement) split.add(n)
   }
@@ -97,7 +102,8 @@ export async function compileAtlas(svg: SVGSVGElement, animations: Animation[]):
     if (!box.width && !box.height) return
     const paint = painted.get(el)
     if (clip) {
-      sheet.emit(el, joint, box, undefined, undefined, depth)
+      const dash = motion.dashes.get(el)
+      sheet.emit(el, joint, box, dash && dashPaint(el as SVGGeometryElement, dash), undefined, depth)
     } else if (paint) {
       const channels = style.paintOrder.startsWith('stroke') ? ['stroke', 'fill'] as const : ['fill', 'stroke'] as const
       for (const channel of channels) {

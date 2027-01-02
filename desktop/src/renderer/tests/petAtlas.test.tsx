@@ -9,6 +9,19 @@ function fixture(content: string) {
   return svg
 }
 
+function stubLayout(svg: SVGSVGElement) {
+  // jsdom has no SVG layout or image decoding.
+  Object.defineProperty(svg, 'width', { value: { baseVal: { value: 58 } } })
+  for (const el of svg.querySelectorAll('g, rect')) {
+    if (el.localName === 'rect') Object.setPrototypeOf(el, SVGGraphicsElement.prototype)
+    Object.assign(el, { getBBox: () => new DOMRect(0, 0, 100, 100) })
+  }
+  vi.stubGlobal('SVGStopElement', class {})
+  vi.stubGlobal('Image', class { async decode() {} })
+  vi.stubGlobal('createImageBitmap', async () => ({}))
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:atlas', revokeObjectURL: () => {} })
+}
+
 afterEach(() => {
   document.body.replaceChildren()
   vi.unstubAllGlobals()
@@ -26,15 +39,7 @@ it('keeps both arm masks movable when the body paint is static', async () => {
     </clipPath></defs>
     <g class="dca-part-material" style="clip-path: url(#arms)"><rect fill="blue" /></g>
   `)
-  // jsdom has no SVG layout or image decoding.
-  Object.defineProperty(svg, 'width', { value: { baseVal: { value: 58 } } })
-  for (const el of svg.querySelectorAll('g, rect')) {
-    if (el.localName === 'rect') Object.setPrototypeOf(el, SVGGraphicsElement.prototype)
-    Object.assign(el, { getBBox: () => new DOMRect(0, 0, 100, 100) })
-  }
-  vi.stubGlobal('Image', class { async decode() {} })
-  vi.stubGlobal('createImageBitmap', async () => ({}))
-  vi.stubGlobal('URL', { createObjectURL: () => 'blob:atlas', revokeObjectURL: () => {} })
+  stubLayout(svg)
 
   const { scene } = await compileAtlas(svg, [])
   const elements = Array.from(svg.querySelectorAll('*'))
@@ -45,4 +50,20 @@ it('keeps both arm masks movable when the body paint is static', async () => {
     expect(pose).toBeDefined()
     expect(scene.tiles.some(tile => tile.clip && !tile.endClip && tile.joint.local === pose)).toBe(true)
   }
+})
+
+it('gives a moving clip its own stencil when the art it reveals is static', async () => {
+  const svg = fixture(`
+    <defs><clipPath id="wipe"><rect class="wipe" /></clipPath></defs>
+    <g style="clip-path: url(#wipe)"><rect class="art" /></g>
+  `)
+  stubLayout(svg)
+  const wipe = svg.querySelector('.wipe')!
+  svg.getAnimations = () => [{ effect: { target: wipe } } as unknown as Animation]
+
+  const { scene } = await compileAtlas(svg, [])
+  const pose = scene.nodes.get(Array.from(svg.querySelectorAll('*')).indexOf(wipe))
+  expect(pose).toBeDefined()
+  expect(scene.tiles.map(tile => [tile.joint.local === pose, !!tile.clip, !!tile.endClip]))
+    .toEqual([[true, true, false], [false, false, false], [true, true, true]])
 })

@@ -61,6 +61,7 @@ export function spriteSheet(svg: SVGSVGElement) {
   function emit(el: SVGGraphicsElement, joint: Joint, box: DOMRect, paint?: Paint, channel?: 'fill' | 'stroke',
     clip?: number, filter?: string, mask?: string) {
     let copy = clone(el)
+    const strokeWidth = parseFloat(copy.style.strokeWidth) || 0
     copy.removeAttribute('transform')
     copy.style.transform = copy.style.translate = copy.style.rotate = copy.style.scale = 'none'
     copy.style.opacity = '1'
@@ -68,11 +69,11 @@ export function spriteSheet(svg: SVGSVGElement) {
     if (mask) copy.setAttribute('mask', mask)
     if (copy.style.filter && !copy.style.filter.startsWith('url(')) copy.style.filter = 'none'
     const cut = !!clip && el.getAttribute('fill') === '#000'
-    if (clip) {
+    if (paint?.dash) {
+      copy = distanceStroke(el as SVGGeometryElement, copy)
+    } else if (clip) {
       copy.style.fill = 'white'
       if (copy.style.stroke !== 'none') copy.style.stroke = 'white'
-    } else if (paint?.dash) {
-      copy = distanceStroke(el as SVGGeometryElement, copy)
     } else if (channel) {
       copy.style[channel === 'fill' ? 'stroke' : 'fill'] = 'none'
       if (paint) copy.style[channel] = paint.grain ? '#808080' : 'white'
@@ -82,7 +83,7 @@ export function spriteSheet(svg: SVGSVGElement) {
         if (node.style.stroke !== 'none') node.style.stroke = 'white'
       }
     }
-    const pad = Math.max(filter || el.hasAttribute('filter') ? 90 : 28, parseFloat(copy.style.strokeWidth) || 0)
+    const pad = Math.max(filter || el.hasAttribute('filter') ? 90 : 28, strokeWidth)
     const x = box.x - pad, y = box.y - pad
     const width = Math.ceil((box.width + pad * 2) * density)
     const height = Math.ceil((box.height + pad * 2) * density)
