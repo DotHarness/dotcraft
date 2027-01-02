@@ -145,4 +145,54 @@ describe('deferred tool output hydration', () => {
     expect(paged.items[0].outputDeferred).toBeUndefined()
     expect(paged.items[0].aggregatedOutput).toBe('full terminal output')
   })
+
+  it('registers subsequent subscribers when deduplicating a queued read across mount/cleanup/remount', async () => {
+    const store = getThreadConversation(threadId)!
+    store.getState().setTurns([{
+      id: 'turn-1',
+      threadId,
+      status: 'completed',
+      startedAt: '2026-12-01T00:00:00Z',
+      items: [{
+        id: 'cmd-1',
+        type: 'commandExecution',
+        status: 'completed',
+        toolCallId: 'c1',
+        outputDeferred: true,
+        aggregatedOutput: '',
+        createdAt: '2026-12-01T00:00:01Z'
+      }]
+    }])
+
+    const sendConnectionRequest = vi.fn(async (_key, _method, _params, _timeout, options) => {
+      const result = {
+        data: [{
+          turnId: 'turn-1',
+          item: {
+            id: 'cmd-1',
+            type: 'commandExecution',
+            status: 'completed',
+            createdAt: '2026-12-01T00:00:01Z',
+            payload: { callId: 'c1', command: 'echo ok', status: 'completed', exitCode: 0, aggregatedOutput: 'hydrated after remount' }
+          }
+        }]
+      }
+      options?.onResponse?.(result)
+      return result
+    })
+    vi.stubGlobal('window', { api: { appServer: { sendConnectionRequest } } })
+    let firstActive = true
+    const secondActive = true
+    const targetItem = { threadId, turnId: 'turn-1', itemId: 'cmd-1', callId: 'c1' }
+    try {
+      const first = loadToolItemDetails([targetItem], () => firstActive)
+      firstActive = false
+      const second = loadToolItemDetails([targetItem], () => secondActive)
+      await Promise.all([first, second])
+    } finally { vi.unstubAllGlobals() }
+
+    expect(sendConnectionRequest).toHaveBeenCalledTimes(1)
+    expect(store.getState().turns[0].items[0].outputDeferred).toBeUndefined()
+    expect(store.getState().turns[0].items[0].aggregatedOutput).toBe('hydrated after remount')
+  })
 })

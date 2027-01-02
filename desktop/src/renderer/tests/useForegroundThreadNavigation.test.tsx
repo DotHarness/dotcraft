@@ -98,12 +98,17 @@ beforeEach(() => {
   sendConnectionRequest.mockReset().mockImplementation(async (key, method, params, _timeout, options) => {
     const selected = key === '/a' ? a : key === '/b' ? b : c
     if (method === 'thread/resume') {
-      const result = makeRestoreResult({ ...selected, id: params.threadId })
+      const base = makeRestoreResult({ ...selected, id: params.threadId })
+      const result = params.excludeTurns
+        ? { ...base, initialTurnsPage: undefined, itemsRevision: `rev:${key}:${params.threadId}` }
+        : base
       options?.onResponse?.(result)
       return result
     }
     if (method === 'thread/read') return { thread: selected }
-    if (method === 'thread/turns/list') return { data: selected.turns, nextCursor: null }
+    if (method === 'thread/turns/list') {
+      return { data: selected.turns, nextCursor: null, itemsRevision: `rev:${key}:${params.threadId}` }
+    }
     return {}
   })
   settingsGet.mockReset().mockResolvedValue({})

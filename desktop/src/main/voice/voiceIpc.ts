@@ -29,6 +29,7 @@ export interface VoiceHost {
 interface PendingCloudRefresh {
   key: string | null
   read: Promise<VoiceCloudAccess | null>
+  readCloud: ReadVoiceCloudAccess
   allowDeferred: boolean
 }
 
@@ -112,10 +113,11 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
           (onStop, onTranscript) => new VoiceStreamSession(account, sampleRate, onStop, onTranscript))
       }
       if (scope && !scope.localOnly && owner.cloud.account && owner.inFlightRefresh?.allowDeferred && owner.inFlightRefresh.key === scope.key) {
-        const pending = owner.inFlightRefresh.read
+        const { read: pending, readCloud } = owner.inFlightRefresh
         const accountPromise = resolveDeferredAccount(pending)
+        const retryAccount = () => resolveDeferredAccount(Promise.resolve().then(() => readCloud()).catch(() => null))
         const sessionId = service.beginStream(threadId, sampleRate, { ownerId: id, signal: owner.controller.signal },
-          (onStop, onTranscript) => new VoiceStreamSession(accountPromise, sampleRate, onStop, onTranscript))
+          (onStop, onTranscript) => new VoiceStreamSession(accountPromise, sampleRate, onStop, onTranscript, retryAccount))
         if (sessionId) owner.deferredStream = { sessionId, read: pending }
         return sessionId
       }
@@ -217,7 +219,7 @@ function refreshOwner(owner: VoiceOwner, options: RefreshVoiceOptions = {}): Pro
   }
   const cacheVersion = owner.cacheVersion
   const read = Promise.resolve().then(() => readCloud()).catch(() => null)
-  const pending: PendingCloudRefresh = { key, read, allowDeferred: !options.invalidate }
+  const pending: PendingCloudRefresh = { key, read, readCloud, allowDeferred: !options.invalidate }
   owner.inFlightRefresh = pending
   owner.refreshed = readOwnerAccount(owner, pending, cacheVersion)
   return owner.refreshed

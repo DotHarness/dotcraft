@@ -151,8 +151,13 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
   )
   const reading = ready && models?.fileSystem === true
   const imageReader = useMemo(
-    () => ({ scope: imageScope(computer.id, projectId), read: reading ? readFile : null, readThreadImage: ready ? readThreadImage : null }),
-    [computer.id, projectId, readFile, readThreadImage, reading, ready],
+    () => ({
+      scope: imageScope(computer.id, projectId),
+      threadId,
+      read: reading ? readFile : null,
+      readThreadImage: live && state.phase === 'ready' ? readThreadImage : null,
+    }),
+    [computer.id, projectId, threadId, readFile, readThreadImage, reading, live, state.phase],
   )
   const openFile = models?.fileSystem === true ? setOpenPath : null
   const retry = useMemo(

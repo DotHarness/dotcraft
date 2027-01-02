@@ -662,4 +662,29 @@ describe('thread restoration', () => {
     expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull()
     expect(useConversationStore.getState().streamingMessage).toBe('fresh')
   })
+
+  it('skips concurrent remote preview when opening a new thread with a pending welcome submission', async () => {
+    const remoteKey = 'remote:device-1:proj-welcome'
+    useConnectionStore.getState().setStatus({
+      status: 'connected', connectionKey: remoteKey, connectionId: 'remote-conn-welcome'
+    })
+    useThreadStore.getState().setThreadList([thread('thread-welcome')], remoteKey)
+    useUIStore.getState().setPendingWelcomeTurn({
+      threadId: 'thread-welcome',
+      text: 'Hello remote',
+      inputParts: [{ type: 'text', text: 'Hello remote' }]
+    })
+    preview = new Promise(() => {})
+    renderHook(() => useThreadRestoration({
+      workspaceKey: remoteKey, protocolWorkspacePath: '/remote/ws', locale: 'en'
+    }))
+
+    await select('thread-welcome')
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/turns/list', expect.anything(), undefined, expect.anything())
+    expect(sendRequest).toHaveBeenCalledWith('thread/resume', expect.objectContaining({
+      threadId: 'thread-welcome',
+      initialTurnsPage: expect.objectContaining({ limit: 5, itemsView: 'summary' })
+    }), undefined, expect.anything())
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/resume', expect.objectContaining({ excludeTurns: true }), undefined, expect.anything())
+  })
 })

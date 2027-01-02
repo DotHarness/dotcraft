@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Image, Modal, Pressable, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fileContent } from '../../core/fileView'
-import { imageKey, rememberedImage, rememberImage } from '../../core/imageCache'
+import { imageKey, rememberedImage, rememberImage, threadImageKey } from '../../core/imageCache'
 import type { ImageSource, ThreadImageRefSource } from '../../core/userSegments'
 import { baseName } from '../../core/transcript'
 import { useI18n } from '../../i18n'
@@ -65,6 +65,7 @@ export function ImageThumb({ uri, name = 'image.png', label, style }: { uri: str
 
 export interface ImageReader {
   scope: string
+  threadId: string
   read: ((path: string) => Promise<string>) | null
   readThreadImage?: ((ref: ThreadImageRefSource) => Promise<{ dataBase64: string; mediaType: string }>) | null
 }
@@ -101,8 +102,7 @@ function ComputerImage({ path, label, style }: { path: string; label: string; st
 function ThreadRefImage({ imageRef, label, style }: { imageRef: ThreadImageRefSource; label: string; style?: StyleProp<ImageStyle> }) {
   const reader = useContext(ImageReaderContext)
   const { colors } = useTheme()
-  const refId = `thread-image:${imageRef.turnId}:${imageRef.itemId}:${imageRef.index}`
-  const key = reader ? imageKey(reader.scope, refId) : null
+  const key = reader ? threadImageKey(reader.scope, reader.threadId, imageRef) : null
   const readThreadImage = reader?.readThreadImage ?? null
   const [loaded, setLoaded] = useState<{ key: string; uri: string } | null>(null)
   const uri = key ? (loaded?.key === key ? loaded.uri : rememberedImage(key)) : undefined

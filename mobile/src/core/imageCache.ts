@@ -9,6 +9,10 @@ export function imageScope(computerId: string, projectId: string): string {
   return `${computerId}\n${projectId}`
 }
 
+export function threadImageKey(scope: string, threadId: string, ref: { turnId: string; itemId: string; index: number }): string {
+  return imageKey(scope, `thread-image:${threadId}:${ref.turnId}:${ref.itemId}:${ref.index}`)
+}
+
 export function rememberImage(key: string, uri: string): void {
   images.delete(key)
   images.set(key, uri)

@@ -319,8 +319,12 @@ function isHiddenCoordinationTool(item: HistoryItem, result: HistoryItem | undef
 type ContentItem = { type?: string; text?: string; dataBase64?: string; mediaType?: string }
 
 function contentItems(item: HistoryItem | undefined): ContentItem[] {
-  const value = item?.payload.contentItems
-  return Array.isArray(value) ? (value as ContentItem[]) : []
+  const payload = item?.payload
+  if (!payload) return []
+  for (const candidate of [payload.contentItems, payload.modelContentItems, payload.content]) {
+    if (Array.isArray(candidate) && candidate.length > 0) return candidate as ContentItem[]
+  }
+  return []
 }
 
 export function imageUri(mediaType: string, data: string): string {

@@ -149,4 +149,47 @@ describe('toolEntry icons', () => {
     expect(toolEntry(board, result(board), undefined, false)?.icon).toBe('board')
     expect(toolEntry(memory, result(memory), undefined, false)?.icon).toBe('memory')
   })
+
+  it('extracts hydrated MCP tool output from content and modelContentItems', () => {
+    const deferred: HistoryItem = {
+      id: 'mcp-1',
+      turnId: 't1',
+      type: 'mcpToolCall',
+      status: 'completed',
+      outputDeferred: true,
+      payload: {
+        toolName: 'QueryDocs',
+        callId: 'call-mcp-1',
+        status: 'completed',
+        content: [],
+      },
+      createdAt: '2026-10-26T08:00:00Z',
+      completedAt: '2026-10-26T08:00:01Z',
+      partial: false,
+    }
+    const deferredEntry = toolEntry(deferred, undefined, undefined, false)
+    expect(deferredEntry?.deferredDetail).toEqual({ turnId: 't1', itemId: 'mcp-1', callId: 'call-mcp-1' })
+    expect(deferredEntry?.details[0]?.output).toBeNull()
+
+    const hydratedFromContent: HistoryItem = {
+      ...deferred,
+      outputDeferred: false,
+      payload: {
+        ...deferred.payload,
+        content: [{ type: 'text', text: 'plain mcp output' }],
+      },
+    }
+    expect(toolEntry(hydratedFromContent, undefined, undefined, false)?.details[0]?.output).toBe('plain mcp output')
+
+    const hydratedFromModelItems: HistoryItem = {
+      ...deferred,
+      outputDeferred: false,
+      payload: {
+        ...deferred.payload,
+        content: [],
+        modelContentItems: [{ type: 'text', text: 'model mcp output' }],
+      },
+    }
+    expect(toolEntry(hydratedFromModelItems, undefined, undefined, false)?.details[0]?.output).toBe('model mcp output')
+  })
 })

@@ -490,6 +490,7 @@ export function useThreadRestoration(
       || runtimeHint?.waitingOnApproval === true
       || runtimeHint?.waitingOnInput === true
     const useConcurrentPreview = isRemoteProjectKey(target.connectionKey)
+      && useUIStore.getState().pendingWelcomeTurn?.threadId !== threadId
       && !isStartupRestoredThread(threadId)
       && !isKnownLive
 

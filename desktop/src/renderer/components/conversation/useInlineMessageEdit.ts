@@ -107,6 +107,7 @@ export function useInlineMessageEdit(captureTurnSettings?: () => Promise<TurnMod
           const url = await loadThreadImageDataUrl({ ...part.imageRef, threadId: current.threadId }, scope)
           return { type: 'image' as const, url }
         }))
+        setEditing((prev) => matchesEdit(prev, current) ? { ...prev!, inputParts } : prev)
       }
       const modelSettings = await captureSettings.current?.()
       if (rollbackPending) {
@@ -138,7 +139,7 @@ export function useInlineMessageEdit(captureTurnSettings?: () => Promise<TurnMod
       setEditing((prev) => matchesEdit(prev, current) ? null : prev)
     } catch (error) {
       setEditing((prev) => matchesEdit(prev, current)
-        ? { ...prev!, submitting: false, rollbackPending }
+        ? { ...prev!, inputParts, submitting: false, rollbackPending }
         : prev)
       if (error instanceof DOMException && error.name === 'AbortError') return
       console.error('inline edit retry failed:', error)

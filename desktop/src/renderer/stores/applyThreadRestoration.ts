@@ -1,6 +1,6 @@
 import type { ClientRequestMethods } from '@dotcraft/sdk/contracts'
 import { getThreadConversation } from './conversationStore'
-import { restartThreadHistory } from './threadHistoryStore'
+import { getThreadHistory, restartThreadHistory } from './threadHistoryStore'
 import { useThreadStore } from './threadStore'
 import type { Thread, Turn } from '../types/thread'
 import { wireTurnToConversationTurn } from '../types/conversation'
@@ -32,8 +32,19 @@ export function applyThreadRestoration(
   const hasToolOverlay = (toolArguments != null && Object.keys(toolArguments).length > 0)
     || (toolProgress != null && Object.keys(toolProgress).length > 0)
   const runtime = runtimeSnapshotFromThread(thread)
+  const existingTurns = store.getState().turns
   const snapshotTurns = rawTurns.map(turn => wireTurnToConversationTurn(turn as unknown as Record<string, unknown>))
-  const mergedTurns = mergeRestoredTurns(store.getState().turns, snapshotTurns)
+  const preservePreviewHistory = Boolean(options.reusedTurnsPage)
+    && snapshotTurns.length > 0
+    && existingTurns.length >= snapshotTurns.length
+    && getThreadHistory(threadId)?.getState().headLoaded === true
+    && snapshotTurns.every((turn, index) =>
+      existingTurns[existingTurns.length - snapshotTurns.length + index]?.id === turn.id
+    )
+  const mergedHead = mergeRestoredTurns(existingTurns, snapshotTurns)
+  const mergedTurns = preservePreviewHistory
+    ? [...existingTurns.slice(0, existingTurns.length - snapshotTurns.length), ...mergedHead]
+    : mergedHead
   const restoredEffort = thread.configuration != null
     ? (modelSettingsFromConfiguration(thread.configuration).reasoning?.effort ?? null)
     : undefined
@@ -61,11 +72,13 @@ export function applyThreadRestoration(
   for (const request of approvals) threads.parkApproval(threadId, request)
   if (input && pending.has(String(input.rawParams.requestId))) threads.parkUserInput(threadId, input)
 
-  restartThreadHistory(
-    threadId,
-    turns,
-    result.initialTurnsPage ? (result.initialTurnsPage.nextCursor ?? null) : (options.reusedTurnsPage?.nextCursor ?? null)
-  )
+  if (!preservePreviewHistory) {
+    restartThreadHistory(
+      threadId,
+      turns,
+      result.initialTurnsPage ? (result.initialTurnsPage.nextCursor ?? null) : (options.reusedTurnsPage?.nextCursor ?? null)
+    )
+  }
   const hasOverlay = liveItem != null || hasToolOverlay
   const overlaidTurns = hasOverlay
     ? turns.map(turn => {

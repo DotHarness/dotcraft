@@ -59,7 +59,7 @@ interface Batch {
 
 interface Reader {
   collecting: Map<string, Batch>
-  pending: Map<string, Promise<void>>
+  pending: Map<string, Batch>
 }
 
 const readers = new WeakMap<object, Reader>()
@@ -129,16 +129,11 @@ export function readToolItemDetails(
   const loads = new Set<Promise<void>>()
   for (const target of targets) {
     const key = target.turnId + ':' + (target.callId ?? target.itemId)
-    const running = pending.get(key)
-    if (running) {
-      loads.add(running)
-      continue
-    }
-    const batch = collecting.get(target.turnId) ?? startBatch(target.turnId, target.threadId)
+    const batch = pending.get(key) ?? collecting.get(target.turnId) ?? startBatch(target.turnId, target.threadId)
     const entry = batch.demand.get(key)
     if (entry) entry.users.push(isNeeded)
     else batch.demand.set(key, { target, users: [isNeeded] })
-    pending.set(key, batch.load)
+    pending.set(key, batch)
     loads.add(batch.load)
   }
   return Promise.all(loads).then(() => undefined)

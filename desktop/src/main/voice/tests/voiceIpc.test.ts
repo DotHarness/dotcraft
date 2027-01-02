@@ -287,4 +287,34 @@ describe('voice IPC workspace switch caching and non-blocking start', () => {
     await win.invoke('voice:get-snapshot')
     expect(read).toHaveBeenCalledTimes(2)
   })
+
+  it('retries a deferred workspace stream through the original workspace route after a transient lookup failure', async () => {
+    const serverA = fakeServer()
+    const serverB = new FakeSpeechAppServer({ 'transcription/create': () => ({ text: 'recovered on b' }) })
+    const accessA = { providers: [], account: { client: () => serverA, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-a' } }
+    const accessB = { providers: [], account: { client: () => serverB, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-b' } }
+    let rejectFirstLookupB!: (error: Error) => void
+    const firstLookupB = new Promise<ReturnType<typeof access>>((_resolve, reject) => { rejectFirstLookupB = reject })
+    let attemptsB = 0
+
+    const win = scopedOwner(36, { key: 'ws-a\0conn-a\0\0cloud\0en' }, async () => accessA)
+    await win.invoke('voice:get-snapshot')
+
+    win.setWorkspace({ key: 'ws-b\0conn-b\0\0cloud\0en' }, () => {
+      attemptsB += 1
+      return attemptsB === 1 ? firstLookupB : Promise.resolve(accessB)
+    })
+    refreshVoiceAvailability(36)
+
+    await expect(win.invoke('voice:begin-stream', 'thread-b', 48_000)).resolves.toBe('stream-1')
+    const stream = fake.streams[0]!.stream
+    stream.append(new Int16Array(256).fill(1024).buffer)
+    rejectFirstLookupB(new Error('transient offline'))
+
+    const endInput = { sessionId: 'stream-1', intent: 'insert' as const, durationMs: 1000, webm: new Uint8Array([1, 2, 3]).buffer }
+    await expect(stream.transcribe(endInput)).rejects.toMatchObject({ code: 'network-error' })
+    await expect(stream.transcribe(endInput)).resolves.toEqual({ transcript: 'recovered on b' })
+    expect(serverA.methods()).toEqual([])
+    expect(serverB.methods()).toEqual(['transcription/create'])
+  })
 })

@@ -182,4 +182,25 @@ describe('live recording through AppServer', () => {
     await expect(stream.transcribe(input)).rejects.toMatchObject({ code: 'cancelled' })
     expect(server.methods()).toEqual([])
   })
+
+  it('re-resolves the original route on explicit retry after a deferred lookup failure and locks onto that account', async () => {
+    const create = vi.fn().mockRejectedValueOnce(rpcFailure('networkError')).mockResolvedValueOnce({ text: 'retried ok' })
+    const server = new FakeSpeechAppServer({ 'transcription/create': create })
+    const account = { client: () => server, providerId: 'chatgpt', chatGpt: true, accountId: 'account-b', language: 'ja' }
+    const retryAccount = vi.fn()
+      .mockRejectedValueOnce(new Error('still offline'))
+      .mockResolvedValueOnce(account)
+    const stream = new VoiceStreamSession(Promise.reject(new Error('offline')), 48_000, vi.fn(), vi.fn(), retryAccount)
+    stream.append(speech)
+
+    await expect(stream.transcribe(input)).rejects.toMatchObject({ code: 'network-error' })
+    await expect(stream.transcribe(input)).rejects.toMatchObject({ code: 'network-error' })
+    await expect(stream.transcribe(input)).rejects.toMatchObject({ code: 'network-error' })
+    await expect(stream.transcribe(input)).resolves.toEqual({ transcript: 'retried ok' })
+    expect(retryAccount).toHaveBeenCalledTimes(2)
+    expect(server.sent).toEqual([
+      { method: 'transcription/create', params: { providerId: 'chatgpt', accountId: 'account-b', language: 'ja', data: 'AQID', mimeType: 'audio/webm' } },
+      { method: 'transcription/create', params: { providerId: 'chatgpt', accountId: 'account-b', language: 'ja', data: 'AQID', mimeType: 'audio/webm' } }
+    ])
+  })
 })

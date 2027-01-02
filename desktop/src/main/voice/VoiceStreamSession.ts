@@ -33,7 +33,8 @@ export class VoiceStreamSession implements VoiceStream {
     account: VoiceAccount | Promise<VoiceAccount>,
     sampleRate: number,
     onStop: () => void,
-    onTranscript: (text: string) => void
+    onTranscript: (text: string) => void,
+    private readonly retryAccount?: () => Promise<VoiceAccount>
   ) {
     if (account instanceof Promise) {
       this.started = this.startDeferred(account, sampleRate, onStop, onTranscript)
@@ -79,7 +80,17 @@ export class VoiceStreamSession implements VoiceStream {
         this.release()
       }
     }
-    if (!this.account) throw this.accountError ?? new VoiceRuntimeError('auth-required')
+    if (!this.account) {
+      if (!this.retryAccount) throw this.accountError ?? new VoiceRuntimeError('auth-required')
+      try {
+        this.account = await Promise.race([this.retryAccount(), this.cancellation.promise])
+        this.accountError = null
+      } catch (error) {
+        const failure = error instanceof VoiceRuntimeError ? error : new VoiceRuntimeError('network-error')
+        this.accountError = failure
+        throw failure
+      }
+    }
     return Promise.race([
       transcribeRecording(this.account, new Uint8Array(input.webm), 'audio/webm'),
       this.cancellation.promise
