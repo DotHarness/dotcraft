@@ -1,7 +1,8 @@
 import type { BrowserWindow } from 'electron'
 import { buildWorkspaceOpenDeepLink } from '../../shared/desktopDeepLink'
 import { createDesktopNotification, type DesktopNotificationActivation } from '../desktopNotification'
-import { resolveTaskCompletionNotificationMode } from '../settings'
+import { notificationPreview } from '../notificationPreview'
+import { notificationsSilent, resolveTaskCompletionNotificationMode } from '../settings'
 import { isCurrentWorkspaceRequestSource } from './windowNodeReplMcp'
 import type { DesktopWindowRuntime } from './windowRuntime'
 import type { WorkspaceConnectionEntry } from './windowTypes'
@@ -38,22 +39,19 @@ export function showJobResultNotification(
   win: BrowserWindow,
   params: unknown
 ): void {
+  if (entry.kind !== 'remote' && ctx.app.hasTray()) return
   const mode = resolveTaskCompletionNotificationMode(ctx.settings)
   if (mode === 'never' || (mode !== 'always' && win.isFocused())) return
   const result = (params ?? {}) as { jobName?: string; result?: string; error?: string; threadId?: string }
   const threadId = typeof result.threadId === 'string' ? result.threadId.trim() : ''
   const title = result.jobName ?? 'Job'
-  const body = (result.error || result.result || 'Job completed')
-    .replace(/\s+/g, ' ')
-    .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .trim()
-    .slice(0, 240)
+  const body = notificationPreview(result.error || result.result || 'Job completed')
 
   try {
     createDesktopNotification(
-      { title, body },
-      threadId ? notificationThreadActivation(ctx, entry, threadId) : undefined
+      { title, body, silent: notificationsSilent(ctx.settings) },
+      threadId ? notificationThreadActivation(ctx, entry, threadId) : undefined,
+      threadId ? { threadId, until: 'nextTurn' } : undefined
     )?.show()
   } catch (error) {
     console.warn('[desktop] job notification failed', error)

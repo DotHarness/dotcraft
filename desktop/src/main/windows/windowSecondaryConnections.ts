@@ -21,6 +21,7 @@ import {
 } from './windowNodeReplMcp'
 import { handleWorkspaceThreadPanelDeletion } from './windowThreadPanelDeletion'
 import { showJobResultNotification } from './windowNotifications'
+import { observeChatNotifications } from './windowTurnEndings'
 import { handleDevServerThreadNotification } from '../devServers/devServerThreadEvents'
 import { prewarmOwnedChannelMcp } from '../threadTasks/ownedThreadsWindow'
 import { recoverThreadQuestions } from './windowThreadQuestionRecovery'
@@ -289,6 +290,7 @@ export function createSecondaryWorkspaceConnection(
     }
 
     if (foreground != null) {
+      observeChatNotifications(ctx, entry, method, params)
       ctx.applyWorkspaceThreadNotification(entry, method, params)
       if (ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
         broadcastNotification(ctx.mainWindow, method, params, workspacePath, foreground,

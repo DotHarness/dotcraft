@@ -35,7 +35,6 @@ import {
   setOwnedThreadPaused
 } from '../threadTasks/ownedThreadsWindow'
 import {
-  attachOwnedThreadNotificationCleanup,
   collectRunningThreadsSnapshot,
   sendOwnedThreadMessage,
   startOwnedThreadBackgroundCheckIn
@@ -210,7 +209,6 @@ export function startDesktopWindow(
     application.refreshAppMenu()
     application.pullWatches.handleWindowFocused()
   })
-  ctx.disposers.push(attachOwnedThreadNotificationCleanup(ctx))
   win.webContents.once('did-finish-load', () => {
     ctx.emitWorkspaceStatus(win, status)
     ctx.getSshMachinesManager().connectAutoMachines()

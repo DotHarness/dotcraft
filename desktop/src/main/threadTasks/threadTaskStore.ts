@@ -35,6 +35,7 @@ export interface AddedThreadTask {
 
 interface StoredThreadQuestion extends ThreadWaitingQuestion {
   pending?: true
+  ask?: string
 }
 
 interface ThreadEntry {
@@ -66,7 +67,7 @@ export class ThreadTaskStore {
     return {
       threadId,
       tasks: entry ? entry.tasks.map((task) => ({ ...task })) : [],
-      ...(entry?.question && !entry.question.pending ? { question: { ...entry.question } } : {}),
+      ...(entry?.question && !entry.question.pending ? { question: { turnId: entry.question.turnId, callId: entry.question.callId } } : {}),
       ...(entry?.dismissedQuestionCallIds?.length ? { dismissedQuestionCallIds: [...entry.dismissedQuestionCallIds] } : {})
     }
   }

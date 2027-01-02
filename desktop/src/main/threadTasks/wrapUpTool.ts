@@ -10,8 +10,9 @@ export function wrapUpTool(
   const { result, question } = answerWrapUp(args)
   const threadId = call.threadId?.trim()
   if (result.success && tasks && threadId) {
-    if (question?.blocked && call.turnId && call.callId) tasks.stageQuestion(threadId, call.turnId, call.callId)
-    else tasks.clearQuestion(threadId)
+    if (question?.blocked && call.turnId && call.callId) {
+      tasks.stageQuestion(threadId, call.turnId, call.callId, question.ask)
+    } else tasks.clearQuestion(threadId)
   }
   return result
 }

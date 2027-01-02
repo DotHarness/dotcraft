@@ -17,6 +17,7 @@ import {
 } from './windowNodeReplMcp'
 import { handleWorkspaceThreadPanelDeletion } from './windowThreadPanelDeletion'
 import { showJobResultNotification } from './windowNotifications'
+import { observeChatNotifications } from './windowTurnEndings'
 import { handleDevServerThreadNotification } from '../devServers/devServerThreadEvents'
 import { recoverThreadQuestions } from './windowThreadQuestionRecovery'
 import { connectLinkedChats, observeLinkedChatNotification } from './windowThreadProjects'
@@ -136,6 +137,7 @@ export async function connectViaWebSocket(
     }
 
     if (foreground != null && ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
+      observeChatNotifications(ctx, entry, method, params)
       ctx.applyWorkspaceThreadNotification(entry, method, params)
       broadcastNotification(ctx.mainWindow, method, params, entry.workspacePath, foreground,
         client.connectionId ? { connectionKey: entry.key, connectionId: client.connectionId } : undefined)

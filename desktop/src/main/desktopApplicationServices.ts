@@ -11,6 +11,7 @@ import type { DesktopHubClient } from './desktopHub'
 import type { DesktopPullWatches } from './pullWatch/pullWatchService'
 import type { ThreadPullRemovals } from './threadPulls/removals'
 import type { DesktopThreadTasks } from './threadTasks/threadTaskService'
+import type { AttentionClaims } from './attentionClaims'
 import type { WindowAttentionNotifier } from './windowAttentionNotifier'
 import type { AppUpdateService } from './appUpdate'
 import type { OpenNewWindowOptions } from '../shared/workspaceProjects'
@@ -31,6 +32,7 @@ export interface DesktopApplicationServices {
   markOwnedChannelRead(threadId: string): void
   readonly pairedComputers: PairedComputersManager
   windows: Map<number, DesktopWindowRuntime>
+  readonly attentionClaims: AttentionClaims
   notifyWindowAttention: WindowAttentionNotifier
   createHubClient(settings: AppSettings): DesktopHubClient
   updateSharedSettings(partial: Partial<AppSettings>, owner?: DesktopWindowRuntime): Promise<void>

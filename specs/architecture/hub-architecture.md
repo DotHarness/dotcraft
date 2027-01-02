@@ -342,20 +342,29 @@ Notification flow:
 3. The tray displays the OS notification with the DotCraft app icon.
 4. Clicking opens the related action URL; workspace links may activate an existing window.
 
-A managed AppServer requests four kinds of turn notification, each naming the chat by its display name (never its internal id):
+A managed AppServer requests these notifications. The turn kinds carry `threadId` and `turnId`, use the chat's display name (never its internal id) as the title, and say what happened in the body: the final reply for `turnCompleted`, the error for `turnFailed`, and the question for `inputRequested`. Without such text, and for plans and approvals, the body is a localized line. An approval's command or path never appears in a notification. The AppServer bounds the text, and the tray strips Markdown and shortens it:
 
 | Kind | Raised when | Desktop setting |
 |------|-------------|-----------------|
-| `turnCompleted` | A turn completes while its chat has no background work ([Background Tasks §5.4](background-tasks.md#54-background-work)) | Task completion: `never`, `always`, or `whenUnfocused` |
+| `turnCompleted` | A turn completes while its chat has no background work ([Background Tasks §5.4](background-tasks.md#54-background-work)) and no active goal continues it | Task completion: `never`, `always`, or `whenUnfocused` |
 | `turnFailed` | A turn fails | Task completion |
+| `planConfirmationRequested` | A turn ends with a plan that waits for the user's confirmation, instead of `turnCompleted` | Approval requests |
 | `approvalRequested` | A turn starts waiting on an approval | Approval requests: on (default) or off, shown unless its chat is in view |
 | `inputRequested` | A turn starts waiting on a question | Questions: on (default) or off, shown unless its chat is in view |
+| `jobResult` | An automation run delivers its result to Desktop ([Automations](../features/automations-lifecycle.md)) | Task completion |
 
-`never` and off suppress the notification; `always` displays it. `whenUnfocused` displays it only when no focused Desktop window has the related workspace in the foreground. The approval and question kinds, while on, display it unless a focused Desktop window shows the related chat. The tray queries a read-only Desktop window-state endpoint; if the state cannot be queried, the notification is treated as unfocused.
+`never` and off suppress the notification; `always` displays it. `whenUnfocused` displays it only when no focused Desktop window has the related workspace in the foreground. The approval, plan, and question kinds, while on, display it unless a focused Desktop window shows the related chat. The tray queries a read-only Desktop window-state endpoint; if the state cannot be queried, the notification is treated as unfocused.
 
 `approvalRequested` and `inputRequested` are raised once per request, when the AppServer starts waiting. Resolving a request raises nothing. Clients that receive or replay a pending request do not raise their own OS notification while this path can deliver it, so one request produces at most one notification however many clients watch the thread.
 
-Turn notifications are for user-visible work: they are suppressed for internal-only helper threads (such as threads with `dotcraft.internal` metadata or internal suggestion origins) and SubAgent threads. Only threads originating from `dotcraft-desktop` may attach a `dotcraft://workspace/open` action; other origins set `openDesktopOnClick=false`.
+One turn ending produces at most one notification:
+
+- A turn started by an automation raises neither `turnCompleted` nor `turnFailed`. Its `notificationPolicy` decides whether `jobResult` is raised.
+- When the completed turn left a [blocking `WrapUp` question](../clients/desktop-client.md#514-desktop-runtime-thread-tools) and Questions is on, the tray shows that question in place of `turnCompleted`, once across the tray and every window.
+- While a goal will start the next turn by itself, a completed turn raises nothing, as with [read receipts](../protocols/appserver-protocol.md#419-threadreadstateupdate). The turn that ends the goal does.
+- The tray never shows `turnCompleted` or `turnFailed` for a [conductor](../features/conductor.md), which notifies only through its own messages.
+
+Turn notifications are for user-visible work: they are suppressed for internal-only helper threads (such as threads with `dotcraft.internal` metadata or internal suggestion origins) and SubAgent threads. Only threads originating from `dotcraft-desktop` may attach a `dotcraft://workspace/open` action; other origins set `openDesktopOnClick=false`. `jobResult` opens the run's chat whatever its origin.
 
 A client may connect to multiple managed AppServers at once. These are client connections only; Hub still owns one runtime per workspace, and clients must not start stopped workspaces merely to populate a multi-workspace UI.
 

@@ -12,6 +12,7 @@ import {
   RECENT_THREAD_TITLE_MAX_LENGTH,
   type TrayRecentThread
 } from './trayRecentThreads'
+import type { TurnQuestion } from './threadTasks/threadTaskService'
 import { showHubNotification } from './trayNotifications'
 import { createTrayInlineLabels } from './trayInlineLabels'
 
@@ -22,6 +23,8 @@ export interface DesktopTrayHost {
   newWindow(): void
   isWorkspaceFocused(workspacePath: string): boolean
   isViewingThread(workspacePath: string, threadId: string): boolean
+  getTurnQuestion(threadId: string, turnId: string): TurnQuestion | undefined
+  claimAttention(threadId: string, turnId: string, requestId: string): boolean
   exit(): Promise<void>
 }
 
@@ -197,6 +200,8 @@ export function createDesktopTray(host: DesktopTrayHost): DesktopTray {
           settings: host.getSettings(),
           isWorkspaceFocused: host.isWorkspaceFocused,
           isViewingThread: host.isViewingThread,
+          getTurnQuestion: host.getTurnQuestion,
+          claimAttention: host.claimAttention,
           openWorkspace: host.openWindow,
           openExternal: (url) => void shell.openExternal(url)
         })

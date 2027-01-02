@@ -140,6 +140,8 @@ public interface ISessionService : IBackgroundTaskNotifications
     Task<ThreadGoal?> GetStoredThreadGoalAsync(string threadId, CancellationToken ct = default) =>
         GetThreadGoalAsync(threadId, ct);
 
+    Task<bool> ContinuesGoalAsync(SessionThread thread) => Task.FromResult(false);
+
     /// <summary>Returns the thread's read receipt, or null when it has none or receipts are unavailable.</summary>
     Task<ThreadReadState?> GetThreadReadStateAsync(SessionThread thread, CancellationToken ct = default) =>
         Task.FromResult<ThreadReadState?>(null);

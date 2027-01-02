@@ -6,6 +6,7 @@ import type { WorkspaceStatusPayload } from '../../shared/workspaceSetup'
 import type { DesktopApplicationServices } from '../desktopApplicationServices'
 import { DesktopAppServerClient } from '../DesktopAppServerClient'
 import { type DesktopHubClient } from '../desktopHub'
+import { withdrawChatNotification } from '../desktopNotification'
 import { resolveServerRequestBridge } from '../ipcBridge'
 import { type AppSettings } from '../settings'
 import type { ProjectRestoreState } from '../recentProjectRestore'
@@ -122,6 +123,7 @@ export function createWindowRuntime(app: DesktopApplicationServices, argv: strin
     mainWindow: null,
     wireClient: null,
     userInputAutoResolution: new UserInputAutoResolutionCoordinator({
+      onViewing: (threadId) => withdrawChatNotification(threadId),
       onResolve: (bridgeId) => {
         if (ctx.mainWindow)
           resolveServerRequestBridge(bridgeId, { answers: {} }, ctx.mainWindow.webContents.id)

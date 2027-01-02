@@ -8,6 +8,7 @@ import {
   unregisterDesktopPluginModuleIpc
 } from './desktopPluginModuleIpc'
 import { getCodexRemoteHubBridge } from './codexRemote/codexRemoteHubBridge'
+import { areSystemNotificationsOff, openSystemNotificationSettings } from './systemNotifications'
 import { registerCodexRemoteHandlers } from './codexRemote/codexRemoteIpc'
 import { getMobileHubBridge } from './mobile/mobileHubBridge'
 import { registerMobileHandlers } from './mobile/mobileIpc'
@@ -93,6 +94,9 @@ export function registerIpcHandlers(
   handleSafe('settings:set', async (_event, partial: Partial<AppSettings>) => {
     await callbacks.updateSettings(partial)
   })
+
+  handleSafe('settings:system-notifications-off', () => areSystemNotificationsOff())
+  handleSafe('settings:open-system-notifications', () => openSystemNotificationSettings())
 
   const sshMachinesManager = callbacks.getSshMachinesManager?.()
   if (sshMachinesManager) {

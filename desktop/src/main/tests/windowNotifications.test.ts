@@ -13,7 +13,7 @@ it('opens a job result in its source project and leaves results without a thread
   const show = vi.fn()
   vi.mocked(createDesktopNotification).mockReturnValue({ show } as unknown as Electron.Notification)
   const openDesktopWindow = vi.fn(async () => {})
-  const ctx = { app: { openDesktopWindow }, settings: {}, currentWorkspacePath: '/front' } as unknown as DesktopWindowRuntime
+  const ctx = { app: { openDesktopWindow, hasTray: () => false }, settings: {}, currentWorkspacePath: '/front' } as unknown as DesktopWindowRuntime
   const entry = { kind: 'local', workspacePath: '/source' } as WorkspaceConnectionEntry
   const win = { isFocused: () => true } as BrowserWindow
 
@@ -32,4 +32,8 @@ it('opens a job result in its source project and leaves results without a thread
   showJobResultNotification(ctx, entry, win, {})
   expect(show).toHaveBeenCalledTimes(2)
   expect(vi.mocked(createDesktopNotification).mock.calls[1][1]).toBeUndefined()
+
+  ctx.app.hasTray = () => true
+  showJobResultNotification(ctx, entry, win, {})
+  expect(show).toHaveBeenCalledTimes(2)
 })

@@ -1,4 +1,3 @@
-import type { Notification } from 'electron'
 import {
   isOwnedThreadId,
   PROJECT_CONNECTED_CHANNEL,
@@ -10,7 +9,9 @@ import {
   type RunningThreadDigest,
   type RunningThreadsSnapshot
 } from '../../shared/ownedThreads'
-import { createDesktopNotification } from '../desktopNotification'
+import { createDesktopNotification, withdrawChatNotification } from '../desktopNotification'
+import { notificationPreview } from '../notificationPreview'
+import { notificationsSilent } from '../settings'
 import { sendDesktopAppServerRequest, threadTaskConnection } from '../desktopRuntimeThreadTools'
 import { notificationThreadActivation } from '../windows/windowNotifications'
 import type { DesktopWindowRuntime } from '../windows/windowRuntime'
@@ -26,7 +27,6 @@ interface ThreadSummaryWithReadStateWire extends ActiveThreadSummaryWire {
 
 interface OwnedThreadNotificationState {
   titleByThreadId: Map<string, string>
-  activeNotifications: Map<string, Notification>
 }
 
 const states = new WeakMap<DesktopWindowRuntime, OwnedThreadNotificationState>()
@@ -35,21 +35,11 @@ function stateFor(ctx: DesktopWindowRuntime): OwnedThreadNotificationState {
   let state = states.get(ctx)
   if (!state) {
     state = {
-      titleByThreadId: new Map(),
-      activeNotifications: new Map()
+      titleByThreadId: new Map()
     }
     states.set(ctx, state)
   }
   return state
-}
-
-export function formatOwnedNotificationPreview(text: string): string {
-  const collapsed = text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#>*_`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return collapsed.length > 160 ? `${collapsed.slice(0, 159)}…` : collapsed
 }
 
 export function emitProjectConnected(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry): void {
@@ -61,21 +51,9 @@ export function emitProjectConnected(ctx: DesktopWindowRuntime, entry: Workspace
   })
 }
 
-export function attachOwnedThreadNotificationCleanup(ctx: DesktopWindowRuntime): () => void {
-  return () => {
-    const state = states.get(ctx)
-    if (!state) return
-    for (const notification of state.activeNotifications.values()) notification.close()
-    state.activeNotifications.clear()
-    state.titleByThreadId.clear()
-  }
-}
-
 export function clearOwnedThreadCheckInState(ctx: DesktopWindowRuntime, threadId: string): void {
-  const state = states.get(ctx)
-  if (!state) return
-  state.titleByThreadId.delete(threadId)
-  dismissOwnedNotification(state, threadId)
+  states.get(ctx)?.titleByThreadId.delete(threadId)
+  withdrawChatNotification(threadId)
 }
 
 export async function collectRunningThreadsSnapshot(
@@ -208,39 +186,12 @@ export function showOwnedChannelNotification(
     (candidate) => candidate.workspacePath === record.workspacePath
   ) ?? ctx.workspaceConnections.get(ctx.localProjectId(record.workspacePath))
   if (!entry) return
-  const state = stateFor(ctx)
-  const activation = notificationThreadActivation(ctx, entry, record.threadId)
-  const notification = createDesktopNotification({
-    title: state.titleByThreadId.get(record.threadId) || record.title,
-    body: formatOwnedNotificationPreview(text)
-  }, {
-    ...activation,
-    open: () => {
-      dismissOwnedNotification(state, record.threadId)
-      activation.open()
-    }
-  })
-  if (!notification) return
-
-  dismissOwnedNotification(state, record.threadId)
-  notification.on('close', () => {
-    if (state.activeNotifications.get(record.threadId) === notification) {
-      state.activeNotifications.delete(record.threadId)
-    }
-  })
-  state.activeNotifications.set(record.threadId, notification)
-  notification.show()
-}
-
-export function dismissOwnedChannelNotification(ctx: DesktopWindowRuntime, threadId: string): void {
-  const state = states.get(ctx)
-  if (!state) return
-  dismissOwnedNotification(state, threadId)
-}
-
-function dismissOwnedNotification(state: OwnedThreadNotificationState, threadId: string): void {
-  const existing = state.activeNotifications.get(threadId)
-  if (!existing) return
-  state.activeNotifications.delete(threadId)
-  existing.close()
+  createDesktopNotification({
+    title: stateFor(ctx).titleByThreadId.get(record.threadId) || record.title,
+    body: notificationPreview(text),
+    silent: notificationsSilent(ctx.settings)
+  }, notificationThreadActivation(ctx, entry, record.threadId), {
+    threadId: record.threadId,
+    until: 'viewed'
+  })?.show()
 }

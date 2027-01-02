@@ -11,18 +11,21 @@ interface TimerEntry extends UserInputAutoResolutionState {
 interface UserInputAutoResolutionOptions {
   onChanged: (states: UserInputAutoResolutionState[]) => void
   onResolve: (bridgeId: string) => void
+  onViewing?: (threadId: string) => void
 }
 
 export class UserInputAutoResolutionCoordinator {
   private readonly entries = new Map<string, TimerEntry>()
   private readonly onChanged: (states: UserInputAutoResolutionState[]) => void
   private readonly onResolve: (bridgeId: string) => void
+  private readonly onViewing?: (threadId: string) => void
   private presentedThreadId: string | null = null
   private windowFocused = false
 
   constructor(options: UserInputAutoResolutionOptions) {
     this.onChanged = options.onChanged
     this.onResolve = options.onResolve
+    this.onViewing = options.onViewing
   }
 
   getSnapshot(): UserInputAutoResolutionState[] {
@@ -108,6 +111,7 @@ export class UserInputAutoResolutionCoordinator {
   }
 
   private reconcileForegroundState(): void {
+    if (this.windowFocused && this.presentedThreadId) this.onViewing?.(this.presentedThreadId)
     let changed = false
     for (const entry of this.entries.values()) {
       if (this.isViewing(entry.threadId)) {

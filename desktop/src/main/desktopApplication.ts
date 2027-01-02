@@ -31,18 +31,19 @@ import { nodeReplMcpServer } from './repl/nodeReplMcpServer'
 import { devServerManager } from './devServers/devServerManager'
 import { disposeSatellitesHubBridge } from './satellites/satellitesHubBridge'
 import { closeAllScreenViews } from './screenView/screenViewManager'
-import { getLocalProjectDetails, loadSettings, saveSettings, type AppSettings } from './settings'
+import { getLocalProjectDetails, loadSettings, notificationsSilent, saveSettings, type AppSettings } from './settings'
 import { mergeUpdatedSettings } from './settingsMerge'
 import { createDesktopThreadTasks } from './threadTasks/threadTasksIpc'
 import { createDesktopTray, type DesktopTray } from './trayManager'
 import { refreshVoiceAvailability, shutdownVoiceService } from './voice/voiceIpc'
+import { AttentionClaims } from './attentionClaims'
 import { createWindowAttentionNotifier } from './windowAttentionNotifier'
 import type { DesktopWindowRuntime } from './windows/windowRuntime'
 import { applyNativeChromeTheme, resolveInitialTheme, resolveThemeSurface } from './windowTheme'
 import { DesktopLinkedChats } from './threadTasks/linkedChats'
 import { setDesktopLinkedChatsSource } from './threadTasks/linkedChatsContext'
 import { setConductorSpaceSource } from './threadTasks/conductorSpaces'
-import { createDesktopNotification } from './desktopNotification'
+import { createDesktopNotification, withdrawChatNotification } from './desktopNotification'
 import { forgeReferences } from './forgeReferences'
 import { sendDesktopAppServerRequest } from './desktopRuntimeThreadTools'
 import { setDesktopPullWatchesSource } from './pullWatch/pullWatchContext'
@@ -59,7 +60,7 @@ import { DesktopOwnedThreads } from './threadTasks/ownedThreads'
 import { DesktopOwnedChannelStore } from './threadTasks/ownedChannelStore'
 import { OwnedChannelMcpServer, type OwnedChannelReplyInvocation, type OwnedChannelReplyOutcome } from './threadTasks/ownedChannelMcpServer'
 import { registerOwnedChannelMcpProvider } from './threadTasks/ownedChannelBindings'
-import { dismissOwnedChannelNotification, showOwnedChannelNotification } from './threadTasks/ownedThreadCheckIn'
+import { showOwnedChannelNotification } from './threadTasks/ownedThreadCheckIn'
 import { registerCreatorModeIpc } from './creatorMode'
 import {
   LINKED_CHATS_CHANGED_CHANNEL,
@@ -85,8 +86,10 @@ export class DesktopApplication implements DesktopApplicationServices {
   readonly lifecycle = createDesktopLifecycle()
   readonly manager: DesktopWindowManager = new DesktopWindowManager(this)
   readonly windows: Map<number, DesktopWindowRuntime> = this.manager.windows
-  readonly notifyWindowAttention = createWindowAttentionNotifier(() =>
-    Promise.resolve(this.tray?.visible === true)
+  readonly attentionClaims = new AttentionClaims()
+  readonly notifyWindowAttention = createWindowAttentionNotifier(
+    () => Promise.resolve(this.tray?.visible === true),
+    this.attentionClaims
   )
   readonly localProjects = new LocalProjectList(
     () => this.createHubClient(this.settings),
@@ -194,9 +197,7 @@ export class DesktopApplication implements DesktopApplicationServices {
 
   markOwnedChannelRead(threadId: string): void {
     this.ownedChannels.markRead(threadId)
-    for (const runtime of this.windows.values()) {
-      dismissOwnedChannelNotification(runtime, threadId)
-    }
+    withdrawChatNotification(threadId)
   }
 
   private handleOwnedChannelReply(invocation: OwnedChannelReplyInvocation): OwnedChannelReplyOutcome {
@@ -250,6 +251,8 @@ export class DesktopApplication implements DesktopApplicationServices {
         [...this.windows.values()].some(
           (window) => window.currentWorkspacePath === workspace && window.userInputAutoResolution.isViewing(threadId)
         ),
+      getTurnQuestion: (threadId, turnId) => this.tasks.turnQuestion(threadId, turnId),
+      claimAttention: (threadId, turnId, requestId) => this.attentionClaims.claim(threadId, turnId, requestId),
       exit: this.exitFromTray
     })
     await this.manager.routeLaunch(argv, true)
@@ -459,8 +462,9 @@ export class DesktopApplication implements DesktopApplicationServices {
     const body = translate(locale, `autoFix.reason.${progress.reason}`, { cli })
     const label = `${watch.pull.host}/${watch.pull.path}${forgeRefNumberLabel(watch.pull)}`
     const notification = createDesktopNotification(
-      { title: [label, watch.chat.title].filter(Boolean).join(' · '), body },
-      { open: () => { void this.openDesktopWindow(watch.chat.workspacePath, watch.chat.threadId) } }
+      { title: [label, watch.chat.title].filter(Boolean).join(' · '), body, silent: notificationsSilent(this.settings) },
+      { open: () => { void this.openDesktopWindow(watch.chat.workspacePath, watch.chat.threadId) } },
+      { threadId: watch.chat.threadId, until: 'nextTurn' }
     )
     notification?.show()
   }

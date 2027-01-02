@@ -101,6 +101,8 @@ public sealed class HubNotificationRequest
 
     public string? ThreadId { get; set; }
 
+    public string? TurnId { get; set; }
+
     public string Kind { get; set; } = string.Empty;
 
     public string? TitleKey { get; set; }
