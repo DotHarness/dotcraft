@@ -325,7 +325,7 @@ describe('workspace NodeRepl MCP mounting and source-bound routing', () => {
     const didOpen = new Promise<void>(resolve => { opened = resolve })
     Object.assign(ctx, {
       userInputAutoResolution: { remove: vi.fn() }, settings: {},
-      app: { notifyWindowAttention: vi.fn(async (_method: string, _params: unknown, options: { activation(threadId: string): { open(): void } }) => { open = options.activation('thread').open }) },
+      app: { windows: new Map([[1, ctx]]), notifyWindowAttention: vi.fn(async (_method: string, _params: unknown, options: { activation(threadId: string): { open(): void } }) => { open = options.activation('thread').open }) },
       showWindowSafely: vi.fn(), openCurrentWorkspaceThread: vi.fn(() => opened()),
       observeComputerUseApproval: vi.fn(),
       promoteWorkspaceConnection: vi.fn(async () => { a.role = 'foreground'; ctx.wireClient = a.client; return true })

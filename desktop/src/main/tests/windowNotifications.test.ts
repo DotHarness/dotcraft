@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { parseWorkspaceOpenDeepLink } from '../../shared/desktopDeepLink'
 import { createDesktopNotification } from '../desktopNotification'
 import { showJobResultNotification } from '../windows/windowNotifications'
@@ -6,7 +6,9 @@ import type { DesktopWindowRuntime } from '../windows/windowRuntime'
 import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 
 vi.mock('../desktopNotification', () => ({ createDesktopNotification: vi.fn() }))
-vi.mock('../windows/windowNodeReplMcp', () => ({ isCurrentWorkspaceRequestSource: vi.fn() }))
+vi.mock('../windows/windowNodeReplMcp', () => ({ isCurrentWorkspaceRequestSource: () => true }))
+
+beforeEach(() => vi.clearAllMocks())
 
 it('opens a job result in its source project and leaves results without a thread informational', () => {
   const show = vi.fn()
@@ -46,4 +48,36 @@ it('opens a job result in its source project and leaves results without a thread
   ctx.app.hasTray = () => true
   showJobResultNotification(ctx, entry, {})
   expect(show).toHaveBeenCalledTimes(2)
+})
+
+it('opens a remote result in the window that shows its project, even when another window raised it', async () => {
+  vi.mocked(createDesktopNotification).mockReturnValue({ show: vi.fn() } as unknown as Electron.Notification)
+  const windows = new Map<number, DesktopWindowRuntime>()
+  const windowWith = (role: 'foreground' | 'secondary') => {
+    const client = {}
+    const entry = { key: 'remote', kind: 'remote', role, connected: true, client } as WorkspaceConnectionEntry
+    const ctx = {
+      app: { windows },
+      settings: { notifications: { taskCompletionMode: 'always' } },
+      wireClient: role === 'foreground' ? client : {},
+      workspaceConnections: new Map([[entry.key, entry]]),
+      promoteWorkspaceConnection: vi.fn(async () => true),
+      openCurrentWorkspaceThread: vi.fn()
+    } as unknown as DesktopWindowRuntime
+    windows.set(windows.size + 1, ctx)
+    return { ctx, entry }
+  }
+  const background = windowWith('secondary')
+  const showing = windowWith('foreground')
+
+  showJobResultNotification(background.ctx, background.entry, { threadId: 'thread-result' })
+  const activation = vi.mocked(createDesktopNotification).mock.calls[0][1]!
+  activation.open()
+  await vi.waitFor(() => expect(showing.ctx.openCurrentWorkspaceThread).toHaveBeenCalledWith('thread-result'))
+  expect(background.ctx.promoteWorkspaceConnection).not.toHaveBeenCalled()
+
+  showing.entry.role = 'secondary'
+  activation.open()
+  await vi.waitFor(() => expect(background.ctx.openCurrentWorkspaceThread).toHaveBeenCalledWith('thread-result'))
+  expect(background.ctx.promoteWorkspaceConnection).toHaveBeenCalledOnce()
 })
