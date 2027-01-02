@@ -114,10 +114,9 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
       }
       if (scope && !scope.localOnly && owner.cloud.account && owner.inFlightRefresh?.allowDeferred && owner.inFlightRefresh.key === scope.key) {
         const { read: pending, readCloud } = owner.inFlightRefresh
-        const accountPromise = resolveDeferredAccount(pending)
         const retryAccount = () => resolveDeferredAccount(Promise.resolve().then(() => readCloud()).catch(() => null))
         const sessionId = service.beginStream(threadId, sampleRate, { ownerId: id, signal: owner.controller.signal },
-          (onStop, onTranscript) => new VoiceStreamSession(accountPromise, sampleRate, onStop, onTranscript, retryAccount))
+          (onStop, onTranscript) => new VoiceStreamSession(resolveDeferredAccount(pending), sampleRate, onStop, onTranscript, retryAccount))
         if (sessionId) owner.deferredStream = { sessionId, read: pending }
         return sessionId
       }

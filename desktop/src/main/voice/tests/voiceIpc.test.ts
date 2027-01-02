@@ -7,7 +7,8 @@ const fake = vi.hoisted(() => ({
   streams: [] as Array<{ sessionId: string; threadId: string; sampleRate: number; stream: any }>,
   sessionListener: null as ((event: any, ownerId?: number) => void) | null,
   discardOwnerSessions: vi.fn(),
-  instances: 0
+  instances: 0,
+  busy: false
 }))
 vi.mock('electron', () => ({ ipcMain: {
   handle: (channel: string, listener: (...args: any[]) => any) => fake.handlers.set(channel, listener),
@@ -32,6 +33,7 @@ vi.mock('../VoiceRuntimeService', () => ({
       _context: unknown,
       create: (onStop: () => void, onTranscript: (text: string) => void) => unknown
     ) {
+      if (fake.busy) return null
       const sessionId = `stream-${fake.streams.length + 1}`
       fake.streams.push({ sessionId, threadId, sampleRate, stream: create(() => {}, () => {}) })
       return sessionId
@@ -54,6 +56,7 @@ afterEach(async () => {
   fake.streams.length = 0
   fake.discardOwnerSessions.mockClear()
   fake.instances = 0
+  fake.busy = false
 })
 
 const access = (providerId: string | null, accountId?: string) => ({
@@ -316,5 +319,30 @@ describe('voice IPC workspace switch caching and non-blocking start', () => {
     await expect(stream.transcribe(endInput)).resolves.toEqual({ transcript: 'recovered on b' })
     expect(serverA.methods()).toEqual([])
     expect(serverB.methods()).toEqual(['transcription/create'])
+  })
+
+  it('does not leave an unhandled deferred account rejection when beginStream declines a busy stream', async () => {
+    const serverA = fakeServer()
+    const accessA = { providers: [], account: { client: () => serverA, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-a' } }
+    const pendingB = deferred<ReturnType<typeof access>>()
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown): void => { unhandled.push(reason) }
+    process.on('unhandledRejection', onUnhandled)
+
+    try {
+      const win = scopedOwner(37, { key: 'ws-a\0conn-a\0\0cloud\0en' }, async () => accessA)
+      await win.invoke('voice:get-snapshot')
+
+      win.setWorkspace({ key: 'ws-b\0conn-b\0\0cloud\0en' }, () => pendingB.promise)
+      refreshVoiceAvailability(37)
+
+      fake.busy = true
+      await expect(win.invoke('voice:begin-stream', 'thread-b', 48_000)).resolves.toBeNull()
+      pendingB.resolve(access(null))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })
