@@ -12,7 +12,11 @@ export class ThreadPullRemovals {
   private removals: Removals
   private workedRoots: Record<string, string[]>
 
-  constructor(private readonly filePath: string, private readonly onChanged: () => void) {
+  constructor(
+    private readonly filePath: string,
+    private readonly onChanged: () => void,
+    private readonly onCheckoutsChanged: (threadId: string) => void
+  ) {
     try {
       const saved = JSON.parse(readFileSync(filePath, 'utf8'))
       this.removals = saved.removals ?? {}
@@ -70,6 +74,7 @@ export class ThreadPullRemovals {
       }
     }
     if (addedRoot || restored) this.save(restored ? threadId : undefined)
+    if (addedRoot) this.onCheckoutsChanged(threadId)
   }
 
   private save(changedThread?: string): void {

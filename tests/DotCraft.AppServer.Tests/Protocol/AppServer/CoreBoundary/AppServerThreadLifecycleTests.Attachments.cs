@@ -21,10 +21,9 @@ public sealed partial class AppServerThreadLifecycleTests
             CallId = "create", ToolName = "Exec", ProviderFlatName = "Exec",
             Arguments = new JsonObject { ["command"] = "glab mr create" }
         });
-        AddItem(turn, "result", ItemType.ToolResult, new ToolResultPayload
+        AddItem(turn, "execution", ItemType.CommandExecution, new CommandExecutionPayload
         {
-            CallId = "create", ToolName = "Exec", ProviderFlatName = "Exec",
-            Success = true, Result = "command output\n" + created
+            CallId = "create", Status = "completed", ExitCode = 0, AggregatedOutput = "command output\n" + created
         });
         await _h.Service.SeedThreadAsync(thread);
 

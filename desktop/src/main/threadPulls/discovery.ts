@@ -36,7 +36,7 @@ export async function discoverThreadPulls(
   } while (cursor !== null)
   for (const target of watches) targets.set(forgePullKey(target), target)
 
-  const branches = repos.filter(repo => repo.primary || removals.workedIn(threadId, repo.checkoutPath))
+  const branches = repos.filter(repo => repo.primary || repo.folders.some(folder => removals.workedIn(threadId, folder)))
   const rows = new Map<string, ForgePullSummary>()
   const pulls = await Promise.all(branches.map(repository => branchPull(repository).catch(() => null)))
   pulls.forEach((pull, index) => {

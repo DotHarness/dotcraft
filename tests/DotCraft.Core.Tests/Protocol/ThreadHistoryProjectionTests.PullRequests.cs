@@ -17,13 +17,28 @@ public sealed partial class ThreadHistoryProjectionTests
         var turn = thread.Turns[0];
         Add(turn, "trigger", ItemType.UserMessage, new UserMessagePayload { TriggerKind = "task", Text = Pull + "0" });
         Add(turn, "agent", ItemType.AgentMessage, new AgentMessagePayload { Phase = "commentary", Text = Pull + "1" });
+        Add(turn, "direct", ItemType.ToolCall, Call("direct", "Exec") with
+        {
+            Arguments = new JsonObject { ["command"] = "gh pr create" }
+        });
+        Add(turn, "exit", ItemType.CommandExecution, new CommandExecutionPayload
+        {
+            CallId = "direct", Status = "failed", ExitCode = 1, AggregatedOutput = Pull + "7"
+        });
+        Add(turn, "direct-result", ItemType.ToolResult, Result("direct") with
+        {
+            ToolName = "Exec", Success = true, Result = Pull + "7"
+        });
         AddCommand("listing", "gh pr list", Pull + "2");
         AddCommand("failed", "gh pr create", Pull + "3", 1);
         AddCommand("create", "gh pr create --fill", $"{Pull}\nRelated: {Pull}6");
         AddCommand("mr", "glab mr create", Merge);
         Add(turn, "reply", ItemType.AgentMessage, new AgentMessagePayload { Text = $"See [{Pull}4]({Pull}4)." });
         var other = thread.Turns[1];
-        Add(other, "other", ItemType.ToolResult, Result("create") with { ToolName = "Exec", Result = Pull + "5" });
+        Add(other, "other", ItemType.CommandExecution, new CommandExecutionPayload
+        {
+            CallId = "create", Status = "completed", ExitCode = 0, AggregatedOutput = Pull + "5"
+        });
         await _store.SaveThreadAsync(thread);
 
         var result = await _store.ListThreadAttachmentsAsync(thread.Id, null, 10);
@@ -53,8 +68,16 @@ public sealed partial class ThreadHistoryProjectionTests
         {
             Arguments = new JsonObject { ["command"] = "gh pr create" }
         });
+        var item = Add(turn, "execution", ItemType.CommandExecution,
+            new CommandExecutionPayload { CallId = "create" }, ItemStatus.Started);
+        Add(turn, "result", ItemType.ToolResult, Result("create") with { ToolName = "Exec", Result = "running" });
         await _store.SaveThreadAsync(thread);
-        var item = Add(turn, "result", ItemType.ToolResult, Result("create") with { ToolName = "Exec", Result = Pull });
+        Assert.Empty((await Read()).Data);
+        item.Status = ItemStatus.Completed;
+        item.Payload = new CommandExecutionPayload
+        {
+            CallId = "create", Status = "completed", ExitCode = 0, AggregatedOutput = Pull
+        };
         await _store.AppendThreadChangesAsync(thread, [RolloutChangeRecords.ItemAppended(turn.Id, item)], false);
         Assert.Equal(Pull, Url(Assert.Single((await Read()).Data)));
 

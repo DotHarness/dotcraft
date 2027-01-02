@@ -83,12 +83,14 @@ export function workedCheckouts(items: SessionItem[], thread: PullThread, worksp
   return worked
 }
 
-export async function threadRepositories(thread: PullThread, workspace: PullWorkspace): Promise<PullRepository[]> {
+type ResolvedRepository = PullRepository & { folders: string[] }
+
+export async function threadRepositories(thread: PullThread, workspace: PullWorkspace): Promise<ResolvedRepository[]> {
   const { worktree, gitInfo } = thread
   const cwd = pullWorkingDirectory(thread, workspace)
   if (workspace.remote) {
     const repo = gitInfo?.originUrl && parseForgeRemoteUrl(gitInfo.originUrl)
-    return repo ? [{ repo, checkoutPath: cwd, branch: worktree?.branchName || gitInfo.branch || null, primary: true }] : []
+    return repo ? [{ repo, folders: [], checkoutPath: cwd, branch: worktree?.branchName || gitInfo.branch || null, primary: true }] : []
   }
 
   const unique = checkoutFolders(thread, workspace, cwd)
@@ -101,14 +103,17 @@ export async function threadRepositories(thread: PullThread, workspace: PullWork
       const repo = await forgeReferences.getWorkspaceRepo(checkoutPath, true)
       if (!repo) return null
       const branch = head && head !== 'HEAD' ? head : null
-      return { repo, checkoutPath, branch, primary: sameFilePath(folder, cwd) }
+      return { repo, checkoutPath, branch, primary: sameFilePath(folder, cwd), folders: [folder] }
     } catch {
       return null
     }
   }))
-  const result: PullRepository[] = []
+  const result: ResolvedRepository[] = []
   for (const repo of reads) {
-    if (repo && !result.some(existing => sameFilePath(existing.checkoutPath, repo.checkoutPath))) result.push(repo)
+    if (!repo) continue
+    const existing = result.find(entry => sameFilePath(entry.checkoutPath, repo.checkoutPath))
+    if (existing) existing.folders.push(...repo.folders)
+    else result.push(repo)
   }
   return result
 }

@@ -131,6 +131,7 @@ export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
       getRemovedThreadPulls: async () => ({}),
       setThreadPullRemoved: async () => undefined,
       onRemovedThreadPullsChanged: () => () => undefined,
+      onThreadPullCheckoutsChanged: () => () => undefined,
       ...overrides.forge
     },
     pullWatches: {

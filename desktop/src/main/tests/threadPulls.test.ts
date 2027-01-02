@@ -42,7 +42,8 @@ describe('chat pull requests', () => {
   let root: string
   let removals: ThreadPullRemovals
 
-  const openRemovals = () => new ThreadPullRemovals(join(root, 'removed.json'), vi.fn())
+  const checkoutsChanged = vi.fn()
+  const openRemovals = () => new ThreadPullRemovals(join(root, 'removed.json'), vi.fn(), checkoutsChanged)
 
   function activity(workspace: PullWorkspace, thread: PullThread = {}) {
     const entry = {
@@ -72,6 +73,7 @@ describe('chat pull requests', () => {
 
   beforeEach(() => {
     root = realpathSync.native(mkdtempSync(join(tmpdir(), 'desktop-pulls-')))
+    checkoutsChanged.mockClear()
     removals = openRemovals()
     vi.spyOn(forgeReferences, 'getReferenceSummary').mockImplementation(async target =>
       ({ status: 'ready', ref: summary(target as ForgeRefTarget) }))
@@ -176,7 +178,8 @@ describe('chat pull requests', () => {
   })
 
   it('matches a lone attached checkout under a non-repository and keeps its watch after detaching', async () => {
-    const attached = repository('other', 'git@git.example.com:group/other.git')
+    const attached = join(repository('other', 'git@git.example.com:group/other.git'), 'src')
+    mkdirSync(attached)
     const local = { workspacePath: root, secondaryFolders: [attached] }
     const { client, sendRequest } = clientFor({}, () => ({ data: [], nextCursor: null }))
     expect(await discoverThreadPulls(client, 'chat', local, [], removals)).toEqual([])
@@ -186,6 +189,7 @@ describe('chat pull requests', () => {
       } }
     } }] })
     expect(await discoverThreadPulls(client, 'chat', local, [], openRemovals())).toMatchObject([{ path: 'group/other', number: 23 }])
+    expect(checkoutsChanged).toHaveBeenCalledExactlyOnceWith('chat')
     const saved = readFileSync(join(root, 'removed.json'), 'utf8')
     expect(saved).not.toContain('private.ts')
     expect(saved).not.toContain('readme.md')

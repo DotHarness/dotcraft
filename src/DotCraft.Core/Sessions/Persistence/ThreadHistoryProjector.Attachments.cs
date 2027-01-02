@@ -10,6 +10,8 @@ internal sealed partial class ThreadHistoryProjector
         {
             UserMessagePayload { TriggerKind: null or "" } user => PullRequestEvidence.Links(user.Text),
             AgentMessagePayload { Phase: null or AgentMessagePhases.FinalAnswer } agent => PullRequestEvidence.Links(agent.Text),
+            CommandExecutionPayload { Status: "completed", ExitCode: 0, CallId.Length: > 0 } execution
+                when IsPullCreation(turnId, execution.CallId) => PullRequestEvidence.Links(execution.AggregatedOutput, firstOnly: true),
             ToolResultPayload { ToolName: "Exec", Success: true, CallId.Length: > 0 } result
                 when IsPullCreation(turnId, result.CallId) => PullRequestEvidence.CreationLinks(result),
             _ => null

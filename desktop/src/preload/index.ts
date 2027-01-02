@@ -20,7 +20,7 @@ import { serverRequestEvents } from './serverRequestEvents'
 import { viewerBrowserLifecycle } from './viewerBrowserLifecycle'
 import type { ForgeBranchPullResult, ForgePullSummary, ForgeRefResult, ForgeRefTarget, ForgeRepo } from '../shared/forgeReferences'
 import { PULL_WATCHES_CHANGED_CHANNEL, type AutoFixView, type AutoFixViews, type PullRequestAutoFixSettings } from '../shared/pullRequestAutoFix'
-import { REMOVED_THREAD_PULLS_CHANGED_CHANNEL, type RemovedThreadPulls } from '../shared/threadPulls'
+import { REMOVED_THREAD_PULLS_CHANGED_CHANNEL, THREAD_PULL_CHECKOUTS_CHANGED_CHANNEL, type RemovedThreadPulls } from '../shared/threadPulls'
 import type { LinkPreviewResult } from '../shared/linkPreviews'
 import type { BrowserHostApi, BrowserHostEvent } from '../shared/viewer/browserHost'
 import type { ReadSpreadsheetParams, ReadSpreadsheetResult } from '../shared/viewer/spreadsheet'
@@ -963,6 +963,11 @@ const api = {
     },
     setThreadPullRemoved(params: { threadId: string; pull: ForgeRefTarget; removed: boolean }): Promise<void> {
       return ipcRenderer.invoke('forge:set-thread-pull-removed', params)
+    },
+    onThreadPullCheckoutsChanged(listener: (threadId: string) => void): UnsubscribeFn {
+      const wrapped = (_event: Electron.IpcRendererEvent, threadId: string): void => listener(threadId)
+      ipcRenderer.on(THREAD_PULL_CHECKOUTS_CHANGED_CHANNEL, wrapped)
+      return () => ipcRenderer.removeListener(THREAD_PULL_CHECKOUTS_CHANGED_CHANNEL, wrapped)
     },
     onRemovedThreadPullsChanged(listener: (removed: RemovedThreadPulls) => void): UnsubscribeFn {
       const wrapped = (_event: Electron.IpcRendererEvent, removed: RemovedThreadPulls): void => listener(removed)
