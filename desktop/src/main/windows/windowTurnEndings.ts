@@ -5,7 +5,7 @@ import { notificationPreview } from '../notificationPreview'
 import { notificationsSilent, resolveTaskCompletionNotificationMode } from '../settings'
 import { latestAgentMessage, type LinkedTurnItem } from '../threadTasks/linkedChatReports'
 import { isSubAgentThread } from '../workspaceThreadCache'
-import { notificationThreadActivation } from './windowNotifications'
+import { isProjectFocused, notificationThreadActivation } from './windowNotifications'
 import type { DesktopWindowRuntime } from './windowRuntime'
 import type { WorkspaceConnectionEntry } from './windowTypes'
 
@@ -56,8 +56,7 @@ function withdrawSettledNotification(ctx: DesktopWindowRuntime, method: string, 
       || (until === 'turnEnd' && !runtime.running))
   } else if (method === 'thread/readState/changed' && readState && readState.firstUnread == null) {
     // A viewed chat is read at once, which must not take back a notification the user asked to always see.
-    const viewing = [...ctx.app.windows.values()].some((window) => window.userInputAutoResolution.isViewing(threadId))
-    if (!viewing) withdrawChatNotification(threadId, (until) => until === 'nextTurn')
+    if (!isViewed(ctx, threadId)) withdrawChatNotification(threadId)
   }
 }
 
@@ -93,14 +92,14 @@ async function notifyTurnEnding(
   const turn = data?.[0]
   if (turn?.id !== turnId || (turn.status !== 'completed' && turn.status !== 'failed')) return
   if (turn.status === 'completed' && runtime.hasBackgroundWork) return
+  if (turn.items?.find((item) => item.type === 'userMessage')?.payload?.triggerKind === 'automation') return
 
   const { notifications } = ctx.settings
   const awaitingPlan = runtime.waitingOnPlanConfirmation === true
   if (awaitingPlan) {
-    if (notifications?.approvalRequests === false || ctx.userInputAutoResolution.isViewing(thread.id)) return
+    if (notifications?.approvalRequests === false || isViewed(ctx, thread.id)) return
   } else {
     if (isOwnedChannelThreadId(thread.id)) return
-    if (turn.items?.find((item) => item.type === 'userMessage')?.payload?.triggerKind === 'automation') return
     const question = ctx.app.tasks.turnQuestion(thread.id, turnId)
     if (question && notifications?.questions !== false) {
       ctx.notifyWrapUpQuestion(thread.id, turnId, question.callId)
@@ -134,8 +133,6 @@ async function hasActiveGoal(entry: WorkspaceConnectionEntry, threadId: string):
   }
 }
 
-function isProjectFocused(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry): boolean {
-  return [...ctx.app.windows.values()].some((window) =>
-    window.mainWindow?.isDestroyed() === false && window.mainWindow.isFocused()
-    && window.workspaceConnections.get(entry.key)?.role === 'foreground')
+function isViewed(ctx: DesktopWindowRuntime, threadId: string): boolean {
+  return [...ctx.app.windows.values()].some((window) => window.userInputAutoResolution.isViewing(threadId))
 }

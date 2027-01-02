@@ -295,10 +295,10 @@ export function createSecondaryWorkspaceConnection(
       if (ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
         broadcastNotification(ctx.mainWindow, method, params, workspacePath, foreground,
           client.connectionId ? { connectionKey: entry.key, connectionId: client.connectionId } : undefined)
-        if (method === 'system/jobResult') showJobResultNotification(ctx, entry, ctx.mainWindow, params)
       }
     }
     if (current) {
+      if (method === 'system/jobResult') showJobResultNotification(ctx, entry, params)
       ctx.getThreadTasks().handleNotification(method, params, ctx.mainWindow?.webContents.id)
       ctx.app.toolConfirm.observeNotification(method, params)
       observeLinkedChatNotification(ctx, entry, method, params)

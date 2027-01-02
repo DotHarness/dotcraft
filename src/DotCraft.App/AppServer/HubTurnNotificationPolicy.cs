@@ -22,7 +22,9 @@ internal static class HubTurnNotificationPolicy
     public static HubTurnNotificationSpec? GetSpec(SessionThreadRuntimeSignal signal, SessionTurn? turn = null) =>
         signal switch
         {
-            SessionThreadRuntimeSignal.TurnCompleted or SessionThreadRuntimeSignal.TurnFailed
+            SessionThreadRuntimeSignal.TurnCompleted
+                or SessionThreadRuntimeSignal.TurnCompletedAwaitingPlanConfirmation
+                or SessionThreadRuntimeSignal.TurnFailed
                 when turn?.Input?.AsUserMessage?.TriggerKind == "automation" => null,
             SessionThreadRuntimeSignal.TurnCompleted => new HubTurnNotificationSpec(
                 "turnCompleted",

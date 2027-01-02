@@ -141,8 +141,8 @@ export async function connectViaWebSocket(
       ctx.applyWorkspaceThreadNotification(entry, method, params)
       broadcastNotification(ctx.mainWindow, method, params, entry.workspacePath, foreground,
         client.connectionId ? { connectionKey: entry.key, connectionId: client.connectionId } : undefined)
-      if (method === 'system/jobResult') showJobResultNotification(ctx, entry, ctx.mainWindow, params)
     }
+    if (method === 'system/jobResult') showJobResultNotification(ctx, entry, params)
     ctx.getThreadTasks().handleNotification(method, params, win.webContents.id)
     ctx.app.toolConfirm.observeNotification(method, params)
     observeLinkedChatNotification(ctx, entry, method, params)

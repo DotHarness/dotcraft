@@ -359,7 +359,7 @@ A managed AppServer requests these notifications. The turn kinds carry `threadId
 
 One turn ending produces at most one notification:
 
-- A turn started by an automation raises neither `turnCompleted` nor `turnFailed`. Its `notificationPolicy` decides whether `jobResult` is raised.
+- A turn started by an automation raises none of `turnCompleted`, `turnFailed`, and `planConfirmationRequested`. Its `notificationPolicy` decides whether `jobResult` is raised.
 - When the completed turn left a [blocking `WrapUp` question](../clients/desktop-client.md#514-desktop-runtime-thread-tools) and Questions is on, the tray shows that question in place of `turnCompleted`, once across the tray and every window.
 - While a goal will start the next turn by itself, a completed turn raises nothing, as with [read receipts](../protocols/appserver-protocol.md#419-threadreadstateupdate). The turn that ends the goal does.
 - The tray never shows `turnCompleted` or `turnFailed` for a [conductor](../features/conductor.md), which notifies only through its own messages.

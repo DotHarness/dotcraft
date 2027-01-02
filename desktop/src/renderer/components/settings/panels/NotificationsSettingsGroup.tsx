@@ -144,19 +144,21 @@ export function NotificationsSettingsGroup(): JSX.Element {
           />
         }
       />
-      <SettingsRow
-        label={t('settings.notifications.sound')}
-        description={t('settings.notifications.soundHint')}
-        control={
-          <PillSwitch
-            checked={preferences.sound}
-            aria-label={t('settings.notifications.sound')}
-            onChange={(checked) => {
-              void save({ sound: checked })
-            }}
-          />
-        }
-      />
+      {window.api.platform !== 'linux' && (
+        <SettingsRow
+          label={t('settings.notifications.sound')}
+          description={t('settings.notifications.soundHint')}
+          control={
+            <PillSwitch
+              checked={preferences.sound}
+              aria-label={t('settings.notifications.sound')}
+              onChange={(checked) => {
+                void save({ sound: checked })
+              }}
+            />
+          }
+        />
+      )}
     </SettingsGroup>
   )
 }

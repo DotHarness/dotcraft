@@ -107,6 +107,12 @@ it('treats a waiting plan as an approval request', async () => {
   await setup({ settings: { approvalRequests: false } }).end(plan)
   expect(createDesktopNotification).not.toHaveBeenCalled()
 
+  await setup({ turn: { items: [{ type: 'userMessage', payload: { triggerKind: 'automation' } }] } }).end(plan)
+  const otherWindow = setup()
+  otherWindow.ctx.app.windows.set(2, { userInputAutoResolution: { isViewing: () => true } } as unknown as DesktopWindowRuntime)
+  await otherWindow.end(plan)
+  expect(createDesktopNotification).not.toHaveBeenCalled()
+
   await setup({ settings: { taskCompletionMode: 'never' } }).end(plan)
   expect(createDesktopNotification).toHaveBeenCalledOnce()
 })
@@ -125,13 +131,14 @@ it.each([
   ['the request is answered', 'thread/status/changed', { runtime: { running: true } }, false, ['answered', 'nextTurn']],
   ['the chat still waits', 'thread/status/changed', { runtime: { running: true, waitingOnApproval: true } }, false, ['nextTurn']],
   ['the turn ends', 'thread/status/changed', { runtime: { running: false } }, false, ['answered', 'turnEnd']],
-  ['the chat is read elsewhere', 'thread/readState/changed', { readState: { firstUnread: null } }, false, ['nextTurn']],
+  ['the chat is read elsewhere', 'thread/readState/changed', { readState: { firstUnread: null } }, false, ['viewed', 'answered', 'nextTurn', 'turnEnd']],
   ['the chat is read in view', 'thread/readState/changed', { readState: { firstUnread: null } }, true, []],
   ['a result arrives', 'thread/readState/changed', { readState: { firstUnread: { type: 'turn' } } }, false, []]
 ])('withdraws outdated notifications when %s', (_name, method, params, viewing, expected) => {
   const { ctx, entry } = setup({ kind: 'local', viewing })
   vi.mocked(withdrawChatNotification).mockClear()
   observeChatNotifications(ctx, entry, method, { threadId: THREAD, ...params })
-  const settled = vi.mocked(withdrawChatNotification).mock.calls[0]?.[1] ?? (() => false)
+  const call = vi.mocked(withdrawChatNotification).mock.calls[0]
+  const settled = call ? call[1] ?? (() => true) : () => false
   expect((['viewed', 'answered', 'nextTurn', 'turnEnd'] as const).filter((until) => settled(until))).toEqual(expected)
 })

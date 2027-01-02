@@ -1,4 +1,3 @@
-import type { BrowserWindow } from 'electron'
 import { buildWorkspaceOpenDeepLink } from '../../shared/desktopDeepLink'
 import { createDesktopNotification, type DesktopNotificationActivation } from '../desktopNotification'
 import { notificationPreview } from '../notificationPreview'
@@ -33,15 +32,22 @@ async function openRemoteThread(ctx: DesktopWindowRuntime, projectKey: string, t
   ctx.openCurrentWorkspaceThread(threadId)
 }
 
+export function isProjectFocused(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry): boolean {
+  return [...ctx.app.windows.values()].some((window) =>
+    window.mainWindow?.isDestroyed() === false && window.mainWindow.isFocused()
+    && window.workspaceConnections.get(entry.key)?.role === 'foreground')
+}
+
 export function showJobResultNotification(
   ctx: DesktopWindowRuntime,
   entry: WorkspaceConnectionEntry,
-  win: BrowserWindow,
   params: unknown
 ): void {
   if (entry.kind !== 'remote' && ctx.app.hasTray()) return
+  const connected = [...ctx.app.windows.values()].find((window) => window.workspaceConnections.get(entry.key)?.connected)
+  if (connected !== ctx) return
   const mode = resolveTaskCompletionNotificationMode(ctx.settings)
-  if (mode === 'never' || (mode !== 'always' && win.isFocused())) return
+  if (mode === 'never' || (mode !== 'always' && isProjectFocused(ctx, entry))) return
   const result = (params ?? {}) as { jobName?: string; result?: string; error?: string; threadId?: string }
   const threadId = typeof result.threadId === 'string' ? result.threadId.trim() : ''
   const title = result.jobName ?? 'Job'

@@ -105,6 +105,7 @@ public sealed class HubTurnNotificationPolicyTests
 
     [Theory]
     [InlineData(SessionThreadRuntimeSignal.TurnCompleted)]
+    [InlineData(SessionThreadRuntimeSignal.TurnCompletedAwaitingPlanConfirmation)]
     [InlineData(SessionThreadRuntimeSignal.TurnFailed)]
     public void GetSpec_LeavesAutomationEndingsToTheJobResult(SessionThreadRuntimeSignal signal)
     {
