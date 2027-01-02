@@ -452,7 +452,18 @@ export class FakeComputer {
       case 'thread/items/list': {
         const items = params.turnId ? thread.items.filter((item) => item.turnId === params.turnId) : thread.items
         const listed = page('items', items, params)
-        return { result: { ...listed, data: listed.data.map((item) => ({ turnId: item.turnId, item })) } }
+        const deferCmd = Boolean(params.turnId && (params.deferOutput as { commandExecution?: boolean } | undefined)?.commandExecution)
+        return {
+          result: {
+            ...listed,
+            data: listed.data.map((item) => {
+              if (deferCmd && item.type === 'commandExecution' && item.status === 'completed' && item.payload.status === 'completed' && item.payload.exitCode === 0 && typeof item.payload.aggregatedOutput === 'string' && item.payload.aggregatedOutput.length > 0) {
+                return { turnId: item.turnId, item: { ...item, payload: { ...item.payload, aggregatedOutput: '' } }, outputDeferred: true }
+              }
+              return { turnId: item.turnId, item }
+            }),
+          },
+        }
       }
       case 'thread/items/read': {
         const ids = new Set<unknown>((params.callIds ?? params.itemIds) as string[])

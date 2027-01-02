@@ -109,6 +109,7 @@ export function UserMessageBlock({
   const projected = useMemo(() => nativeInputParts ? projectInputParts(nativeInputParts) : null, [nativeInputParts])
   const images = projected?.images ?? persistedImages
   const imageDataUrls = projected?.imageDataUrls ?? persistedImageDataUrls
+  const imageRefs = projected?.imageRefs
   const t = useT()
   const editAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const imagePreview = useImagePreview()
@@ -121,8 +122,8 @@ export function UserMessageBlock({
   const imageScope = useMemo(() => suppliedImageScope ?? attachmentImageScope(activeThreadId ?? undefined, workspacePath),
     [suppliedImageScope, activeThreadId, workspacePath])
   const localFiles = !(imageScope.remoteWorkspace ?? remoteWorkspaceActive)
-  const attachments = useMemo(() => attachmentImages(messageId ?? '', imageDataUrls, images, localFiles, imageScope),
-    [messageId, imageDataUrls, images, localFiles, imageScope])
+  const attachments = useMemo(() => attachmentImages(messageId ?? '', imageDataUrls, images, localFiles, imageScope, imageRefs),
+    [messageId, imageDataUrls, images, localFiles, imageScope, imageRefs])
   const near = useNearMessageViewport(containerRef, attachments.length > 0)
   const thumbnails = useImageThumbnails(attachments, near)
   const loaded = thumbnails.filter(({ src }) => src)

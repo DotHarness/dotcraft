@@ -240,7 +240,7 @@ function generatedImageLocalPath(item: ConversationItem, localFiles: boolean): s
 
 function userMessageImages(item: ConversationItem, localFiles: boolean, scope?: ImageReadScope): GalleryImage[] {
   const projected = item.nativeInputParts ? projectInputParts(item.nativeInputParts) : null
-  return attachmentImages(item.id, projected?.imageDataUrls ?? item.imageDataUrls, projected?.images ?? item.images, localFiles, scope)
+  return attachmentImages(item.id, projected?.imageDataUrls ?? item.imageDataUrls, projected?.images ?? item.images, localFiles, scope, projected?.imageRefs)
 }
 
 export function attachmentImages(
@@ -248,14 +248,26 @@ export function attachmentImages(
   dataUrls: string[] = [],
   refs: UserMessageImageRef[] = [],
   localFiles: boolean,
-  scope?: ImageReadScope
+  scope?: ImageReadScope,
+  threadImageRefs: ThreadImageRef[] = []
 ): GalleryImage[] {
   const localRefs = localFiles || scope?.source ? refs : []
-  const keys = userImageKeys(messageId, [...dataUrls, ...localRefs.map((ref) => ref.path)])
+  const effectiveThreadId = scope?.threadId ?? useThreadStore.getState().activeThreadId ?? undefined
+  const deferredRefs = effectiveThreadId ? threadImageRefs : []
+  const keys = userImageKeys(messageId, [
+    ...dataUrls,
+    ...deferredRefs.map((ref) => `${ref.turnId}:${ref.itemId}:${ref.index}`),
+    ...localRefs.map((ref) => ref.path)
+  ])
   return [
     ...dataUrls.map((url, index) => ({ key: keys[index], src: url })),
-    ...localRefs.map((ref, index) => ({
+    ...deferredRefs.map((ref, index) => ({
       key: keys[dataUrls.length + index],
+      threadImageRef: { ...ref, threadId: effectiveThreadId! },
+      scope: scope ?? attachmentImageScope(effectiveThreadId)
+    })),
+    ...localRefs.map((ref, index) => ({
+      key: keys[dataUrls.length + deferredRefs.length + index],
       localPath: ref.path,
       title: ref.fileName,
       revealPath: localFiles ? ref.path : undefined,

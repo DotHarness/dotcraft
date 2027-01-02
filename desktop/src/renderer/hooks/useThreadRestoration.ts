@@ -24,6 +24,7 @@ import { activateParkedInteractiveRequests, parkThreadInteractiveRequests } from
 import {
   applyThreadRestorationBoundary,
   beginThreadRestoration,
+  discardStagedThreadNotifications,
   finishThreadRestoration,
   useThreadRestorationStore,
 } from '../stores/threadRestoration'
@@ -42,7 +43,7 @@ import {
   type ThreadObservationTarget
 } from '../utils/threadObservationScope'
 import { wireTurnToConversationTurn, type ThreadMode } from '../types/conversation'
-import type { Thread } from '../types/thread'
+import type { Thread, Turn } from '../types/thread'
 import { addToast } from '../stores/toastStore'
 
 interface Props {
@@ -445,24 +446,117 @@ export function useThreadRestoration(
       void readPreview().then(applyArchivedPreview, fail)
       return
     }
+    type PreviewPage = { turns: Turn[]; turnCursor: string | null; itemsRevision: string | null }
     let settled = false
+    let previewState: { status: 'none' | 'pending' | 'failed' } | { status: 'ready'; page: PreviewPage } = { status: 'none' }
+    let pendingResumeBoundary: { result: Parameters<typeof applyThreadRestoration>[0]; revision: string } | null = null
+
+    const finalizeRestoration = (
+      result: Parameters<typeof applyThreadRestoration>[0],
+      reusedTurnsPage?: { turns: Turn[]; nextCursor: string | null },
+      deliverPostBoundaryNotifications = false
+    ): void => {
+      settled = true
+      clearResumeRetryTimer()
+      if (directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
+      const restoredThread = result.thread as unknown as Thread
+      if (isStartupRestoredThread(threadId)) {
+        if (restoredThread.status === 'archived' || isHiddenThread(restoredThread) || isSubAgentThread(restoredThread)) {
+          fallbackStartupRestore()
+          return
+        }
+        clearStartupRestoredThread(threadId)
+      }
+      if (deliverPostBoundaryNotifications) {
+        applyThreadRestoration(result, { reusedTurnsPage })
+        markReady()
+        finishThreadRestoration(gate, true)
+      } else {
+        applyThreadRestorationBoundary(gate, () => {
+          applyThreadRestoration(result, { reusedTurnsPage })
+          markReady()
+        })
+        finishThreadRestoration(gate)
+      }
+      activateParkedInteractiveRequests(threadId)
+      void useSubAgentStore.getState().ensureChildren(threadId).catch(() => {})
+      startWelcome()
+    }
+
+    const threadStateSnapshot = useThreadStore.getState()
+    const runtimeHint = threadStateSnapshot.runtimeSnapshots.get(threadId)
+    const isKnownLive = threadStateSnapshot.runningTurnThreadIds.has(threadId)
+      || runtimeHint?.running === true
+      || runtimeHint?.waitingOnApproval === true
+      || runtimeHint?.waitingOnInput === true
+    const useConcurrentPreview = isRemoteProjectKey(target.connectionKey)
+      && !isStartupRestoredThread(threadId)
+      && !isKnownLive
+
+    const onPreviewSettled = (page: PreviewPage | null): void => {
+      if (settled || !isCurrent()) return
+      if (page) {
+        previewState = { status: 'ready', page }
+        if (page.turns.length > 0 && canPreview()) {
+          applyPreviewTurns(page.turns, page.turnCursor)
+        }
+      } else {
+        previewState = { status: 'failed' }
+      }
+      if (!pendingResumeBoundary) return
+      const boundary = pendingResumeBoundary
+      pendingResumeBoundary = null
+      if (page && page.itemsRevision != null && page.itemsRevision === boundary.revision) {
+        finalizeRestoration(boundary.result, { turns: page.turns, nextCursor: page.turnCursor }, true)
+      } else {
+        requestResume(0, false)
+      }
+    }
+
     if (!isStartupRestoredThread(threadId)) {
       const cachedPreview = readAhead.take(target)
       if (cachedPreview) {
+        previewState = {
+          status: 'ready',
+          page: { turns: cachedPreview.turns, turnCursor: cachedPreview.turnCursor, itemsRevision: cachedPreview.itemsRevision }
+        }
         applyReadAheadPreview(cachedPreview)
       } else {
         const inFlightPreview = readAhead.peekInFlight(target)
         if (inFlightPreview) {
+          previewState = { status: 'pending' }
           void inFlightPreview.then(entry => {
-            if (!settled && entry) applyReadAheadPreview(entry)
-          })
+            onPreviewSettled(entry
+              ? { turns: entry.turns, turnCursor: entry.turnCursor, itemsRevision: entry.itemsRevision }
+              : null)
+          }, () => onPreviewSettled(null))
+        } else if (useConcurrentPreview) {
+          previewState = { status: 'pending' }
+          void listThreadTurns(
+            (method, params) => window.api.appServer.sendConnectionRequest(
+              target.connectionKey, method, params, undefined, { connectionId: target.connectionId }
+            ),
+            threadId,
+            null,
+            'descending',
+            THREAD_OPENING_PAGE.limit,
+            'summary'
+          ).then(listing => {
+            onPreviewSettled({
+              turns: [...listing.turns].reverse(),
+              turnCursor: listing.nextCursor,
+              itemsRevision: listing.itemsRevision
+            })
+          }, () => onPreviewSettled(null))
         }
       }
     }
-    const requestResume = (attempt: number): void => {
-      void window.api.appServer.sendConnectionRequest(target.connectionKey, 'thread/resume', {
-        threadId, initialTurnsPage: THREAD_OPENING_PAGE
-      }, undefined, {
+
+    const requestResume = (attempt: number, excludeTurns: boolean): void => {
+      void window.api.appServer.sendConnectionRequest(target.connectionKey, 'thread/resume', excludeTurns
+        ? { threadId, excludeTurns: true }
+        : { threadId, initialTurnsPage: THREAD_OPENING_PAGE }
+      , undefined, {
         connectionId: target.connectionId,
         attachmentOwner: 'warm',
         onResponse: result => {
@@ -474,30 +568,28 @@ export function useThreadRestoration(
             }
             return
           }
-          settled = true
-          clearResumeRetryTimer()
-          if (directOpenRef?.current?.threadId === threadId) directOpenRef.current = null
-          const restoredThread = result.thread as unknown as Thread
-          if (isStartupRestoredThread(threadId)) {
-            if (restoredThread.status === 'archived' || isHiddenThread(restoredThread) || isSubAgentThread(restoredThread)) {
-              fallbackStartupRestore()
-              return
-            }
-            clearStartupRestoredThread(threadId)
+          if (!excludeTurns) {
+            finalizeRestoration(result)
+            return
           }
-          applyThreadRestorationBoundary(gate, () => {
-            applyThreadRestoration(result)
-            markReady()
-          })
-          finishThreadRestoration(gate)
-          activateParkedInteractiveRequests(threadId)
-          void useSubAgentStore.getState().ensureChildren(threadId).catch(() => {})
-          startWelcome()
+          const resumeRevision = result.itemsRevision ?? null
+          if (previewState.status === 'ready'
+            && resumeRevision !== null
+            && previewState.page.itemsRevision === resumeRevision) {
+            finalizeRestoration(result, { turns: previewState.page.turns, nextCursor: previewState.page.turnCursor })
+            return
+          }
+          if (previewState.status === 'pending' && resumeRevision !== null) {
+            discardStagedThreadNotifications(gate)
+            pendingResumeBoundary = { result, revision: resumeRevision }
+            return
+          }
+          requestResume(0, false)
         }
       }).catch(error => {
         if (settled || !isCurrent()) return
         if (isRemoteProjectKey(target.connectionKey) && isResumeTimeoutError(error) && attempt < MAX_RESUME_TIMEOUT_RETRIES) {
-          if (previewOnlyTurns === previewTurns && canPreview() && !isStartupRestoredThread(threadId)) {
+          if (previewState.status === 'none' && previewOnlyTurns === previewTurns && canPreview() && !isStartupRestoredThread(threadId)) {
             void readPreview().then(result => {
               if (settled || !isCurrent()) return
               if (result.thread.status === 'archived') {
@@ -513,7 +605,7 @@ export function useThreadRestoration(
           const delayMs = RESUME_TIMEOUT_RETRY_BASE_MS * (2 ** attempt)
           resumeRetryTimer.current = window.setTimeout(() => {
             resumeRetryTimer.current = null
-            if (!settled && isCurrent()) requestResume(attempt + 1)
+            if (!settled && isCurrent()) requestResume(attempt + 1, excludeTurns && previewState.status !== 'failed')
           }, delayMs)
           return
         }
@@ -533,7 +625,7 @@ export function useThreadRestoration(
         }, () => fail(error))
       })
     }
-    requestResume(0)
+    requestResume(0, useConcurrentPreview && previewState.status !== 'none')
   }, [activeThreadId, targetKey, status, connectionId, targetFor, release, warm, readAhead, matchesDirectOpen, directOpenRef, clearResumeRetryTimer])
 
   return {

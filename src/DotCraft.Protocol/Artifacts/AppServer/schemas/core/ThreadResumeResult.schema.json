@@ -33,6 +33,16 @@
         }
       ]
     },
+    "itemsRevision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "thread": {
       "$ref": "./SessionThread.schema.json"
     },

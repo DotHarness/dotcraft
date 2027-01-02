@@ -37,7 +37,8 @@ internal sealed partial class ThreadRequestHandler
                 : null,
             BackwardsCursor = page.BackwardsCursor is { } anchor
                 ? ThreadHistoryCursorCodec.EncodeBackwards(p.ThreadId, "turns", anchor.RolloutOrdinal, anchor.SnapshotOrdinal)
-                : null
+                : null,
+            ItemsRevision = page.ItemsRevision
         });
     }
 
@@ -51,6 +52,7 @@ internal sealed partial class ThreadRequestHandler
         var direction = ParseHistoryDirection(p.SortDirection);
         var directionName = HistoryDirectionName(direction);
         var limit = NormalizePageLimit(p.Limit, ThreadItemsDefaultPageLimit, ThreadItemsMaxPageLimit, "limit");
+        var deferOutput = turnId is not null ? p.DeferOutput : null;
         var afterItemId = ThreadCurrentItemCursorCodec.Decode(p.Cursor, p.ThreadId, turnId, directionName);
         var currentResponseWritten = false;
         if (turnId is not null && (string.IsNullOrWhiteSpace(p.Cursor) || afterItemId is not null))
@@ -61,13 +63,15 @@ internal sealed partial class ThreadRequestHandler
                     return;
                 snapshot.EnsureCurrent();
                 var selected = threadProjector.ProjectHistoryItems(
-                    turn.Items.Select(item => new ThreadHistoryItem(turn.Id, item)).ToArray());
+                    turn.Items.Select(item => new ThreadHistoryItem(turn.Id, item)).ToArray(),
+                    deferOutput: deferOutput);
                 await responseWriter.WriteResponseAsync(request.Message.Id, new Contract.ThreadItemsListResult
                 {
                     Data = selected.Select(entry => new Contract.ThreadItemListEntry
                     {
                         TurnId = entry.TurnId,
-                        Item = AppServerContractMapper.ToContract(entry.Item)
+                        Item = AppServerContractMapper.ToContract(entry.Item),
+                        OutputDeferred = entry.OutputDeferred
                     }).ToArray(),
                     NextCursor = snapshot.HasMoreItems && selected.Count > 0
                         ? ThreadCurrentItemCursorCodec.Encode(p.ThreadId, turnId, directionName, selected[^1].Item.Id)
@@ -104,13 +108,14 @@ internal sealed partial class ThreadRequestHandler
         {
             throw AppServerErrors.Unsupported(ex.Message);
         }
-        var projected = threadProjector.ProjectHistoryItems(page.Data);
+        var projected = threadProjector.ProjectHistoryItems(page.Data, deferOutput: deferOutput);
         return AppServerTypedResult<Contract.ThreadItemsListResult>.FromResult(new()
         {
             Data = projected.Select(entry => new Contract.ThreadItemListEntry
             {
                 TurnId = entry.TurnId,
-                Item = AppServerContractMapper.ToContract(entry.Item)
+                Item = AppServerContractMapper.ToContract(entry.Item),
+                OutputDeferred = entry.OutputDeferred
             }).ToArray(),
             NextCursor = page.NextCursor is { } next
                 ? ThreadHistoryCursorCodec.Encode(p.ThreadId, scope, turnId, directionName, next.RolloutOrdinal, next.SnapshotOrdinal)

@@ -49,7 +49,7 @@ describe('thread history paging', () => {
 
     await expect(readTurnItemsPage(request, 'thread-1', 'turn-1')).resolves.toEqual({ items, nextCursor: 'next-100' })
     expect(request).toHaveBeenCalledExactlyOnceWith('thread/items/list', {
-      threadId: 'thread-1', turnId: 'turn-1', cursor: null, limit: 100, sortDirection: 'ascending'
+      threadId: 'thread-1', turnId: 'turn-1', cursor: null, limit: 100, sortDirection: 'ascending', deferOutput: { commandExecution: true, mcpToolCall: true }
     }, undefined)
   })
 

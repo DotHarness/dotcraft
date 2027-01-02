@@ -13,6 +13,7 @@ import { reloadThreadAfterRollback } from '../../utils/threadRollback'
 import type { TurnModelSettings } from '../../utils/turnModelSettings'
 import { isVisibleUserMessage } from '../../utils/visibleUserMessage'
 import { describeAppServerError } from '../../utils/appServerErrorText'
+import { attachmentImageScope, loadThreadImageDataUrl } from './imagePreview/galleryImages'
 
 export interface InlineEditState {
   threadId: string
@@ -97,9 +98,16 @@ export function useInlineMessageEdit(captureTurnSettings?: () => Promise<TurnMod
     if (!hasInlineEditContent(draftText, current.inputParts)) return
     inFlight.current = true
     setEditing({ ...current, submitting: true })
-    const { inputParts } = current
-    let { rollbackPending } = current
+    let { inputParts, rollbackPending } = current
     try {
+      if (inputParts.some((part) => part.type === 'image' && !part.url && part.imageRef)) {
+        const scope = attachmentImageScope(current.threadId, current.workspacePath)
+        inputParts = await Promise.all(inputParts.map(async (part) => {
+          if (part.type !== 'image' || part.url || !part.imageRef) return part
+          const url = await loadThreadImageDataUrl({ ...part.imageRef, threadId: current.threadId }, scope)
+          return { type: 'image' as const, url }
+        }))
+      }
       const modelSettings = await captureSettings.current?.()
       if (rollbackPending) {
         if (!isLatestEdit(current)) {

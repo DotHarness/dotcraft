@@ -67,12 +67,25 @@ function nativeSegments(parts: InputPart[], plain: (value: string) => UserSegmen
   })
 }
 
-export type ImageSource = { uri: string } | { path: string }
+export interface ThreadImageRefSource {
+  turnId: string
+  itemId: string
+  index: number
+  mediaType: string
+}
+
+export type ImageSource = { uri: string } | { path: string } | { imageRef: ThreadImageRefSource }
 
 export function userImages(parts: unknown): ImageSource[] {
   if (!Array.isArray(parts)) return []
-  return (parts as { type?: string; url?: unknown; path?: unknown }[]).flatMap((part): ImageSource[] => {
+  return (parts as { type?: string; url?: unknown; path?: unknown; imageRef?: unknown }[]).flatMap((part): ImageSource[] => {
     if (part.type === 'image' && typeof part.url === 'string' && part.url.startsWith('data:image/')) return [{ uri: part.url }]
+    if (part.type === 'image' && part.imageRef && typeof part.imageRef === 'object') {
+      const ref = part.imageRef as { turnId?: unknown; itemId?: unknown; index?: unknown; mediaType?: unknown }
+      if (typeof ref.turnId === 'string' && typeof ref.itemId === 'string' && typeof ref.index === 'number') {
+        return [{ imageRef: { turnId: ref.turnId, itemId: ref.itemId, index: ref.index, mediaType: typeof ref.mediaType === 'string' ? ref.mediaType : 'image/png' } }]
+      }
+    }
     if (part.type === 'localImage' && typeof part.path === 'string' && part.path) return [{ path: part.path }]
     return []
   })

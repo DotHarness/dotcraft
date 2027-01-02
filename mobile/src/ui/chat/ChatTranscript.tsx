@@ -155,6 +155,7 @@ export const ChatTranscript = memo(function ChatTranscript({
   const workListeners = useRef(new Set<() => void>())
   const turnWork = useMemo(() => ({
     load: (turnId: string) => session.loadTurnItems(chatKey, turnId),
+    loadItemDetail: (turnId: string, target: { itemId: string; callId?: string }) => session.loadItemDetail(chatKey, turnId, target),
     subscribe(listener: () => void) {
       workListeners.current.add(listener)
       return () => { workListeners.current.delete(listener) }

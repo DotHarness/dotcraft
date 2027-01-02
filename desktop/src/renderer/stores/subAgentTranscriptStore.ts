@@ -5,6 +5,7 @@ import type { Thread, ThreadConfigurationWire } from '../types/thread'
 import { runtimeSnapshotFromThread } from '../utils/threadRuntime'
 import type { DeferredFileChange, FileDiff } from '../types/toolCall'
 import { readFileChanges } from './fileChangeDetails'
+import { readToolItemDetails, type DeferredToolItemTarget } from './toolOutputDetails'
 import type { TurnDiff } from '../types/turnDiff'
 import { readTurnItemsPage, THREAD_OPENING_PAGE } from '../utils/threadHistory'
 import type { AppServerResponseOptions } from '../../shared/appServerBoundary'
@@ -77,6 +78,7 @@ interface TranscriptWatch {
   users: number
   discardOnClose?: boolean
   loadFileChanges(targets: DeferredFileChange[], isNeeded: () => boolean): Promise<void>
+  loadItemDetails(targets: DeferredToolItemTarget[], isNeeded: () => boolean): Promise<void>
   loadEarlier(): Promise<void>
   loadTurnItems(turnId: string, isNeeded: () => boolean, complete: boolean): Promise<void>
   stop(): void
@@ -89,6 +91,12 @@ export async function loadTranscriptFileChanges(targets: DeferredFileChange[], i
   const watch = watches.get(targets[0].threadId)
   if (!watch) throw new Error('Transcript unavailable')
   await watch.loadFileChanges(targets, isNeeded)
+}
+
+export async function loadTranscriptItemDetails(targets: DeferredToolItemTarget[], isNeeded = () => true): Promise<void> {
+  const watch = watches.get(targets[0].threadId)
+  if (!watch) throw new Error('Transcript unavailable')
+  await watch.loadItemDetails(targets, isNeeded)
 }
 
 export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, get) => {
@@ -219,6 +227,13 @@ export const useSubAgentTranscriptStore = create<SubAgentTranscriptStore>((set, 
           async loadFileChanges(targets, isNeeded) {
             await restoration
             await readFileChanges(watch, targets,
+              () => active && ready ? get().transcripts.get(childThreadId) : undefined,
+              (params, onResponse) => request('thread/items/read', params, { onResponse }),
+              change => update(childThreadId, transcript => ({ ...transcript, ...change })), isNeeded)
+          },
+          async loadItemDetails(targets, isNeeded) {
+            await restoration
+            await readToolItemDetails(watch, targets,
               () => active && ready ? get().transcripts.get(childThreadId) : undefined,
               (params, onResponse) => request('thread/items/read', params, { onResponse }),
               change => update(childThreadId, transcript => ({ ...transcript, ...change })), isNeeded)

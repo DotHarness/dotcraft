@@ -29,9 +29,26 @@ export function retainFileChangeDetails(
   return { ...turn, items }
 }
 
+function retainHydratedFields(merged: ConversationItem, incoming: ConversationItem, existing: ConversationItem): ConversationItem {
+  if (incoming.outputDeferred === true && existing.outputDeferred !== true) {
+    return {
+      ...merged,
+      outputDeferred: undefined,
+      result: existing.result ?? merged.result,
+      aggregatedOutput: existing.aggregatedOutput ?? merged.aggregatedOutput,
+      contentItems: existing.contentItems ?? merged.contentItems,
+      structuredResult: existing.structuredResult ?? merged.structuredResult,
+      meta: existing.meta ?? merged.meta
+    }
+  }
+  return merged
+}
+
 function mergeItem(incoming: ConversationItem, existing: ConversationItem | undefined): ConversationItem {
   if (!existing) return incoming
-  const merged = { ...existing, ...incoming }
+  const merged = existing.type === incoming.type
+    ? retainHydratedFields({ ...existing, ...incoming }, incoming, existing)
+    : { ...existing, ...incoming }
   if (existing.type !== incoming.type) return merged
   if (existing.status === 'completed' && incoming.status !== 'completed') {
     return { ...incoming, ...existing }

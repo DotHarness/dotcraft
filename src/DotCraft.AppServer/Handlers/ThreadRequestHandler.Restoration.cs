@@ -24,6 +24,8 @@ internal sealed partial class ThreadRequestHandler
         var additionalMcpServers = ThreadConfigurationContractMapper.FromAdditionalMcpServers(p.AdditionalMcpServers);
         threadBinder.ValidateRuntimeInputs(dynamicTools, additionalContext, additionalMcpServers);
         var chat = threadBinder.ValidateChat(p.Chat);
+        if (p.ExcludeTurns == true && p.InitialTurnsPage is not null)
+            throw AppServerErrors.InvalidParams("'excludeTurns' cannot be combined with 'initialTurnsPage'.");
         if (p.InitialTurnsPage is { } pageOptions)
             _ = ParseRestorationView(pageOptions);
 
@@ -37,7 +39,7 @@ internal sealed partial class ThreadRequestHandler
             additionalMcpServers: additionalMcpServers);
         threadBinder.BindChat(thread.Id, chat);
         var instructionSources = await sessionService.GetInstructionSourcesAsync(thread.Id, ct);
-        var preparedPage = PrepareThreadRestorePage(p.ThreadId, p.InitialTurnsPage, ct);
+        var preparedPage = p.ExcludeTurns == true ? null : PrepareThreadRestorePage(p.ThreadId, p.InitialTurnsPage, ct);
         var view = preparedPage?.View ?? ThreadObservationView.Metadata;
         var summaryTools = preparedPage?.SummaryTools ?? [];
 
@@ -54,7 +56,8 @@ internal sealed partial class ThreadRequestHandler
                 TurnsBackwardsCursor = anchors?.TurnsCursor is { } turnsCursor
                     ? ThreadHistoryCursorCodec.EncodeBootstrap(thread.Id, "turns", turnsCursor) : null,
                 ItemsBackwardsCursor = anchors?.ItemsCursor is { } itemsCursor
-                    ? ThreadHistoryCursorCodec.EncodeBootstrap(thread.Id, "items", itemsCursor) : null
+                    ? ThreadHistoryCursorCodec.EncodeBootstrap(thread.Id, "items", itemsCursor) : null,
+                ItemsRevision = ResolveResumeItemsRevision(thread, snapshot, anchors)
             };
             snapshot.EnsureCurrent();
             await responseWriter.WriteResponseAsync(request.Message.Id, result, ct);
@@ -292,6 +295,30 @@ internal sealed partial class ThreadRequestHandler
             IsBlocking = pending.IsBlocking
         }).ToArray()
     };
+
+
+    private static string? ResolveResumeItemsRevision(
+        SessionThread thread,
+        ThreadObservationSnapshot snapshot,
+        ThreadHistoryBootstrap? anchors)
+    {
+        if (thread.Ephemeral || anchors?.ItemsRevision is null)
+            return null;
+        if (snapshot.ActiveItems.Count > 0
+            || snapshot.PendingRequests.Count > 0
+            || snapshot.ToolArguments.Count > 0
+            || snapshot.ToolProgress.Count > 0)
+            return null;
+        if (snapshot.Turn is not { } head)
+            return anchors.HeadTurnId is null ? anchors.ItemsRevision : null;
+        if (head.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput)
+            return null;
+        return string.Equals(head.Id, anchors.HeadTurnId, StringComparison.Ordinal)
+            && head.Status == anchors.HeadTurnStatus
+            && snapshot.ItemCount == anchors.HeadTurnItemCount
+            ? anchors.ItemsRevision
+            : null;
+    }
 
     private static (ThreadObservationView View, IReadOnlyList<DotCraft.Tools.ToolName> Tools) ParseRestorationView(
         Contract.ThreadResumeInitialTurnsPageParams page)

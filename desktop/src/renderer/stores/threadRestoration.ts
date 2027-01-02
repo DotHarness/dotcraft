@@ -28,6 +28,12 @@ export function stageThreadNotification(threadId: string | undefined, deliver: (
   return true
 }
 
+export function discardStagedThreadNotifications(target: RestoreGate): boolean {
+  if (gate !== target) return false
+  target.notifications = []
+  return true
+}
+
 export function applyThreadRestorationBoundary(target: RestoreGate, apply: () => void): boolean {
   if (gate !== target) return false
   target.notifications = []

@@ -21,7 +21,8 @@ public readonly record struct ThreadHistoryCursor(long RolloutOrdinal, bool Incl
 public sealed record ThreadHistoryPage<T>(
     IReadOnlyList<T> Data,
     ThreadHistoryCursor? NextCursor,
-    ThreadHistoryCursor? BackwardsCursor = null);
+    ThreadHistoryCursor? BackwardsCursor = null,
+    string? ItemsRevision = null);
 
 /// <summary>
 /// A projected Item together with its owning Turn identity.

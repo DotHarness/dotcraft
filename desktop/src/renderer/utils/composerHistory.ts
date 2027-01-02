@@ -43,7 +43,7 @@ function userItemToComposerHistoryEntry(item: ConversationItem): ComposerHistory
     const projected = projectInputParts(inputParts)
     const segments = inputPartsToComposerSegments(projected.parts)
     const serialized = stringifyComposerDraftSegments(segments).trim()
-    if (serialized.length === 0 && projected.contexts.length === 0 && projected.images.length === 0 && projected.imageDataUrls.length === 0) return null
+    if (serialized.length === 0 && projected.contexts.length === 0 && projected.images.length === 0 && projected.imageDataUrls.length === 0 && projected.imageRefs.length === 0) return null
     return {
       text: serialized,
       contexts: projected.contexts,

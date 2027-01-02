@@ -984,6 +984,7 @@ function hydrateToolCallItems(items: ConversationItem[]): ConversationItem[] {
         contentItems: resultItem.contentItems ?? hydrated.contentItems,
         success: resultItem.success ?? hydrated.success ?? true,
         errorCode: resultItem.errorCode ?? hydrated.errorCode,
+        outputDeferred: resultItem.outputDeferred ? true : undefined,
         duration: hydrated.duration ?? computeItemDurationMs(hydrated.createdAt, resultItem.completedAt),
         completedAt: resultItem.completedAt ?? hydrated.completedAt
       }
@@ -1016,6 +1017,9 @@ function hydrateToolCallItems(items: ConversationItem[]): ConversationItem[] {
         terminalRunning: commandExecution.status === 'completed' ? false : hydrated.terminalRunning ?? (terminalHandedOff || undefined),
         terminalBackgrounded: terminalHandedOff || hydrated.terminalBackgrounded,
         terminalSessionId: commandExecution.terminalSessionId ?? hydrated.terminalSessionId,
+        outputDeferred: commandExecution.outputDeferred
+          ? true
+          : (!commandExecution.aggregatedOutput && resultItem?.outputDeferred ? true : undefined),
         duration: commandExecution.duration
           ?? hydrated.duration
           ?? computeItemDurationMs(hydrated.createdAt, commandExecution.completedAt),

@@ -2,7 +2,7 @@ import type { ClientRequestMethods } from '@dotcraft/sdk/contracts'
 import { getThreadConversation } from './conversationStore'
 import { restartThreadHistory } from './threadHistoryStore'
 import { useThreadStore } from './threadStore'
-import type { Thread } from '../types/thread'
+import type { Thread, Turn } from '../types/thread'
 import { wireTurnToConversationTurn } from '../types/conversation'
 import { runtimeSnapshotFromThread } from '../utils/threadRuntime'
 import { normalizeRemoteFileTransferProgress } from '../utils/remoteToolHostDisplay'
@@ -14,14 +14,19 @@ export type ThreadResumeResult = ClientRequestMethods['thread/resume']['result']
 
 export function applyThreadRestoration(
   result: ThreadResumeResult,
-  options: { background?: boolean } = {}
+  options: {
+    background?: boolean
+    reusedTurnsPage?: { turns: Turn[]; nextCursor: string | null }
+  } = {}
 ): void {
   const thread = result.thread as unknown as Thread
   const threadId = thread.id
   const store = getThreadConversation(threadId)
   if (!store) return
   const current = result.currentState
-  const rawTurns = [...(result.initialTurnsPage?.data ?? [])].reverse()
+  const rawTurns = result.initialTurnsPage
+    ? [...(result.initialTurnsPage.data ?? [])].reverse()
+    : [...(options.reusedTurnsPage?.turns ?? [])]
   const toolArguments = current.toolArguments
   const toolProgress = current.toolProgress
   const hasToolOverlay = (toolArguments != null && Object.keys(toolArguments).length > 0)
@@ -56,7 +61,11 @@ export function applyThreadRestoration(
   for (const request of approvals) threads.parkApproval(threadId, request)
   if (input && pending.has(String(input.rawParams.requestId))) threads.parkUserInput(threadId, input)
 
-  restartThreadHistory(threadId, turns, result.initialTurnsPage?.nextCursor ?? null)
+  restartThreadHistory(
+    threadId,
+    turns,
+    result.initialTurnsPage ? (result.initialTurnsPage.nextCursor ?? null) : (options.reusedTurnsPage?.nextCursor ?? null)
+  )
   const hasOverlay = liveItem != null || hasToolOverlay
   const overlaidTurns = hasOverlay
     ? turns.map(turn => {

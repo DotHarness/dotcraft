@@ -507,10 +507,16 @@ export function toolEntry(
     return { ...base, subject: '', details: [], ...(threadId ? { threadId } : {}) }
   }
   if (!shape.target && !isComplete(item)) return { ...base, subject: null, details: [] }
+  const hasDeferredDetail = item.outputDeferred === true
+    || result?.outputDeferred === true
+    || execution?.outputDeferred === true
+  const callId = str(item.payload.callId) || str(result?.payload.callId) || str(execution?.payload.callId)
+  const output = outputOf(result) ?? (str(execution?.payload.aggregatedOutput) || null)
   return {
     ...base,
     subject: shape.target || (OPTIONAL_SUBJECT.has(shape.verb) ? null : shape.verb === 'listedAgents' ? '' : toolName),
-    details: shape.details ?? [{ target: shape.full || shape.target || toolName, output: outputOf(result) }],
+    details: shape.details ?? [{ target: shape.full || shape.target || toolName, output }],
+    ...(hasDeferredDetail ? { deferredDetail: { turnId: item.turnId, itemId: item.id, ...(callId ? { callId } : {}) } } : {}),
     ...shape.counts,
   }
 }

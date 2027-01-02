@@ -539,7 +539,11 @@ internal sealed partial class ThreadHistoryProjectionStore(
         ThreadHistorySortDirection direction)
     {
         using var connection = stateDatabase.OpenConnection();
-        return QueryTurns(connection, null, threadId, cursor, limit, direction);
+        using var transaction = connection.BeginTransaction(deferred: true);
+        var page = QueryTurns(connection, transaction, threadId, cursor, limit, direction);
+        var revision = ReadDurableHeadInfo(connection, transaction, threadId, cursor?.SnapshotOrdinal)?.ItemsRevision;
+        transaction.Commit();
+        return page with { ItemsRevision = revision };
     }
 
     private static ThreadHistoryPage<SessionTurn> QueryTurns(
@@ -576,6 +580,73 @@ internal sealed partial class ThreadHistoryProjectionStore(
             rows.Add((reader.GetInt64(0), turn));
         }
         return BuildPage(rows, limit, static row => row.Turn, static row => row.Ordinal, cursor?.SnapshotOrdinal);
+    }
+
+    private sealed record DurableHeadInfo(
+        long NextRolloutOrdinal,
+        long ProjectedRolloutOffset,
+        int TurnSequenceHighWatermark,
+        long HeadTurnOrdinal,
+        string? HeadTurnId,
+        TurnStatus? HeadTurnStatus,
+        int HeadTurnItemCount)
+    {
+        public string ItemsRevision =>
+            $"v1:{NextRolloutOrdinal}:{ProjectedRolloutOffset}:{TurnSequenceHighWatermark}:{HeadTurnOrdinal}:{HeadTurnId ?? string.Empty}:{(HeadTurnStatus.HasValue ? (int)HeadTurnStatus.Value : -1)}:{HeadTurnItemCount}";
+    }
+
+    private static DurableHeadInfo? ReadDurableHeadInfo(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        string threadId,
+        long? snapshotOrdinal = null)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT s.next_rollout_ordinal,
+                   s.projected_rollout_offset,
+                   s.turn_sequence_high_watermark,
+                   t.rollout_ordinal,
+                   t.turn_id,
+                   t.turn_json,
+                   COALESCE((SELECT COUNT(*) FROM thread_items i
+                             WHERE i.thread_id = $thread_id
+                               AND i.turn_id = t.turn_id
+                               AND i.rollout_ordinal <= $snapshot), 0)
+            FROM thread_history_projection_state s
+            LEFT JOIN thread_turns t
+                ON t.thread_id = s.thread_id
+               AND t.rollout_ordinal = (
+                   SELECT MAX(rollout_ordinal)
+                   FROM thread_turns
+                   WHERE thread_id = $thread_id
+                     AND rollout_ordinal <= $snapshot
+               )
+            WHERE s.thread_id = $thread_id
+            """;
+        command.Parameters.AddWithValue("$thread_id", threadId);
+        command.Parameters.AddWithValue("$snapshot", snapshotOrdinal ?? long.MaxValue);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+            return null;
+        var headTurnOrdinal = reader.IsDBNull(3) ? -1L : reader.GetInt64(3);
+        var headTurnId = reader.IsDBNull(4) ? null : reader.GetString(4);
+        TurnStatus? headTurnStatus = null;
+        if (!reader.IsDBNull(5))
+        {
+            var turn = JsonSerializer.Deserialize<SessionTurn>(reader.GetString(5), JsonOptions)
+                ?? throw new JsonException("Projected Turn is empty.");
+            headTurnStatus = turn.Status;
+        }
+        return new DurableHeadInfo(
+            reader.GetInt64(0),
+            reader.GetInt64(1),
+            reader.GetInt32(2),
+            headTurnOrdinal,
+            headTurnId,
+            headTurnStatus,
+            reader.GetInt32(6));
     }
 
     private ThreadHistoryPage<ThreadHistoryItem> QueryItems(

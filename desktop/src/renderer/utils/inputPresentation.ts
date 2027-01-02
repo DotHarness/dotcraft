@@ -1,13 +1,14 @@
 import type { ComposerContextRecord } from '../../shared/composerContext'
 import { splitMessageComments } from '../../shared/messageComments'
-import type { ConversationItem, InputPart, UserMessageImageRef } from '../types/conversation'
+import type { ConversationItem, InputPart, ThreadImageRef, UserMessageImageRef } from '../types/conversation'
 
 export function projectInputParts(input: InputPart[]): {
-  parts: InputPart[]; contexts: ComposerContextRecord[]; images: UserMessageImageRef[]; imageDataUrls: string[]
+  parts: InputPart[]; contexts: ComposerContextRecord[]; images: UserMessageImageRef[]; imageDataUrls: string[]; imageRefs: ThreadImageRef[]
 } {
   const contexts: ComposerContextRecord[] = []
   const images: UserMessageImageRef[] = []
   const imageDataUrls: string[] = []
+  const imageRefs: ThreadImageRef[] = []
   const parts: InputPart[] = []
   for (const part of input) {
     if (part.type === 'contextRef') {
@@ -15,7 +16,10 @@ export function projectInputParts(input: InputPart[]): {
       if (part.context.kind !== 'threadReferences') contexts.push(structuredClone(part.context))
     }
     else if (part.type === 'localImage') images.push({ path: part.path, fileName: part.fileName, mimeType: part.mimeType })
-    else if (part.type === 'image') imageDataUrls.push(part.url)
+    else if (part.type === 'image') {
+      if (part.url) imageDataUrls.push(part.url)
+      else if (part.imageRef) imageRefs.push(part.imageRef)
+    }
     else if (part.type === 'text') {
       const split = splitMessageComments(part.text)
       if (split.comments.length === 0) parts.push(part)
@@ -26,7 +30,7 @@ export function projectInputParts(input: InputPart[]): {
     }
     else parts.push(part)
   }
-  return { parts, contexts, images, imageDataUrls }
+  return { parts, contexts, images, imageDataUrls, imageRefs }
 }
 
 export function createOptimisticUserMessage(input: InputPart[], text: string, clientUserMessageId: string, sentAsGoal = false): ConversationItem {

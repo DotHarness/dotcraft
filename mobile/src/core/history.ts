@@ -9,6 +9,7 @@ export interface HistoryItem {
   createdAt: string
   completedAt: string | null
   partial: boolean
+  outputDeferred?: boolean
 }
 
 export interface HistoryTurn {
@@ -88,6 +89,11 @@ export function itemFromWire(item: SessionItem): HistoryItem {
   }
 }
 
+export function itemFromEntry(entry: { item: SessionItem; outputDeferred?: boolean }): HistoryItem {
+  const item = itemFromWire(entry.item)
+  return entry.outputDeferred === true ? { ...item, outputDeferred: true } : item
+}
+
 function turnFromWire(turn: SessionTurn): HistoryTurn {
   return {
     id: turn.id,
@@ -118,6 +124,24 @@ export function deferredChangeCallId(item: HistoryItem): string | null {
 function hasArguments(item: HistoryItem): boolean {
   const args = item.payload.arguments
   return typeof args === 'string' ? args.length > 0 : Object.keys(args ?? {}).length > 0
+}
+
+function isDeferredOutput(item: HistoryItem): boolean {
+  return item.outputDeferred === true
+}
+
+export function withItemDetails(history: ChatHistory, loaded?: readonly HistoryItem[]): ChatHistory {
+  if (!loaded?.length) return history
+  const byKey = new Map(loaded.map((item) => [JSON.stringify([item.turnId, item.id]), item]))
+  let changed = false
+  const items = history.items.map((existing) => {
+    const next = byKey.get(JSON.stringify([existing.turnId, existing.id]))
+    if (!next) return existing
+    if (isDeferredOutput(next) && !isDeferredOutput(existing)) return existing
+    changed = true
+    return next
+  })
+  return changed ? { ...history, items } : history
 }
 
 export function withChangeDetails(history: ChatHistory, loaded?: readonly HistoryItem[]): ChatHistory {
@@ -165,7 +189,7 @@ export function prependTurns(history: ChatHistory, page: TurnPageEntry[], olderC
   }
 }
 
-export function replaceTurnItems(history: ChatHistory, turnId: string, items: SessionItem[], nextCursor: string | null = null): ChatHistory {
+export function replaceTurnItems(history: ChatHistory, turnId: string, items: HistoryItem[], nextCursor: string | null = null): ChatHistory {
   const turn = history.turns.find((candidate) => candidate.id === turnId)
   if (!turn?.summary) return history
   const first = history.items.findIndex((item) => item.turnId === turnId)
@@ -174,10 +198,10 @@ export function replaceTurnItems(history: ChatHistory, turnId: string, items: Se
   const rest = history.items.filter((item) => item.turnId !== turnId)
   const position = at < 0 ? rest.length : at
   const existing = history.items.filter((item) => item.turnId === turnId)
-  const merged = new Map(items.map((item) => [item.id, pageItem(item)]))
+  const merged = new Map(items.map((item) => [item.id, item]))
   for (const item of existing) {
     const read = merged.get(item.id)
-    if (!read || (isComplete(item) && !isComplete(read))) merged.set(item.id, item)
+    if (!read || (isComplete(item) && !isComplete(read)) || (!isDeferredOutput(item) && isDeferredOutput(read))) merged.set(item.id, item)
   }
   const loadedIds = [...new Set([...(turn.loadedItemIds ?? []), ...items.map((item) => item.id)])]
   const order = [...new Set([...loadedIds, ...existing.map((item) => item.id)])]

@@ -6847,6 +6847,16 @@
             }
           ]
         },
+        "imageRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadImageRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "mimeType": {
           "anyOf": [
             {
@@ -16422,6 +16432,9 @@
         "item": {
           "$ref": "#/$defs/SessionItem"
         },
+        "outputDeferred": {
+          "type": "boolean"
+        },
         "turnId": {
           "type": "string"
         }
@@ -16432,6 +16445,19 @@
         "turnId"
       ]
     },
+    "ThreadItemOutputDeferral": {
+      "title": "ThreadItemOutputDeferral",
+      "type": "object",
+      "properties": {
+        "commandExecution": {
+          "type": "boolean"
+        },
+        "mcpToolCall": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
     "ThreadItemsListParams": {
       "title": "ThreadItemsListParams",
       "type": "object",
@@ -16440,6 +16466,16 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deferOutput": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadItemOutputDeferral"
             },
             {
               "type": "null"
@@ -17498,6 +17534,16 @@
             }
           ]
         },
+        "excludeTurns": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "initialTurnsPage": {
           "anyOf": [
             {
@@ -17554,6 +17600,16 @@
           }
         },
         "itemsBackwardsCursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "itemsRevision": {
           "anyOf": [
             {
               "type": "string"
@@ -18835,6 +18891,16 @@
           "items": {
             "$ref": "#/$defs/SessionTurn"
           }
+        },
+        "itemsRevision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "nextCursor": {
           "anyOf": [

@@ -14,6 +14,7 @@ export interface RemoteThreadReadAheadEntry {
   lastActiveAt: string
   turns: Turn[]
   turnCursor: string | null
+  itemsRevision: string | null
 }
 
 export interface RemoteThreadReadAheadState {
@@ -33,7 +34,7 @@ export interface RemoteThreadReadAheadState {
 export interface RemoteThreadReadAheadHost {
   getState(): RemoteThreadReadAheadState
   isTargetCurrent(target: ThreadObservationTarget): boolean
-  readTurns(target: ThreadObservationTarget, threadId: string): Promise<{ turns: Turn[]; nextCursor: string | null }>
+  readTurns(target: ThreadObservationTarget, threadId: string): Promise<{ turns: Turn[]; nextCursor: string | null; itemsRevision?: string | null }>
 }
 
 export interface RemoteThreadReadAhead {
@@ -129,7 +130,8 @@ export function createRemoteThreadReadAhead(host: RemoteThreadReadAheadHost): Re
           target,
           lastActiveAt: version,
           turns: [...page.turns].reverse(),
-          turnCursor: page.nextCursor
+          turnCursor: page.nextCursor,
+          itemsRevision: page.itemsRevision ?? null
         }
         failed.delete(key)
         const state = host.getState()

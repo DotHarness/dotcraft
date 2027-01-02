@@ -30,4 +30,7 @@ public sealed record SessionInputPart
 
     /// <summary>Gets a local image file name hint.</summary>
     public string? FileName { get; init; }
+
+    /// <summary>Gets a deferred history image reference replacing inline base64 data.</summary>
+    public ThreadImageReference? ImageRef { get; init; }
 }

@@ -70,7 +70,14 @@ public static class TurnContractMapper
         DisplayPath = value.DisplayPath,
         Url = value.Url,
         MimeType = value.MimeType,
-        FileName = value.FileName
+        FileName = value.FileName,
+        ImageRef = value.ImageRef is null ? null : new Contract.ThreadImageRef
+        {
+            TurnId = value.ImageRef.TurnId,
+            ItemId = value.ImageRef.ItemId,
+            Index = value.ImageRef.Index,
+            MediaType = value.ImageRef.MediaType
+        }
     };
 
     private static Contract.SenderContext? ToContract(SenderContext? value) => value is null

@@ -114,12 +114,17 @@ internal sealed class AppServerThreadWireProjector(
         return wire;
     }
 
-    public IReadOnlyList<(string TurnId, SessionWireItem Item)> ProjectHistoryItems(
-        IReadOnlyList<ThreadHistoryItem> entries) =>
-        entries
+    public IReadOnlyList<(string TurnId, SessionWireItem Item, bool OutputDeferred)> ProjectHistoryItems(
+        IReadOnlyList<ThreadHistoryItem> entries,
+        Contract.ThreadItemOutputDeferral? deferOutput = null)
+    {
+        var visible = entries
             .Where(entry => connection.SupportsToolExecutionLifecycle || entry.Item.Type != ItemType.ToolExecution)
-            .Select(entry => (entry.TurnId, DeferImagesForHistory(entry.TurnId, entry.Item).ToWire()))
+            .ToArray();
+        return AppServerHistoryPayloadProjector.ProjectHistoryEntries(visible, deferOutput)
+            .Select(entry => (entry.TurnId, entry.Item.ToWire(), entry.OutputDeferred))
             .ToList();
+    }
 
     public SessionWireTurn ProjectHistoryTurn(SessionTurn turn, ThreadObservationView view)
     {
@@ -132,7 +137,7 @@ internal sealed class AppServerThreadWireProjector(
         {
             Items = items
                 .Where(item => connection.SupportsToolExecutionLifecycle || item.Type != ItemType.ToolExecution)
-                .Select(item => DeferImagesForHistory(turn.Id, item).ToWire()).ToList()
+                .Select(item => AppServerHistoryPayloadProjector.ProjectBaseHistoryItem(turn.Id, item).ToWire()).ToList()
         };
     }
 
@@ -162,7 +167,7 @@ internal sealed class AppServerThreadWireProjector(
             }
             compact["changes"] = entries;
             projected ??= [.. items];
-            projected[index] = WithPayload(item, result with { StructuredContent = compact });
+            projected[index] = AppServerHistoryPayloadProjector.WithPayload(item, result with { StructuredContent = compact });
             fileCalls[result.CallId] = changes.Count == 0;
         }
         if (projected is null)
@@ -182,7 +187,7 @@ internal sealed class AppServerThreadWireProjector(
             var arguments = new JsonObject();
             if (keepPath && call.Arguments?["path"] is JsonValue path && path.TryGetValue<string>(out var name))
                 arguments["path"] = name;
-            projected[index] = WithPayload(item, call with { Arguments = arguments });
+            projected[index] = AppServerHistoryPayloadProjector.WithPayload(item, call with { Arguments = arguments });
         }
         return projected;
 
@@ -210,77 +215,6 @@ internal sealed class AppServerThreadWireProjector(
                 map.Append("\\ No newline at end of file\n");
         }
         return map.Length == 0 ? null : map.ToString();
-    }
-
-    private static SessionItem DeferImagesForHistory(string turnId, SessionItem item)
-    {
-        switch (item.Payload)
-        {
-            case ImageGenerationPayload image when !string.IsNullOrWhiteSpace(image.Result):
-            {
-                var mediaType = string.IsNullOrWhiteSpace(image.MediaType) ? "image/png" : image.MediaType;
-                return WithPayload(item, image with
-                {
-                    Result = null,
-                    ImageRef = new ThreadImageReference(turnId, item.Id, 0, mediaType)
-                });
-            }
-            case ToolResultPayload tool when DeferContentImages(turnId, item.Id, tool.ContentItems) is { } deferred:
-                return WithPayload(item, tool with { ContentItems = deferred });
-            case McpToolCallPayload mcp when DeferContentImages(turnId, item.Id, mcp.ModelContentItems) is { } deferred:
-                return WithPayload(item, mcp with { ModelContentItems = deferred });
-            case DynamicToolCallPayload dynamic when DeferContentImages(turnId, item.Id, dynamic.ContentItems) is { } deferred:
-                return WithPayload(item, dynamic with { ContentItems = deferred });
-            default:
-                return item;
-        }
-    }
-
-    private static SessionItem WithPayload(SessionItem item, object payload) => new()
-    {
-        Id = item.Id,
-        TurnId = item.TurnId,
-        Type = item.Type,
-        Status = item.Status,
-        CreatedAt = item.CreatedAt,
-        CompletedAt = item.CompletedAt,
-        InvocationOrigin = item.InvocationOrigin,
-        InvocationSourceId = item.InvocationSourceId,
-        FreeformCall = item.FreeformCall,
-        Payload = payload
-    };
-
-    private static IReadOnlyList<DotCraft.Plugins.PluginFunctionContentItem>? DeferContentImages(
-        string turnId,
-        string itemId,
-        IReadOnlyList<DotCraft.Plugins.PluginFunctionContentItem>? contentItems)
-    {
-        if (contentItems is not { Count: > 0 })
-            return null;
-
-        List<DotCraft.Plugins.PluginFunctionContentItem>? updated = null;
-        for (var i = 0; i < contentItems.Count; i++)
-        {
-            var entry = contentItems[i];
-            if (!string.Equals(entry.Type, "image", StringComparison.OrdinalIgnoreCase)
-                || string.IsNullOrWhiteSpace(entry.DataBase64))
-            {
-                continue;
-            }
-
-            updated ??= [.. contentItems];
-            updated[i] = entry with
-            {
-                DataBase64 = null,
-                ImageRef = new ThreadImageReference(
-                    turnId,
-                    itemId,
-                    i,
-                    string.IsNullOrWhiteSpace(entry.MediaType) ? "image/png" : entry.MediaType)
-            };
-        }
-
-        return updated;
     }
 
     public SessionWireThread WithContextUsage(SessionWireThread wire, SessionThread thread)

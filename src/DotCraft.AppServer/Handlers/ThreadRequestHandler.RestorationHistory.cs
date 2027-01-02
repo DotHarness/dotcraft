@@ -78,7 +78,7 @@ internal sealed partial class ThreadRequestHandler
                     threadProjector.ProjectHistoryTurn(summary.Turn, view),
                     itemsView: "summary",
                     itemCount: VisibleItemCount(summary.ItemCount, summary.ToolExecutionCount))).ToArray(),
-                    summaries.NextCursor, summaries.BackwardsCursor);
+                    summaries.NextCursor, summaries.BackwardsCursor, summaries.ItemsRevision);
             }
 
             var page = await sessionService.ListThreadTurnsAsync(threadId, cursor, limit, direction, ct);
@@ -96,7 +96,7 @@ internal sealed partial class ThreadRequestHandler
                 else
                     turns[i] = AppServerContractMapper.ToContract(wire);
             }
-            return new(turns, page.NextCursor, page.BackwardsCursor);
+            return new(turns, page.NextCursor, page.BackwardsCursor, page.ItemsRevision);
         }
         catch (NotSupportedException ex)
         {
@@ -132,6 +132,7 @@ internal sealed partial class ThreadRequestHandler
             : null,
         BackwardsCursor = page.BackwardsCursor is { } anchor
             ? ThreadHistoryCursorCodec.EncodeBackwards(threadId, "turns", anchor.RolloutOrdinal)
-            : null
+            : null,
+        ItemsRevision = page.ItemsRevision
     };
 }

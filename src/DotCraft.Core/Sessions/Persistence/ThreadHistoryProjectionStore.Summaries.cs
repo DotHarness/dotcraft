@@ -78,8 +78,9 @@ internal sealed partial class ThreadHistoryProjectionStore
             ct.ThrowIfCancellationRequested();
             summaries.Add(ReadSummary(connection, transaction, threadId, turn, summaryTools, ct, cursor?.SnapshotOrdinal));
         }
+        var revision = ReadDurableHeadInfo(connection, transaction, threadId, cursor?.SnapshotOrdinal)?.ItemsRevision;
         transaction.Commit();
-        return new(summaries, page.NextCursor, page.BackwardsCursor);
+        return new(summaries, page.NextCursor, page.BackwardsCursor, revision);
     }
 
     private static ThreadTurnSummary ReadSummary(

@@ -528,6 +528,8 @@ describe('thread restoration', () => {
       })
       expect(requests).toHaveLength(1)
       await act(async () => respond('thread-0', snapshot('thread-0', 'recovered')))
+      expect(requests).toHaveLength(1)
+      await act(async () => respond('thread-0', snapshot('thread-0', 'recovered')))
       expect(useConversationStore.getState().streamingMessage).toBe('recovered')
       expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull()
     } finally {
@@ -545,7 +547,8 @@ describe('thread restoration', () => {
       useThreadStore.getState().setThreadList([thread('thread-0')], remoteKey)
       preview = Promise.resolve({
         data: [{ id: 'ahead-turn', threadId: 'thread-0', status: 'completed', items: [] }],
-        nextCursor: 'older-ahead'
+        nextCursor: 'older-ahead',
+        itemsRevision: 'v1:10:500:1:9:ahead-turn:1:2'
       })
       renderHook(() => useThreadRestoration({
         workspaceKey: remoteKey, protocolWorkspacePath: '/remote/ws', locale: 'en'
@@ -556,20 +559,107 @@ describe('thread restoration', () => {
         await Promise.resolve()
         await Promise.resolve()
       })
-      expect(sendRequest).toHaveBeenCalledWith('thread/turns/list', expect.objectContaining({
-        threadId: 'thread-0', limit: 5, itemsView: 'summary'
-      }), undefined, expect.anything())
+      const listCallsBeforeSelect = sendRequest.mock.calls.filter(([method]) => method === 'thread/turns/list').length
+      expect(listCallsBeforeSelect).toBe(1)
 
       await select('thread-0')
       expect(useThreadRestorationStore.getState().restoringThreadId).toBe('thread-0')
       expect(useConversationStore.getState().turns.map(turn => turn.id)).toEqual(['ahead-turn'])
+      expect(sendRequest.mock.calls.filter(([method]) => method === 'thread/turns/list')).toHaveLength(1)
+      expect(sendRequest).toHaveBeenCalledWith('thread/resume', { threadId: 'thread-0', excludeTurns: true }, undefined, expect.anything())
       expect(requests).toHaveLength(1)
 
-      await act(async () => respond('thread-0', snapshot('thread-0', 'authoritative')))
+      await act(async () => respond('thread-0', {
+        thread: thread('thread-0'),
+        instructionSources: [],
+        currentState: { itemCount: 2, pendingRequests: [] },
+        itemsRevision: 'v1:10:500:1:9:ahead-turn:1:2'
+      } as unknown as ThreadResumeResult))
+      expect(requests).toHaveLength(0)
       expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull()
-      expect(useConversationStore.getState().streamingMessage).toBe('authoritative')
+      expect(useConversationStore.getState().turns.map(turn => turn.id)).toEqual(['ahead-turn'])
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('reuses concurrent remote preview when itemsRevision matches even if resume finishes first and replays post-resume events', async () => {
+    const remoteKey = 'remote:device-1:proj-3'
+    useConnectionStore.getState().setStatus({
+      status: 'connected', connectionKey: remoteKey, connectionId: 'remote-conn-3'
+    })
+    useThreadStore.getState().setThreadList([thread('thread-0')], remoteKey)
+    let resolvePreview!: (value: unknown) => void
+    preview = new Promise(resolve => { resolvePreview = resolve })
+    renderHook(() => useThreadRestoration({
+      workspaceKey: remoteKey, protocolWorkspacePath: '/remote/ws', locale: 'en'
+    }))
+
+    await select('thread-0')
+    expect(sendRequest).toHaveBeenCalledWith('thread/resume', { threadId: 'thread-0', excludeTurns: true }, undefined, expect.anything())
+    const preResume = vi.fn()
+    const postResume = vi.fn()
+    expect(stageThreadNotification('thread-0', preResume)).toBe(true)
+
+    await act(async () => respond('thread-0', {
+      thread: thread('thread-0'),
+      instructionSources: [],
+      currentState: { itemCount: 1, pendingRequests: [] },
+      itemsRevision: 'v1:5:200:1:4:turn-1:1:1'
+    } as unknown as ThreadResumeResult))
+    expect(preResume).not.toHaveBeenCalled()
+    expect(useThreadRestorationStore.getState().restoringThreadId).toBe('thread-0')
+    expect(stageThreadNotification('thread-0', postResume)).toBe(true)
+
+    await act(async () => {
+      resolvePreview({
+        data: [{ id: 'turn-1', threadId: 'thread-0', status: 'completed', items: [] }],
+        nextCursor: 'older-1',
+        itemsRevision: 'v1:5:200:1:4:turn-1:1:1'
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(requests).toHaveLength(0)
+    expect(preResume).not.toHaveBeenCalled()
+    expect(postResume).toHaveBeenCalledTimes(1)
+    expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull()
+    expect(useConversationStore.getState().turns.map(turn => turn.id)).toEqual(['turn-1'])
+  })
+
+  it('falls back to warm full thread/resume when remote preview itemsRevision differs', async () => {
+    const remoteKey = 'remote:device-1:proj-4'
+    useConnectionStore.getState().setStatus({
+      status: 'connected', connectionKey: remoteKey, connectionId: 'remote-conn-4'
+    })
+    useThreadStore.getState().setThreadList([thread('thread-0')], remoteKey)
+    preview = Promise.resolve({
+      data: [{ id: 'stale-turn', threadId: 'thread-0', status: 'completed', items: [] }],
+      nextCursor: null,
+      itemsRevision: 'v1:old'
+    })
+    renderHook(() => useThreadRestoration({
+      workspaceKey: remoteKey, protocolWorkspacePath: '/remote/ws', locale: 'en'
+    }))
+
+    await select('thread-0')
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(useConversationStore.getState().turns.map(turn => turn.id)).toEqual(['stale-turn'])
+
+    await act(async () => respond('thread-0', {
+      thread: thread('thread-0'),
+      instructionSources: [],
+      currentState: { itemCount: 1, pendingRequests: [] },
+      itemsRevision: 'v1:newer'
+    } as unknown as ThreadResumeResult))
+    expect(requests).toHaveLength(1)
+    expect(sendRequest).toHaveBeenLastCalledWith('thread/resume', expect.objectContaining({
+      threadId: 'thread-0',
+      initialTurnsPage: expect.objectContaining({ limit: 5, itemsView: 'summary' })
+    }), undefined, expect.anything())
+
+    await act(async () => respond('thread-0', snapshot('thread-0', 'fresh')))
+    expect(useThreadRestorationStore.getState().restoringThreadId).toBeNull()
+    expect(useConversationStore.getState().streamingMessage).toBe('fresh')
   })
 })

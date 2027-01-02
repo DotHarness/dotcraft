@@ -9,7 +9,24 @@ public sealed record ThreadImageReference(
     [property: JsonPropertyName("turnId")] string TurnId,
     [property: JsonPropertyName("itemId")] string ItemId,
     [property: JsonPropertyName("index")] int Index,
-    [property: JsonPropertyName("mediaType")] string MediaType);
+    [property: JsonPropertyName("mediaType")] string MediaType)
+{
+    public static bool TryGetHistoryImageMediaType(
+        string? url,
+        string? fallbackMimeType,
+        [NotNullWhen(true)] out string? mediaType)
+    {
+        if (RolloutImageBlobStore.TryParseInlineImageDataUrl(url, out mediaType, out _))
+            return true;
+        if (RolloutImageBlobStore.IsBlobReference(url))
+        {
+            mediaType = string.IsNullOrWhiteSpace(fallbackMimeType) ? "image/png" : fallbackMimeType;
+            return true;
+        }
+        mediaType = null;
+        return false;
+    }
+}
 
 public sealed record ThreadImageContent(string DataBase64, string MediaType);
 
@@ -187,6 +204,33 @@ internal sealed class RolloutImageBlobStore(string botPath)
         }
     }
 
+    public static bool TryParseInlineImageDataUrl(
+        string? url,
+        [NotNullWhen(true)] out string? mediaType,
+        [NotNullWhen(true)] out string? dataBase64)
+    {
+        mediaType = null;
+        dataBase64 = null;
+        if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var commaIndex = url.IndexOf(',');
+        if (commaIndex <= 5 || commaIndex >= url.Length - 1)
+            return false;
+        var header = url.AsSpan(5, commaIndex - 5);
+        var base64Suffix = ";base64".AsSpan();
+        if (!header.EndsWith(base64Suffix, StringComparison.OrdinalIgnoreCase))
+            return false;
+        var mimeSpan = header[..^base64Suffix.Length].Trim();
+        if (!mimeSpan.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || mimeSpan.Length <= 6)
+            return false;
+        var data = url[(commaIndex + 1)..].Trim();
+        if (data.Length == 0)
+            return false;
+        mediaType = mimeSpan.ToString().ToLowerInvariant();
+        dataBase64 = data;
+        return true;
+    }
+
     public static ThreadImageContent? TryExtractImage(
         RolloutImageBlobStore? blobStore,
         SessionItem item,
@@ -214,9 +258,34 @@ internal sealed class RolloutImageBlobStore(string botPath)
             case DynamicToolCallPayload dynamic:
                 return ExtractContentImage(blobStore, dynamic.ContentItems, index);
 
+            case UserMessagePayload user:
+                return ExtractUserInputImage(blobStore, user.NativeInputParts, index);
+
             default:
                 return null;
         }
+    }
+
+    private static ThreadImageContent? ExtractUserInputImage(
+        RolloutImageBlobStore? blobStore,
+        IReadOnlyList<SessionInputPart>? parts,
+        int index)
+    {
+        if (parts is null || index >= parts.Count)
+            return null;
+        var part = parts[index];
+        if (!string.Equals(part.Type, "image", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(part.Url))
+            return null;
+        if (TryParseInlineImageDataUrl(part.Url, out var mediaType, out var dataBase64))
+            return new ThreadImageContent(dataBase64, mediaType);
+        if (IsBlobReference(part.Url))
+        {
+            var resolved = blobStore?.TryReadBase64(part.Url);
+            if (!string.IsNullOrWhiteSpace(resolved) && !IsBlobReference(resolved))
+                return new ThreadImageContent(resolved, string.IsNullOrWhiteSpace(part.MimeType) ? "image/png" : part.MimeType);
+        }
+        return null;
     }
 
     private static ThreadImageContent? ExtractContentImage(

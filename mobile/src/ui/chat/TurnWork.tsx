@@ -6,6 +6,7 @@ import { CatchingUpRows } from './CatchingUpRows'
 
 export const TurnWorkContext = createContext<{
   load(turnId: string): Promise<void>
+  loadItemDetail?: (turnId: string, target: { itemId: string; callId?: string }) => Promise<void>
   subscribe(listener: () => void): () => void
 } | null>(null)
 

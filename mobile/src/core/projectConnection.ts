@@ -564,6 +564,10 @@ export class ProjectConnection {
     return this.history.loadChangeDetails(threadId, turnId)
   }
 
+  loadItemDetail(threadId: string, turnId: string, target: { itemId: string; callId?: string }): Promise<void> {
+    return this.history.loadItemDetail(threadId, turnId, target)
+  }
+
   async readAhead(threadId: string): Promise<ChatHistory> {
     const client = this.requireClient()
     const page = await this.previews.run(() => readTurnPage(client, threadId, null))
@@ -750,6 +754,10 @@ export class ProjectConnection {
 
   async readFile(path: string): Promise<string> {
     return (await this.requireClient().request('fs/readFile', { path })).dataBase64
+  }
+
+  async readThreadImage(threadId: string, turnId: string, itemId: string, index: number): Promise<{ dataBase64: string; mediaType: string }> {
+    return await this.requireClient().request('thread/image/read', { threadId, turnId, itemId, index })
   }
 
   loadReferences(): Promise<void> {

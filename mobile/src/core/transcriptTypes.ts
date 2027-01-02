@@ -166,6 +166,7 @@ export type TranscriptEntry =
       removed?: number
       skill?: { name: string; file: string | null }
       threadId?: string
+      deferredDetail?: { turnId: string; itemId: string; callId?: string }
     }
   | { kind: 'toolGroup'; id: string; label: ToolGroupLabel; icon: ToolIcon; failed: boolean; active: boolean; children: ToolEntry[] }
   | {

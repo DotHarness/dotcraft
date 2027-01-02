@@ -74,7 +74,7 @@ export type ApprovalState =
 
 export type ItemStatus = 'started' | 'streaming' | 'completed'
 
-export interface ThreadImageRef {
+export type ThreadImageRef = {
   turnId: string
   itemId: string
   index: number
@@ -192,6 +192,7 @@ export interface ConversationItem {
 
   /** Tool call arguments from item/started payload for toolCall items */
   arguments?: Record<string, unknown>
+  outputDeferred?: boolean
   /** Raw incremental tool-call arguments JSON from item/toolCall/argumentsDelta */
   argumentsPreview?: string
   /** Extracted partial file content preview while WriteFile/EditFile is streaming */
@@ -298,7 +299,7 @@ export type InputPart =
   | { type: 'skillRef'; name: string }
   | { type: 'mentionRef'; name: string; path: string }
   | { type: 'fileRef'; path: string; displayPath?: string }
-  | { type: 'image'; url: string }
+  | { type: 'image'; url?: string; imageRef?: ThreadImageRef }
   | { type: 'localImage'; path: string; mimeType?: string; fileName?: string }
 
 export interface ComposerFileAttachment {
@@ -515,7 +516,9 @@ function mapInputPart(raw: unknown): InputPart | null {
     }
     case 'image': {
       const url = typeof part.url === 'string' ? part.url.trim() : ''
-      return url ? { type: 'image', url } : null
+      const imageRef = normalizeThreadImageRef(part.imageRef)
+      if (url) return { type: 'image', url, ...(imageRef ? { imageRef } : {}) }
+      return imageRef ? { type: 'image', imageRef } : null
     }
     case 'localImage': {
       const path = typeof part.path === 'string' ? part.path.trim() : ''
@@ -732,6 +735,7 @@ export function wireItemToConversationItem(raw: Record<string, unknown>): Conver
       ?? (payload.resultPreview as string | undefined),
     arguments: (raw.arguments as Record<string, unknown> | undefined)
       ?? (payload.arguments as Record<string, unknown> | undefined),
+    outputDeferred: raw.outputDeferred === true ? true : undefined,
     pluginId: (raw.pluginId as string | undefined)
       ?? (payload.pluginId as string | undefined),
     pluginNamespace: (raw.namespace as string | undefined)
