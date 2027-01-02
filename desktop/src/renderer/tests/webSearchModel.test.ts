@@ -19,6 +19,11 @@ describe('search provider selection', () => {
     expect(normalizeSearchProvider('TinySearch')).toBe('TinySearch')
     expect(normalizeSearchProvider('tinysearch')).toBe('TinySearch')
   })
+
+  it('keeps Automatio only when it is stored explicitly', () => {
+    expect(normalizeSearchProvider('Automatio')).toBe('Automatio')
+    expect(normalizeSearchProvider('automatio')).toBe('Automatio')
+  })
 })
 
 describe('search provider metadata', () => {

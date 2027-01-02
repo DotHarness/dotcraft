@@ -100,6 +100,12 @@ export function WebSearchSettingsGroup({
       icon: <ProviderMark kind="tinysearch" size={15} />,
       label: 'TinySearch',
       description: t('settings.llm.webSearch.tinySearchDescription')
+    },
+    {
+      value: 'Automatio',
+      icon: <ProviderMark kind="automatio" size={15} />,
+      label: 'Automatio',
+      description: t('settings.llm.webSearch.automatioDescription')
     }
   ]
   const providerOptions: SettingsSelectOption[] = [
@@ -161,6 +167,9 @@ export function WebSearchSettingsGroup({
       )}
       {selected === 'TinySearch' && (
         <WebSearchApiKeyRow key="TinySearch" provider="TinySearch" />
+      )}
+      {selected === 'Automatio' && (
+        <WebSearchApiKeyRow key="Automatio" provider="Automatio" />
       )}
       {selected === 'DeepSeek' && (
         <>

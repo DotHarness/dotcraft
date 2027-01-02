@@ -15,4 +15,6 @@ public static class WebSearchProvider
     public const string Keenable = "Keenable";
 
     public const string TinySearch = "TinySearch";
+
+    public const string Automatio = "Automatio";
 }
