@@ -71,10 +71,12 @@ DotCraft doesn't operate password managers, security or antivirus software, sign
 
 ## Websites in Chrome and Edge
 
-For websites, DotCraft uses its browser tools rather than computer use. It can also work in your own Google Chrome or Microsoft Edge, with the accounts you're signed in to and the extensions you've installed. Chrome and Edge load the same DotCraft extension:
+For websites, DotCraft uses its browser tools rather than computer use. It can also work in your own Google Chrome or Microsoft Edge, with the accounts you're signed in to and the extensions you've installed. This needs the DotCraft extension, which both browsers get from their own store:
 
-1. On the same Settings page, each installed browser has its own row. Select **Install** on it to open `chrome://extensions` in Chrome or `edge://extensions` in Edge. The Browser plugin this needs comes installed. If you uninstalled it or turned it off, the row first offers to bring it back.
-2. On the extensions page, turn on **Developer mode**, select **Load unpacked**, and choose the `resources/plugins/dotcraft-bundled/plugins/browser/extension` folder in the DotCraft installation folder. On macOS, the `resources` folder is `DotCraft.app/Contents/Resources`.
+1. On the same Settings page, each installed browser has its own row. Select **Install** on it to open the extension's page in the Chrome Web Store or Microsoft Edge Add-ons. The Browser plugin this needs comes installed. If you uninstalled it or turned it off, the row first offers to bring it back.
+2. On the store page, add the extension to your browser.
 3. Back in DotCraft, select **Manage** on the browser's row to see each setup step. Repair the connection component if it asks, then refresh the status until it shows **Connected**.
 
 To pick a browser, type **@** in the composer and choose **Chrome** or **Edge**, or name it in your request. Otherwise DotCraft uses whichever is connected. The toggle on a browser's row shows or hides it in the **@** menu.
+
+If DotCraft had to use Chrome or Edge on your screen because the extension isn't installed, it may suggest the extension below its reply. Select **Install** to open the store page, or close the suggestion to hide it for a week. The Plugins page also offers the extension for your default browser, and the Browser plugin's page lists both browsers with an **Install** button.

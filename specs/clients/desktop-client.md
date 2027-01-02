@@ -998,6 +998,9 @@ The Plugins destination has `Plugins` and `Skills` tabs, shown when `capabilitie
 - Installing a plugin, from a catalog or local folder, installs it for every workspace. Enablement can be turned off for the active workspace alone. Uninstalling a user-global plugin removes it everywhere, and the confirmation says so.
 - Marketplace controls are hidden without `capabilities.pluginMarketplaces`; marketplace add and local-directory install are unavailable for remote workspaces.
 - The catalog loads when the surface opens, after client mutations, and on explicit refresh only.
+- Above the catalog, a banner offers the DotCraft extension for the system's default browser. It appears when the Browser plugin is installed and enabled, that browser is a supported family, and the extension is missing from it. It leaves once the extension is installed. Dismissing it is permanent and separate from the suggestion in the conversation ([Computer Use §9](../features/desktop-computer-use.md#9-presentation)).
+- The detail of the installed, enabled Browser plugin has a Setup section with one row per installed supported browser. A row shows the connection status. It installs a missing extension, opens the extension management page for a disabled one, and otherwise leads to Settings › Computer use. The section is absent when no supported browser is installed.
+- The banner and the Setup section concern the browsers on this computer, so neither appears for a remote workspace.
 
 #### 6.1.2 Desktop Extensions
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AtSign, FolderInput, Store } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import {
+  findPluginEntry,
   operationFailureMessage,
   pluginKeyParams,
   usePluginStore,
@@ -180,6 +181,7 @@ export function PluginsView(): JSX.Element {
     if (publisherFilter === 'marketplaces' && marketplaces.length === 0) setPublisherFilter('all')
   }, [marketplaces.length, publisherFilter])
 
+  const browserPlugin = findPluginEntry(plugins, 'browser')
   const catalogPlugins = useMemo(() => plugins.filter((plugin) => !isChannelOnlyPlugin(plugin)), [plugins])
   const browsePlugins = useMemo(
     () => filterPlugins(catalogPlugins, browseQuery, publisherFilter, categoryFilter),
@@ -650,6 +652,7 @@ export function PluginsView(): JSX.Element {
       pluginManagement={pluginManagement}
       pluginMarketplaces={pluginMarketplaces}
       remoteWorkspaceActive={remoteWorkspaceActive}
+      offersBrowserExtension={!remoteWorkspaceActive && browserPlugin?.installed === true && browserPlugin.enabled}
       loading={initialPluginLoading}
       refreshing={refreshing}
       error={error}

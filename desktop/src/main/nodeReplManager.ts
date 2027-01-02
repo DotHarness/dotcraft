@@ -1,4 +1,6 @@
 import { type BrowserWindow } from 'electron'
+import type { BrowserFamily } from '../shared/chromeSetup'
+import { browserFamilyOfApp } from '../shared/desktopApps'
 import type { BrowserUseImageResult, BrowserUseManager } from './browserUseManager'
 import { browserUseManagers } from './browserUseManagers'
 import { NodeReplWorkerClient, defaultForkReplWorker, type ForkReplWorker } from './repl/NodeReplWorkerClient'
@@ -212,6 +214,7 @@ export class NodeReplManager {
     const timeoutMs = Math.max(1_000, Math.min(params.timeoutMs ?? 30_000, 120_000))
     const timer = new EvaluationTimer(timeoutMs)
     let surface: NodeReplEvaluateResult['surface']
+    let computerBrowser: BrowserFamily | undefined
     try {
       const result = await this.withTimeout((async () => {
         browserRuntime = await this.browserManager.prepareNodeRepl(owner, {
@@ -248,6 +251,7 @@ export class NodeReplManager {
                 targetLabel: app.displayName
               }, stopped) ?? Promise.resolve(false),
               pauseTimeout: () => timer.pause(),
+              appUsed: (app) => { computerBrowser = browserFamilyOfApp(app.id) ?? computerBrowser },
               emitImage: async (image) => { await browserRuntime!.display(image) }
             })
           }
@@ -264,6 +268,7 @@ export class NodeReplManager {
         images: collected?.images ?? [],
         logs: [...result.logs, ...(collected?.logs ?? [])],
         surface: effectiveSurface,
+        ...(computerBrowser ? { browserFamily: computerBrowser } : {}),
         ...(browserActivity ? {
           browserBackend: browserActivity.backend,
           ...(browserActivity.browserFamily ? { browserFamily: browserActivity.browserFamily } : {}),

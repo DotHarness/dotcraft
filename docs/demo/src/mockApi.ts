@@ -362,6 +362,7 @@ const explicitApi = {
   },
   chrome: {
     checkSetup: async () => ({}),
+    defaultBrowser: async () => null,
     installNativeHost: async () => ({}),
     openBrowser: async () => ({})
   },

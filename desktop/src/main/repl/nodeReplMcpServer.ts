@@ -591,7 +591,7 @@ function formatEvaluateResult(
   const structuredContent = surface ? {
     surface,
     ...(surface === 'browser' && result.browserBackend ? { browserBackend: result.browserBackend } : {}),
-    ...(surface === 'browser' && result.browserFamily ? { browserFamily: result.browserFamily } : {}),
+    ...(result.browserFamily ? { browserFamily: result.browserFamily } : {}),
     ...(surface === 'browser' && !result.error && result.pageUrl ? { pageUrl: result.pageUrl } : {})
   } : undefined
   return {

@@ -71,10 +71,12 @@ DotCraft 不操作密码管理器、安全或杀毒软件、登录和凭据对�
 
 ## 在 Chrome 和 Edge 中处理网站
 
-处理网站时，DotCraft 使用浏览器工具，不使用电脑操控。它也可以在你自己的 Google Chrome 或 Microsoft Edge 里工作，沿用你已登录的账号和已安装的扩展。Chrome 和 Edge 加载的是同一个 DotCraft 扩展：
+处理网站时，DotCraft 使用浏览器工具，不使用电脑操控。它也可以在你自己的 Google Chrome 或 Microsoft Edge 里工作，沿用你已登录的账号和已安装的扩展。这需要先安装 DotCraft 扩展，两个浏览器都从各自的商店安装：
 
-1. 在同一个设置页里，每个已安装的浏览器各有一行。点这一行的 **安装** 会打开扩展页，Chrome 是 `chrome://extensions`，Edge 是 `edge://extensions`。这里用到的 Browser 插件默认已经装好。如果你卸载或关闭过它，这一行会先让你把它装回来或打开。
-2. 在扩展页打开 **开发者模式**（Edge 中为 **开发人员模式**），选择 **加载已解压的扩展程序**（Edge 中为 **加载解压缩的扩展**），选中 DotCraft 安装目录下的 `resources/plugins/dotcraft-bundled/plugins/browser/extension` 文件夹。在 macOS 上，`resources` 文件夹是 `DotCraft.app/Contents/Resources`。
+1. 在同一个设置页里，每个已安装的浏览器各有一行。点这一行的 **安装** 会打开扩展的商店页面，Chrome 是 Chrome 应用商店，Edge 是 Microsoft Edge 加载项。这里用到的 Browser 插件默认已经装好。如果你卸载或关闭过它，这一行会先让你把它装回来或打开。
+2. 在商店页面把扩展添加到浏览器。
 3. 回到 DotCraft，点浏览器那一行的 **管理**，查看每一步的状态。如果提示修复连接组件就先修复，然后刷新状态，直到显示 **已连接**。
 
 要指定浏览器，在输入框里输入 **@** 再选 **Chrome** 或 **Edge**，或者在请求里直接说明。没有指定时，DotCraft 使用已连接的那个。浏览器那一行的开关控制它是否出现在 **@** 列表里。
+
+如果因为没装扩展，DotCraft 只能在屏幕上操作 Chrome 或 Edge，它可能会在回复下方建议安装扩展。点 **安装** 打开商店页面，或者关掉建议，一周内不再显示。插件页也会为你的默认浏览器推荐这个扩展，Browser 插件的详情页则列出两个浏览器，各有 **安装** 按钮。

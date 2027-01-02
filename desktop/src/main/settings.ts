@@ -177,6 +177,8 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   environmentSetupTipDismissed?: boolean
   feedbackSurveyCooldownUntil?: number
   computerUseNoticeSeen?: boolean
+  browserExtensionSuggestionMutedUntil?: number
+  browserExtensionBannerDismissed?: boolean
   featureGuides?: FeatureGuidesSettings
   chatsFolder?: string
   chatsFolderHistory?: string[]
@@ -682,6 +684,8 @@ export function loadSettings(): AppSettings {
       raw.environmentSetupTipDismissed = normalizeEnvironmentSetupTipDismissed(raw)
       raw.feedbackSurveyCooldownUntil = normalizeTimestamp(raw.feedbackSurveyCooldownUntil)
       raw.computerUseNoticeSeen = raw.computerUseNoticeSeen === true ? true : undefined
+      raw.browserExtensionSuggestionMutedUntil = normalizeTimestamp(raw.browserExtensionSuggestionMutedUntil)
+      raw.browserExtensionBannerDismissed = raw.browserExtensionBannerDismissed === true ? true : undefined
       raw.featureGuides = raw.featureGuides === undefined ? undefined : normalizeFeatureGuides(raw.featureGuides)
       raw.chatsFolder = normalizeChatsFolderSetting(raw.chatsFolder)
       raw.chatsFolderHistory = rememberChatsFolder(raw.chatsFolderHistory, raw.chatsFolder)
@@ -761,6 +765,7 @@ export function saveSettings(settings: AppSettings): void {
     settings.summaryHidden = normalizeSummaryHidden(settings)
     settings.environmentSetupTipDismissed = normalizeEnvironmentSetupTipDismissed(settings)
     settings.feedbackSurveyCooldownUntil = normalizeTimestamp(settings.feedbackSurveyCooldownUntil)
+    settings.browserExtensionSuggestionMutedUntil = normalizeTimestamp(settings.browserExtensionSuggestionMutedUntil)
     settings.featureGuides = settings.featureGuides === undefined ? undefined : normalizeFeatureGuides(settings.featureGuides)
     settings.chatsFolder = normalizeChatsFolderSetting(settings.chatsFolder)
     settings.chatsFolderHistory = rememberChatsFolder(settings.chatsFolderHistory, settings.chatsFolder)

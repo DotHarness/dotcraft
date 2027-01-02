@@ -6,6 +6,7 @@ import { registerBrowserFeedbackIpc } from './browserFeedbackIpc'
 import { browserUseManager } from './browserUseManager'
 import {
   checkBrowserSetup,
+  defaultBrowserFamily,
   installBrowserNativeHost,
   openBrowserWindow,
   parseBrowserNativeHostRequest,
@@ -178,6 +179,8 @@ export function registerViewerBrowserHandlers(context: WindowIpcContext): () => 
   handleSafe('chrome:check-setup', async (_event, params: unknown) => {
     return checkBrowserSetup(workspacePath, parseBrowserSetupRequest(params).browser)
   })
+
+  handleSafe('chrome:default-browser', () => defaultBrowserFamily(workspacePath))
 
   handleSafe('chrome:install-native-host', async (_event, params: unknown) => {
     return installBrowserNativeHost(workspacePath, parseBrowserNativeHostRequest(params))
