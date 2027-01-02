@@ -104,6 +104,21 @@ export function startDesktopWindow(
   const releaseVoice = registerVoiceIpc(
     {
       webContents: win.webContents,
+      getCloudAccessScope: () => {
+        const connection = ctx.lastConnectionStatus
+        if (!ctx.wireClient || connection.status !== 'connected' || connection.capabilities?.transcription !== true) {
+          return null
+        }
+        const connectionKey = connection.connectionKey
+        if (!connectionKey) return null
+        const preference = ctx.settings.voice ?? {}
+        const localOnly = !preference.transcriptionProvider && preference.chatGptTranscription === false
+        const language = spokenLanguage(ctx.settings.locale ?? 'en', app.getPreferredSystemLanguages()) ?? ''
+        return {
+          key: `${connectionKey}\0${connection.connectionId ?? ''}\0${preference.transcriptionProvider ?? ''}\0${localOnly ? 'local' : 'cloud'}\0${language}`,
+          localOnly
+        }
+      },
       captureCloudAccess: () => {
         const captured = ctx.wireClient
         const connection = ctx.lastConnectionStatus

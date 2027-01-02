@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const fake = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   contexts: [] as any[],
+  streams: [] as Array<{ sessionId: string; threadId: string; sampleRate: number; stream: any }>,
   sessionListener: null as ((event: any, ownerId?: number) => void) | null,
   discardOwnerSessions: vi.fn(),
   instances: 0
@@ -25,6 +26,16 @@ vi.mock('../VoiceRuntimeService', () => ({
     onSnapshot() {}
     onSessionEvent(listener: (event: unknown, ownerId?: number) => void) { fake.sessionListener = listener }
     getSnapshot() { return { sessions: [], capacity: 2 } }
+    beginStream(
+      threadId: string,
+      sampleRate: number,
+      _context: unknown,
+      create: (onStop: () => void, onTranscript: (text: string) => void) => unknown
+    ) {
+      const sessionId = `stream-${fake.streams.length + 1}`
+      fake.streams.push({ sessionId, threadId, sampleRate, stream: create(() => {}, () => {}) })
+      return sessionId
+    }
     async submitTranscription(_input: unknown, context: unknown) { fake.contexts.push(context); return { sessionId: `session-${fake.contexts.length}` } }
     discardOwnerSessions = fake.discardOwnerSessions
     async shutdown() {}
@@ -32,13 +43,15 @@ vi.mock('../VoiceRuntimeService', () => ({
 }))
 
 import { createWindowIpcMain } from '../../windowIpc'
-import { registerVoiceIpc, shutdownVoiceService } from '../voiceIpc'
+import { refreshVoiceAvailability, registerVoiceIpc, shutdownVoiceService, type VoiceCloudScope } from '../voiceIpc'
+import { FakeSpeechAppServer } from './fakeSpeechAppServer'
 
 const releases: Array<() => void | Promise<void>> = []
 afterEach(async () => {
   await Promise.all(releases.splice(0).map((release) => release()))
   await shutdownVoiceService()
   fake.contexts.length = 0
+  fake.streams.length = 0
   fake.discardOwnerSessions.mockClear()
   fake.instances = 0
 })
@@ -117,5 +130,161 @@ describe('voice IPC window routing', () => {
     expect(fake.discardOwnerSessions).toHaveBeenCalledExactlyOnceWith(11)
     await b.invoke('voice:submit-transcription', {})
     expect(fake.contexts.at(-1).ownerId).toBe(22)
+  })
+})
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+function fakeServer() {
+  return new FakeSpeechAppServer({
+    'transcription/stream/start': () => ({ streamId: 'remote-stream' }),
+    'transcription/stream/finish': () => ({ text: 'ok' }),
+    'transcription/stream/cancel': () => ({})
+  })
+}
+
+function scopedOwner(id: number, initialScope: VoiceCloudScope | null, initialRead: () => Promise<ReturnType<typeof access>>) {
+  const sender = Object.assign(new EventEmitter(), { id, isDestroyed: () => false, send: vi.fn() })
+  const window = Object.assign(new EventEmitter(), { webContents: sender, isDestroyed: () => false })
+  const scope = createWindowIpcMain(window as never)
+  let currentScope = initialScope
+  let read = initialRead
+  const release = registerVoiceIpc({
+    webContents: sender as never,
+    getCloudAccessScope: () => currentScope,
+    captureCloudAccess: () => read
+  }, scope)
+  releases.push(release, scope.dispose)
+  return {
+    sender,
+    setWorkspace: (nextScope: VoiceCloudScope | null, nextRead: () => Promise<ReturnType<typeof access>>) => {
+      currentScope = nextScope
+      read = nextRead
+    },
+    invoke: (channel: string, ...args: unknown[]) => fake.handlers.get(channel)?.({ sender }, ...args)
+  }
+}
+
+describe('voice IPC workspace switch caching and non-blocking start', () => {
+  it('starts streaming immediately after switching workspaces and returning even while revalidation is pending', async () => {
+    const serverA = fakeServer()
+    const serverB = fakeServer()
+    const accessA = { providers: [], account: { client: () => serverA, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-a' } }
+    const accessB = { providers: [], account: { client: () => serverB, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-a' } }
+    const slowReturnToA = deferred<ReturnType<typeof access>>()
+
+    const win = scopedOwner(31, { key: 'ws-a\0conn-a\0\0cloud\0en' }, async () => accessA)
+    await win.invoke('voice:get-snapshot')
+
+    win.setWorkspace({ key: 'ws-b\0conn-b\0\0cloud\0en' }, async () => accessB)
+    refreshVoiceAvailability(31)
+    await vi.waitFor(() => expect(win.sender.send).toHaveBeenCalled())
+
+    win.setWorkspace({ key: 'ws-a\0conn-a\0\0cloud\0en' }, () => slowReturnToA.promise)
+    refreshVoiceAvailability(31)
+
+    const sessionId = await win.invoke('voice:begin-stream', 'thread-a', 48_000)
+    expect(sessionId).toBe('stream-1')
+    expect(serverA.methods()).toEqual(['transcription/stream/start'])
+    expect(serverB.methods()).toEqual([])
+
+    slowReturnToA.resolve(accessA)
+    await Promise.resolve()
+  })
+
+  it('does not block voice start on background usage refreshes and invalidates cache on provider config changes', async () => {
+    const serverA = fakeServer()
+    const accessA = { providers: [], account: { client: () => serverA, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-a' } }
+    const slowUsageRefresh = deferred<ReturnType<typeof access>>()
+    const configRefresh = deferred<ReturnType<typeof access>>()
+
+    const win = scopedOwner(32, { key: 'ws-a\0conn-a\0\0cloud\0en' }, async () => accessA)
+    await win.invoke('voice:get-snapshot')
+
+    win.setWorkspace({ key: 'ws-a\0conn-a\0\0cloud\0en' }, () => slowUsageRefresh.promise)
+    refreshVoiceAvailability(32)
+    await expect(win.invoke('voice:begin-stream', 'thread-a', 48_000)).resolves.toBe('stream-1')
+
+    slowUsageRefresh.resolve(accessA)
+    await vi.waitFor(() => expect(serverA.methods()).toEqual(['transcription/stream/start']))
+
+    win.setWorkspace({ key: 'ws-a\0conn-a\0\0cloud\0en' }, () => configRefresh.promise)
+    refreshVoiceAvailability(32, { invalidate: true })
+    let settled = false
+    const afterInvalidation = win.invoke('voice:begin-stream', 'thread-a', 48_000).then(
+      () => { settled = true },
+      (error: Error) => { settled = true; return error.message }
+    )
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(settled).toBe(false)
+    configRefresh.resolve(access(null))
+    await expect(afterInvalidation).resolves.toBe('auth-required')
+  })
+
+  it('starts streaming immediately on a first-time workspace switch and delivers frames once its account resolves', async () => {
+    const serverA = fakeServer()
+    const serverB = fakeServer()
+    const accessA = { providers: [], account: { client: () => serverA, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-a' } }
+    const accessB = { providers: [], account: { client: () => serverB, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-b' } }
+    const pendingB = deferred<ReturnType<typeof access>>()
+
+    const win = scopedOwner(33, { key: 'ws-a\0conn-a\0\0cloud\0en' }, async () => accessA)
+    await win.invoke('voice:get-snapshot')
+
+    win.setWorkspace({ key: 'ws-b\0conn-b\0\0cloud\0en' }, () => pendingB.promise)
+    refreshVoiceAvailability(33)
+
+    const sessionId = await win.invoke('voice:begin-stream', 'thread-b', 48_000)
+    expect(sessionId).toBe('stream-1')
+    expect(serverA.methods()).toEqual([])
+    expect(serverB.methods()).toEqual([])
+
+    const stream = fake.streams[0]!.stream
+    stream.append(new Uint8Array([1, 0]).buffer)
+    pendingB.resolve(accessB)
+
+    await vi.waitFor(() => expect(serverB.methods()).toEqual([
+      'transcription/stream/start',
+      'transcription/stream/append'
+    ]), { interval: 1 })
+    expect(serverA.methods()).toEqual([])
+    expect(fake.discardOwnerSessions).toHaveBeenCalledWith(33, 'streams', 'stream-1')
+  })
+
+  it('discards a deferred first-time stream when the new workspace has no cloud transcription route', async () => {
+    const serverA = fakeServer()
+    const accessA = { providers: [], account: { client: () => serverA, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-a' } }
+    const pendingB = deferred<ReturnType<typeof access>>()
+
+    const win = scopedOwner(34, { key: 'ws-a\0conn-a\0\0cloud\0en' }, async () => accessA)
+    await win.invoke('voice:get-snapshot')
+
+    win.setWorkspace({ key: 'ws-b\0conn-b\0\0cloud\0en' }, () => pendingB.promise)
+    refreshVoiceAvailability(34)
+
+    await expect(win.invoke('voice:begin-stream', 'thread-b', 48_000)).resolves.toBe('stream-1')
+    pendingB.resolve(access(null))
+
+    await vi.waitFor(() => expect(fake.discardOwnerSessions).toHaveBeenCalledExactlyOnceWith(34, 'streams'))
+    expect(serverA.methods()).toEqual([])
+  })
+
+  it('returns cached voice snapshot without re-reading provider/list when the scope is unchanged', async () => {
+    const serverA = fakeServer()
+    const accessA = { providers: [], account: { client: () => serverA, providerId: 'chatgpt', chatGpt: true, accountId: 'acct-a' } }
+    const read = vi.fn(async () => accessA)
+
+    const win = scopedOwner(35, { key: 'ws-a\0conn-a\0\0cloud\0en' }, read)
+    await win.invoke('voice:get-snapshot')
+    await win.invoke('voice:get-snapshot')
+    expect(read).toHaveBeenCalledTimes(1)
+
+    win.setWorkspace({ key: 'ws-a\0conn-a\0openai\0cloud\0en' }, read)
+    await win.invoke('voice:get-snapshot')
+    expect(read).toHaveBeenCalledTimes(2)
   })
 })

@@ -124,4 +124,62 @@ describe('live recording through AppServer', () => {
     stream.cancel()
     await expect(transcription).rejects.toMatchObject({ code: 'cancelled' })
   })
+
+  it('buffers early audio while a deferred account resolves and never sends recovery audio when account lookup fails', async () => {
+    const server = new FakeSpeechAppServer({
+      'transcription/stream/start': () => ({ streamId: 'stream-deferred' }),
+      'transcription/stream/finish': () => ({ text: 'deferred ok' }),
+      'transcription/stream/cancel': () => ({}),
+      'transcription/create': () => ({ text: 'unexpected' })
+    })
+    let resolveAccount!: (account: {
+      client: () => FakeSpeechAppServer
+      providerId: string
+      chatGpt: boolean
+      accountId: string
+      language: string
+    }) => void
+    const pending = new Promise<{
+      client: () => FakeSpeechAppServer
+      providerId: string
+      chatGpt: boolean
+      accountId: string
+      language: string
+    }>((resolve) => { resolveAccount = resolve })
+    const stream = new VoiceStreamSession(pending, 48_000, vi.fn(), vi.fn())
+    stream.append(new Uint8Array([1, 0]).buffer)
+    stream.append(new Uint8Array([2, 0]).buffer)
+    expect(server.methods()).toEqual([])
+
+    resolveAccount({ client: () => server, providerId: 'chatgpt', chatGpt: true, accountId: 'account-a', language: 'ja' })
+    await expect(stream.transcribe(input)).resolves.toEqual({ transcript: 'deferred ok' })
+    expect(server.sent).toEqual([
+      { method: 'transcription/stream/start', params: { providerId: 'chatgpt', accountId: 'account-a', language: 'ja', sampleRate: 48_000 } },
+      { method: 'transcription/stream/append', params: { streamId: 'stream-deferred', data: 'AQA=' } },
+      { method: 'transcription/stream/append', params: { streamId: 'stream-deferred', data: 'AgA=' } },
+      { method: 'transcription/stream/finish', params: { streamId: 'stream-deferred' } }
+    ])
+
+    const failing = new VoiceStreamSession(Promise.reject(new Error('offline')), 48_000, vi.fn(), vi.fn())
+    failing.append(speech)
+    await expect(failing.transcribe(input)).rejects.toMatchObject({ code: 'network-error' })
+    await expect(failing.transcribe(input)).rejects.toMatchObject({ code: 'network-error' })
+    expect(server.methods()).not.toContain('transcription/create')
+  })
+
+  it('never starts a stream on AppServer if cancelled before a deferred account resolves', async () => {
+    const server = new FakeSpeechAppServer({
+      'transcription/stream/start': () => ({ streamId: 'stream-never' })
+    })
+    let resolveAccount!: (account: { client: () => FakeSpeechAppServer; providerId: string; chatGpt: boolean }) => void
+    const pending = new Promise<{ client: () => FakeSpeechAppServer; providerId: string; chatGpt: boolean }>((resolve) => {
+      resolveAccount = resolve
+    })
+    const stream = new VoiceStreamSession(pending, 48_000, vi.fn(), vi.fn())
+    stream.append(speech)
+    stream.cancel()
+    resolveAccount({ client: () => server, providerId: 'chatgpt', chatGpt: true })
+    await expect(stream.transcribe(input)).rejects.toMatchObject({ code: 'cancelled' })
+    expect(server.methods()).toEqual([])
+  })
 })

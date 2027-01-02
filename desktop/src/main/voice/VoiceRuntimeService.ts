@@ -291,9 +291,11 @@ export class VoiceRuntimeService {
     if (session.phase === 'recording') void this.drainQueue()
   }
 
-  async discardOwnerSessions(ownerId: number, scope: 'all' | 'streams' = 'all'): Promise<void> {
+  async discardOwnerSessions(ownerId: number, scope: 'all' | 'streams' = 'all', excludeSessionId?: string): Promise<void> {
     await Promise.all([...this.sessions.values()]
-      .filter((session) => session.context?.ownerId === ownerId && (scope === 'all' || 'stream' in session.source))
+      .filter((session) => session.context?.ownerId === ownerId
+        && session.sessionId !== excludeSessionId
+        && (scope === 'all' || 'stream' in session.source))
       .map((session) => this.discardSession(session.sessionId, ownerId)))
   }
 

@@ -131,7 +131,9 @@ export async function connectViaWebSocket(
       client,
       role: entry.role
     }, params)
-    if (foreground && changesVoiceAvailability(method, params)) refreshVoiceAvailability()
+    if (foreground && changesVoiceAvailability(method, params)) {
+      refreshVoiceAvailability(undefined, { invalidate: method === 'config/changed' })
+    }
 
     if (foreground != null && ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
       ctx.applyWorkspaceThreadNotification(entry, method, params)
