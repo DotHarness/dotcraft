@@ -1,3 +1,4 @@
+import type { AppMentionSegment } from '../utils/appMentions'
 import type { BrowserMentionSegment } from '../utils/browserMentions'
 
 export type ComposerDraftSegment =
@@ -7,4 +8,5 @@ export type ComposerDraftSegment =
   | { type: 'thread'; threadId: string; title: string; projectId?: string }
   | { type: 'project'; projectId: string; name: string }
   | BrowserMentionSegment
+  | AppMentionSegment
   | { type: 'plugin'; pluginKey: string; name: string }

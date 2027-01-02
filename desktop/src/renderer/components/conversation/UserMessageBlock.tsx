@@ -3,7 +3,7 @@ import { SentContextAttachments } from './SentContextAttachments'
 import css from './UserMessageBlock.module.css'
 import { displayAsyncQuestionReply, parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Copy, Image as ImageIcon, Pencil, Plug } from 'lucide-react'
+import { Copy, Image as ImageIcon, Monitor, Pencil, Plug } from 'lucide-react'
 import { Textarea } from '../ui/Input'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -43,6 +43,7 @@ import { openThread } from '../sidebar/projectConnectionActions'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { MessageHoverTray } from './MessageHoverTray'
 import { Button } from '../ui/Button'
+import { useDesktopAppIcon } from '../../utils/desktopAppIcon'
 import { useUserMessageEntrance, type UserMessageEntranceMode } from '../../utils/userMessageEntrance'
 
 interface UserMessageBlockProps {
@@ -349,6 +350,8 @@ export function UserMessageBlock({
                     : <BrowserTabFavicon mention={seg.mention} />}
                   {browserMentionName(seg.mention)}
                 </span>
+              ) : seg.type === 'appRef' ? (
+                <AppRefChip key={`a-${idx}-${seg.appId}`} appId={seg.appId} name={seg.name} />
               ) : seg.type === 'pluginRef' ? (
                 <PluginRefChip key={`pl-${idx}-${seg.pluginKey}`} pluginKey={seg.pluginKey} name={seg.name} />
               ) : (
@@ -500,6 +503,18 @@ export function UserMessageBlock({
       )}
       {imagePreview.overlay}
     </>
+  )
+}
+
+function AppRefChip({ appId, name }: { appId: string; name: string }): JSX.Element {
+  const icon = useDesktopAppIcon(appId)
+  return (
+    <span className="dc-ref dc-ref-plugin dc-message-ref" title={`@${name}`}>
+      {icon
+        ? <img className="dc-ref-skill-image" src={icon} alt="" />
+        : <Monitor size={12} strokeWidth={2.25} aria-hidden />}
+      {name}
+    </span>
   )
 }
 

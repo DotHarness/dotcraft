@@ -2,6 +2,7 @@ import { resolveConversationLink } from '../../../shared/viewer/linkResolver'
 import type { InputPart } from '../../types/conversation'
 import { splitProjectMentions } from '../../utils/projectReferences'
 import { splitThreadMentions } from '../../utils/threadReferences'
+import { appMentionFromPath, splitAppMentions } from '../../utils/appMentions'
 import { browserMentionFromPath, splitBrowserMentions, type BrowserMentionSegment } from '../../utils/browserMentions'
 import { pluginKeyFromMentionPath, splitPluginMentions } from '../../utils/pluginMentions'
 import { serializeSkillMarker } from './richInputSerialization'
@@ -14,6 +15,7 @@ export type UserMessageSegment =
   | { type: 'threadRef'; threadId: string; title: string; projectId?: string }
   | { type: 'projectRef'; projectId: string; name: string }
   | { type: 'browserRef'; mention: BrowserMentionSegment }
+  | { type: 'appRef'; appId: string; name: string }
   | { type: 'pluginRef'; pluginKey: string; name: string }
 
 interface Match {
@@ -147,9 +149,11 @@ export function parseUserMessageSegments(text: string): UserMessageSegment[] {
       ? [{ type: 'projectRef', projectId: projPiece.projectId, name: projPiece.name }]
       : splitBrowserMentions(projPiece.value).flatMap((part): UserMessageSegment[] => part.type !== 'text'
         ? [{ type: 'browserRef', mention: part }]
-        : splitPluginMentions(part.value).flatMap((pluginPart): UserMessageSegment[] => pluginPart.type === 'plugin'
-          ? [{ type: 'pluginRef', pluginKey: pluginPart.pluginKey, name: pluginPart.name }]
-          : parseMarkerSegments(pluginPart.value)))))
+        : splitAppMentions(part.value).flatMap((appPart): UserMessageSegment[] => appPart.type === 'app'
+          ? [{ type: 'appRef', appId: appPart.appId, name: appPart.name }]
+          : splitPluginMentions(appPart.value).flatMap((pluginPart): UserMessageSegment[] => pluginPart.type === 'plugin'
+            ? [{ type: 'pluginRef', pluginKey: pluginPart.pluginKey, name: pluginPart.name }]
+            : parseMarkerSegments(pluginPart.value))))))
 }
 
 function parseMarkerSegments(text: string): UserMessageSegment[] {
@@ -210,8 +214,11 @@ export function segmentsFromNativeInputParts(parts: InputPart[]): UserMessageSeg
         break
       case 'mentionRef': {
         const mention = browserMentionFromPath(part.path, part.name)
+        const app = appMentionFromPath(part.path, part.name)
         if (mention) {
           out.push({ type: 'browserRef', mention })
+        } else if (app) {
+          out.push({ type: 'appRef', appId: app.appId, name: app.name })
         } else {
           const pluginKey = pluginKeyFromMentionPath(part.path)
           out.push(pluginKey ? { type: 'pluginRef', pluginKey, name: part.name } : { type: 'text', value: `@${part.name}` })

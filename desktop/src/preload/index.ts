@@ -237,6 +237,7 @@ import type {
 export type * from '../shared/projectActions'
 import type { DevServerList, DevServerScope, DevServerSnapshot, DevServerStartResult } from '../shared/devServers'
 export type * from '../shared/devServers'
+import type { DesktopApp } from '../shared/desktopApps'
 import type { BrowserMentionSettings, BrowserNativeHostRequest, BrowserOpenRequest, BrowserSetupRequest, BrowserSetupResult } from '../shared/chromeSetup'
 export type * from '../shared/chromeSetup'
 import type { GitHeadInspection } from '../shared/gitHead'
@@ -907,6 +908,10 @@ const api = {
   computerUse: {
     getAppIcon(appId: string): Promise<string | null> {
       return ipcRenderer.invoke('computerUse:app-icon', appId)
+    },
+
+    listApps(): Promise<DesktopApp[]> {
+      return ipcRenderer.invoke('computerUse:list-apps')
     }
   },
 
@@ -1735,6 +1740,7 @@ const api = {
       summaryHidden?: boolean
       environmentSetupTipDismissed?: boolean
       feedbackSurveyCooldownUntil?: number
+      computerUseNoticeSeen?: boolean
       featureGuides?: FeatureGuidesSettings
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode
@@ -1842,6 +1848,7 @@ const api = {
       summaryHidden?: boolean
       environmentSetupTipDismissed?: boolean
       feedbackSurveyCooldownUntil?: number
+      computerUseNoticeSeen?: boolean
       featureGuides?: FeatureGuidesSettings
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode

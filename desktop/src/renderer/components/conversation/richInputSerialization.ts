@@ -1,9 +1,11 @@
-import { BROWSER_REF_CLASS, FILE_REF_CLASS, PLUGIN_REF_CLASS, PROJECT_REF_CLASS, SKILL_REF_CLASS, THREAD_REF_CLASS, isRefElement } from './richInputConstants'
-import { CHAT_ICON_SVG, GLOBE_ICON_SVG, PLUGIN_ICON_SVG, PROJECT_ICON_SVG, REMOVE_ICON_SVG, SKILL_ICON_SVG } from './refIconSvgs'
+import { APP_REF_CLASS, BROWSER_REF_CLASS, FILE_REF_CLASS, PLUGIN_REF_CLASS, PROJECT_REF_CLASS, SKILL_REF_CLASS, THREAD_REF_CLASS, isRefElement } from './richInputConstants'
+import { APP_ICON_SVG, CHAT_ICON_SVG, GLOBE_ICON_SVG, PLUGIN_ICON_SVG, PROJECT_ICON_SVG, REMOVE_ICON_SVG, SKILL_ICON_SVG } from './refIconSvgs'
 import { paintFileRefIcon, referenceBaseName } from './fileRefIconDom'
 import type { ComposerDraftSegment } from '../../types/composerDraft'
 import { formatProjectMention, splitProjectMentions } from '../../utils/projectReferences'
 import { formatThreadMention, splitThreadMentions } from '../../utils/threadReferences'
+import { formatAppMention, splitAppMentions } from '../../utils/appMentions'
+import { loadDesktopAppIcon, loadedDesktopAppIcon } from '../../utils/desktopAppIcon'
 import { browserMentionFromPath, browserMentionName, browserMentionPath, formatBrowserMention, splitBrowserMentions, type BrowserMentionSegment, type BrowserTabMention } from '../../utils/browserMentions'
 import { formatPluginMention, splitPluginMentions } from '../../utils/pluginMentions'
 import { usePluginStore } from '../../stores/pluginStore'
@@ -87,6 +89,13 @@ export function createRefSpan(kind: RefType, value: string, title = value, proje
     label.textContent = title
     paintPluginRefIcon(icon, value)
     span.title = `@${title}`
+  } else if (kind === 'app') {
+    span.className = `${APP_REF_CLASS} dc-ref dc-ref-plugin`
+    span.setAttribute('data-app-id', value)
+    span.setAttribute('data-app-name', title)
+    label.textContent = title
+    paintAppRefIcon(icon, value)
+    span.title = `@${title}`
   } else if (kind === 'thread') {
     span.className = `${THREAD_REF_CLASS} dc-ref dc-ref-thread`
     span.setAttribute('data-thread-id', value)
@@ -128,6 +137,21 @@ function paintBrowserTabRefIcon(icon: HTMLElement, mention: BrowserTabMention): 
   img.onerror = () => { icon.innerHTML = GLOBE_ICON_SVG }
   img.src = src
   icon.replaceChildren(img)
+}
+
+function paintAppRefIcon(icon: HTMLElement, appId: string): void {
+  const paint = (src: string | null): void => {
+    if (!src) return
+    const img = document.createElement('img')
+    img.className = 'dc-ref-skill-image'
+    img.src = src
+    img.alt = ''
+    icon.replaceChildren(img)
+  }
+  icon.innerHTML = APP_ICON_SVG
+  const ready = loadedDesktopAppIcon(appId)
+  if (ready) paint(ready)
+  else void loadDesktopAppIcon(appId).then(paint)
 }
 
 export function paintPluginRefIcon(icon: HTMLElement, pluginKey: string): void {
@@ -192,6 +216,11 @@ export function collectComposerDraftSegments(root: HTMLElement): ComposerDraftSe
       if (pluginKey) out.push({ type: 'plugin', pluginKey, name })
       return
     }
+    if (node.classList.contains(APP_REF_CLASS)) {
+      const appId = node.getAttribute('data-app-id') ?? ''
+      if (appId) out.push({ type: 'app', appId, name: node.getAttribute('data-app-name') ?? appId })
+      return
+    }
     if (node.classList.contains(THREAD_REF_CLASS)) {
       const threadId = node.getAttribute('data-thread-id') ?? ''
       const threadProjectId = node.getAttribute('data-project-id') || undefined
@@ -233,6 +262,7 @@ export function stringifyComposerDraftSegments(segments: ComposerDraftSegment[])
     else if (seg.type === 'project') out += formatProjectMention(seg.projectId, seg.name)
     else if (seg.type === 'browser' || seg.type === 'browserTab') out += formatBrowserMention(seg)
     else if (seg.type === 'plugin') out += formatPluginMention(seg.name, seg.pluginKey)
+    else if (seg.type === 'app') out += formatAppMention(seg)
     else out += serializeSkillMarker(seg.skillName)
   }
   return out
@@ -277,6 +307,11 @@ export function buildEditorFragmentFromSegments(
     }
     if (seg.type === 'plugin') {
       frag.appendChild(createRefSpan('plugin', seg.pluginKey, seg.name))
+      if (addSpacers) frag.appendChild(document.createTextNode('\u00a0'))
+      continue
+    }
+    if (seg.type === 'app') {
+      frag.appendChild(createRefSpan('app', seg.appId, seg.name))
       if (addSpacers) frag.appendChild(document.createTextNode('\u00a0'))
       continue
     }
@@ -381,8 +416,12 @@ export function parseComposerTextWithCatalog(
           : splitBrowserMentions(projPiece.value).flatMap((part) => (
             part.type !== 'text'
               ? [part]
-              : splitPluginMentions(part.value).flatMap((pluginPart) => (
-                pluginPart.type === 'plugin' ? [pluginPart] : parseRefsWithCatalog(pluginPart.value, skills)
+              : splitAppMentions(part.value).flatMap((appPart) => (
+                appPart.type === 'app'
+                  ? [appPart]
+                  : splitPluginMentions(appPart.value).flatMap((pluginPart) => (
+                    pluginPart.type === 'plugin' ? [pluginPart] : parseRefsWithCatalog(pluginPart.value, skills)
+                  ))
               ))
           ))
       ))
@@ -478,6 +517,10 @@ function serializeRef(el: HTMLElement): string {
     const pluginKey = el.getAttribute('data-plugin-key') ?? ''
     const name = el.getAttribute('data-plugin-name') ?? pluginKey
     return pluginKey ? formatPluginMention(name, pluginKey) : ''
+  }
+  if (el.classList.contains(APP_REF_CLASS)) {
+    const appId = el.getAttribute('data-app-id') ?? ''
+    return appId ? formatAppMention({ type: 'app', appId, name: el.getAttribute('data-app-name') ?? appId }) : ''
   }
   const skill = el.getAttribute('data-skill') ?? ''
   return skill ? serializeSkillMarker(skill) : ''

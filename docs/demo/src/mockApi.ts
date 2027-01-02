@@ -334,6 +334,10 @@ const explicitApi = {
     onPinnedThreadIdsChanged: unsubscribe
   },
   voice: voiceApi,
+  computerUse: {
+    getAppIcon: async () => null,
+    listApps: async () => []
+  },
   skillMarket: {
     search: async () => ({ skills: [], total: 0 }),
     detail: async () => ({}),

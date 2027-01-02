@@ -24,17 +24,21 @@ Describe the task in a chat. DotCraft works on the desktop only when the task ne
 $computer Open Notepad and write a short to-do list for today.
 ```
 
+To name the app yourself, type **@** in the composer. Running apps are listed first, and typing part of a name finds the other installed ones. Sending the message allows DotCraft to use that app in this chat, so it doesn't ask again. For a program that isn't in the Start menu, give the full path of its `.exe` file instead. DotCraft asks before it uses it.
+
 DotCraft goes one step at a time: it looks at the window, acts once, then looks again to confirm the result before the next step. It operates only the apps the task needs, leaves unrelated windows alone, and doesn't close your apps on its own. To click or type, it brings the app's window to the front and leaves it there. If another window is in the way, it doesn't click through it.
 
 ## Allow an app
 
-The first time DotCraft wants to use an app, it comes to the front, opens the chat, and asks you, for example **Allow DotCraft to use Excel?**
+The first time DotCraft wants to use an app you didn't pick with **@**, it comes to the front, opens the chat, and asks you, for example **Allow DotCraft to use Excel?**
 
 | Choice | Result |
 |---|---|
 | **Always allow** | DotCraft stops asking before it uses this app. |
 | **Allow in this chat** | DotCraft can use the app in this chat and asks again in others. |
 | **Reject** | DotCraft doesn't use the app. It won't try that app again unless you ask. |
+
+To see what it is doing, DotCraft takes screenshots of the app and sends them to the model you use. The first request explains this.
 
 Apps you always allow are listed under **Settings → Computer use → Always-allowed apps**. Remove one there, and DotCraft asks again the next time it wants that app.
 

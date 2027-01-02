@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
+import { useCallback, useEffect, useState, type JSX } from 'react'
 import { Trash2 } from 'lucide-react'
 
 import { useT } from '../../../../contexts/LocaleContext'
 import { addToast } from '../../../../stores/toastStore'
-import { DesktopIcon } from '../../../ui/AppIcons'
 import { useConfirmDialog } from '../../../ui/ConfirmDialog'
+import { DesktopAppMark } from '../../../ui/DesktopAppMark'
 import { IconButton } from '../../../ui/IconButton'
-import { IdentityMark } from '../../../ui/IdentityMark'
 import { SettingsEmptyRow, SettingsGroup, SettingsRow } from '../../SettingsGroup'
 import styles from './ComputerUsePanel.module.css'
 
@@ -24,8 +23,6 @@ export function AlwaysAllowedAppsGroup(): JSX.Element {
   const t = useT()
   const confirm = useConfirmDialog()
   const [apps, setApps] = useState<AllowedApp[]>([])
-  const [icons, setIcons] = useState<Record<string, string | null>>({})
-  const requestedIcons = useRef(new Set<string>())
 
   const reload = useCallback(async (): Promise<void> => {
     const next = await readAllowedApps().catch(() => null)
@@ -38,16 +35,6 @@ export function AlwaysAllowedAppsGroup(): JSX.Element {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [reload])
-
-  useEffect(() => {
-    for (const app of apps) {
-      if (requestedIcons.current.has(app.id)) continue
-      requestedIcons.current.add(app.id)
-      void window.api.computerUse.getAppIcon(app.id)
-        .catch(() => null)
-        .then((icon) => setIcons((current) => ({ ...current, [app.id]: icon })))
-    }
-  }, [apps])
 
   async function remove(app: AllowedApp): Promise<void> {
     const accepted = await confirm({
@@ -75,7 +62,7 @@ export function AlwaysAllowedAppsGroup(): JSX.Element {
       ) : apps.map((app) => (
         <SettingsRow key={app.id}>
           <div className={styles.appRow}>
-            <IdentityMark role="compact" size={24} src={icons[app.id]} fallback={<DesktopIcon size={14} />} />
+            <DesktopAppMark appId={app.id} size={24} />
             <span className={styles.appName}>{app.displayName}</span>
             <IconButton
               icon={<Trash2 size={15} aria-hidden />}

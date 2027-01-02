@@ -34,7 +34,7 @@ const MAX_TEXT_LEN = 100_000
 const PLACEHOLDER = 'Ask DotCraft anything…'
 const EMPTY_REF_CATALOG: ComposerRefCatalog = {}
 
-type RefType = 'file' | 'skill' | 'thread' | 'project' | 'browser' | 'plugin'
+type RefType = 'file' | 'skill' | 'thread' | 'project' | 'browser' | 'plugin' | 'app'
 type RichInputContent = string | { text?: string; segments?: ComposerDraftSegment[] }
 type SelectionRange = { start: number; end: number }
 
@@ -57,6 +57,7 @@ export interface RichInputAreaHandle extends RichInputDictationHandle {
   insertProjectTag: (projectId: string, name: string) => void
   insertBrowserTag: (mention: BrowserMentionSegment) => void
   insertPluginTag: (pluginKey: string, name: string) => void
+  insertAppTag: (appId: string, name: string) => void
   /** Replace editor content from stored draft data. */
   setContent: (content: RichInputContent) => void
   /** Replace editor content with plain text (used for composer prefill). */
@@ -771,6 +772,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertProjectTag: (id, name) => insertAtRef('project', id, name),
         insertBrowserTag: (mention) => insertAtRef('browser', browserMentionPath(mention), browserMentionName(mention)),
         insertPluginTag: (key, name) => insertAtRef('plugin', key, name),
+        insertAppTag: (appId, name) => insertAtRef('app', appId, name),
         setContent,
         setPlainText,
         beginDictation: (start) => dictation.beginDictation(start),

@@ -10,6 +10,7 @@ import { THREAD_DRAG_MIME, threadMentionKey, threadMentionsByKey, threadMentionT
 import { threadMentionProjects } from '../../utils/composerMentions'
 import { visibleProjectThreads } from '../sidebar/projectThreads'
 import type { RichInputAreaHandle } from './RichInputArea'
+import { useComposerAppMentions } from './useComposerAppMentions'
 import { useComposerBrowserMentions } from './useComposerBrowserMentions'
 import { useComposerPluginMentions } from './useComposerPluginMentions'
 import { useComposerProjectMentions } from './useComposerProjectMentions'
@@ -94,6 +95,7 @@ export function useComposerMentions(
   const projectMentions = useComposerProjectMentions(conductor && !remote && canReference, richRef)
   const browserMentions = useComposerBrowserMentions(threadId, sourceProjectId, richRef)
   const pluginMentions = useComposerPluginMentions(richRef)
+  const appMentions = useComposerAppMentions(richRef, browserMentions?.browsers)
   const enabled = !remote || canReference
   return {
     threadReferences,
@@ -108,7 +110,8 @@ export function useComposerMentions(
       threadMentions: threadReferences.mentions,
       projectMentions,
       browserMentions: remote ? undefined : browserMentions,
-      pluginMentions: remote ? undefined : pluginMentions
+      pluginMentions: remote ? undefined : pluginMentions,
+      appMentions: remote ? undefined : appMentions
     }
   }
 }

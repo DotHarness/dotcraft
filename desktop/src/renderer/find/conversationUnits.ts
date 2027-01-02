@@ -36,7 +36,8 @@ function userText(item: ConversationItem): string {
       case 'threadRef': return '@' + part.title
       case 'projectRef': return '@' + part.name
       case 'browserRef': return browserMentionName(part.mention)
-      case 'pluginRef': return part.name
+      case 'pluginRef':
+      case 'appRef': return part.name
     }
   }).join('')
 }

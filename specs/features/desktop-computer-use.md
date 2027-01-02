@@ -17,6 +17,7 @@ This spec covers:
 - The Desktop-owned computer use runtime: driver process lifecycle, request admission, timeouts, turn cleanup, lock handling and the stop affordance.
 - Application identity, blocked applications and per-application authorization.
 - The MCP elicitation approval round trip used when an application has not been authorized.
+- Mentioning an application in the composer, which authorizes it for that chat.
 - The bundled `computer` plugin and the Computer use settings surface.
 
 This spec does not define:
@@ -24,7 +25,6 @@ This spec does not define:
 - Browser automation, which the Desktop browser runtimes own.
 - macOS or Linux computer use.
 - Remote control of Satellite machines; Satellite excludes remote input by design.
-- Pre-authorizing applications from the composer.
 
 ## 2. Goals
 
@@ -143,13 +143,21 @@ For each gated call, Desktop main:
 
 1. Resolves the application and rejects blocked applications with `app_blocked`.
 2. Allows applications listed in `computerUse.alwaysAllowedApps` in Desktop settings.
-3. Allows applications already approved in the current thread or turn.
+3. Allows applications already approved in the current thread or turn, including those the user mentioned (Section 6.4).
 4. Otherwise sends an MCP `elicitation/create` form request for the evaluation (Section 7) and allows or fails with `app_not_approved` according to the result.
 
 ### 6.3 Persistence
 
 - **Always**: Desktop settings `computerUse.alwaysAllowedApps` is the only persistent store: `[{ id, displayName }]`. Desktop adds an entry when the user answers a computer use elicitation with `acceptAlways`. The Settings page lists entries and can remove them, but cannot add them.
 - **This thread**: `acceptForSession` is recorded in memory by the Desktop computer use runtime for the owning thread until the thread is reset, deleted, or Desktop restarts.
+
+### 6.4 Mentioned applications
+
+- In a local chat on Windows, the composer `@` menu offers applications while the `computer` plugin is installed and enabled ([Desktop Client](../clients/desktop-client.md) Section 5.15.1).
+- Sending a message that mentions an application records the same approval as `acceptForSession` for the receiving thread, before the message reaches AppServer. This covers new, steered and queued messages. Inserting a mention without sending it approves nothing.
+- Only the structured mention in the user's own submission approves. Link text in a message, and text written by the model or a tool, never does.
+- A mention does not unblock an application, and applies only to the application identity it carries. When the application's window resolves to another identity, the approval card is shown as usual.
+- The approval is not restored with the conversation: after a restart, an application mentioned in an earlier message asks again.
 
 ## 7. Approval Round Trip
 
@@ -210,7 +218,8 @@ The agent cursor shows the user where DotCraft is about to act. It is the same c
 - The pill and the glow use the user's accent color. The pill keeps a dark surface so that it reads over any wallpaper, and a highlight passes over its text while computer use runs. With reduced motion, the highlight and the glow are still.
 - Screenshots produced by `get_window_state` appear in the `NodeReplJs` tool result image output.
 - A `NodeReplJs` call that used `dotcraft.computer` is shown as computer use even when the browser plugin registered the tool ([Desktop Node REPL](node-repl.md)).
-- The computer use approval card asks whether DotCraft may use the named application and offers the three choices in Section 7.
+- The computer use approval card shows the application's icon and identity, asks whether DotCraft may use it, and offers the three choices in Section 7.
+- Until the user has allowed an application from that card once, it also says in one sentence that DotCraft sends screenshots of the application to the model.
 - Settings › Computer use offers the Any app toggle, one row per installed supported browser, and the always-allowed application list.
 - A browser row shows the browser's logo, full name, and connection status. Its button installs or turns on the browser extension plugin when that plugin is not ready, opens the browser's extension page when the extension is missing, and otherwise opens the browser's page. Once the extension is ready the row shows a toggle that shows or hides that browser in the composer `@` menu, and turning it off does not turn the plugin off. Without a supported browser the group says so.
 - A browser's page lists the browser, the DotCraft extension, the connection component, and the connection, each with its state and, when it is not ready, the action that fixes it: open the browser, open its extension page, or install or repair the connection component.

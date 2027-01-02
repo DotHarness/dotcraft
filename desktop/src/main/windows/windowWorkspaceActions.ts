@@ -7,6 +7,8 @@ import { DesktopAppServerClient } from '../DesktopAppServerClient'
 import { type IpcHandlerCallbacks } from '../ipcBridge'
 import { resolveDotCraftRuntimeTools } from '../ripgrepRuntime'
 import { registerLocalProject } from '../localProjectOperations'
+import { mentionedApps } from '../computerUse/mentionedApps'
+import { computerUseManager } from '../computerUse/runtime'
 import { recordBrowserPluginInstall, recordBrowserPluginUninstall } from '../plugins/defaultBrowserPlugin'
 import { forgetLocalProject, getLocalProjectDetails } from '../settings'
 import { discoverThreadPulls } from '../threadPulls/discovery'
@@ -204,7 +206,11 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     },
     onAppServerRequestStarted: (client, method, params) => {
       const entry = ctx.findWorkspaceConnectionByClient(client)
-      if (entry && entry.kind !== 'remote') recordBrowserPluginUninstall(browserPluginSettings(), method, params)
+      if (entry && entry.kind !== 'remote') {
+        recordBrowserPluginUninstall(browserPluginSettings(), method, params)
+        const mentioned = mentionedApps(params)
+        if (mentioned) computerUseManager.approveForThread(mentioned.threadId, mentioned.appIds)
+      }
       return entry ? beginWorkspaceThreadListRequest(entry, method, params) : undefined
     },
     onAppServerRequestCompleted: (client, method, params, result, requestGeneration) => {

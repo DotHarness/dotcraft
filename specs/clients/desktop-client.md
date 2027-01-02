@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.26.1 |
+| **Version** | 0.28.1 |
 | **Status** | Living |
-| **Date** | 2026-12-29 |
+| **Date** | 2027-01-03 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -935,17 +935,19 @@ The welcome, thread and conductor composers share one chat picker. A local compo
 - The picker, sidebar drops and submission identify each chat by its project and thread ID. An unqualified reference belongs to the composer's project. Submission lists each referenced chat except the receiving chat once in a `threadReferences` context ahead of the prompt, telling the model to call `ReadThread` first. Rendering and history restoration use the inline links, not that context.
 - If the draft mentions a thread while the tools are unavailable, submission is refused and the draft kept.
 
-### 5.15.1 Plugin and Browser Mentions
+### 5.15.1 Plugin, Browser and App Mentions
 
-A user can point the agent at an installed, enabled plugin—or a specific browser—by mentioning it with `@` in a workspace composer.
+A user can point the agent at an installed, enabled plugin, a specific browser, or a desktop application by mentioning it with `@` in a workspace composer.
 
 - The `@` menu lists installed, enabled catalog plugins (excluding channel-only plugins and the bundled Browser plugin) under **Plugins**, followed by Chrome and Edge under **Browsers** when the bundled Browser plugin is installed and enabled, the browser is installed, and its mention is turned on in Settings › Computer use. Mentions are on by default. Remote workspace composers offer no browsers.
 - While the bundled Browser plugin is installed and enabled, the menu also lists the pages open in the chat's in-app browser tabs under **Browser tabs**. A query matches their title and address. Blank tabs are left out.
-- When plugin or browser mentions are present, the `@` menu groups entries under section headers (**Plugins**, **Browsers**, **Browser tabs**, **Chats**, **Files**). A query fuzzy-matches plugins by display name, id, description, or source, and filters browsers by their short name.
+- On Windows, while the bundled Computer plugin is installed and enabled, a local composer's menu lists applications from the Start menu under **Desktop apps**. Without a query it shows only running ones, at most 5; a query matches application names and shows at most 8. Applications that computer use blocks are left out, and so is a browser already listed under **Browsers**.
+- When plugin, browser or app mentions are present, the `@` menu groups entries under section headers (**Plugins**, **Browsers**, **Browser tabs**, **Desktop apps**, **Chats**, **Files**). A query fuzzy-matches plugins by display name, id, description, or source, and filters browsers by their short name.
 - Choosing a plugin inserts a chip with the plugin's icon that serializes to `[@GitHub](plugin://github@dotcraft-official)` and submits as a `mentionRef` input part with the plugin's display name and `plugin://<key>` path.
 - Choosing a browser inserts a chip with the browser's logo that serializes to `[@Edge](plugin://browser@dotcraft-bundled?browserFamily=edge)`. Submission sends it as a `mentionRef` input part with the browser's short name and that path.
 - Choosing a browser tab inserts a chip with the page title that serializes to `[@Title](plugin://browser@dotcraft-bundled?browserTab=<tab>&url=<address>)` and submits as a `mentionRef` with that title and path. The title is shortened to 80 characters. The chip in the composer and in the sent message shows the page's icon: the open tab's while it stays on that site, otherwise the site icon that web links use, and a globe when neither is available. The message carries no page content: the agent claims the tab, or opens the address when the tab is gone.
-- Sent messages, queued messages, and drafts restore plugin, browser and browser tab chips from the `mentionRef` part or the serialized link.
+- Choosing an application inserts a chip with its icon that serializes to `[@Notepad](plugin://computer@dotcraft-bundled?app=<application identity>)` and submits as a `mentionRef` with the application's name and that path. Sending it also lets DotCraft use that application in the chat without asking ([Desktop Computer Use](../features/desktop-computer-use.md) Section 6.4).
+- Sent messages, queued messages, and drafts restore plugin, browser, browser tab and app chips from the `mentionRef` part or the serialized link.
 
 ### 5.16 Turn Navigation
 
