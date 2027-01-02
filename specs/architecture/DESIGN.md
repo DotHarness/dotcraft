@@ -2620,8 +2620,12 @@ Content beside the conversation stays quieter than the conversation itself.
 - Images and PDFs share one layout. The [image preview](#image-preview)'s zoom
   pill leads the header actions, and its Comment pill sits centred at the bottom,
   starts off in every tab, and `Esc` leaves it. An image sits directly on the
-  panel surface with the Comment pill below it. PDF pages scroll on
-  `--bg-tertiary` under the Comment pill, and the last page scrolls clear of it.
+  panel surface with the Comment pill below it. Zoom keeps the point at the
+  centre of the image viewport in place. When the image overflows, the pointer
+  becomes a grab hand. Dragging with the primary button pans the image and closes
+  the hand until release. In Comment mode, dragging selects an area instead.
+  PDF pages scroll on `--bg-tertiary` under the Comment pill, and the last page
+  scrolls clear of it.
 - PDF text selects like any document text. The selection's floating Comment action
   opens the shared comment card, and the commented lines keep a 16% accent tint
   while it is open. Find uses the shared find bar and match colours. A locked PDF

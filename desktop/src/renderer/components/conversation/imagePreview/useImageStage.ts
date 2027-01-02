@@ -1,14 +1,7 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { pinchImageZoom, wheelImageZoom } from './imageZoom'
+import { useImagePan } from './useImagePan'
 
 const STAGE_PADDING = 16
 
@@ -22,23 +15,15 @@ interface ClientPoint {
   clientY: number
 }
 
-interface ImageStage {
+interface ImageStage extends ReturnType<typeof useImagePan> {
   scrollRef: RefObject<HTMLDivElement | null>
   sheetRef: RefObject<HTMLDivElement | null>
   zoom: number | null
   percent: number
   size: Size | null
   overflowing: boolean
-  panning: boolean
   applyZoom: (next: number | null, anchor?: ClientPoint) => void
   reset: () => void
-  panHandlers: {
-    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void
-    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void
-    onPointerUp: () => void
-    onPointerCancel: () => void
-    onLostPointerCapture: () => void
-  }
 }
 
 export function useImageStage(natural: Size | null, canPan: boolean): ImageStage {
@@ -46,8 +31,6 @@ export function useImageStage(natural: Size | null, canPan: boolean): ImageStage
   const sheetRef = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState<number | null>(null)
   const [stage, setStage] = useState<Size | null>(null)
-  const [panning, setPanning] = useState(false)
-  const panRef = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null)
   const pinchRef = useRef<{ distance: number; zoom: number } | null>(null)
 
   useLayoutEffect(() => {
@@ -70,6 +53,7 @@ export function useImageStage(natural: Size | null, canPan: boolean): ImageStage
   const size = natural && { width: natural.width * percent / 100, height: natural.height * percent / 100 }
   const overflowing = zoom !== null && size !== null && stage !== null &&
     (size.width > stage.width || size.height > stage.height)
+  const pan = useImagePan(scrollRef, canPan && overflowing)
 
   const applyZoom = useCallback((next: number | null, anchor?: ClientPoint): void => {
     const scroller = scrollRef.current
@@ -146,11 +130,6 @@ export function useImageStage(natural: Size | null, canPan: boolean): ImageStage
     scrollRef.current?.scrollTo?.(0, 0)
   }, [])
 
-  const endPan = (): void => {
-    panRef.current = null
-    setPanning(false)
-  }
-
   return {
     scrollRef,
     sheetRef,
@@ -158,36 +137,9 @@ export function useImageStage(natural: Size | null, canPan: boolean): ImageStage
     percent,
     size,
     overflowing,
-    panning,
     applyZoom,
     reset,
-    panHandlers: {
-      onPointerDown: (event) => {
-        const scroller = scrollRef.current
-        if (!canPan || !overflowing || !scroller || event.button !== 0 || event.pointerType === 'touch') return
-        event.preventDefault()
-        panRef.current = {
-          pointerId: event.pointerId,
-          x: event.clientX,
-          y: event.clientY,
-          left: scroller.scrollLeft,
-          top: scroller.scrollTop
-        }
-        event.currentTarget.setPointerCapture?.(event.pointerId)
-        setPanning(true)
-      },
-      onPointerMove: (event) => {
-        const pan = panRef.current
-        const scroller = scrollRef.current
-        if (!pan || !scroller || pan.pointerId !== event.pointerId) return
-        event.preventDefault()
-        scroller.scrollLeft = pan.left - (event.clientX - pan.x)
-        scroller.scrollTop = pan.top - (event.clientY - pan.y)
-      },
-      onPointerUp: endPan,
-      onPointerCancel: endPan,
-      onLostPointerCapture: endPan
-    }
+    ...pan
   }
 }
 
