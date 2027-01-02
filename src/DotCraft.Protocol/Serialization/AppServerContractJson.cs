@@ -53,6 +53,8 @@ public static class AppServerContractJson
 [JsonSerializable(typeof(ThreadItemsListResult))]
 [JsonSerializable(typeof(ThreadSearchOccurrencesParams))]
 [JsonSerializable(typeof(ThreadSearchOccurrencesResult))]
+[JsonSerializable(typeof(ThreadAttachmentListParams))]
+[JsonSerializable(typeof(ThreadAttachmentListResult))]
 [JsonSerializable(typeof(ThreadItemsReadParams))]
 [JsonSerializable(typeof(ThreadItemsReadResult))]
 [JsonSerializable(typeof(ThreadImageRef))]

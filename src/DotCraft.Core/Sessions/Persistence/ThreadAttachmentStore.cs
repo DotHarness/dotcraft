@@ -11,7 +11,7 @@ internal sealed class ThreadAttachmentStore(
     ThreadMetadataStore metadataStore,
     ThreadRolloutStore rolloutStore)
 {
-    public const int IndexVersion = 8;
+    public const int IndexVersion = 10;
 
     private readonly string _attachmentsDir = Path.Combine(Path.GetFullPath(botPath), "attachments");
     private readonly RolloutImageBlobStore _blobStore = new(botPath);

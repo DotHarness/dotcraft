@@ -14,6 +14,7 @@ import { installDesktopApiMock } from './desktopApiMock'
 const first = { provider: 'github', host: 'github.com', path: 'example/app', kind: 'pull', number: 84, state: 'open' } as ForgePullSummary
 const second = { ...first, path: 'example/api' }
 const setEnabled = vi.fn(async () => {})
+let changedCheckouts: (threadId: string) => void
 let publishRemoved: (removed: RemovedThreadPulls) => void
 let publish: (views: AutoFixViews) => void
 let notify: (event: RawNotificationPayload) => void
@@ -21,7 +22,10 @@ const getThreadPulls = vi.fn(async () => [first, second])
 
 function install() {
   installDesktopApiMock({
-    forge: { getThreadPulls, onRemovedThreadPullsChanged: callback => {
+    forge: { getThreadPulls, onThreadPullCheckoutsChanged: callback => {
+      changedCheckouts = callback
+      return () => undefined
+    }, onRemovedThreadPullsChanged: callback => {
       publishRemoved = callback
       return () => undefined
     } },
@@ -71,6 +75,19 @@ it('shares a child lookup, updates it when that chat ends a turn, and ignores un
   expect(result.current).toEqual([[second], [second]])
   act(() => publishRemoved({}))
   expect(result.current).toEqual([[first, second], [first, second]])
+})
+
+it('refreshes empty results only for the thread whose eligible checkouts changed', async () => {
+  install()
+  useConnectionStore.setState({ connectionKey: 'home' })
+  getThreadPulls.mockClear().mockResolvedValueOnce([])
+  const { result } = renderHook(() => useThreadPulls('empty'))
+  await waitFor(() => expect(getThreadPulls).toHaveBeenCalledExactlyOnceWith('empty', 'home'))
+  await act(async () => changedCheckouts('other'))
+  expect(result.current).toEqual([])
+  expect(getThreadPulls).toHaveBeenCalledTimes(1)
+  await act(async () => changedCheckouts('empty'))
+  expect(result.current).toEqual([first, second])
 })
 
 it('routes same-number toggles independently and aggregates waiting across all watches', async () => {

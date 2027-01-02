@@ -2,6 +2,15 @@ namespace DotCraft.Sessions;
 
 public sealed partial class ThreadStore
 {
+    internal Task<ThreadAttachmentPage> ListThreadAttachmentsAsync(
+        string threadId, ThreadAttachmentCursor? cursor, int limit, CancellationToken ct = default)
+    {
+        ValidateHistoryPageLimit(limit);
+        return ReadHistoryAsync(threadId, "attachments",
+            (path, repair) => _historyProjectionStore.ListAttachmentsAsync(threadId, path, cursor, limit, repair, ct),
+            static page => page.Data.Count, ct);
+    }
+
     internal Task<ThreadMessageSearchPage> SearchThreadMessageOccurrencesAsync(
         string threadId,
         string searchTerm,

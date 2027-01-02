@@ -4,6 +4,10 @@ namespace DotCraft.Tests.Sessions.Protocol.AppServer;
 
 internal sealed partial class CoreTestableSessionService
 {
+    public Task<ThreadAttachmentPage> ListThreadAttachmentsAsync(
+        string threadId, ThreadAttachmentCursor? cursor, int limit, CancellationToken ct = default) =>
+        _store.ListThreadAttachmentsAsync(threadId, cursor, limit, ct);
+
     public Task<ThreadMessageSearchPage> SearchThreadMessageOccurrencesAsync(
         string threadId,
         string searchTerm,

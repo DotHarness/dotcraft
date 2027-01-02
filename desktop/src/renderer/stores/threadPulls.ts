@@ -57,6 +57,9 @@ function observe(threadId: string, connectionKey: string, revision: string): () 
     const payload = params as { threadId?: string; turn?: { threadId?: string } }
     if ((payload.threadId ?? payload.turn?.threadId) === threadId) void refresh()
   })
+  const stopCheckouts = window.api.forge.onThreadPullCheckoutsChanged(changed => {
+    if (changed === threadId) void refresh()
+  })
   const timer = window.setInterval(() => {
     if (document.hasFocus() && usePulls.getState()[key]?.some(isOpenPull)) void refresh()
   }, 30_000)
@@ -64,6 +67,7 @@ function observe(threadId: string, connectionKey: string, revision: string): () 
   observers.set(key, { count: 1, revision, refresh, dispose() {
     disposed = true
     stop()
+    stopCheckouts()
     window.clearInterval(timer)
     window.removeEventListener('focus', refresh)
   } })

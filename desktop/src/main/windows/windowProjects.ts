@@ -1,4 +1,5 @@
 import { basename } from 'path'
+import type { ThreadItemsListResult, ThreadResumeResult, ThreadTurnsListResult } from '@dotcraft/sdk/contracts'
 import { normalizeSshMachines } from '../../shared/sshMachines'
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
 import type {
@@ -24,6 +25,7 @@ import {
 } from '../workspaceThreadCache'
 import { SECONDARY_WORKSPACE_CONNECTION_LIMIT } from './windowConstants'
 import { clearRemoteProjectReconnect } from './windowRemoteConnections'
+import { observeThreadPullItems } from './windowThreadProjects'
 import type { DesktopWindowRuntime } from './windowRuntime'
 import type { WorkspaceConnectionEntry } from './windowTypes'
 
@@ -158,6 +160,19 @@ export function observeAppServerRequestCompletion(
 ): void {
   const entry = ctx.findWorkspaceConnectionByClient(client)
   if (!entry) return
+  if (method === 'thread/resume') {
+    const { thread, initialTurnsPage } = result as ThreadResumeResult
+    if (initialTurnsPage) {
+      const items = initialTurnsPage.data.flatMap(turn => turn.items ?? [])
+      observeThreadPullItems(ctx, entry, thread.id, items, thread)
+    }
+  } else if (method === 'thread/turns/list') {
+    const items = (result as ThreadTurnsListResult).data.flatMap(turn => turn.items ?? [])
+    observeThreadPullItems(ctx, entry, (params as { threadId: string }).threadId, items)
+  } else if (method === 'thread/items/list' || method === 'thread/items/read') {
+    const items = (result as ThreadItemsListResult).data.map(row => row.item)
+    observeThreadPullItems(ctx, entry, (params as { threadId: string }).threadId, items)
+  }
   if (applyWorkspaceThreadListRequestResult(entry, method, params, result, requestGeneration)) {
     ctx.emitWorkspaceProjects()
   }

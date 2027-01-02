@@ -195,6 +195,10 @@ public sealed partial class SessionPersistenceService(
         CancellationToken ct = default)
         => threadStore.ListThreadItemsAsync(threadId, turnId, cursor, limit, direction, ct);
 
+    internal Task<ThreadAttachmentPage> ListThreadAttachmentsAsync(
+        string threadId, ThreadAttachmentCursor? cursor, int limit, CancellationToken ct = default) =>
+        threadStore.ListThreadAttachmentsAsync(threadId, cursor, limit, ct);
+
     internal Task<ThreadMessageSearchPage> SearchThreadMessageOccurrencesAsync(
         string threadId,
         string searchTerm,

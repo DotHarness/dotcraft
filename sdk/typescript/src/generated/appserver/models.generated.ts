@@ -3837,6 +3837,28 @@ export interface ThreadArchivedNotification {
   [key: string]: unknown;
 }
 
+export interface ThreadAttachment {
+  attachmentType: string;
+  createdAt: number;
+  id: string;
+  identityKey: string;
+  payload: JsonValue;
+  [key: string]: unknown;
+}
+
+export interface ThreadAttachmentListParams {
+  cursor?: string | null;
+  limit?: number | null;
+  threadId: string;
+  [key: string]: unknown;
+}
+
+export interface ThreadAttachmentListResult {
+  data: ThreadAttachment[];
+  nextCursor: string | null;
+  [key: string]: unknown;
+}
+
 export interface ThreadCompactStartParams {
   threadId?: string;
   [key: string]: unknown;

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DotCraft.Security;
@@ -287,7 +288,7 @@ public sealed class ShellTools
                 snapshot.OriginalOutputChars,
                 snapshot.Truncated,
                 snapshot.BackgroundReason);
-            return SnapshotResult(snapshot, toolResult);
+            return SnapshotResult(snapshot, toolResult, recordExitCode: commandExecution is null);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -348,13 +349,17 @@ public sealed class ShellTools
         }
     }
 
-    private static ToolExecutionResult SnapshotResult(BackgroundTerminalSnapshot snapshot, string content)
+    private static ToolExecutionResult SnapshotResult(BackgroundTerminalSnapshot snapshot, string content, bool recordExitCode = false)
     {
         if (snapshot.Status is BackgroundTerminalStatus.Running or BackgroundTerminalStatus.Completed
             || snapshot.Status == BackgroundTerminalStatus.Failed && snapshot.ExitCode.HasValue)
-            return ToolInvocationScope.Current?.Origin?.Kind == ToolInvocationOrigin.CodeModeKind
-                ? ToolExecutionResult.FromCommand(content, CommandResult(snapshot))
-                : ToolExecutionResult.Succeeded(content);
+        {
+            if (ToolInvocationScope.Current?.Origin?.Kind == ToolInvocationOrigin.CodeModeKind)
+                return ToolExecutionResult.FromCommand(content, CommandResult(snapshot));
+            return ToolExecutionResult.Succeeded(content, meta: recordExitCode && snapshot.ExitCode.HasValue
+                ? JsonSerializer.SerializeToElement(new { exitCode = snapshot.ExitCode.Value })
+                : null);
+        }
         var code = snapshot.Status switch
         {
             BackgroundTerminalStatus.TimedOut => ToolErrorCodes.Timeout,

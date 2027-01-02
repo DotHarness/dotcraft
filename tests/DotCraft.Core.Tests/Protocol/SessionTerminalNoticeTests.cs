@@ -36,6 +36,44 @@ public sealed class SessionTerminalNoticeTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task DirectExec_WithoutCommandStreaming_AssociatesOnlySuccessfulPullRequests(int exitCode)
+    {
+        const string url = "https://github.com/example/app/pull/42";
+        var terminals = new StubBackgroundTerminalService
+        {
+            StartHandler = (request, _) => Task.FromResult(new BackgroundTerminalSnapshot
+            {
+                SessionId = "term_create",
+                Command = request.Command,
+                CallId = request.CallId,
+                Status = exitCode == 0 ? BackgroundTerminalStatus.Completed : BackgroundTerminalStatus.Failed,
+                ExitCode = exitCode,
+                Output = url
+            })
+        };
+        var client = new NoticeAwareChatClient("gh pr create --fill") { RunInBackground = false };
+        await using var harness = await CreateHarnessAsync(client, terminals);
+        await harness.RunTurnAsync();
+
+        var thread = await harness.Service.GetThreadAsync(harness.ThreadId);
+        var items = Assert.Single(thread.Turns).Items;
+        Assert.DoesNotContain(items, item => item.Type == ItemType.CommandExecution);
+        var result = Assert.Single(items, item => item.Type == ItemType.ToolResult).AsToolResult!;
+        Assert.True(result.Success);
+        Assert.Contains(url, result.Result);
+        Assert.Null(result.StructuredContent);
+        Assert.Equal(exitCode, result.Meta!["exitCode"]!.GetValue<int>());
+
+        var page = await harness.Service.ListThreadAttachmentsAsync(thread.Id, null, 10);
+        if (exitCode == 0)
+            Assert.Equal(url, Assert.Single(page.Data).Payload.GetProperty("url").GetString());
+        else
+            Assert.Empty(page.Data);
+    }
+
     [Fact]
     public async Task IdleThread_IsWokenByACompletionNotice()
     {
@@ -300,6 +338,7 @@ public sealed class SessionTerminalNoticeTests : IAsyncLifetime
         private readonly Queue<string> _commands = new([command, .. followupCommands]);
         private int _calls;
 
+        public bool RunInBackground { get; init; } = true;
         public ConcurrentQueue<string> ReceivedNotices { get; } = new();
 
         public Task<ChatResponse> GetResponseAsync(
@@ -332,7 +371,7 @@ public sealed class SessionTerminalNoticeTests : IAsyncLifetime
                     {
                         ["command"] = nextCommand,
                         ["shell"] = shell ?? TestShell,
-                        ["runInBackground"] = true,
+                        ["runInBackground"] = RunInBackground,
                         ["yieldTimeMs"] = 100
                     })
                 ]);

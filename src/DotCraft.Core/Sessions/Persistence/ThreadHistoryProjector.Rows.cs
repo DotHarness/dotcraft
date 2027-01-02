@@ -91,6 +91,7 @@ internal sealed partial class ThreadHistoryProjector
         command.Parameters.AddWithValue("$summary_tool_name", (object?)summary.ToolName ?? DBNull.Value);
         command.ExecuteNonQuery();
 
+        ProjectItemAttachments(turnId, item, existing.HasValue);
         if (item.Type == ItemType.UserMessage)
             attachmentStore.ReplaceItemReferences(connection, transaction, threadId, turnId, item, RemovedAttachmentPaths);
     }

@@ -88,6 +88,20 @@ internal static class WorkspaceStateSchema
                         REFERENCES thread_turns(thread_id, turn_id) ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS thread_item_attachments (
+                    id TEXT PRIMARY KEY,
+                    thread_id TEXT NOT NULL,
+                    turn_id TEXT NOT NULL,
+                    item_id TEXT NOT NULL,
+                    attachment_type TEXT NOT NULL,
+                    identity_key TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    UNIQUE (thread_id, turn_id, item_id, attachment_type, identity_key),
+                    FOREIGN KEY(thread_id, turn_id, item_id)
+                        REFERENCES thread_items(thread_id, turn_id, item_id) ON DELETE CASCADE
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_thread_turns_rollout_ordinal
                     ON thread_turns(thread_id, rollout_ordinal);
                 CREATE INDEX IF NOT EXISTS idx_thread_items_rollout_ordinal

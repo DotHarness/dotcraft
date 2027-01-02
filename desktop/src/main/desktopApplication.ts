@@ -53,7 +53,7 @@ import { openThreadProject } from './windows/windowThreadProjects'
 import { ThreadPullRemovals } from './threadPulls/removals'
 import { threadRepositories } from './threadPulls/repositories'
 import { forgeRefNumberLabel } from '../shared/forgeReferences'
-import { REMOVED_THREAD_PULLS_CHANGED_CHANNEL } from '../shared/threadPulls'
+import { REMOVED_THREAD_PULLS_CHANGED_CHANNEL, THREAD_PULL_CHECKOUTS_CHANGED_CHANNEL } from '../shared/threadPulls'
 import { DEFAULT_LOCALE, ensureLocaleLoaded, normalizeLocale, translate } from '../shared/locales'
 import { normalizePullRequestAutoFixSettings, PULL_WATCHES_CHANGED_CHANNEL } from '../shared/pullRequestAutoFix'
 import { DesktopOwnedThreads } from './threadTasks/ownedThreads'
@@ -136,7 +136,8 @@ export class DesktopApplication implements DesktopApplicationServices {
   })
   readonly removedPulls: ThreadPullRemovals = new ThreadPullRemovals(
     join(app.getPath('userData'), 'removed-pulls.json'),
-    () => this.broadcast(REMOVED_THREAD_PULLS_CHANGED_CHANNEL, this.removedPulls.view())
+    () => this.broadcast(REMOVED_THREAD_PULLS_CHANGED_CHANNEL, this.removedPulls.view()),
+    threadId => this.broadcast(THREAD_PULL_CHECKOUTS_CHANGED_CHANNEL, threadId)
   )
   readonly pullWatches: DesktopPullWatches = new DesktopPullWatches({
     filePath: join(app.getPath('userData'), 'pull-watches.json'),
