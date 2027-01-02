@@ -6,6 +6,8 @@ import { CyberpunkBackDecoration } from './series/CyberpunkDecorations.js'
 import { ArcaneBackDecoration, ArcaneBackFrontDecoration } from './series/ArcaneDecorations.js'
 import { SteampunkBackDecoration, SteampunkBackFrontDecoration } from './series/SteampunkDecorations.js'
 import { InkBackDecoration } from './series/InkDecorations.js'
+import { PolarBackDecoration } from './series/PolarDecorations.js'
+import { OrigamiBackDecoration } from './series/OrigamiDecorations.js'
 import { CloudDragon, CloudDragonFront } from './CloudDragon.js'
 import { DragonWings, DroneBuddy, KoiFish, PeekingPanda } from './CritterDecorations.js'
 import { n0, oval, tube, type Pt } from './spine.js'
@@ -395,7 +397,7 @@ export function BackDecoration({ id }: { id: BackId }) {
     </>
     case 'great-wave': return <Water masses={[curl, swell]} />
     case 'cloud-dragon': return <CloudDragon />
-    default: return <><CostumeBackDecoration id={id} /><CyberpunkBackDecoration id={id} /><ArcaneBackDecoration id={id} /><SteampunkBackDecoration id={id} /><InkBackDecoration id={id} /></>
+    default: return <><CostumeBackDecoration id={id} /><CyberpunkBackDecoration id={id} /><ArcaneBackDecoration id={id} /><SteampunkBackDecoration id={id} /><InkBackDecoration id={id} /><PolarBackDecoration id={id} /><OrigamiBackDecoration id={id} /></>
   }
 }
 

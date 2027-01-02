@@ -32,3 +32,17 @@ export const leafAt = (x: number, y: number, len: number, w: number, deg: number
   const a = deg * Math.PI / 180, p = (u: number, v: number) => `${n1(x + u * Math.cos(a) - v * Math.sin(a))} ${n1(y + u * Math.sin(a) + v * Math.cos(a))}`
   return `M${p(0, 0)}C${p(len * .2, -w * .7)} ${p(len * .6, -w * .6)} ${p(len, 0)}C${p(len * .6, w * .5)} ${p(len * .2, w * .6)} ${p(0, 0)}Z`
 }
+
+export const poly = (...points: Pt[]) => `M${points.map(([x, y]) => `${n1(x)} ${n1(y)}`).join('L')}Z`
+
+export function fluff(cx: number, cy: number, rx: number, ry: number, r: number) {
+  const inset = r * .55, edge = Array.from({ length: 240 }, (_, i): Pt => {
+    const a = i / 240 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = (Math.abs(c) ** 3.4 + Math.abs(s) ** 3.4) ** (-1 / 3.4)
+    return [cx + (rx - inset) * k * c, cy + Math.max(ry - inset, 1) * k * s]
+  })
+  const steps = edge.map(([x, y], i) => { const [px, py] = edge[(i + 239) % 240]!; return Math.hypot(x - px, y - py) })
+  const gap = steps.reduce((sum, step) => sum + step, 0) / Math.round(steps.reduce((sum, step) => sum + step, 0) / (r * 1.45))
+  let walked = gap
+  const puffs = edge.filter((_, i) => { walked += steps[i]!; if (walked < gap) return false; walked -= gap; return true })
+  return `${closed(edge.filter((_, i) => i % 6 === 0))}${puffs.map(([x, y]) => `M${n1(x - r)} ${n1(y)}a${r} ${r} 0 1 1 ${r * 2} 0a${r} ${r} 0 1 1 ${-r * 2} 0Z`).join('')}`
+}

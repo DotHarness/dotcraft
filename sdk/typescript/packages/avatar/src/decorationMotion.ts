@@ -31,6 +31,7 @@ export const decorationMotionProfiles: Record<HeadId, MotionProfile> = {
   'starlit-circlet': fitted(512, 2), 'wanderer-hat': lift(512),
   airship: lift(512, 400, 0), 'stovepipe-topper': fitted(512, 3),
   'bamboo-hat': fitted(512, 3), 'jade-crown': fitted(512, 3),
+  'ice-crown': fitted(512, 2), penguin: bounce(), 'paper-whale': bounce(), 'paper-ears': fitted(512, 2),
 }
 export const motionKindLabels: Record<MotionKind, string> = {
   lift: 'Gentle lift', fitted: 'Fitted sway', bounce: 'Bounce and settle', rock: 'Rocking response', squish: 'Soft wobble', sprout: 'Nod and unfurl',

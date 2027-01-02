@@ -7,6 +7,8 @@
 @import './series/arcane.css';
 @import './series/steampunk.css';
 @import './series/ink.css';
+@import './series/polar.css';
+@import './series/origami.css';
 
 @import "./composer/styles/foundation.css";
 @import "./composer/styles/profile-transition.css";

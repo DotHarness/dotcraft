@@ -23,6 +23,12 @@ export function Silhouette({ d, fill, stroke = 18, children }: { d: string; fill
 export function Plane({ d, fill, contour = 20 }: { d: string[]; fill: string; contour?: number }) {
   return <>{d.map((p, i) => <path key={`o${i}`} d={p} stroke="#fff" strokeWidth={contour} strokeLinejoin="round" />)}{d.map((p, i) => <path key={i} d={p} fill={fill} />)}</>
 }
+export function Facets({ outline, planes }: { outline: string; planes: readonly (readonly [string, string])[] }) {
+  return <>
+    <Silhouette d={outline} fill={planes[0]![1]} />
+    {planes.map(([d, fill], i) => <path key={i} d={d} fill={fill} stroke={fill} strokeWidth="2" strokeLinejoin="round" />)}
+  </>
+}
 export function Detail({ children }: { children: ReactNode }) {
   return <g className="dca-decoration-detail">{children}</g>
 }

@@ -1,0 +1,48 @@
+.dca-origami-trail, .dca-origami-spout { opacity: 0; }
+.dca-origami-flap { transform: scaleY(0); }
+.dca-origami-fox-eyes { transform-origin: 512px 626px; }
+
+@keyframes dca-origami-flap { 0%, 56% { transform: scaleY(0); animation-timing-function: cubic-bezier(.5, 0, .6, 1); } 62% { transform: scaleY(1.06); } 64%, 73% { transform: none; animation-timing-function: cubic-bezier(.3, 0, .2, 1); } 77%, 100% { transform: scaleY(0); } }
+@keyframes dca-origami-fox-eyes { 0%, 58%, 86%, 100% { transform: none; } 60.5%, 74.5% { transform: scaleY(0); } 78%, 82% { transform: scale(1.14, 1.24); } }
+.dca-robot[data-effects='live'] .dca-origami-flap { animation: dca-origami-flap 10s infinite; }
+.dca-robot[data-effects='live'] .dca-origami-fox-eyes { animation: dca-origami-fox-eyes 10s ease-in-out infinite; }
+
+@keyframes dca-origami-flight { 0%, 58% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.5, 0, .6, .9); } 63% { transform: rotate(-9deg); animation-timing-function: cubic-bezier(.4, .1, .4, 1); } 86%, 100% { transform: rotate(360deg); } }
+@keyframes dca-origami-plane { 0%, 58%, 92%, 100% { transform: none; } 63% { transform: translateY(18px) scale(.96); } 68% { transform: scale(.72, 1); } 75% { transform: scale(1, 1); } 81% { transform: scale(.72, 1); } 87% { transform: translateY(-12px); } }
+@keyframes dca-origami-trail { 0%, 64% { opacity: 0; } 68%, 78% { opacity: 1; } 85%, 100% { opacity: 0; } }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-origami-flight { animation: dca-origami-flight 8s infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-origami-plane { animation: dca-origami-plane 8s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-origami-trail { animation: dca-origami-trail 8s linear infinite; }
+@keyframes dca-origami-spin { 0% { transform: rotate(0deg); animation-timing-function: linear; } 45% { transform: rotate(180deg); animation-timing-function: cubic-bezier(.5, 0, .5, 1); } 85% { transform: rotate(1350deg); animation-timing-function: linear; } 100% { transform: rotate(1440deg); } }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-origami-spin { animation: dca-origami-spin 6s infinite; }
+@keyframes dca-origami-tulip { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-origami-tulip { animation: dca-origami-tulip 3.4s ease-in-out infinite; }
+
+@keyframes dca-origami-cell { 0%, 50% { transform: none; animation-timing-function: ease-in; } 55%, 76% { transform: scaleX(0); animation-timing-function: ease-out; } 81%, 100% { transform: none; } }
+.dca-robot[data-effects='live'] .dca-origami-cell { animation: dca-origami-cell 11s infinite; }
+@keyframes dca-origami-bellows { 0%, 100% { transform: scaleX(1.08); } 50% { transform: scaleX(1.5); } }
+.dca-robot[data-effects='live'] .dca-origami-bellows { animation: dca-origami-bellows 4.4s ease-in-out infinite; }
+
+.dca-origami-ear-fold { transform: scaleY(-.9); }
+@keyframes dca-origami-ear { 0%, 30%, 40%, 100% { transform: none; } 33% { transform: rotate(-7deg); } 36% { transform: rotate(4deg); } }
+@keyframes dca-origami-ear-fold { 0%, 58%, 82%, 100% { transform: scaleY(-.9); } 63% { transform: scaleY(1.14); } 66%, 74% { transform: scaleY(1); } }
+.dca-robot[data-effects='live'] .dca-origami-ear { animation: dca-origami-ear 6s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-origami-ear-fold { animation: dca-origami-ear-fold 6s ease-in-out infinite; }
+@keyframes dca-origami-flutter { 0%, 55%, 90%, 100% { transform: none; } 64% { transform: translate(40px, -150px) rotate(16deg); } 72% { transform: translate(-40px, -250px) rotate(-14deg); } 80% { transform: translate(-80px, -130px) rotate(-20deg); } }
+@keyframes dca-origami-flap-wing { 0%, 20%, 50%, 92%, 100% { transform: none; } 35% { transform: scaleX(.55); } 56%, 62%, 68%, 74%, 80%, 86% { transform: scaleX(.28); } 59%, 65%, 71%, 77%, 83%, 89% { transform: scaleX(1.04); } }
+.dca-robot[data-effects='live'] .dca-origami-flutter { animation: dca-origami-flutter 8s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-origami-flap-wing { animation: dca-origami-flap-wing 8s ease-in-out infinite; }
+@keyframes dca-origami-brush { 0%, 100% { transform: rotate(-3deg); } 26% { transform: rotate(4deg); } 52% { transform: rotate(-3deg); } 58% { transform: rotate(13deg); } 64% { transform: rotate(-9deg); } 70% { transform: rotate(10deg); } 78% { transform: rotate(-5deg); } }
+.dca-robot[data-effects='live'] .dca-origami-brush { animation: dca-origami-brush 6s ease-in-out infinite; }
+@keyframes dca-origami-peek { 0%, 52%, 86%, 100% { transform: none; } 58%, 68% { transform: translate(-90px, 230px); } 75% { transform: translateY(-26px) scale(.97, 1.05); } 80% { transform: translateY(6px); } }
+@keyframes dca-origami-dog-ear { 0%, 70%, 90%, 100% { transform: none; } 75% { transform: rotate(34deg); } 82% { transform: rotate(-8deg); } }
+@keyframes dca-origami-wink { 0%, 22%, 26%, 100% { transform: none; } 24% { transform: scaleY(.1); } }
+.dca-robot[data-effects='live'] .dca-origami-peek { animation: dca-origami-peek 7s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-origami-dog-ear { animation: dca-origami-dog-ear 7s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-origami-wink { animation: dca-origami-wink 7s linear infinite; }
+@keyframes dca-origami-whale { 0%, 50%, 84%, 100% { transform: none; } 57% { transform: scale(1.06, .88); } 63% { transform: translateY(-14px) scale(.97, 1.07); } 72% { transform: none; } }
+@keyframes dca-origami-fluke { 0%, 24%, 48%, 84%, 100% { transform: none; } 12%, 36% { transform: rotate(9deg); } 57% { transform: rotate(18deg); } 64% { transform: rotate(-14deg); } 72% { transform: rotate(6deg); } }
+@keyframes dca-origami-spout { 0%, 58% { opacity: 0; transform: scale(.1); animation-timing-function: cubic-bezier(.1, .8, .3, 1); } 59% { opacity: 1; } 66%, 74% { opacity: 1; transform: none; animation-timing-function: ease-in; } 82% { opacity: 1; transform: scale(.1); } 83%, 100% { opacity: 0; transform: scale(.1); } }
+.dca-robot[data-effects='live'] .dca-origami-whale { animation: dca-origami-whale 7s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-origami-fluke { animation: dca-origami-fluke 7s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-origami-spout { animation: dca-origami-spout 7s infinite; }

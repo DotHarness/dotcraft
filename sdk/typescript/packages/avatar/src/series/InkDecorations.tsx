@@ -3,7 +3,7 @@ import { Detail, FaceplateLayer, FaceplateSurface, Silhouette as S, mirrored, or
 import type { BackId, FaceId, HandId, HeadId, SkinId } from '../items.js'
 import type { BodyPaint } from '../MascotRig.js'
 import { paintMaterials } from '../paintMaterials.js'
-import { closed, blot, ribbon, between, polar, leafAt, n1, type Pt } from './inkGeometry.js'
+import { closed, blot, ribbon, between, polar, leafAt, n1, type Pt } from './geometry.js'
 
 const INK = '#1f242c', INK_M = '#59616c', INK_L = '#a7aeb5'
 const JADE = '#a8c9b6', JADE_D = '#7aa48d', CLAY = '#95493a', CLAY_D = '#6d3127', GLAZE = '#dfe9f3', COBALT = '#2450a6'

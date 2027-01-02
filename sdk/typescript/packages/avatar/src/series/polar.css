@@ -1,0 +1,55 @@
+:is(.dca-polar-chip, .dca-polar-drip, .dca-polar-storm, .dca-polar-splash, .dca-polar-plate, .dca-polar-crack) { opacity: 0; }
+.dca-polar-eyes { transform-origin: 512px 624px; }
+.dca-polar-frost-l { transform: translateX(-310px); }
+.dca-polar-frost-r { transform: translateX(310px); }
+
+@keyframes dca-polar-shard { 0%, 55%, 100% { transform: none; } 56.5% { transform: rotate(-3deg); } 58% { transform: rotate(3deg); } 59.5% { transform: scale(1.12); } 60.5%, 69% { transform: scale(0); animation-timing-function: cubic-bezier(.2, .8, .3, 1); } 75% { transform: scale(1.08, 1.16); } 80% { transform: none; } }
+@keyframes dca-polar-chip { 0%, 59.9% { opacity: 0; transform: none; animation-timing-function: cubic-bezier(.1, .7, .3, 1); } 60% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.1, .7, .3, 1); } 68% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(160deg); } 73%, 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 110px)) rotate(220deg) scale(.5); } }
+.dca-robot[data-effects='live'] .dca-polar-shard { animation: dca-polar-shard 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-polar-chip { animation: dca-polar-chip 9s infinite; }
+
+@keyframes dca-polar-hop {
+  0%, 56%, 84%, 100% { transform: none; } 58%, 66%, 74% { transform: scale(1.08, .88); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  61%, 69% { transform: translateY(-58px) scale(.97, 1.04); animation-timing-function: cubic-bezier(.6, 0, .8, .4); } 77.5% { transform: translateY(-96px) scale(.96, 1.06); animation-timing-function: cubic-bezier(.6, 0, .8, .4); } 81% { transform: scale(1.1, .86); }
+}
+@keyframes dca-polar-flipper { 0%, 56%, 84%, 100% { transform: none; } 60%, 64%, 68%, 72%, 76%, 80% { transform: rotate(58deg); } 62%, 66%, 70%, 74%, 78% { transform: rotate(8deg); } }
+@keyframes dca-polar-blink { 0%, 22%, 25%, 44%, 47%, 100% { transform: none; } 23.5%, 45.5% { transform: scaleY(.1); } }
+.dca-robot[data-effects='live'] .dca-polar-hop { animation: dca-polar-hop 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-polar-flipper { animation: dca-polar-flipper 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-polar-blink { animation: dca-polar-blink 9s linear infinite; }
+
+@keyframes dca-polar-frost-l { 0%, 55%, 100% { transform: translateX(-310px); animation-timing-function: cubic-bezier(.4, 0, .3, 1); } 63%, 74% { transform: none; animation-timing-function: cubic-bezier(.2, .8, .3, 1); } 77% { transform: translate(-330px, 30px) rotate(-10deg); } 78% { transform: translateX(-330px); } }
+@keyframes dca-polar-frost-r { 0%, 55%, 100% { transform: translateX(310px); animation-timing-function: cubic-bezier(.4, 0, .3, 1); } 63%, 74% { transform: none; animation-timing-function: cubic-bezier(.2, .8, .3, 1); } 77% { transform: translate(330px, 30px) rotate(10deg); } 78% { transform: translateX(330px); } }
+@keyframes dca-polar-eyes { 0%, 57%, 84%, 100% { transform: none; } 62% { transform: scaleY(.3); } 63.5%, 74% { transform: scaleY(0); } 76.5%, 80% { transform: scale(1.14, 1.2); } }
+@keyframes dca-polar-shiver { 0%, 63%, 80%, 100% { transform: none; } 64%, 66%, 68%, 70%, 72% { transform: translateX(-7px) rotate(-.8deg); } 65%, 67%, 69%, 71%, 73% { transform: translateX(7px) rotate(.8deg); } 76% { transform: scale(1.05, .97); } }
+.dca-robot[data-effects='live'] .dca-polar-frost-l { animation: dca-polar-frost-l 11s infinite; }
+.dca-robot[data-effects='live'] .dca-polar-frost-r { animation: dca-polar-frost-r 11s infinite; }
+.dca-robot[data-effects='live'] .dca-polar-eyes { animation: dca-polar-eyes 11s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-pose='idle'][data-face='frost-visor'] .dca-body-motion { animation: dca-polar-shiver 11s linear infinite; }
+@keyframes dca-polar-drip { 0%, 40% { opacity: 0; transform: scale(.1); } 56% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 78% { opacity: 1; transform: translateY(150px); } 80%, 100% { opacity: 0; transform: translateY(160px); } }
+.dca-robot[data-effects='live'] .dca-polar-drip { animation: dca-polar-drip 4s infinite; }
+
+@keyframes dca-polar-globe { 0%, 54%, 76%, 100% { transform: none; } 56%, 59%, 62% { transform: translateY(-14px) rotate(-17deg); } 57.5%, 60.5%, 63.5% { transform: translateY(-14px) rotate(15deg); } 67% { transform: translateY(-20px) scale(1.08); } }
+@keyframes dca-polar-inner { 0% { transform: rotate(0deg); } 54% { transform: rotate(90deg); } 74% { transform: rotate(990deg); } 100% { transform: rotate(1080deg); } }
+@keyframes dca-polar-storm { 0%, 62% { opacity: 0; transform: rotate(-150deg) scale(.3); animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 70% { opacity: 1; transform: rotate(-30deg) scale(1); animation-timing-function: linear; } 88% { opacity: 1; transform: rotate(110deg) scale(1.02); } 95%, 100% { opacity: 0; transform: rotate(160deg) scale(1.14); } }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-polar-globe { animation: dca-polar-globe 8s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-polar-inner { animation: dca-polar-inner 8s linear infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-polar-storm { animation: dca-polar-storm 8s infinite; }
+@keyframes dca-polar-cube { 0%, 58%, 76%, 100% { transform: none; } 60%, 64%, 68% { transform: rotate(-7deg); } 62%, 66%, 70% { transform: rotate(7deg); } }
+@keyframes dca-polar-fish { 0%, 56%, 76%, 100% { transform: none; } 59%, 63%, 67%, 71% { transform: scaleX(.86) skewY(6deg); } 61%, 65%, 69%, 73% { transform: skewY(-6deg); } }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-polar-cube { animation: dca-polar-cube 5s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-polar-fish { animation: dca-polar-fish 5s ease-in-out infinite; }
+@keyframes dca-polar-stick { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-polar-stick { animation: dca-polar-stick 3.6s ease-in-out infinite; }
+
+@keyframes dca-polar-tail { 0%, 100% { transform: rotate(-2deg); } 27% { transform: rotate(2deg); } 50% { transform: none; animation-timing-function: cubic-bezier(.3, 0, .2, 1); } 58% { transform: translateY(-34px) scale(1.03, 1.1); animation-timing-function: cubic-bezier(.7, 0, 1, .6); } 62% { transform: translateY(20px) scale(1.06, .34); } 65% { transform: translateY(40px) scale(1.06, .3); } 70%, 77% { transform: translate(-90px, 340px) scale(.16, .4); animation-timing-function: cubic-bezier(.2, .8, .3, 1); } 88% { transform: translateY(-16px) scale(1, 1.05); } 94% { transform: none; } }
+@keyframes dca-polar-splash { 0%, 61.5% { opacity: 0; transform: translateY(150px) scale(.3); animation-timing-function: cubic-bezier(.1, .7, .4, 1); } 62% { opacity: 1; } 67% { opacity: 1; transform: translateY(-70px) scale(1.1); animation-timing-function: cubic-bezier(.6, 0, .9, .5); } 74% { opacity: 1; transform: translateY(190px) scale(.8); } 75%, 100% { opacity: 0; transform: translateY(200px) scale(.8); } }
+.dca-robot[data-effects='live'] .dca-polar-tail { animation: dca-polar-tail 10s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-polar-splash { animation: dca-polar-splash 10s infinite; }
+
+@keyframes dca-polar-plate { 0%, 44% { opacity: 1; transform: scale(0); animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 54%, 69% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.6, 0, 1, .7); } 77% { opacity: 1; transform: translateY(520px) rotate(14deg); } 77.1%, 100% { opacity: 0; transform: scale(0); } }
+@keyframes dca-polar-crack { 0%, 63% { opacity: 0; } 64%, 68% { opacity: 1; } 71%, 100% { opacity: 0; } }
+@keyframes dca-polar-glacier-body { 0%, 63%, 78%, 100% { transform: none; } 64%, 66% { transform: translateX(-6px); } 65%, 67% { transform: translateX(6px); } 71% { transform: scale(1.04); } }
+.dca-robot[data-effects='live'] .dca-polar-plate { animation: dca-polar-plate 12s infinite; }
+.dca-robot[data-effects='live'] .dca-polar-crack { animation: dca-polar-crack 12s linear infinite; }
+.dca-robot[data-effects='live'][data-pose='idle']:where([data-skin='glacier']) .dca-body-motion { animation: dca-polar-glacier-body 12s ease-in-out infinite; }

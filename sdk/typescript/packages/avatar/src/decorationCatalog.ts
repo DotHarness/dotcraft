@@ -18,7 +18,7 @@ export const rarityMeta: Record<Rarity, { label: string; color: string }> = {
 }
 export const seriesLabels: Record<Series, string> = {
   everyday: 'Everyday', dev: 'Dev culture', tech: 'Tech & cyber', fantasy: 'Fantasy', nature: 'Nature', snack: 'Snack', critters: 'Critters', costume: 'Costume & anime',
-  cyberpunk: 'Cyberpunk', arcane: 'Elderlands Arcana', steampunk: 'Steampunk', ink: 'Ink and Rivers',
+  cyberpunk: 'Cyberpunk', arcane: 'Elderlands Arcana', steampunk: 'Steampunk', ink: 'Ink and Rivers', polar: 'Polar Ice', origami: 'Origami',
 }
 
 const held = 'Screen-left hand; shares the arm pivot, stows for laptop and question sign, then restores'
@@ -254,6 +254,27 @@ const copy: Record<ItemId, DecorationCopy> = {
   'ink-peaks': { name: 'Ink peaks', feature: 'Two ranges of ink mountains and a red sun that sink into the clouds and rise again one by one', colors: ['#1f242c', '#a7aeb5', '#cf3b2c'], mount: 'Rises behind both shoulders out of two banks of cloud' },
   porcelain: { name: 'Blue and white porcelain', feature: 'White glaze with a cobalt rim and lotus petals, and a flower on each arm that opens as the shine passes', colors: ['#dfe9f3', '#2450a6'], mount: 'Replaces body and arm paint with a porcelain glaze' },
   'ink-wash': { name: 'Ink wash', feature: 'One brush mark drawn around the screen that floods the body with ink, clears, and is written again with a red seal', colors: ['#1f242c', '#dcd4c2', '#cf3b2c'], mount: 'Replaces body and arm paint with ink on paper' },
+  'ice-crown': { name: 'Ice crown', feature: 'Five ice shards grown from a snow drift that shatter and grow back one by one', colors: ['#d3ecf9', '#93cbee', '#4f97cf'], mount: 'Grows out of a snow drift on the top edge' },
+  penguin: { name: 'Penguin', feature: 'Little penguin that flaps its flippers and hops three times', colors: ['#25405f', '#eff6fb', '#f2913d'], mount: 'Stands on the top edge' },
+  'frost-visor': { name: 'Frost visor', feature: 'Dark visor that frosts over from both sides, shivers, and bursts free', colors: ['#152a42', '#d3ecf9', '#8fe6ff'], mount: 'Replaces the screen face inside the white frame with all four expression states' },
+  icicles: { name: 'Icicles', feature: 'Row of icicles under the chin that drips now and then', colors: ['#93cbee', '#4f97cf'], mount: 'Hangs from the chin and overhangs the outline' },
+  'snow-globe': { name: 'Snow globe', feature: 'Snow globe that, once shaken, lets out a blizzard that swirls around the whole body', colors: ['#25405f', '#eff6fb', '#f2913d'], mount: 'Base rests on the left hand, with the blizzard circling the body' },
+  'frozen-fish': { name: 'Frozen fish', feature: 'Orange fish in a block of ice that still wriggles', colors: ['#d3ecf9', '#93cbee', '#f2913d'], mount: 'Carried on the left hand' },
+  'hockey-stick': { name: 'Hockey stick', feature: 'Red hockey stick with navy tape on the grip and blade', colors: ['#dd5147', '#25405f'], mount: 'Gripped upright in the left hand' },
+  'whale-tail': { name: 'Whale tail', feature: 'Giant whale tail that rises behind the shoulder and slaps down with a splash', colors: ['#25405f', '#3d6288', '#93cbee'], mount: 'Rises behind the right shoulder' },
+  snowfall: { name: 'Snowfall', feature: 'Fresh snow settled on the head and arms over the original colour', colors: ['#eff6fb', '#93cbee'], mount: 'Overlay above the body paint and inside the white outline' },
+  glacier: { name: 'Glacier', feature: 'Blue ice that grows a coat of white frost, cracks, and sheds it all at once', colors: ['#93cbee', '#d3ecf9', '#4f97cf'], mount: 'Replaces body and arm paint with blue ice' },
+  'paper-whale': { name: 'Paper whale', feature: 'Folded blue whale that flicks its tail and blows two paper spouts', colors: ['#5b9fe6', '#2f6bb5', '#fffdf8'], mount: 'Lies along the top edge' },
+  'paper-ears': { name: 'Paper rabbit ears', feature: 'One ear up and one with a folded tip that springs straight now and then', colors: ['#fbc3cf', '#f08fa6', '#fffdf8'], mount: 'Both ears rise from the top edge' },
+  'paper-fox-mask': { name: 'Paper fox mask', feature: 'Folded fox face that drops a white paper flap over its eyes and flips it open', colors: ['#ee8a3c', '#fffdf8', '#2c3038'], mount: 'Replaces the screen face inside the white frame with all four expression states' },
+  'paper-butterfly': { name: 'Paper butterfly', feature: 'Yellow butterfly on the temple that takes off, circles, and lands again', colors: ['#fce093', '#f6c445', '#d2951f'], mount: 'Perches on the right temple' },
+  'paper-plane': { name: 'Paper plane', feature: 'Paper plane that flies a full circle around the body and lands back in the hand', colors: ['#a5cdf5', '#5b9fe6', '#2f6bb5'], mount: 'Held by the keel in the left hand, and circles the body in flight' },
+  windmill: { name: 'Paper windmill', feature: 'Four-colour windmill that spins faster as the wind picks up', colors: ['#e2574c', '#f6c445', '#43ab7d', '#5b9fe6'], mount: 'Stick gripped in the left hand' },
+  'paper-tulip': { name: 'Paper tulip', feature: 'Single folded pink tulip swaying on a green stem', colors: ['#f08fa6', '#43ab7d'], mount: 'Stem gripped in the left hand' },
+  'paper-fox-tail': { name: 'Paper fox tail', feature: 'Folded orange tail with a white tip that gives a few quick wags', colors: ['#ee8a3c', '#fffdf8'], mount: 'Curves up behind the right side' },
+  'paper-dog': { name: 'Peeking paper dog', feature: 'Folded puppy behind the shoulder that ducks down and pops back up with its ears flying', colors: ['#eec592', '#a56c38'], mount: 'Peeks over the right shoulder from behind the body' },
+  bellows: { name: 'Bellows', feature: 'Violet paper pleats that stretch and squeeze like an accordion', colors: ['#cdbcf7', '#a48ceb', '#7659c4'], mount: 'Replaces body and arm paint with pleated paper' },
+  'folded-paper': { name: 'Folded paper', feature: 'Teal paper facets that flip over one after another to coral and back', colors: ['#45bdb2', '#8fe0d6', '#ff8f6e'], mount: 'Replaces body and arm paint with folded paper' },
 }
 
 export const coreDecorationCopy: Readonly<Record<ItemId, DecorationCopy>> = copy

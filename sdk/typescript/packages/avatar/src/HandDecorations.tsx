@@ -6,6 +6,8 @@ import { CyberpunkHandDecoration } from './series/CyberpunkDecorations.js'
 import { ArcaneHandDecoration } from './series/ArcaneDecorations.js'
 import { SteampunkHandDecoration } from './series/SteampunkDecorations.js'
 import { InkHandDecoration } from './series/InkDecorations.js'
+import { PolarHandDecoration } from './series/PolarDecorations.js'
+import { OrigamiHandDecoration } from './series/OrigamiDecorations.js'
 import { GoldfishBag, Parrot, PetDragon, StarNet } from './CritterDecorations.js'
 
 const mark = 'var(--dca-held-mark, #3161f7)'
@@ -214,6 +216,8 @@ export function HandDecoration({ id }: { id: HandId }) {
     <ArcaneHandDecoration id={id} />
     <SteampunkHandDecoration id={id} />
     <InkHandDecoration id={id} />
+    <PolarHandDecoration id={id} />
+    <OrigamiHandDecoration id={id} />
   </g>
 }
 

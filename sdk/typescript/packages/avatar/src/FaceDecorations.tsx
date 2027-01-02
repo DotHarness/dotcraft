@@ -10,6 +10,8 @@ import { CyberpunkFaceDecoration, CyberpunkFaceplateEyes, CyberpunkFaceplatePlat
 import { ArcaneFaceDecoration, ArcaneFaceplateEyes, ArcaneFaceplatePlate } from './series/ArcaneDecorations.js'
 import { SteampunkFaceDecoration, SteampunkFaceplateEyes, SteampunkFaceplatePlate } from './series/SteampunkDecorations.js'
 import { InkFaceDecoration, InkFaceplateEyes, InkFaceplatePlate } from './series/InkDecorations.js'
+import { PolarFaceDecoration, PolarFaceplateEyes, PolarFaceplatePlate } from './series/PolarDecorations.js'
+import { OrigamiFaceDecoration, OrigamiFaceplateEyes, OrigamiFaceplatePlate } from './series/OrigamiDecorations.js'
 
 const snorkelTube = 'M792 458V372q0-30 28-40'
 const mark = 'var(--dca-held-mark, #3161f7)'
@@ -139,7 +141,7 @@ export function FaceDecoration({ id }: { id: FaceId }) {
       </g>
       <circle cx="512" cy="812" r="8" fill="#efc65c" stroke="#fff" strokeWidth="8" paintOrder="stroke fill" />
     </>
-    default: return <><CostumeFaceDecoration id={id} /><CyberpunkFaceDecoration id={id} /><ArcaneFaceDecoration id={id} /><SteampunkFaceDecoration id={id} /><InkFaceDecoration id={id} /></>
+    default: return <><CostumeFaceDecoration id={id} /><CyberpunkFaceDecoration id={id} /><ArcaneFaceDecoration id={id} /><SteampunkFaceDecoration id={id} /><InkFaceDecoration id={id} /><PolarFaceDecoration id={id} /><OrigamiFaceDecoration id={id} /></>
   }
 }
 
@@ -399,6 +401,8 @@ export function FaceplatePlate({ id }: { id: FaceId }) {
     case 'runeglass-visor': return <ArcaneFaceplatePlate id={id} />
     case 'gauge-visor': return <SteampunkFaceplatePlate id={id} />
     case 'opera-mask': return <InkFaceplatePlate id={id} />
+    case 'frost-visor': return <PolarFaceplatePlate id={id} />
+    case 'paper-fox-mask': return <OrigamiFaceplatePlate id={id} />
     default: return null
   }
 }
@@ -419,6 +423,8 @@ export function FaceplateEyes({ id }: { id: FaceId }) {
     case 'runeglass-visor': return <ArcaneFaceplateEyes id={id} />
     case 'gauge-visor': return <SteampunkFaceplateEyes id={id} />
     case 'opera-mask': return <InkFaceplateEyes id={id} />
+    case 'frost-visor': return <PolarFaceplateEyes id={id} />
+    case 'paper-fox-mask': return <OrigamiFaceplateEyes id={id} />
     default: return null
   }
 }

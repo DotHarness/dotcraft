@@ -111,7 +111,7 @@ Every item declares:
 | `id` | Stable identifier (`<item>` for built-in items, `<namespace>:<item>` for pack items). |
 | `slot` | One of the five slots. |
 | `rarity` | `common`, `uncommon`, `rare`, `epic`, or `legendary`. |
-| `series` | Thematic family: built-in `everyday`, `dev`, `tech`, `fantasy`, `nature`, `snack`, `critters`, `costume`, `cyberpunk`, `arcane`, `steampunk`, or `ink`, or a pack-qualified `<namespace>:<series>`. |
+| `series` | Thematic family: built-in `everyday`, `dev`, `tech`, `fantasy`, `nature`, `snack`, `critters`, `costume`, `cyberpunk`, `arcane`, `steampunk`, `ink`, `polar`, or `origami`, or a pack-qualified `<namespace>:<series>`. |
 | `zones` | Regions the item occupies, from `top`, `brow`, `rim`, `screen`, `hand`, `back`, `body`. |
 | `covers` | Slots a whole-figure skin hides while it is worn (section 6.1). Other items omit it. |
 
@@ -583,10 +583,10 @@ Neither protection nor a series boost changes rarity odds or the name weights in
 
 - Collection history includes the bag, the last find and every recorded find and exchange result.
   Spending the last copy does not erase discovery.
-- For the first 20 finds per featured group (currently the ink series), each
-  undiscovered item in the group has weight 2 instead of 1. The boost ends for an item on
-  acquisition. Only a different featured group restarts the window, not elapsed time or an app
-  restart.
+- For the first 20 finds per featured group (currently the ink, polar and origami series
+  together), each undiscovered item in the group has weight 2 instead of 1. The boost ends for
+  an item on acquisition. Only a different featured group restarts the window, not elapsed time
+  or an app restart.
 - If the first pick is already collected and the tier is incomplete, draw once more with the
   same weights and keep the second pick even if it repeats. Duplicates remain useful for exchanges.
 - After three consecutive duplicate finds, draw only from undiscovered items in the rolled tier
