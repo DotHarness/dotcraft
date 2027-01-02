@@ -44,15 +44,16 @@ Background commands, subagents, and workflows report back to the agent when they
 | `Tools.Web.Timeout` | Web request timeout in seconds | `30` |
 | `Tools.Web.MaxResponseBytes` | Max bytes read from a fetched page; longer pages are truncated | `5000000` |
 | `Tools.Web.SearchMaxResults` | Default search result count | `5` |
-| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` / `TinySearch` | `Auto` |
+| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` / `TinySearch` / `Automatio` | `Auto` |
 | `Tools.Web.ExaApiKey` | Your Exa API key; empty uses `EXA_API_KEY`, and without either Exa search uses the free, rate-limited endpoint | `""` |
 | `Tools.Web.KeenableApiKey` | Your Keenable API key. Empty uses `KEENABLE_API_KEY`, and without either Keenable search uses the free, rate-limited endpoint | `""` |
 | `Tools.Web.TinySearchApiKey` | Your TinySearch API key. Empty reads `TINYFISH_API_KEY` | `""` |
+| `Tools.Web.AutomatioApiKey` | Your Automatio API key. Empty reads `AUTOMATIO_API_KEY` | `""` |
 | `Tools.Web.DeepSeekCredentialSource` | `Provider` reuses an existing provider. `ApiKey` uses an independent search key | `Provider` |
 | `Tools.Web.DeepSeekProvider` | Provider id to reuse. Empty prefers the current eligible provider, then the only available DeepSeek provider | `""` |
 | `Tools.Web.DeepSeekApiKey` | Independent search key in `ApiKey` mode. Empty reads `DEEPSEEK_API_KEY` | `""` |
 
-In Desktop, choose a search service under **Settings → Model providers → Web search**. Automatic mode searches with DeepSeek through the chat's provider when it is an authenticated official DeepSeek provider, and uses Exa otherwise. The DeepSeek credential settings apply only when DeepSeek is selected. An explicit Exa, Bing, DeepSeek, ChatGPT, Keenable, or TinySearch selection takes precedence outside ChatGPT subscription chats. Automatic mode never chooses ChatGPT, Keenable, or TinySearch.
+In Desktop, choose a search service under **Settings → Model providers → Web search**. Automatic mode searches with DeepSeek through the chat's provider when it is an authenticated official DeepSeek provider, and uses Exa otherwise. The DeepSeek credential settings apply only when DeepSeek is selected. An explicit Exa, Bing, DeepSeek, ChatGPT, Keenable, TinySearch, or Automatio selection takes precedence outside ChatGPT subscription chats. Automatic mode never chooses ChatGPT, Keenable, or TinySearch.
 
 ### Search with DeepSeek
 
@@ -101,6 +102,21 @@ Select **TinySearch** and enter a TinySearch API key from the [TinyFish dashboar
     "Web": {
       "SearchProvider": "TinySearch",
       "TinySearchApiKey": "your-tinysearch-api-key"
+    }
+  }
+}
+```
+
+### Search with Automatio
+
+Select **Automatio** and enter an API key from the [Automatio dashboard](https://automatio.ai/integrations?tab=api-keys), or set `AUTOMATIO_API_KEY`. Without a key, search reports an error and does not send a request. Each search sends only the query and uses credits from your Automatio account.
+
+```json
+{
+  "Tools": {
+    "Web": {
+      "SearchProvider": "Automatio",
+      "AutomatioApiKey": "your-automatio-api-key"
     }
   }
 }

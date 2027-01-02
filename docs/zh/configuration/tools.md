@@ -44,15 +44,16 @@
 | `Tools.Web.Timeout` | Web 请求超时时间（秒） | `30` |
 | `Tools.Web.MaxResponseBytes` | Web 抓取最多读取的字节数，超出部分会被截断 | `5000000` |
 | `Tools.Web.SearchMaxResults` | 联网搜索默认返回结果数 | `5` |
-| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` / `TinySearch` | `Auto` |
+| `Tools.Web.SearchProvider` | `Auto` / `Exa` / `Bing` / `DeepSeek` / `ChatGPT` / `Keenable` / `TinySearch` / `Automatio` | `Auto` |
 | `Tools.Web.ExaApiKey` | 你的 Exa API Key。为空时读取 `EXA_API_KEY`，两者都没有时 Exa 搜索使用有频率限制的免费接口 | `""` |
 | `Tools.Web.KeenableApiKey` | 你的 Keenable API Key。为空时读取 `KEENABLE_API_KEY`，两者都没有时 Keenable 搜索使用有频率限制的免费接口 | `""` |
 | `Tools.Web.TinySearchApiKey` | 你的 TinySearch API Key。为空时读取 `TINYFISH_API_KEY` | `""` |
+| `Tools.Web.AutomatioApiKey` | 你的 Automatio API Key。为空时读取 `AUTOMATIO_API_KEY` | `""` |
 | `Tools.Web.DeepSeekCredentialSource` | `Provider` 复用已有提供商，`ApiKey` 使用独立搜索密钥 | `Provider` |
 | `Tools.Web.DeepSeekProvider` | 要复用的提供商 ID。为空时优先使用当前可用的提供商，否则使用唯一可用的 DeepSeek 提供商 | `""` |
 | `Tools.Web.DeepSeekApiKey` | `ApiKey` 模式下的独立搜索密钥。为空时读取 `DEEPSEEK_API_KEY` | `""` |
 
-在 Desktop 的 **设置 → 模型提供商 → 联网搜索** 中选择搜索服务。自动模式在对话使用已认证的官方 DeepSeek 提供商时，用该提供商进行 DeepSeek 搜索，否则使用 Exa。DeepSeek 凭据设置只在明确选择 DeepSeek 时生效。除 ChatGPT 订阅对话外，明确选择的 Exa、Bing、DeepSeek、ChatGPT、Keenable 或 TinySearch 优先于自动选择。自动模式不会选择 ChatGPT、Keenable 或 TinySearch。
+在 Desktop 的 **设置 → 模型提供商 → 联网搜索** 中选择搜索服务。自动模式在对话使用已认证的官方 DeepSeek 提供商时，用该提供商进行 DeepSeek 搜索，否则使用 Exa。DeepSeek 凭据设置只在明确选择 DeepSeek 时生效。除 ChatGPT 订阅对话外，明确选择的 Exa、Bing、DeepSeek、ChatGPT、Keenable、TinySearch 或 Automatio 优先于自动选择。自动模式不会选择 ChatGPT、Keenable 或 TinySearch。
 
 ### 使用 DeepSeek 搜索
 
@@ -101,6 +102,21 @@
     "Web": {
       "SearchProvider": "TinySearch",
       "TinySearchApiKey": "your-tinysearch-api-key"
+    }
+  }
+}
+```
+
+### 使用 Automatio 搜索
+
+选择 **Automatio**，并填写在 [Automatio 控制台](https://automatio.ai/integrations?tab=api-keys) 创建的 API Key，或设置 `AUTOMATIO_API_KEY`。没有密钥时，搜索会报错，并且不会发出请求。每次搜索只发送查询内容，并使用你的 Automatio 账户额度。
+
+```json
+{
+  "Tools": {
+    "Web": {
+      "SearchProvider": "Automatio",
+      "AutomatioApiKey": "your-automatio-api-key"
     }
   }
 }

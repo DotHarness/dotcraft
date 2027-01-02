@@ -17,7 +17,7 @@ public sealed partial class AppConfig
         [ConfigField(Min = 1, Max = 10)]
         public int SearchMaxResults { get; set; } = 5;
 
-        [ConfigField(FieldType = "select", Options = ["Auto", "Exa", "Bing", "DeepSeek", "ChatGPT", "Keenable", "TinySearch"], Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
+        [ConfigField(FieldType = "select", Options = ["Auto", "Exa", "Bing", "DeepSeek", "ChatGPT", "Keenable", "TinySearch", "Automatio"], Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
         public string SearchProvider { get; set; } = WebSearchProvider.Auto;
 
         [ConfigField(Sensitive = true, Hint = "Exa API key; empty uses EXA_API_KEY or the free rate-limited endpoint", Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
@@ -28,6 +28,9 @@ public sealed partial class AppConfig
 
         [ConfigField(Sensitive = true, Hint = "TinySearch API key; empty uses TINYFISH_API_KEY", Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
         public string TinySearchApiKey { get; set; } = string.Empty;
+
+        [ConfigField(Sensitive = true, Hint = "Automatio API key; empty uses AUTOMATIO_API_KEY", Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
+        public string AutomatioApiKey { get; set; } = string.Empty;
 
         [ConfigField(FieldType = "select", Options = ["Provider", "ApiKey"], Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
         public string DeepSeekCredentialSource { get; set; } = "Provider";
