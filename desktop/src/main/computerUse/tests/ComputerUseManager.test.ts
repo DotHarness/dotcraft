@@ -47,7 +47,7 @@ class FakeDriver {
         structuredContent: {
           snapshot_id: `snap-${++this.snapshots}`, screenshot_width: 800, screenshot_height: 600,
           window_title: 'Untitled - Notepad', tree_markdown: '- Window "Untitled"\n  - [0] Edit "Body" [value="hi"]',
-          window_bounds: { x: 100, y: 50, width: 1600, height: 1200 },
+          window_bounds: { x: 99, y: 49, width: 1602, height: 1202 },
           elements: [{ element_index: 0, role: 'Edit', label: 'Body', selected: true, frame: { x: 300, y: 200, w: 40, h: 20 } }]
         }
       }

@@ -46,6 +46,8 @@ const DELIVERY_MODE = 'foreground'
 const DEFAULT_TIMEOUT_MS = 10_000
 const SLOW_TIMEOUT_MS = 15_000
 const MAX_IMAGE_DIMENSION = 1568
+/** The driver crops this many pixels from each side of a window screenshot. */
+const SCREENSHOT_INSET = 1
 const MAX_SELECTED_ELEMENTS = 20
 
 type Args = Record<string, unknown>
@@ -309,8 +311,8 @@ export class ComputerApi {
     const spaces = new Map<string, ScreenshotSpace>()
     const bounds = numericFields(state.window_bounds, ['x', 'y', 'width'])
     if (bounds && typeof state.screenshot_width === 'number' && state.screenshot_width > 0) {
-      const scale = bounds.width / state.screenshot_width
-      spaces.set(WINDOW_SCREENSHOT, { x: bounds.x, y: bounds.y, scale, bounds: view.bounds })
+      const scale = (bounds.width - 2 * SCREENSHOT_INSET) / state.screenshot_width
+      spaces.set(WINDOW_SCREENSHOT, { x: bounds.x + SCREENSHOT_INSET, y: bounds.y + SCREENSHOT_INSET, scale, bounds: view.bounds })
       this.driverScales.set(identity.windowPid, scale)
     }
     for (const block of result.content) {
