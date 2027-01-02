@@ -174,6 +174,8 @@ interface Aim {
 export class ComputerApi {
   private readonly snapshots = new Map<number, ElementSnapshot>()
   private readonly screenshotSpaces = new Map<number, Map<string, ScreenshotSpace>>()
+  /** The driver keeps one scale per process, from its latest screenshot of any of its windows. */
+  private readonly driverScales = new Map<number, number>()
   private readonly catalog = new Map<string, AppRef>()
 
   constructor(private readonly host: ComputerApiHost) {}
@@ -307,7 +309,9 @@ export class ComputerApi {
     const spaces = new Map<string, ScreenshotSpace>()
     const bounds = numericFields(state.window_bounds, ['x', 'y', 'width'])
     if (bounds && typeof state.screenshot_width === 'number' && state.screenshot_width > 0) {
-      spaces.set(WINDOW_SCREENSHOT, { x: bounds.x, y: bounds.y, scale: bounds.width / state.screenshot_width, bounds: view.bounds })
+      const scale = bounds.width / state.screenshot_width
+      spaces.set(WINDOW_SCREENSHOT, { x: bounds.x, y: bounds.y, scale, bounds: view.bounds })
+      this.driverScales.set(identity.windowPid, scale)
     }
     for (const block of result.content) {
       if (block.type === 'image' && block.data) {
@@ -339,14 +343,13 @@ export class ComputerApi {
     }
   }
 
-  private async act(input: Args, tool: string, extra: Args, aim?: Aim): Promise<void> {
+  private async act(input: Args, tool: string, extra: Args, aim?: Aim, pixels?: (scale: number) => object): Promise<void> {
     const { hwnd, identity } = await this.target(input)
+    if (aim) await this.host.pointAt(aim.at)
     await this.bringForward(hwnd, identity, aim)
     const send = () => this.call(tool, {
-      pid: identity.windowPid, window_id: hwnd, delivery_mode: DELIVERY_MODE, ...extra,
-      ...(aim?.popup === undefined ? {} : this.windowPixel(hwnd, aim.at))
+      pid: identity.windowPid, window_id: hwnd, delivery_mode: DELIVERY_MODE, ...extra, ...pixels?.(this.driverScales.get(identity.windowPid) ?? 1)
     })
-    if (aim) await this.host.pointAt(aim.at)
     await this.host.injecting(() => aim?.press ? this.host.pressing(send, aim.to) : send())
   }
 
@@ -367,21 +370,18 @@ export class ComputerApi {
     if (cover) throw new Error(`window_covered: ${cover.title ? `"${cover.title}"` : 'another window'}${cover.app ? ` (${cover.app})` : ''} is above that position.`)
   }
 
-  private aimAtPixel(hwnd: number, input: Args, x: number, y: number): Aim | undefined {
+  private aimAtPixel(hwnd: number, input: Args, x: number, y: number): Aim {
     const id = input.screenshot_id === undefined ? WINDOW_SCREENSHOT : requiredString(input, 'screenshot_id')
     const space = this.screenshotSpaces.get(hwnd)?.get(id)
-    if (!space) {
-      if (id === WINDOW_SCREENSHOT) return undefined
-      throw new Error(`invalid_arguments: screenshot_id ${id} is not in the latest observation of this window.`)
-    }
+    if (!space) throw new Error(`invalid_arguments: there is no screenshot ${id} of this window. Call get_window_state before continuing.`)
     return { at: { x: space.x + x * space.scale, y: space.y + y * space.scale }, bounds: space.bounds, popup: space.popup }
   }
 
   /** The driver does not address popups, so a point in one is given in the pixels of the window that opened it. */
-  private windowPixel(hwnd: number, point: ScreenPoint): ScreenPoint {
+  private windowPixel(hwnd: number, point: ScreenPoint, scale: number): ScreenPoint {
     const space = this.screenshotSpaces.get(hwnd)?.get(WINDOW_SCREENSHOT)
     if (!space) throw new Error('window_changed: the window changed. Call get_window_state before continuing.')
-    return { x: (point.x - space.x) / space.scale, y: (point.y - space.y) / space.scale }
+    return { x: (point.x - space.x) / scale, y: (point.y - space.y) / scale }
   }
 
   private aimAtElement(hwnd: number, index: number): Aim | undefined {
@@ -415,7 +415,7 @@ export class ComputerApi {
     const x = requiredNumber(input, 'x')
     const y = requiredNumber(input, 'y')
     const aim = this.aimAtPixel(hwnd, input, x, y)
-    await this.act(input, 'click', { x, y, button, count }, aim && { ...aim, press: true })
+    await this.act(input, 'click', { button, count }, { ...aim, press: true }, (scale) => this.windowPixel(hwnd, aim.at, scale))
   }
 
   private async pressKey(input: Args): Promise<void> {
@@ -433,12 +433,11 @@ export class ComputerApi {
     const direction = vertical ? (delta > 0 ? 'down' : 'up') : (delta > 0 ? 'right' : 'left')
     const x = requiredNumber(input, 'x')
     const y = requiredNumber(input, 'y')
-    await this.act(input, 'scroll', {
-      direction,
-      amount: Math.min(50, Math.max(1, Math.round(Math.abs(delta)))),
-      x,
-      y
-    }, this.aimAtPixel(windowHandle(input), input, x, y))
+    const hwnd = windowHandle(input)
+    const aim = this.aimAtPixel(hwnd, input, x, y)
+    // Unlike click and drag, the driver's scroll does not apply its own scale.
+    await this.act(input, 'scroll', { direction, amount: Math.min(50, Math.max(1, Math.round(Math.abs(delta)))) }, aim,
+      () => this.windowPixel(hwnd, aim.at, 1))
   }
 
   private async setValue(input: Args): Promise<void> {
@@ -474,8 +473,12 @@ export class ComputerApi {
     const toX = requiredNumber(input, 'to_x')
     const toY = requiredNumber(input, 'to_y')
     const from = this.aimAtPixel(hwnd, {}, fromX, fromY)
-    await this.act(input, 'drag', { from_x: fromX, from_y: fromY, to_x: toX, to_y: toY },
-      from && { ...from, to: this.aimAtPixel(hwnd, {}, toX, toY)?.at, press: true })
+    const to = this.aimAtPixel(hwnd, {}, toX, toY).at
+    await this.act(input, 'drag', {}, { ...from, to, press: true }, (scale) => {
+      const start = this.windowPixel(hwnd, from.at, scale)
+      const end = this.windowPixel(hwnd, to, scale)
+      return { from_x: start.x, from_y: start.y, to_x: end.x, to_y: end.y }
+    })
   }
 
   private async activateWindow(input: Args): Promise<void> {

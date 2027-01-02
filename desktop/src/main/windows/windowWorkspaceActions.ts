@@ -208,8 +208,6 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
       const entry = ctx.findWorkspaceConnectionByClient(client)
       if (entry && entry.kind !== 'remote') {
         recordBrowserPluginUninstall(browserPluginSettings(), method, params)
-        const mentioned = mentionedApps(params)
-        if (mentioned) computerUseManager.approveForThread(mentioned.threadId, mentioned.appIds)
       }
       return entry ? beginWorkspaceThreadListRequest(entry, method, params) : undefined
     },
@@ -217,6 +215,8 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
       ctx.observeAppServerRequestCompletion(client, method, params, result, requestGeneration)
       if (ctx.findWorkspaceConnectionByClient(client)?.kind !== 'remote') {
         recordBrowserPluginInstall(browserPluginSettings(), method, params)
+        const mentioned = mentionedApps(params)
+        if (mentioned) computerUseManager.approveForThread(mentioned.threadId, mentioned.appIds)
       }
       const unarchivedIn = method === 'thread/unarchive' ? ctx.findWorkspaceConnectionByClient(client) : undefined
       if (unarchivedIn) observeLinkedChatNotification(ctx, unarchivedIn, 'thread/unarchived', params)

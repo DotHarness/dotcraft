@@ -93,7 +93,7 @@ Accessibility results add, when the application exposes them:
 
 They describe only the observed window and its popups. Password fields report neither value nor selection. Missing popups or focus details never fail an observation.
 
-Before a click, scroll or drag, the runtime checks each position after the window is in front:
+A click, scroll or drag at a pixel needs an earlier screenshot of the window. Before a click, scroll or drag, the runtime checks each position after the window is in front:
 
 - When the window or popup has moved, been resized or closed since the observation that supplied the position, the call fails with `window_changed`.
 - When another window is above the position, the call fails with `window_covered` and names that window.
@@ -154,8 +154,8 @@ For each gated call, Desktop main:
 ### 6.4 Mentioned applications
 
 - In a local chat on Windows, the composer `@` menu offers applications while the `computer` plugin is installed and enabled ([Desktop Client](../clients/desktop-client.md) Section 5.15.1).
-- Sending a message that mentions an application records the same approval as `acceptForSession` for the receiving thread, before the message reaches AppServer. This covers new, steered and queued messages. Inserting a mention without sending it approves nothing.
-- Only the structured mention in the user's own submission approves. Link text in a message, and text written by the model or a tool, never does.
+- Sending a message that mentions an application records the same approval as `acceptForSession` for the receiving thread, once AppServer accepts the message. This covers new, steered and queued messages. Inserting a mention without sending it approves nothing.
+- Only the structured mention in the user's own submission approves. Link text in a message, pasted link text, and text written by the model or a tool, never does.
 - A mention does not unblock an application, and applies only to the application identity it carries. When the application's window resolves to another identity, the approval card is shown as usual.
 - The approval is not restored with the conversation: after a restart, an application mentioned in an earlier message asks again.
 
@@ -186,7 +186,7 @@ For each gated call, Desktop main:
 
 - One computer use request runs at a time per Desktop process. A concurrent request fails immediately with `computer_use_busy`.
 - `launch_app` and `list_apps` have a 15 second deadline and other requests have 10 seconds. A request that exceeds its deadline fails with `timeout`; the driver is terminated and restarted on the next call.
-- Cancelling or timing out the outer evaluation abandons the in-flight request and discards its late result.
+- Cancelling or timing out the outer evaluation abandons the in-flight request, discards its late result, and sends no further input.
 
 ### 8.4 Stop affordance, user priority and lock
 
@@ -204,7 +204,7 @@ For each gated call, Desktop main:
 
 The agent cursor shows the user where DotCraft is about to act. It is the same cursor, motion and label as in the in-app browser ([Desktop In-App Browser](desktop-inapp-browser.md) Section 12), drawn on the display that contains the target.
 
-- Before `click`, `scroll`, `drag`, `set_value` and `perform_secondary_action` act, the cursor moves to the target: the centre of the element, or the screenshot pixel. The action waits for the cursor to arrive, for at most 1500 ms. The check for user input (Section 8.4) runs after the cursor arrives.
+- Before `click`, `scroll`, `drag`, `set_value` and `perform_secondary_action` act, the cursor moves to the target: the centre of the element, or the screenshot pixel. The action waits for the cursor to arrive, for at most 1500 ms. The checks for user input (Section 8.4) and for a moved or covered target (Section 4.2) run after the cursor arrives.
 - The cursor looks pressed while a click or drag is being delivered, and moves to the end point during a drag.
 - The first move on a display starts from the user's pointer when it is on that display. The cursor leaves one display before it appears on another.
 - While a `NodeReplJs` run that has a `title` uses computer use, the label beside the cursor shows that title.

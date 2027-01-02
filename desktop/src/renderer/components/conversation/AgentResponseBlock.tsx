@@ -228,7 +228,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     : readOnly ? transcriptNextStep : <TurnNextStep turnId={turn.id} />
   const turnFeedbackSurvey = !turnCompleted || awaitingTasks || !isLastVisibleTurn ? null
     : feedbackSurvey !== undefined ? feedbackSurvey
-    : readOnly ? null : <><TurnBrowserExtensionSuggestion turn={turn} /><TurnFeedbackSurvey /></>
+    : readOnly ? null : <><TurnBrowserExtensionSuggestion turn={turn} leadingTurns={leadingTurns} /><TurnFeedbackSurvey /></>
   const showsStatusSeat = isLastVisibleTurn && showsTurnStatus
   const replyStatusSeat = showsStatusSeat && footerAgentMessageId ? <TurnStatusSeat turn={turn} leadingTurns={leadingTurns} running={isRunning} inReply /> : null
   const anyOmitsWork = leadingTurns.some(turnOmitsWork) || turnOmitsWork(turn)

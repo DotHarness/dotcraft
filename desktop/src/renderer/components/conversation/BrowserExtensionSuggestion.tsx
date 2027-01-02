@@ -21,8 +21,8 @@ function mute(durationMs: number): void {
   void window.api.settings.set({ browserExtensionSuggestionMutedUntil: Date.now() + durationMs }).catch(() => {})
 }
 
-export function TurnBrowserExtensionSuggestion({ turn }: { turn: ConversationTurn }): JSX.Element | null {
-  const family = computerUseBrowserFamily(turn.items)
+export function TurnBrowserExtensionSuggestion({ turn, leadingTurns }: { turn: ConversationTurn; leadingTurns: readonly ConversationTurn[] }): JSX.Element | null {
+  const family = computerUseBrowserFamily([...leadingTurns, turn].flatMap((member) => member.items))
   const pluginReady = usePluginStore((s) => {
     const plugin = findPluginEntry(s.plugins, 'browser')
     return plugin?.installed === true && plugin.enabled

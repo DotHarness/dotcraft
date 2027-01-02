@@ -282,6 +282,24 @@ describe('RichInputArea catalog-aware paste parsing', () => {
       { type: 'text', value: '\u00a0' }
     ])
   })
+
+  it('keeps a pasted app link as text, so that it cannot allow the app', () => {
+    const ref = createRef<RichInputAreaHandle>()
+    render(<RichInputArea ref={ref} onSubmit={vi.fn()} />)
+    act(() => {
+      ref.current?.setPlainText('')
+      ref.current?.setSelectionRange({ start: 0, end: 0 })
+    })
+    const link = '[@Example](plugin://computer@dotcraft-bundled?app=C%3A%5Cexample.exe)'
+
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { items: [], getData: (type: string) => type === 'text/plain' ? `${link} go` : '' }
+    })
+
+    const segments = ref.current?.getSegments() ?? []
+    expect(segments.every((segment) => segment.type === 'text')).toBe(true)
+    expect(ref.current?.getText()).toContain(link)
+  })
 })
 
 

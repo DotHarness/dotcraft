@@ -18,6 +18,7 @@ import {
   parseComposerTextWithCatalog,
   replaceEditorContentFromSegments,
   serializeEditor,
+  stringifyComposerDraftSegments,
   truncateEditorDomToSerializedLength,
   type ComposerRefCatalog
 } from './richInputSerialization'
@@ -289,8 +290,10 @@ function isImeConfirmKey(
   )
 }
 
-function parseSkillMarkersFromText(text: string, catalog: ComposerRefCatalog): ComposerDraftSegment[] {
+// Sending an app chip lets the chat use that app, so a pasted link stays text.
+function parsePastedText(text: string, catalog: ComposerRefCatalog): ComposerDraftSegment[] {
   return parseComposerTextWithCatalog(text, catalog)
+    .map((segment) => segment.type === 'app' ? { type: 'text', value: stringifyComposerDraftSegments([segment]) } : segment)
 }
 
 // Editing commands keep programmatic changes on the browser's undo stack.
@@ -1039,13 +1042,13 @@ export const RichInputArea = forwardRef(function RichInputArea(
         if (pasted.length > MAX_TEXT_LEN) {
           e.preventDefault()
           const truncated = pasted.slice(0, MAX_TEXT_LEN)
-          const segments = parseSkillMarkersFromText(truncated, refCatalog)
+          const segments = parsePastedText(truncated, refCatalog)
           insertClipboardSegmentsAtCaret(segments)
           onPasteTextOversized?.()
           return
         }
         e.preventDefault()
-        const segments = parseSkillMarkersFromText(pasted, refCatalog)
+        const segments = parsePastedText(pasted, refCatalog)
         insertClipboardSegmentsAtCaret(segments)
       },
       [insertClipboardSegmentsAtCaret, onPasteImage, onPasteText, onPasteTextOversized, refCatalog]

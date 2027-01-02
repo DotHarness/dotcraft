@@ -159,7 +159,7 @@ describe('ComputerUseManager', () => {
     const { manager, context } = setup({ alwaysAllowed: [{ id: NOTEPAD.id.toUpperCase(), displayName: 'Notepad' }] })
     const ctx = context()
 
-    await manager.handleHostCall('click', { window: { id: 101 }, x: 10, y: 20 }, ctx)
+    await manager.handleHostCall('press_key', { window: { id: 101 }, key: 'F5' }, ctx)
     await expect(manager.handleHostCall('type_text', { window: { id: 202 }, text: 'hi' }, ctx))
       .rejects.toThrow(/^app_blocked/)
 
@@ -347,9 +347,9 @@ describe('ComputerUseManager', () => {
       })
     })
 
-    await manager.handleHostCall('click', { window: { id: 101 }, x: 10, y: 20 }, ctx)
+    await manager.handleHostCall('press_key', { window: { id: 101 }, key: 'F5' }, ctx)
 
-    expect(drivers[0].calls.at(-1)?.tool).toBe('click')
+    expect(drivers[0].calls.at(-1)?.tool).toBe('press_key')
   })
 
   it('groups windows under their app and includes running apps the Start menu does not list', async () => {
@@ -396,6 +396,8 @@ describe('ComputerUseManager', () => {
     }
 
     const state = await manager.handleHostCall('get_window_state', { window: { id: 101 }, include_text: true }, ctx)
+    await manager.handleHostCall('scroll', { window: { id: 101 }, screenshot_id: 'popup-1', x: 10, y: 20, scrollY: 1 }, ctx)
+    expect(drivers[0].calls.at(-1)?.args).toMatchObject({ x: 820, y: 690 })
     await manager.handleHostCall('click', { window: { id: 101 }, screenshot_id: 'popup-1', x: 10, y: 20 }, ctx)
 
     expect(state).toMatchObject({
@@ -428,6 +430,24 @@ describe('ComputerUseManager', () => {
     windows.bounds = { ...NOTEPAD_BOUNDS, x: 140 }
     await expect(click()).rejects.toThrow(/^window_changed/)
     expect(drivers[0].calls).toHaveLength(3)
+  })
+
+  it('checks the target after the cursor arrives, and sends no input once the run is cancelled', async () => {
+    const { manager, drivers, windows, indicator, context } = setup({ alwaysAllowed: [{ id: NOTEPAD.id, displayName: 'Notepad' }] })
+    const cancelled = new AbortController()
+    const ctx = context({ signal: cancelled.signal })
+    await manager.handleHostCall('get_window_state', { window: { id: 101 } }, ctx)
+
+    indicator.moveCursor.mockImplementationOnce(async () => { windows.cover = { title: 'Reminder', app: 'Calendar', popup: false } })
+    await expect(manager.handleHostCall('click', { window: { id: 101 }, x: 10, y: 20 }, ctx)).rejects.toThrow(/^window_covered/)
+
+    windows.cover = null
+    windows.check.mockImplementationOnce(async () => {
+      cancelled.abort()
+      return { foreground: true, covers: [], bounds: [] }
+    })
+    await expect(manager.handleHostCall('type_text', { window: { id: 101 }, text: 'hi' }, ctx)).rejects.toThrow()
+    expect(drivers[0].calls.map((call) => call.tool)).toEqual(['get_window_state'])
   })
 
   it('performs secondary actions on observed elements, and not after the user stops computer use', async () => {

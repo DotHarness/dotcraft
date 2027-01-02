@@ -113,7 +113,8 @@ public static class DcWindowHelper {
       case "describe": return NameOf((string)request["path"], null);
       case "observe": return Observe(Handle(request["hwnd"]), (bool)request["popups"], (bool)request["focus"], Convert.ToInt32(request["maxDimension"]));
       case "check": return Check(Handle(request["hwnd"]), (IEnumerable)request["points"]);
-      case "act": return OnAutomationThread(() => { Act(request); return true; }, 8000, true);
+      // No deadline here: the caller ends this process at its own, so that a late action cannot run.
+      case "act": return OnAutomationThread(() => { Act(request); return true; }, Timeout.Infinite, true);
       case "hidePointer": PostThreadMessage(inputThread, HidePointer, IntPtr.Zero, IntPtr.Zero); return true;
       case "userInputs": return UserInputs((bool)request["injecting"]);
       default: throw new ArgumentException("unknown op " + op);
@@ -448,7 +449,6 @@ public static class DcWindowHelper {
     thread.Start();
     var finished = thread.Join(timeoutMs);
     if (!required) return finished && failure == null ? result : null;
-    if (!finished) throw new TimeoutException("timeout: the application did not answer.");
     if (failure != null) throw failure;
     return result;
   }

@@ -238,6 +238,7 @@ export class ComputerUseManager {
     turn.userInput.check()
     try {
       if (await this.windowsFor(turn).userInputs(true) !== turn.acceptedInputs) throw userInputDetected()
+      turn.context.signal.throwIfAborted()
       try {
         await run()
       } finally {
