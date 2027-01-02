@@ -27,6 +27,8 @@ beforeEach(() => {
   respond = vi.fn().mockResolvedValue(undefined)
   installDesktopApiMock({
     initialLocale: 'en',
+    settings: { get: async () => ({}), set: async () => {} },
+    computerUse: { getAppIcon: async () => null },
     appServer: {
       sendServerResponse: respond,
       onServerRequestSettled: callback => { settled = callback; return () => undefined }

@@ -237,7 +237,8 @@ import type {
 export type * from '../shared/projectActions'
 import type { DevServerList, DevServerScope, DevServerSnapshot, DevServerStartResult } from '../shared/devServers'
 export type * from '../shared/devServers'
-import type { BrowserMentionSettings, BrowserNativeHostRequest, BrowserOpenRequest, BrowserSetupRequest, BrowserSetupResult } from '../shared/chromeSetup'
+import type { DesktopApp } from '../shared/desktopApps'
+import type { BrowserFamily, BrowserMentionSettings, BrowserNativeHostRequest, BrowserOpenRequest, BrowserSetupRequest, BrowserSetupResult } from '../shared/chromeSetup'
 export type * from '../shared/chromeSetup'
 import type { GitHeadInspection } from '../shared/gitHead'
 import type { GitApplyPatchOptions, GitApplyPatchResult } from '../shared/gitApply'
@@ -895,6 +896,10 @@ const api = {
       return ipcRenderer.invoke('chrome:check-setup', params)
     },
 
+    defaultBrowser(): Promise<BrowserFamily | null> {
+      return ipcRenderer.invoke('chrome:default-browser')
+    },
+
     installNativeHost(params: BrowserNativeHostRequest): Promise<unknown> {
       return ipcRenderer.invoke('chrome:install-native-host', params)
     },
@@ -907,6 +912,10 @@ const api = {
   computerUse: {
     getAppIcon(appId: string): Promise<string | null> {
       return ipcRenderer.invoke('computerUse:app-icon', appId)
+    },
+
+    listApps(): Promise<DesktopApp[]> {
+      return ipcRenderer.invoke('computerUse:list-apps')
     }
   },
 
@@ -1735,6 +1744,9 @@ const api = {
       summaryHidden?: boolean
       environmentSetupTipDismissed?: boolean
       feedbackSurveyCooldownUntil?: number
+      computerUseNoticeSeen?: boolean
+      browserExtensionSuggestionMutedUntil?: number
+      browserExtensionBannerDismissed?: boolean
       featureGuides?: FeatureGuidesSettings
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode
@@ -1842,6 +1854,9 @@ const api = {
       summaryHidden?: boolean
       environmentSetupTipDismissed?: boolean
       feedbackSurveyCooldownUntil?: number
+      computerUseNoticeSeen?: boolean
+      browserExtensionSuggestionMutedUntil?: number
+      browserExtensionBannerDismissed?: boolean
       featureGuides?: FeatureGuidesSettings
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode

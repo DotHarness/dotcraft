@@ -34,7 +34,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/preload/index.ts'),
-          pet: resolve('src/preload/pet.ts')
+          pet: resolve('src/preload/pet.ts'),
+          computerUse: resolve('src/preload/computerUse.ts')
         }
       }
     }
@@ -54,7 +55,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/renderer/index.html'),
-          pet: resolve('src/renderer/pet.html')
+          pet: resolve('src/renderer/pet.html'),
+          computerUse: resolve('src/renderer/computer-use.html')
         }
       }
     },

@@ -17,7 +17,7 @@
 - Pixel coordinates are in the pixels of the window's latest screenshot.
 - Prefer `element_index` targets from an `include_text: true` observation when the element is listed. Use pixels for canvases and custom-drawn surfaces.
 - After each action, observe again and confirm the expected change before continuing. A call that returned without error does not prove the app did what you wanted.
-- Before typing, make sure the right field has focus. Click it and observe, then type in a separate step.
+- Before typing, make sure the right field has focus. Click it, observe with `include_text: true` and check `focused_element`, then type in a separate step.
 - `type_text` enters literal text. Use `press_key` for Enter, Tab, arrows and shortcuts such as `ctrl+s`.
 
 ## When something fails

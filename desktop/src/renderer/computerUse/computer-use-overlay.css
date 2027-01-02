@@ -1,0 +1,99 @@
+.dc-computer-use-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease-out;
+}
+
+.dc-computer-use-overlay[data-shown='true'] {
+  opacity: 1;
+}
+
+.dc-computer-use-glow {
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 0 2px var(--computer-use-tone),
+    inset 0 0 28px 4px color-mix(in srgb, var(--computer-use-accent) 48%, transparent),
+    inset 0 0 72px 12px color-mix(in srgb, var(--computer-use-tone) 22%, transparent);
+  animation: dc-computer-use-breathe 2.8s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.dc-computer-use-pill {
+  position: absolute;
+  top: calc(var(--computer-use-top) + 12px);
+  left: 50%;
+  display: flex;
+  box-sizing: border-box;
+  max-width: calc(100% - 32px);
+  height: 40px;
+  align-items: center;
+  padding: 0 18px 0 14px;
+  border-radius: 20px;
+  background: rgb(20 21 21 / 94%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--computer-use-tone) 62%, transparent),
+    0 6px 20px rgb(0 0 0 / 26%);
+  color: #eeeeec;
+  font: 500 13px/20px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  white-space: nowrap;
+  translate: -50%;
+}
+
+.dc-computer-use-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  fill: var(--computer-use-tone);
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.dc-computer-use-using {
+  overflow: hidden;
+  background: linear-gradient(100deg, rgb(238 238 236 / 72%) 42%, #fff 50%, rgb(238 238 236 / 72%) 58%) 100% 0 / 300% 100%;
+  background-clip: text;
+  color: transparent;
+  text-overflow: ellipsis;
+  animation: dc-computer-use-highlight 2.8s linear infinite;
+}
+
+.dc-computer-use-hint {
+  flex: none;
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid rgb(238 238 236 / 22%);
+  color: rgb(238 238 236 / 72%);
+  line-height: 16px;
+}
+
+.dc-computer-use-overlay[data-still='true'] :is(.dc-computer-use-glow, .dc-computer-use-using) {
+  animation: none;
+}
+
+.dc-computer-use-overlay[data-still='true'] .dc-computer-use-using {
+  background: none;
+  color: inherit;
+}
+
+@keyframes dc-computer-use-breathe {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes dc-computer-use-highlight {
+  to {
+    background-position: 0 0;
+  }
+}

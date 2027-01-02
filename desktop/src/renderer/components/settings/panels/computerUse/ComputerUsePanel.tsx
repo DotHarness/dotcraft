@@ -11,17 +11,15 @@ import { useUIStore } from '../../../../stores/uiStore'
 import { PluginIcon, pluginTitle } from '../../../plugins/PluginCatalogItem'
 import { PluginInstallDialog } from '../../../plugins/PluginInstallDialog'
 import { showPluginInstalledToast } from '../../../plugins/pluginToasts'
-import { BROWSER_LOGO_URLS } from '../../../ui/browserLogos'
 import { Button } from '../../../ui/Button'
-import { StatusIndicator } from '../../../ui/StatusIndicator'
 import { SettingsEmptyRow, SettingsGroup } from '../../SettingsGroup'
 import { SettingsPanelShell } from '../../SettingsPanelShell'
 import { AlwaysAllowedAppsGroup } from './AlwaysAllowedAppsGroup'
 import { BrowserDetailPage } from './BrowserDetailPage'
-import { BROWSER_NAMES, browserSetupSummary, chromeStatusTone, installedBrowsers } from './chromeSetup'
+import { BrowserLogo, BrowserSetupRow } from './BrowserSetupRow'
+import { BROWSER_NAMES, installedBrowsers } from './chromeSetup'
 import { ComputerUseControlRow } from './ComputerUseControlRow'
 import { useChromeSetup } from './useChromeSetup'
-import styles from './ComputerUsePanel.module.css'
 
 const COMPUTER_PLUGIN_ID = 'computer'
 const BROWSER_PLUGIN_ID = 'browser'
@@ -132,12 +130,11 @@ export function ComputerUsePanel(): JSX.Element {
 
   function browserRow(family: BrowserFamily, status: BrowserSetupStatus): JSX.Element {
     const name = BROWSER_NAMES[family]
-    const logo = <img src={BROWSER_LOGO_URLS[family]} alt="" width={38} height={38} />
     if (!browserPluginReady) {
       return (
         <ComputerUseControlRow
           key={family}
-          icon={logo}
+          icon={<BrowserLogo family={family} />}
           name={name.full}
           detail={t('settings.computerUse.browser.pluginMissing')}
           action={
@@ -148,42 +145,14 @@ export function ComputerUsePanel(): JSX.Element {
         />
       )
     }
-    const summary = browserSetupSummary(status, t)
-    const statusLine = (
-      <span className={styles.status}>
-        <StatusIndicator tone={chromeStatusTone(summary.tone)} />
-        {summary.label}
-      </span>
-    )
-    if (!status.extension.ok) {
-      const disabled = status.extension.code === 'extensionDisabled'
-      return (
-        <ComputerUseControlRow
-          key={family}
-          icon={logo}
-          name={name.full}
-          detail={statusLine}
-          action={
-            <Button
-              size="toolbar"
-              variant="secondary"
-              disabled={setup.busy != null}
-              onClick={() => void (disabled ? setup.openBrowser(family, 'extensions') : setup.installExtension(family))}
-            >
-              {t(disabled ? 'settings.chrome.openExtensions' : 'settings.computerUse.browser.install')}
-            </Button>
-          }
-        />
-      )
-    }
     const shown = mentionsOff[family] !== false
     return (
-      <ComputerUseControlRow
+      <BrowserSetupRow
         key={family}
-        icon={logo}
-        name={name.full}
-        detail={statusLine}
-        action={<Button size="toolbar" variant="secondary" onClick={() => setDetail(family)}>{t('settings.chrome.manage')}</Button>}
+        family={family}
+        status={status}
+        setup={setup}
+        onManage={() => setDetail(family)}
         toggle={{
           checked: shown,
           label: t('settings.computerUse.browser.toggleAria', { name: name.short }),

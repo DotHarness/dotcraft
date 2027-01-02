@@ -17,7 +17,7 @@ export interface ChromeSetup {
   busy: BrowserSetupBusy | null
   reload: () => Promise<void>
   installNativeHost: (browser: BrowserFamily) => Promise<void>
-  installExtension: (browser: BrowserFamily) => Promise<void>
+  installExtension: (browser: BrowserFamily) => Promise<boolean>
   openBrowser: (browser: BrowserFamily, page?: BrowserOpenPage) => Promise<void>
 }
 
@@ -71,8 +71,8 @@ export function useChromeSetup(): ChromeSetup {
     }
   }
 
-  async function installExtension(browser: BrowserFamily): Promise<void> {
-    if (!window.api.chrome?.openBrowser) return
+  async function installExtension(browser: BrowserFamily): Promise<boolean> {
+    if (!window.api.chrome?.openBrowser) return false
     const name = BROWSER_NAMES[browser].short
     setBusy({ browser, action: 'open' })
     try {
@@ -85,8 +85,10 @@ export function useChromeSetup(): ChromeSetup {
       }
       addToast(t('settings.chrome.opened', { name }), 'success')
       await reload()
+      return true
     } catch (err) {
       addToast(t('settings.chrome.openFailed', { name, error: errorMessage(err) }), 'error')
+      return false
     } finally {
       setBusy(null)
     }

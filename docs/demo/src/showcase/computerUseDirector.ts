@@ -246,7 +246,7 @@ export class ComputerUseDirector {
       else if ('move' in action) cues.push({ delay: 700, run: () => this.update({ cursor: action.move }) })
       else if ('click' in action) {
         cues.push({ delay: 650, run: () => this.update({ cursor: action.click }) })
-        cues.push({ delay: 500, run: () => this.update({ clicks: this.scene.clicks + 1, focus: action.click }) })
+        cues.push({ delay: 900, run: () => this.update({ clicks: this.scene.clicks + 1, focus: action.click }) })
       } else if ('type' in action) {
         for (let index = 0; index < action.text.length; index += TYPE_CHUNK) {
           const typed = action.text.slice(0, index + TYPE_CHUNK)

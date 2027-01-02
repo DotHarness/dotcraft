@@ -1,4 +1,6 @@
 import { type BrowserWindow } from 'electron'
+import type { BrowserFamily } from '../shared/chromeSetup'
+import { browserFamilyOfApp } from '../shared/desktopApps'
 import type { BrowserUseImageResult, BrowserUseManager } from './browserUseManager'
 import { browserUseManagers } from './browserUseManagers'
 import { NodeReplWorkerClient, defaultForkReplWorker, type ForkReplWorker } from './repl/NodeReplWorkerClient'
@@ -27,7 +29,7 @@ export interface NodeReplEvaluateParams {
   projectKey?: string
   allowBrowser?: boolean
   allowComputerUse?: boolean
-  requestApproval?: (request: NodeReplApprovalRequest) => Promise<boolean>
+  requestApproval?: (request: NodeReplApprovalRequest, stopped: AbortSignal) => Promise<boolean>
 }
 
 type NodeReplBrowserManager = Pick<BrowserUseManager, 'prepareNodeRepl' | 'abortEvaluation' | 'reset' | 'handleBrowserUseElicitation'>
@@ -170,7 +172,7 @@ export class NodeReplManager {
   constructor(
     private readonly browserManager: NodeReplBrowserManager = browserUseManagers,
     private readonly forkWorker: ForkReplWorker = defaultForkReplWorker,
-    private readonly computerUse: Pick<ComputerUseManager, 'handleHostCall'> = computerUseManager
+    private readonly computerUse: Pick<ComputerUseManager, 'handleHostCall' | 'handleRunEnded'> = computerUseManager
   ) {}
 
   async evaluate(owner: BrowserWindow, params: NodeReplEvaluateParams): Promise<NodeReplEvaluateResult> {
@@ -212,6 +214,7 @@ export class NodeReplManager {
     const timeoutMs = Math.max(1_000, Math.min(params.timeoutMs ?? 30_000, 120_000))
     const timer = new EvaluationTimer(timeoutMs)
     let surface: NodeReplEvaluateResult['surface']
+    let computerBrowser: BrowserFamily | undefined
     try {
       const result = await this.withTimeout((async () => {
         browserRuntime = await this.browserManager.prepareNodeRepl(owner, {
@@ -238,15 +241,17 @@ export class NodeReplManager {
               threadId: params.threadId,
               turnId: params.turnId ?? browserSession.turnId,
               evaluationId,
+              title: params.title,
               signal: abortController.signal,
-              requestApproval: (app) => params.requestApproval?.({
+              requestApproval: (app, stopped) => params.requestApproval?.({
                 evaluationId,
                 approvalType: 'computerUse',
                 operation: 'use',
                 target: app.id,
                 targetLabel: app.displayName
-              }) ?? Promise.resolve(false),
+              }, stopped) ?? Promise.resolve(false),
               pauseTimeout: () => timer.pause(),
+              appUsed: (app) => { computerBrowser = browserFamilyOfApp(app.id) ?? computerBrowser },
               emitImage: async (image) => { await browserRuntime!.display(image) }
             })
           }
@@ -263,6 +268,7 @@ export class NodeReplManager {
         images: collected?.images ?? [],
         logs: [...result.logs, ...(collected?.logs ?? [])],
         surface: effectiveSurface,
+        ...(computerBrowser ? { browserFamily: computerBrowser } : {}),
         ...(browserActivity ? {
           browserBackend: browserActivity.backend,
           ...(browserActivity.browserFamily ? { browserFamily: browserActivity.browserFamily } : {}),
@@ -284,6 +290,7 @@ export class NodeReplManager {
         images: collected?.images ?? [], logs: [...runtime.worker.logs, ...(collected?.logs ?? [])], surface }
     } finally {
       browserRuntime?.finish()
+      if (surface === 'computer') this.computerUse.handleRunEnded(params.threadId)
       if (runtime.activeEvaluationId === evaluationId) {
         runtime.activeEvaluationId = undefined
         runtime.activeAbortController = undefined

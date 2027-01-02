@@ -17,6 +17,7 @@ import {
 } from '../plugins/desktopPluginRegistry'
 
 const sendServerResponse = vi.fn()
+const setSettings = vi.fn(async () => {})
 const TEST_WORKSPACE = '<workspace>'
 
 function pendingApproval(overrides: Partial<PendingApproval> = {}): PendingApproval {
@@ -53,7 +54,8 @@ describe('ApprovalDecisionComposer', () => {
     clearDesktopPluginRegistry()
     sendServerResponse.mockResolvedValue({})
     installDesktopApiMock({
-        settings: { get: vi.fn().mockResolvedValue({ locale: 'en' }) },
+        settings: { get: vi.fn().mockResolvedValue({ locale: 'en' }), set: setSettings },
+        computerUse: { getAppIcon: vi.fn().mockResolvedValue(null) },
         appServer: {
           sendRequest: vi.fn().mockResolvedValue({}),
           sendServerResponse
@@ -301,6 +303,7 @@ describe('ApprovalDecisionComposer', () => {
 
     await waitFor(() => {
       expect(sendServerResponse).toHaveBeenCalledWith('bridge-approval', { decision: 'acceptForSession' })
+      expect(setSettings).toHaveBeenCalledWith({ computerUseNoticeSeen: true })
     })
   })
 

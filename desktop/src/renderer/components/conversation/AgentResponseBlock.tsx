@@ -23,6 +23,7 @@ import {
 } from './responseWorkStream'
 import { ResponseCompletionContent } from './ResponseCompletionContent'
 import { ServerPreviewCard } from './ServerPreviewCard'
+import { TurnBrowserExtensionSuggestion } from './BrowserExtensionSuggestion'
 import { TurnFeedbackSurvey } from './FeedbackSurvey'
 import { TurnNextStep } from './TurnNextStep'
 import { startedServer } from '../../utils/startedServer'
@@ -227,7 +228,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     : readOnly ? transcriptNextStep : <TurnNextStep turnId={turn.id} />
   const turnFeedbackSurvey = !turnCompleted || awaitingTasks || !isLastVisibleTurn ? null
     : feedbackSurvey !== undefined ? feedbackSurvey
-    : readOnly ? null : <TurnFeedbackSurvey />
+    : readOnly ? null : <><TurnBrowserExtensionSuggestion turn={turn} leadingTurns={leadingTurns} /><TurnFeedbackSurvey /></>
   const showsStatusSeat = isLastVisibleTurn && showsTurnStatus
   const replyStatusSeat = showsStatusSeat && footerAgentMessageId ? <TurnStatusSeat turn={turn} leadingTurns={leadingTurns} running={isRunning} inReply /> : null
   const anyOmitsWork = leadingTurns.some(turnOmitsWork) || turnOmitsWork(turn)

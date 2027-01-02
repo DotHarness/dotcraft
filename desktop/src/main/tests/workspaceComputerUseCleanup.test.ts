@@ -4,6 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ComputerUseManager, type ComputerUseCallContext } from '../computerUse/ComputerUseManager'
 import type { CuaDriverClient, DriverToolResult } from '../computerUse/cuaDriverClient'
+import type { WindowHelper } from '../computerUse/windowHelper'
 import { getClientAdditionalMcpServers, prepareClientAdditionalMcpServers } from '../repl/nodeReplMcpBindings'
 import { nodeReplMcpServer } from '../repl/nodeReplMcpServer'
 import type { DesktopWindowRuntime } from '../windows/windowRuntime'
@@ -63,10 +64,10 @@ beforeEach(() => {
   visible = false
   manager = new ComputerUseManager({
     platform: 'win32', createDriver: () => driver as unknown as CuaDriverClient,
-    resolveWindowApps: async () => [], settings: { getAlwaysAllowedApps: () => [] },
+    windows: { identify: async () => [], stop: () => {} } as unknown as WindowHelper, settings: { getAlwaysAllowedApps: () => [] },
     indicator: {
       show: () => { visible = true }, hide: () => { visible = false },
-      suspendEscape: run => run()
+      suspendEscape: run => run(), moveCursor: async () => {}, pressCursor: () => {}, labelCursor: () => {}
     },
     userActivity: { cursor: () => ({ x: 0, y: 0 }), idleSeconds: () => 0, now: () => 0 }
   })

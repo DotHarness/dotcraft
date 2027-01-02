@@ -7,6 +7,7 @@ import { shortestTurn } from './cursorSpring'
 export interface BrowserCursorView {
   shown: boolean
   size: Size
+  pressed?: boolean
   cursor?: BrowserHostCursor
 }
 
@@ -141,6 +142,7 @@ export function createBrowserCursorOverlay(
     const { cursor } = view
     size = view.size
     setLabel(view.shown ? cursor?.label : undefined)
+    mark.dataset.pressed = String(view.pressed === true)
     const position = cursor?.x !== undefined && cursor.y !== undefined ? { x: cursor.x, y: cursor.y } : undefined
     const sequence = cursor?.moveSequence !== undefined && cursor.moveSequence !== handled ? cursor.moveSequence : undefined
     if (sequence !== undefined) handled = sequence

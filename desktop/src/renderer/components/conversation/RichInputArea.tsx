@@ -18,6 +18,7 @@ import {
   parseComposerTextWithCatalog,
   replaceEditorContentFromSegments,
   serializeEditor,
+  stringifyComposerDraftSegments,
   truncateEditorDomToSerializedLength,
   type ComposerRefCatalog
 } from './richInputSerialization'
@@ -34,7 +35,7 @@ const MAX_TEXT_LEN = 100_000
 const PLACEHOLDER = 'Ask DotCraft anything…'
 const EMPTY_REF_CATALOG: ComposerRefCatalog = {}
 
-type RefType = 'file' | 'skill' | 'thread' | 'project' | 'browser' | 'plugin'
+type RefType = 'file' | 'skill' | 'thread' | 'project' | 'browser' | 'plugin' | 'app'
 type RichInputContent = string | { text?: string; segments?: ComposerDraftSegment[] }
 type SelectionRange = { start: number; end: number }
 
@@ -57,6 +58,7 @@ export interface RichInputAreaHandle extends RichInputDictationHandle {
   insertProjectTag: (projectId: string, name: string) => void
   insertBrowserTag: (mention: BrowserMentionSegment) => void
   insertPluginTag: (pluginKey: string, name: string) => void
+  insertAppTag: (appId: string, name: string) => void
   /** Replace editor content from stored draft data. */
   setContent: (content: RichInputContent) => void
   /** Replace editor content with plain text (used for composer prefill). */
@@ -288,8 +290,10 @@ function isImeConfirmKey(
   )
 }
 
-function parseSkillMarkersFromText(text: string, catalog: ComposerRefCatalog): ComposerDraftSegment[] {
+// Sending an app chip lets the chat use that app, so a pasted link stays text.
+function parsePastedText(text: string, catalog: ComposerRefCatalog): ComposerDraftSegment[] {
   return parseComposerTextWithCatalog(text, catalog)
+    .map((segment) => segment.type === 'app' ? { type: 'text', value: stringifyComposerDraftSegments([segment]) } : segment)
 }
 
 // Editing commands keep programmatic changes on the browser's undo stack.
@@ -771,6 +775,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertProjectTag: (id, name) => insertAtRef('project', id, name),
         insertBrowserTag: (mention) => insertAtRef('browser', browserMentionPath(mention), browserMentionName(mention)),
         insertPluginTag: (key, name) => insertAtRef('plugin', key, name),
+        insertAppTag: (appId, name) => insertAtRef('app', appId, name),
         setContent,
         setPlainText,
         beginDictation: (start) => dictation.beginDictation(start),
@@ -1037,13 +1042,13 @@ export const RichInputArea = forwardRef(function RichInputArea(
         if (pasted.length > MAX_TEXT_LEN) {
           e.preventDefault()
           const truncated = pasted.slice(0, MAX_TEXT_LEN)
-          const segments = parseSkillMarkersFromText(truncated, refCatalog)
+          const segments = parsePastedText(truncated, refCatalog)
           insertClipboardSegmentsAtCaret(segments)
           onPasteTextOversized?.()
           return
         }
         e.preventDefault()
-        const segments = parseSkillMarkersFromText(pasted, refCatalog)
+        const segments = parsePastedText(pasted, refCatalog)
         insertClipboardSegmentsAtCaret(segments)
       },
       [insertClipboardSegmentsAtCaret, onPasteImage, onPasteText, onPasteTextOversized, refCatalog]

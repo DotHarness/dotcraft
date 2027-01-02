@@ -4,6 +4,7 @@ import { useLocale } from '../../contexts/LocaleContext'
 import { Button, ButtonLabel } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { Input } from '../ui/Input'
+import { ComputerUseApprovalSummary, acknowledgeComputerUseNotice } from '../conversation/ComputerUseApprovalSummary'
 import { ModalDialog, ModalFooter } from '../ui/ModalDialog'
 import { Select } from '../ui/Select'
 import styles from './McpElicitationDialog.module.css'
@@ -81,6 +82,10 @@ export function McpElicitationDialog({ request, onRespond, submitting }: Props):
     : null
 
   if (computerUseAppLabel != null) {
+    const allowComputerUse = (decision: 'acceptForSession' | 'acceptAlways'): void => {
+      acknowledgeComputerUseNotice()
+      onRespond({ action: 'accept', content: { decision } })
+    }
     return (
       <ModalDialog
         titleId="mcp-elicitation-title"
@@ -100,23 +105,21 @@ export function McpElicitationDialog({ request, onRespond, submitting }: Props):
             <Button
               variant="secondary"
               disabled={submitting}
-              onClick={() => onRespond({ action: 'accept', content: { decision: 'acceptForSession' } })}
+              onClick={() => allowComputerUse('acceptForSession')}
             >
               {translate(locale, 'approval.computerUse.allowThread.label')}
             </Button>
             <Button
               variant="primary"
               disabled={submitting}
-              onClick={() => onRespond({ action: 'accept', content: { decision: 'acceptAlways' } })}
+              onClick={() => allowComputerUse('acceptAlways')}
             >
               {translate(locale, 'approval.computerUse.alwaysAllow.label')}
             </Button>
           </ModalFooter>
         )}
       >
-        <p className={styles.message}>
-          {translate(locale, 'approval.question.computerUse', { app: computerUseAppLabel })}
-        </p>
+        <ComputerUseApprovalSummary appId={String(request.meta?.target)} appName={computerUseAppLabel} />
       </ModalDialog>
     )
   }

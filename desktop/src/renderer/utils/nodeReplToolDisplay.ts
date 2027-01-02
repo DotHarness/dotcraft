@@ -64,6 +64,15 @@ export function getNodeReplBrowserMetadata(item: NodeReplSource): NodeReplBrowse
   return { backend, browserFamily, pageUrl }
 }
 
+export function computerUseBrowserFamily(items: readonly NodeReplSource[]): BrowserFamily | null {
+  for (const item of [...items].reverse()) {
+    if (getNodeReplSurface(item) !== 'computer') continue
+    const family = (item.structuredResult as { browserFamily?: unknown }).browserFamily
+    if (isBrowserFamily(family)) return family
+  }
+  return null
+}
+
 function isNodeReplCallFailed(item: NodeReplSource): boolean {
   return item.success === false
     || item.executionStatus === 'failed'

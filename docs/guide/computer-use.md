@@ -24,11 +24,13 @@ Describe the task in a chat. DotCraft works on the desktop only when the task ne
 $computer Open Notepad and write a short to-do list for today.
 ```
 
-DotCraft goes one step at a time: it looks at the window, acts once, then looks again to confirm the result before the next step. It operates only the apps the task needs, leaves unrelated windows alone, and doesn't close your apps on its own.
+To name the app yourself, type **@** in the composer. Running apps are listed first, and typing part of a name finds the other installed ones. Sending the message allows DotCraft to use that app in this chat, so it doesn't ask again. For a program that isn't in the Start menu, give the full path of its `.exe` file instead. DotCraft asks before it uses it.
+
+DotCraft goes one step at a time: it looks at the window, acts once, then looks again to confirm the result before the next step. It operates only the apps the task needs, leaves unrelated windows alone, and doesn't close your apps on its own. To click or type, it brings the app's window to the front and leaves it there. If another window is in the way, it doesn't click through it.
 
 ## Allow an app
 
-The first time DotCraft wants to use an app, it comes to the front, opens the chat, and asks you, for example **Allow DotCraft to use Excel?**
+The first time DotCraft wants to use an app you didn't pick with **@**, it comes to the front, opens the chat, and asks you, for example **Allow DotCraft to use Excel?**
 
 | Choice | Result |
 |---|---|
@@ -36,11 +38,13 @@ The first time DotCraft wants to use an app, it comes to the front, opens the ch
 | **Allow in this chat** | DotCraft can use the app in this chat and asks again in others. |
 | **Reject** | DotCraft doesn't use the app. It won't try that app again unless you ask. |
 
+To see what it is doing, DotCraft takes screenshots of the app and sends them to the model you use. The first request explains this.
+
 Apps you always allow are listed under **Settings → Computer use → Always-allowed apps**. Remove one there, and DotCraft asks again the next time it wants that app.
 
 ## Stop it at any time
 
-While DotCraft works, a bar at the top of the screen reads **DotCraft is using your computer · Esc to cancel**, and a glow outlines the screen. Press **Esc** to stop it immediately. Locking your computer stops it too.
+While DotCraft works, a bar at the top of each screen reads **DotCraft is using your computer · Esc to cancel**, and a glow outlines the screen. DotCraft's own pointer shows where it is clicking, and yours is hidden until you move the mouse. Press **Esc** to stop it immediately. Locking your computer stops it too.
 
 If you move the mouse or type while DotCraft works, it holds off instead of clicking or typing over you. It waits until you stop, looks at the window again, and then carries on.
 
@@ -67,10 +71,12 @@ DotCraft doesn't operate password managers, security or antivirus software, sign
 
 ## Websites in Chrome and Edge
 
-For websites, DotCraft uses its browser tools rather than computer use. It can also work in your own Google Chrome or Microsoft Edge, with the accounts you're signed in to and the extensions you've installed. Chrome and Edge load the same DotCraft extension:
+For websites, DotCraft uses its browser tools rather than computer use. It can also work in your own Google Chrome or Microsoft Edge, with the accounts you're signed in to and the extensions you've installed. This needs the DotCraft extension, which both browsers get from their own store:
 
-1. On the same Settings page, each installed browser has its own row. Select **Install** on it to open `chrome://extensions` in Chrome or `edge://extensions` in Edge. The Browser plugin this needs comes installed. If you uninstalled it or turned it off, the row first offers to bring it back.
-2. On the extensions page, turn on **Developer mode**, select **Load unpacked**, and choose the `resources/plugins/dotcraft-bundled/plugins/browser/extension` folder in the DotCraft installation folder. On macOS, the `resources` folder is `DotCraft.app/Contents/Resources`.
+1. On the same Settings page, each installed browser has its own row. Select **Install** on it to open the extension's page in the Chrome Web Store or Microsoft Edge Add-ons. The Browser plugin this needs comes installed. If you uninstalled it or turned it off, the row first offers to bring it back.
+2. On the store page, add the extension to your browser.
 3. Back in DotCraft, select **Manage** on the browser's row to see each setup step. Repair the connection component if it asks, then refresh the status until it shows **Connected**.
 
 To pick a browser, type **@** in the composer and choose **Chrome** or **Edge**, or name it in your request. Otherwise DotCraft uses whichever is connected. The toggle on a browser's row shows or hides it in the **@** menu.
+
+If DotCraft had to use Chrome or Edge on your screen because the extension isn't installed, it may suggest the extension below its reply. Select **Install** to open the store page, or close the suggestion to hide it for a week. The Plugins page also offers the extension for your default browser, and the Browser plugin's page lists both browsers with an **Install** button.

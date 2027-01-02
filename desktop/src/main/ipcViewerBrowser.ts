@@ -1,10 +1,12 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, nativeImage } from 'electron'
+import { listDesktopApps } from './computerUse/startApps'
 import { translate } from '../shared/locales'
 import type { BrowserRestoreIntent, BrowserUseApprovalResponsePayload, BrowsingDataType } from '../shared/viewer/types'
 import { registerBrowserFeedbackIpc } from './browserFeedbackIpc'
 import { browserUseManager } from './browserUseManager'
 import {
   checkBrowserSetup,
+  defaultBrowserFamily,
   installBrowserNativeHost,
   openBrowserWindow,
   parseBrowserNativeHostRequest,
@@ -161,18 +163,24 @@ export function registerViewerBrowserHandlers(context: WindowIpcContext): () => 
   const disposeDevServers = registerDevServersHandlers({ owner, handleSafe })
 
   handleSafe('computerUse:app-icon', async (_event, appId: unknown) => {
-    if (typeof appId !== 'string' || !/\.exe$/i.test(appId)) return null
+    if (typeof appId !== 'string') return null
     try {
-      const icon = await app.getFileIcon(appId, { size: 'normal' })
+      const icon = /\.exe$/i.test(appId)
+        ? await app.getFileIcon(appId, { size: 'normal' })
+        : await nativeImage.createThumbnailFromPath(`shell:AppsFolder\\${appId}`, { width: 32, height: 32 })
       return icon.isEmpty() ? null : icon.toDataURL()
     } catch {
       return null
     }
   })
 
+  handleSafe('computerUse:list-apps', () => listDesktopApps())
+
   handleSafe('chrome:check-setup', async (_event, params: unknown) => {
     return checkBrowserSetup(workspacePath, parseBrowserSetupRequest(params).browser)
   })
+
+  handleSafe('chrome:default-browser', () => defaultBrowserFamily(workspacePath))
 
   handleSafe('chrome:install-native-host', async (_event, params: unknown) => {
     return installBrowserNativeHost(workspacePath, parseBrowserNativeHostRequest(params))

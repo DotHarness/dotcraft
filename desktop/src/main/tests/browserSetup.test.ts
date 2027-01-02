@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { execFileMock, probeMock } = vi.hoisted(() => ({
+const { defaultAppMock, execFileMock, probeMock } = vi.hoisted(() => ({
+  defaultAppMock: vi.fn(),
   execFileMock: vi.fn(),
   probeMock: vi.fn()
 }))
 
 vi.mock('electron', () => ({
-  app: { isPackaged: false, getAppPath: () => process.cwd() }
+  app: { isPackaged: false, getAppPath: () => process.cwd(), getApplicationNameForProtocol: defaultAppMock }
 }))
 
 vi.mock('child_process', () => ({ execFile: execFileMock }))
@@ -15,6 +16,7 @@ vi.mock('../browserUseExtensionBackends', () => ({ probeExtensionBackends: probe
 
 import {
   checkBrowserSetup,
+  defaultBrowserFamily,
   installBrowserNativeHost,
   openBrowserWindow,
   parseBrowserOpenRequest,
@@ -130,6 +132,17 @@ describe('browser setup checks', () => {
       { script: 'open-chrome-window.js', args: ['--browser', 'chrome', '--json', 'about:blank'] },
       { script: 'installManifest.mjs', args: ['--browser', 'edge'] }
     ])
+  })
+
+  it.each([
+    ['Microsoft Edge', 'edge'],
+    ['Google Chrome.app', 'chrome'],
+    ['google-chrome.desktop', 'chrome'],
+    ['Firefox', null],
+    ['', null]
+  ])('reads the default browser from the application name %j', (name, family) => {
+    defaultAppMock.mockReturnValue(name)
+    expect(defaultBrowserFamily(undefined)).toBe(family)
   })
 
   it('rejects unknown browser families at the request boundary', () => {

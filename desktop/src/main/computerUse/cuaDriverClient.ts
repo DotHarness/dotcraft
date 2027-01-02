@@ -40,7 +40,7 @@ const STDERR_TAIL_BYTES = 4096
 const CLOSE_GRACE_MS = 3000
 
 export function spawnCuaDriver(executablePath: string, env: NodeJS.ProcessEnv): SpawnDriver {
-  return () => spawn(executablePath, ['mcp', '--direct'], {
+  return () => spawn(executablePath, ['mcp', '--direct', '--no-overlay'], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     env

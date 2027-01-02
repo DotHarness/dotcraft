@@ -128,7 +128,7 @@ The backend implements the primitives the browser-use client expects. Public Jav
 | `ping` | Health check for discovery and reconnect. |
 | `getInfo` | Returns the backend id, type, name, safe capabilities, and backend metadata. The in-app backend returns id `iab`, `metadata.dotcraftSessionId`, and declares capture-surface screenshots. |
 | `getTabs` | Lists tabs owned by the current session. |
-| `getUserTabs` | Lists claimable user tabs with safe title, URL, and recency metadata, and the `mentionId` that a [browser tab mention](../clients/desktop-client.md#5151-plugin-and-browser-mentions) carries. |
+| `getUserTabs` | Lists claimable user tabs with safe title, URL, and recency metadata, and the `mentionId` that a [browser tab mention](../clients/desktop-client.md#5151-plugin-browser-and-app-mentions) carries. |
 | `getUserHistory` | Always fails with `UnsupportedApi`; Desktop never reads browser history. |
 | `claimUserTab` | Adopts a tab from the latest `getUserTabs` result for the same session. |
 | `createTab` | Creates a viewer browser tab and returns a backend tab id. A `hidden` tab is not listed, presented, or selected. |

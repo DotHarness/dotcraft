@@ -446,7 +446,10 @@ export class NodeReplMcpServer {
         projectKey: route.binding.projectId,
         allowBrowser: route.binding.isBrowserEnabled(),
         allowComputerUse: route.binding.isComputerEnabled(),
-        requestApproval: (approval) => this.requestComputerApproval(route, server, threadId, approval, extra)
+        requestApproval: (approval, stopped) => this.requestComputerApproval(route, server, threadId, approval, {
+          requestId: extra.requestId,
+          signal: AbortSignal.any([extra.signal, stopped])
+        })
       })
       return formatEvaluateResult(result, route.binding.defaultSurface())
     } finally {
@@ -588,7 +591,7 @@ function formatEvaluateResult(
   const structuredContent = surface ? {
     surface,
     ...(surface === 'browser' && result.browserBackend ? { browserBackend: result.browserBackend } : {}),
-    ...(surface === 'browser' && result.browserFamily ? { browserFamily: result.browserFamily } : {}),
+    ...(result.browserFamily ? { browserFamily: result.browserFamily } : {}),
     ...(surface === 'browser' && !result.error && result.pageUrl ? { pageUrl: result.pageUrl } : {})
   } : undefined
   return {

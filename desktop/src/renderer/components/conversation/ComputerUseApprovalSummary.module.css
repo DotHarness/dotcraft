@@ -1,0 +1,37 @@
+.summary {
+  display: grid;
+  gap: 10px;
+}
+
+.app {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.text {
+  min-width: 0;
+}
+
+.question {
+  color: var(--text-primary);
+  font-size: var(--text-body-size);
+  font-weight: 600;
+  line-height: var(--text-body-line-height);
+  overflow-wrap: anywhere;
+}
+
+.identity {
+  color: var(--text-dimmed);
+  font-family: var(--font-mono);
+  font-size: var(--type-hint-size);
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line-height);
+}

@@ -24,7 +24,7 @@ export function petDecisionOf(approval: PendingApproval, locale: AppLocale): Pet
   const options = approvalOptions(approval, (key, vars) => translate(locale, key, vars))
   return {
     id: approvalRequestKey(approval),
-    question: clipText(approval.question ?? translate(locale, approvalQuestionKey(approval.approvalType)), 120),
+    question: clipText(approval.question ?? translate(locale, approvalQuestionKey(approval.approvalType), { app: approval.targetLabel ?? approval.target }), 120),
     operation: clipText(approval.operation, 160),
     target: clipText(approval.target, 160),
     reason: clipText(approval.reason, 240),

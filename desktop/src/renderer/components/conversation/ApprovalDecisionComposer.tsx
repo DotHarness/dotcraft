@@ -8,6 +8,7 @@ import { approvalOptions, approvalRoles } from '../../utils/approvalOptions'
 import { approvalQuestionKey, approvalRequestKey } from '../../utils/approvalRequest'
 import { submitApprovalDecision } from '../../utils/submitApprovalDecision'
 import { ComposerShell, DECISION_MASCOT } from './ComposerShell'
+import { ComputerUseApprovalSummary, acknowledgeComputerUseNotice } from './ComputerUseApprovalSummary'
 import { ConversationColumn } from './ConversationColumn'
 import { useComposerProvider } from './useComposerProvider'
 import {
@@ -37,9 +38,6 @@ function buildToolDetailRows(request: PendingApproval, t: ReturnType<typeof useT
   const rows: ApprovalDetailRowSpec[] = [
     { label: t('approval.detail.type'), value: t(approvalTypeLabelKey(request.approvalType)) }
   ]
-  if (request.approvalType === 'computerUse') {
-    return [...rows, { label: t('approval.detail.target'), value: request.target.trim(), mono: true }]
-  }
   const operation = request.operation.trim()
   const target = request.target.trim()
   const reason = (request.shell ? request.shell.reasons.join(' ') : request.reason).trim()
@@ -86,6 +84,7 @@ export function useApprovalDecision(request: PendingApproval, onResponseAccepted
     setSubmittingRequestKey(requestKey)
     try {
       await submitApprovalDecision(request, value)
+      if (request.approvalType === 'computerUse' && value !== declineValue) acknowledgeComputerUseNotice()
       setSubmittedRequestKey(requestKey)
       if (!request.submit) onResponseAccepted?.()
     } catch (err) {
@@ -93,7 +92,7 @@ export function useApprovalDecision(request: PendingApproval, onResponseAccepted
       setSubmittingRequestKey((current) => current === requestKey ? null : current)
       addToast(t('approval.sendFailed', { error: err instanceof Error ? err.message : String(err) }), 'error')
     }
-  }, [onResponseAccepted, request, requestKey, submitted, t])
+  }, [declineValue, onResponseAccepted, request, requestKey, submitted, t])
 
   return { roles, declineValue, locked, sendDecision }
 }
@@ -177,8 +176,10 @@ export function ApprovalDecisionComposer({
 /** An approval's question and the details it was asked with. */
 export function ApprovalDecisionBody({ request }: { request: PendingApproval }): JSX.Element {
   const t = useT()
-  const questionText = request.question
-    ?? t(approvalQuestionKey(request.approvalType), { app: request.targetLabel ?? request.target })
+  if (request.approvalType === 'computerUse') {
+    return <ComputerUseApprovalSummary appId={request.target.trim()} appName={request.targetLabel ?? request.target} />
+  }
+  const questionText = request.question ?? t(approvalQuestionKey(request.approvalType))
   const detailRows = request.detailRows ?? buildToolDetailRows(request, t)
   return (
     <div style={{ display: 'grid', gap: '8px' }}>
@@ -278,7 +279,6 @@ function ApprovalDetailRow({
 function approvalTypeLabelKey(type: ApprovalType): string {
   if (type === 'file') return 'approval.type.file'
   if (type === 'remoteResource') return 'approval.type.remoteResource'
-  if (type === 'computerUse') return 'approval.type.computerUse'
   return 'approval.type.shell'
 }
 

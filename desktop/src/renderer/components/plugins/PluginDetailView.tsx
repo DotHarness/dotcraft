@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Code2, MessageCircle, Plus } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
+import { useConversationStore } from '../../stores/conversationStore'
 import type { PluginEntry } from '../../stores/pluginStore'
 import { getPluginContentSummaries } from '../../utils/pluginContentSummaries'
 import {
@@ -12,6 +13,7 @@ import { Button } from '../ui/Button'
 import { PluginExternalLink, resolvePluginExternalUrl } from './PluginExternalLink'
 import { PluginDetailActionsMenu } from './PluginDetailActionsMenu'
 import { MorphingActionPill } from './MorphingActionPill'
+import { BrowserSetupSection } from './settings/BrowserSetupSection'
 import { PluginSettingsSection } from './settings/PluginSettingsSection'
 import { PluginIcon, pluginSubtitle, pluginTitle } from './PluginCatalogItem'
 import { PluginContentIcon } from './PluginContentIcon'
@@ -61,6 +63,8 @@ export function PluginDetailView({
   const shouldOfferLspEnable = plugin.installed
     && plugin.enabled
     && (plugin.lspServers ?? []).some((server) => server.enabled && !server.active && !server.shadowedBy)
+  const remoteWorkspaceActive = useConversationStore((s) => s.remoteWorkspaceActive)
+  const offersBrowserSetup = plugin.id === 'browser' && plugin.installed && plugin.enabled && !remoteWorkspaceActive
   const contents = getPluginContentSummaries(plugin, t).filter((item) => item.type !== 'skill')
   return (
     <div style={page}>
@@ -123,6 +127,7 @@ export function PluginDetailView({
             </span>
           </div>
           <p style={longDescription}>{info?.longDescription || plugin.description}</p>
+          {offersBrowserSetup && <BrowserSetupSection />}
           <PluginSkillsSection plugin={plugin} onOpenSkill={onOpenSkill} />
           {contents.length > 0 && (
             <section style={detailSection}>

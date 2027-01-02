@@ -18,6 +18,7 @@ import {
 interface BrowserDescriptor {
   displayName: string
   extensionsUrl: string
+  linux: { commands: string[] }
 }
 
 interface ExtensionStoreEntry {
@@ -199,6 +200,16 @@ export async function checkBrowserSetup(workspacePath: string | undefined, brows
     return [family, browserSetupStatus(family, displayName, scripts, backends)] as const
   }))
   return Object.fromEntries(entries)
+}
+
+/** The system reports an application name on Windows and macOS, and a desktop entry such as `google-chrome.desktop` on Linux. */
+export function defaultBrowserFamily(workspacePath: string | undefined): BrowserFamily | null {
+  const name = app.getApplicationNameForProtocol('https://').trim().replace(/\.(?:app|desktop)$/i, '').toLowerCase()
+  if (!name) return null
+  return BROWSER_FAMILIES.find((family) => {
+    const { displayName, linux } = readBrowserDescriptor(workspacePath, family)
+    return [displayName, ...linux.commands].some((candidate) => candidate.toLowerCase() === name)
+  }) ?? null
 }
 
 export async function installBrowserNativeHost(workspacePath: string | undefined, request: BrowserNativeHostRequest): Promise<unknown> {

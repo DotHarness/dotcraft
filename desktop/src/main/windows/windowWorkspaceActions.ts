@@ -7,6 +7,8 @@ import { DesktopAppServerClient } from '../DesktopAppServerClient'
 import { type IpcHandlerCallbacks } from '../ipcBridge'
 import { resolveDotCraftRuntimeTools } from '../ripgrepRuntime'
 import { registerLocalProject } from '../localProjectOperations'
+import { mentionedApps } from '../computerUse/mentionedApps'
+import { computerUseManager } from '../computerUse/runtime'
 import { recordBrowserPluginInstall, recordBrowserPluginUninstall } from '../plugins/defaultBrowserPlugin'
 import { forgetLocalProject, getLocalProjectDetails } from '../settings'
 import { discoverThreadPulls } from '../threadPulls/discovery'
@@ -204,13 +206,17 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     },
     onAppServerRequestStarted: (client, method, params) => {
       const entry = ctx.findWorkspaceConnectionByClient(client)
-      if (entry && entry.kind !== 'remote') recordBrowserPluginUninstall(browserPluginSettings(), method, params)
+      if (entry && entry.kind !== 'remote') {
+        recordBrowserPluginUninstall(browserPluginSettings(), method, params)
+      }
       return entry ? beginWorkspaceThreadListRequest(entry, method, params) : undefined
     },
     onAppServerRequestCompleted: (client, method, params, result, requestGeneration) => {
       ctx.observeAppServerRequestCompletion(client, method, params, result, requestGeneration)
       if (ctx.findWorkspaceConnectionByClient(client)?.kind !== 'remote') {
         recordBrowserPluginInstall(browserPluginSettings(), method, params)
+        const mentioned = mentionedApps(params)
+        if (mentioned) computerUseManager.approveForThread(mentioned.threadId, mentioned.appIds)
       }
       const unarchivedIn = method === 'thread/unarchive' ? ctx.findWorkspaceConnectionByClient(client) : undefined
       if (unarchivedIn) observeLinkedChatNotification(ctx, unarchivedIn, 'thread/unarchived', params)

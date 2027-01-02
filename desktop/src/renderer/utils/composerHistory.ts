@@ -6,6 +6,7 @@ import { splitMessageComments } from '../../shared/messageComments'
 import { projectInputParts } from './inputPresentation'
 import { splitProjectMentions } from './projectReferences'
 import { splitThreadMentions } from './threadReferences'
+import { appMentionFromPath } from './appMentions'
 import { browserMentionFromPath } from './browserMentions'
 import { pluginKeyFromMentionPath } from './pluginMentions'
 import { loadLocalImageDataUrl } from '../components/conversation/imagePreview/galleryImages'
@@ -82,7 +83,7 @@ function inputPartsToComposerSegments(parts: InputPart[]): ComposerDraftSegment[
         }
         break
       case 'mentionRef': {
-        const mention = browserMentionFromPath(part.path, part.name)
+        const mention = browserMentionFromPath(part.path, part.name) ?? appMentionFromPath(part.path, part.name)
         if (mention) {
           segments.push(mention)
         } else {

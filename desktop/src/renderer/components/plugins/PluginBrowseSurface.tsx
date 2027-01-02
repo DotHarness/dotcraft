@@ -22,6 +22,7 @@ import { SkeletonCatalogGrid } from '../ui/Skeleton'
 import { SplitButton, type SplitButtonItem } from '../ui/SplitButton'
 import { ForegroundWorkspaceName, titleWithName } from '../projects/ProjectNameMenu'
 import { AddMarketplaceDialog } from './AddMarketplaceDialog'
+import { BrowserExtensionBanner } from './BrowserExtensionBanner'
 import { PluginCatalogItem } from './PluginCatalogItem'
 import { PluginDiagnosticsBanner } from './PluginDiagnosticsBanner'
 import {
@@ -60,6 +61,7 @@ export function PluginBrowseSurface({
   pluginManagement,
   pluginMarketplaces,
   remoteWorkspaceActive,
+  offersBrowserExtension,
   loading,
   refreshing,
   error,
@@ -93,6 +95,7 @@ export function PluginBrowseSurface({
   pluginManagement: boolean
   pluginMarketplaces: boolean
   remoteWorkspaceActive: boolean
+  offersBrowserExtension: boolean
   loading: boolean
   refreshing: boolean
   error: string | null
@@ -190,6 +193,7 @@ export function PluginBrowseSurface({
         {!pluginManagement && <p style={emptyText}>{t('plugins.unavailable')}</p>}
         {loading && <SkeletonCatalogGrid ariaLabel={t('plugins.loading')} />}
         {error && <p style={{ ...emptyText, color: 'var(--error)' }} role="alert">{error}</p>}
+        {!loading && offersBrowserExtension && <BrowserExtensionBanner />}
         <PluginDiagnosticsBanner diagnostics={diagnostics} column={catalogStyles.browseColumn} />
         {!loading && sections.map((section) => (
           <section key={section.key} style={{ marginBottom: '34px' }}>

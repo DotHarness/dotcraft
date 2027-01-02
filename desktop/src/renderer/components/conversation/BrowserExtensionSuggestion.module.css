@@ -1,0 +1,6 @@
+.card {
+  --extension-card-title-size: var(--conversation-font-size);
+  --extension-card-description-size: var(--conversation-secondary-size);
+  --extension-card-line-height: var(--conversation-line-height);
+  margin-top: 8px;
+}
