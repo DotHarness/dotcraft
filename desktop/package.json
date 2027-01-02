@@ -272,8 +272,8 @@
       "allowToChangeInstallationDirectory": true,
       "include": "resources/installer.nsh",
       "artifactName": "DotCraft-v${version}-win-${arch}-Setup.${ext}",
-      "installerIcon": "resources/icon.ico",
-      "uninstallerIcon": "resources/icon.ico"
+      "installerIcon": "resources/installer.ico",
+      "uninstallerIcon": "resources/installer.ico"
     }
   }
 }
