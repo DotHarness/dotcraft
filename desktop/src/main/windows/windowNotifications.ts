@@ -24,9 +24,13 @@ export function notificationThreadActivation(
 }
 
 async function openRemoteThread(source: DesktopWindowRuntime, projectKey: string, threadId: string): Promise<void> {
-  const ctx = [...source.app.windows.values()].find((window) => window.workspaceConnections.get(projectKey)?.role === 'foreground') ?? source
-  const entry = ctx.workspaceConnections.get(projectKey)
-  if (!entry || !isCurrentWorkspaceRequestSource(ctx, entry)) return
+  const available = [...source.app.windows.values()].flatMap((ctx) => {
+    const entry = ctx.workspaceConnections.get(projectKey)
+    return entry && isCurrentWorkspaceRequestSource(ctx, entry) ? [{ ctx, entry }] : []
+  })
+  const target = available.find(({ entry }) => entry.role === 'foreground') ?? available[0]
+  if (!target) return
+  const { ctx, entry } = target
   if (entry.role !== 'foreground' || ctx.wireClient !== entry.client) {
     if (!await ctx.promoteWorkspaceConnection(entry)) return
   }

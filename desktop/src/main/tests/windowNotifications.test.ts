@@ -6,7 +6,9 @@ import type { DesktopWindowRuntime } from '../windows/windowRuntime'
 import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 
 vi.mock('../desktopNotification', () => ({ createDesktopNotification: vi.fn() }))
-vi.mock('../windows/windowNodeReplMcp', () => ({ isCurrentWorkspaceRequestSource: () => true }))
+vi.mock('../windows/windowNodeReplMcp', () => ({
+  isCurrentWorkspaceRequestSource: (_ctx: unknown, entry: { connected: boolean }) => entry.connected
+}))
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -50,7 +52,7 @@ it('opens a job result in its source project and leaves results without a thread
   expect(show).toHaveBeenCalledTimes(2)
 })
 
-it('opens a remote result in the window that shows its project, even when another window raised it', async () => {
+it('opens a remote result in the window that shows its project, or else in one that is connected', async () => {
   vi.mocked(createDesktopNotification).mockReturnValue({ show: vi.fn() } as unknown as Electron.Notification)
   const windows = new Map<number, DesktopWindowRuntime>()
   const windowWith = (role: 'foreground' | 'secondary') => {
@@ -76,8 +78,13 @@ it('opens a remote result in the window that shows its project, even when anothe
   await vi.waitFor(() => expect(showing.ctx.openCurrentWorkspaceThread).toHaveBeenCalledWith('thread-result'))
   expect(background.ctx.promoteWorkspaceConnection).not.toHaveBeenCalled()
 
-  showing.entry.role = 'secondary'
+  showing.entry.connected = false
   activation.open()
   await vi.waitFor(() => expect(background.ctx.openCurrentWorkspaceThread).toHaveBeenCalledWith('thread-result'))
   expect(background.ctx.promoteWorkspaceConnection).toHaveBeenCalledOnce()
+
+  windows.delete(1)
+  Object.assign(showing.entry, { connected: true, role: 'secondary' })
+  activation.open()
+  await vi.waitFor(() => expect(showing.ctx.promoteWorkspaceConnection).toHaveBeenCalledOnce())
 })
