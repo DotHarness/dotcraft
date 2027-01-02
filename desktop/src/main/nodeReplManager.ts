@@ -27,7 +27,7 @@ export interface NodeReplEvaluateParams {
   projectKey?: string
   allowBrowser?: boolean
   allowComputerUse?: boolean
-  requestApproval?: (request: NodeReplApprovalRequest) => Promise<boolean>
+  requestApproval?: (request: NodeReplApprovalRequest, stopped: AbortSignal) => Promise<boolean>
 }
 
 type NodeReplBrowserManager = Pick<BrowserUseManager, 'prepareNodeRepl' | 'abortEvaluation' | 'reset' | 'handleBrowserUseElicitation'>
@@ -170,7 +170,7 @@ export class NodeReplManager {
   constructor(
     private readonly browserManager: NodeReplBrowserManager = browserUseManagers,
     private readonly forkWorker: ForkReplWorker = defaultForkReplWorker,
-    private readonly computerUse: Pick<ComputerUseManager, 'handleHostCall'> = computerUseManager
+    private readonly computerUse: Pick<ComputerUseManager, 'handleHostCall' | 'handleRunEnded'> = computerUseManager
   ) {}
 
   async evaluate(owner: BrowserWindow, params: NodeReplEvaluateParams): Promise<NodeReplEvaluateResult> {
@@ -238,14 +238,15 @@ export class NodeReplManager {
               threadId: params.threadId,
               turnId: params.turnId ?? browserSession.turnId,
               evaluationId,
+              title: params.title,
               signal: abortController.signal,
-              requestApproval: (app) => params.requestApproval?.({
+              requestApproval: (app, stopped) => params.requestApproval?.({
                 evaluationId,
                 approvalType: 'computerUse',
                 operation: 'use',
                 target: app.id,
                 targetLabel: app.displayName
-              }) ?? Promise.resolve(false),
+              }, stopped) ?? Promise.resolve(false),
               pauseTimeout: () => timer.pause(),
               emitImage: async (image) => { await browserRuntime!.display(image) }
             })
@@ -284,6 +285,7 @@ export class NodeReplManager {
         images: collected?.images ?? [], logs: [...runtime.worker.logs, ...(collected?.logs ?? [])], surface }
     } finally {
       browserRuntime?.finish()
+      if (surface === 'computer') this.computerUse.handleRunEnded(params.threadId)
       if (runtime.activeEvaluationId === evaluationId) {
         runtime.activeEvaluationId = undefined
         runtime.activeAbortController = undefined

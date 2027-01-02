@@ -1,12 +1,25 @@
+import { realpath, stat } from 'node:fs/promises'
+import { win32 } from 'node:path'
 import type { ResolvedWindowApp } from './appIdentity'
 import { isBlockedApp } from './blockedApps'
 import type { DriverToolResult } from './cuaDriverClient'
 import { parseKeyChord } from './keyNames'
 import type { ComputerApiMethod } from './methods'
+import type { Bounds, ElementFrame, FocusedElement, WindowHelper, WindowObservation } from './windowHelper'
 
 export interface AppRef {
   id: string
   displayName: string
+}
+
+export interface ScreenPoint {
+  x: number
+  y: number
+}
+
+interface ListedApp extends AppRef {
+  isRunning: boolean
+  windows: ComputerWindow[]
 }
 
 interface ComputerWindow {
@@ -19,17 +32,21 @@ interface ComputerWindow {
 export interface ComputerApiHost {
   call(tool: string, args: Record<string, unknown>, timeoutMs?: number): Promise<DriverToolResult>
   resolveWindows(hwnds: number[]): Promise<Map<number, ResolvedWindowApp>>
+  windows: WindowHelper
   authorize(app: AppRef): Promise<void>
   emitImage(image: { mediaType: string; dataBase64: string }): Promise<void>
   injectingEscape<T>(run: () => Promise<T>): Promise<T>
-  checkUserInput(): void
-  rebaseUserInput(): void
+  pointAt(point: ScreenPoint): Promise<void>
+  pressing<T>(run: () => Promise<T>, destination?: ScreenPoint): Promise<T>
+  injecting(run: () => Promise<unknown>): Promise<void>
+  acceptUserInput(): Promise<void>
 }
 
 const DELIVERY_MODE = 'foreground'
 const DEFAULT_TIMEOUT_MS = 10_000
 const SLOW_TIMEOUT_MS = 15_000
 const MAX_IMAGE_DIMENSION = 1568
+const MAX_SELECTED_ELEMENTS = 20
 
 type Args = Record<string, unknown>
 
@@ -76,8 +93,87 @@ function aumidFromLaunchPath(launchPath: unknown): string | undefined {
   return match?.[1]
 }
 
+function numericFields<K extends string>(value: unknown, names: readonly K[]): Record<K, number> | undefined {
+  const source = args(value)
+  return names.every((name) => typeof source[name] === 'number') ? source as Record<K, number> : undefined
+}
+
+function observedElements(elements: unknown): Map<number, ObservedElement> {
+  const observed = new Map<number, ObservedElement>()
+  for (const element of Array.isArray(elements) ? elements as Args[] : []) {
+    if (typeof element.element_index !== 'number') continue
+    const frame = numericFields(element.frame, ['x', 'y', 'w', 'h'])
+    observed.set(element.element_index, {
+      role: typeof element.role === 'string' ? element.role : '',
+      label: typeof element.label === 'string' ? element.label : '',
+      frame: frame && frame.w > 0 && frame.h > 0 ? frame : undefined
+    })
+  }
+  return observed
+}
+
+function sameFrame(a: ElementFrame | undefined, b: ElementFrame | undefined): boolean {
+  return !!a && !!b && (['x', 'y', 'w', 'h'] as const).every((side) => Math.abs(a[side] - b[side]) <= 2)
+}
+
+function focusDetails(tree: string, raw: unknown, elements: Map<number, ObservedElement>, focus: FocusedElement | null): Args {
+  const lines = new Map<number, string>()
+  for (const line of tree.split('\n')) {
+    const match = /^\s*- (\[(\d+)\].*)$/.exec(line)
+    if (match) lines.set(Number(match[2]), match[1]!)
+  }
+  const details: Args = {}
+  if (focus) {
+    const index = [...elements].find(([, element]) => element.role === focus.role && element.label === (focus.name ?? '') && sameFrame(element.frame, focus.frame))?.[0]
+    details.focused_element = (index !== undefined && lines.get(index))
+      || `${focus.role}${focus.name ? ` "${focus.name}"` : ''}${focus.value ? ` [value="${focus.value}"]` : ''}`
+    if (focus.selectedText) details.selected_text = focus.selectedText
+  }
+  const selected = (Array.isArray(raw) ? raw as Args[] : [])
+    .filter((element) => element.selected === true)
+    .map((element) => lines.get(element.element_index as number))
+    .filter((line): line is string => line !== undefined)
+    .slice(0, MAX_SELECTED_ELEMENTS)
+  if (selected.length) details.selected_elements = selected
+  return details
+}
+
+const WINDOW_SCREENSHOT = 'window'
+
+const SECONDARY_ACTIONS = new Set([
+  'invoke', 'expand', 'collapse', 'toggle', 'select',
+  'scroll_up', 'scroll_down', 'scroll_left', 'scroll_right', 'scroll_into_view'
+])
+
+interface ScreenshotSpace extends ScreenPoint {
+  scale: number
+  bounds: Bounds | null
+  popup?: number
+}
+
+interface ObservedElement {
+  role: string
+  label: string
+  frame?: ElementFrame
+}
+
+interface ElementSnapshot {
+  id: string
+  bounds: Bounds | null
+  elements: Map<number, ObservedElement>
+}
+
+interface Aim {
+  at: ScreenPoint
+  to?: ScreenPoint
+  press?: boolean
+  bounds: Bounds | null
+  popup?: number
+}
+
 export class ComputerApi {
-  private readonly snapshots = new Map<number, string>()
+  private readonly snapshots = new Map<number, ElementSnapshot>()
+  private readonly screenshotSpaces = new Map<number, Map<string, ScreenshotSpace>>()
   private readonly catalog = new Map<string, AppRef>()
 
   constructor(private readonly host: ComputerApiHost) {}
@@ -96,6 +192,7 @@ export class ComputerApi {
       case 'scroll': return this.scroll(input)
       case 'set_value': return this.setValue(input)
       case 'drag': return this.drag(input)
+      case 'perform_secondary_action': return this.performSecondaryAction(input)
       case 'activate_window': return this.activateWindow(input)
     }
   }
@@ -106,18 +203,26 @@ export class ComputerApi {
     return result
   }
 
-  private async listApps(): Promise<Array<AppRef & { isRunning: boolean }>> {
+  private async listApps(): Promise<ListedApp[]> {
     const result = await this.call('list_apps', {}, SLOW_TIMEOUT_MS)
+    const windows = await this.listWindows()
     const apps = Array.isArray(result.structuredContent?.apps) ? result.structuredContent.apps as Args[] : []
-    const listed: Array<AppRef & { isRunning: boolean }> = []
+    const listed = new Map<string, ListedApp>()
     for (const app of apps) {
       const id = app.kind === 'uwp' ? aumidFromLaunchPath(app.launch_path) : typeof app.bundle_id === 'string' ? app.bundle_id : undefined
       if (!id || isBlockedApp(id)) continue
       const displayName = typeof app.name === 'string' && app.name ? app.name : id
-      this.catalog.set(id.toLowerCase(), { id, displayName })
-      listed.push({ id, displayName, isRunning: app.running === true })
+      listed.set(id.toLowerCase(), { id, displayName, isRunning: app.running === true, windows: [] })
     }
-    return listed
+    for (const window of windows) {
+      const key = window.app.id.toLowerCase()
+      const app = listed.get(key) ?? { ...window.app, isRunning: true, windows: [] }
+      app.isRunning = true
+      app.windows.push(window)
+      listed.set(key, app)
+    }
+    for (const [key, { id, displayName }] of listed) this.catalog.set(key, { id, displayName })
+    return [...listed.values()]
   }
 
   private async listWindows(): Promise<ComputerWindow[]> {
@@ -148,12 +253,23 @@ export class ComputerApi {
   private async launchApp(input: Args): Promise<void> {
     const raw = input.app
     const id = typeof raw === 'string' ? raw : raw && typeof raw === 'object' && typeof (raw as Args).id === 'string' ? (raw as Args).id as string : undefined
-    if (!id) throw new Error('invalid_arguments: app must be an id from list_apps().')
+    if (!id) throw new Error('invalid_arguments: app must be an id from list_apps() or the full path of an .exe file.')
     if (isBlockedApp(id)) throw new Error('app_blocked: this application cannot be operated.')
-    const app = this.catalog.get(id.toLowerCase())
-    if (!app) throw new Error('invalid_arguments: app must be an id returned by list_apps() in this turn.')
+    const app = this.catalog.get(id.toLowerCase()) ?? await this.appFromPath(id)
     await this.host.authorize(app)
     await this.call('launch_app', app.id.includes('!') ? { aumid: app.id } : { path: app.id }, SLOW_TIMEOUT_MS)
+  }
+
+  /** Links are resolved first, so that approval and the blocked list see the file that actually runs. */
+  private async appFromPath(path: string): Promise<AppRef> {
+    if (!win32.isAbsolute(path) || !/\.exe$/i.test(path)) {
+      throw new Error('invalid_arguments: app must be an id returned by list_apps() in this turn or the full path of an .exe file.')
+    }
+    const id = await realpath(path).catch(() => null)
+    if (!id || !/\.exe$/i.test(id) || !(await stat(id)).isFile()) throw new Error(`invalid_arguments: ${path} is not an existing .exe file.`)
+    if (isBlockedApp(id)) throw new Error('app_blocked: this application cannot be operated.')
+    const displayName = (await this.host.windows.describe(id))?.trim() || win32.basename(id).replace(/\.exe$/i, '')
+    return { id, displayName }
   }
 
   /** The model-supplied `window.app` is never trusted; identity always comes from the handle. */
@@ -173,22 +289,36 @@ export class ComputerApi {
       throw new Error('invalid_arguments: include_screenshot and include_text cannot both be false.')
     }
     const { hwnd, identity } = await this.target(input)
-    const result = await this.call('get_window_state', {
-      pid: identity.windowPid,
-      window_id: hwnd,
-      include_screenshot: includeScreenshot,
-      include_accessibility_tree: includeText,
-      max_dimension: MAX_IMAGE_DIMENSION
-    })
-    this.host.rebaseUserInput()
+    const [result, view] = await Promise.all([
+      this.call('get_window_state', {
+        pid: identity.windowPid,
+        window_id: hwnd,
+        include_screenshot: includeScreenshot,
+        include_accessibility_tree: includeText,
+        max_dimension: MAX_IMAGE_DIMENSION
+      }),
+      this.host.windows.observe(hwnd, { popups: includeScreenshot, focus: includeText, maxDimension: MAX_IMAGE_DIMENSION })
+        .catch((): WindowObservation => ({ bounds: null, popups: [], focus: null }))
+    ])
+    await this.host.acceptUserInput()
     const state = result.structuredContent ?? {}
-    const snapshotId = typeof state.snapshot_id === 'string' ? state.snapshot_id : undefined
-    if (snapshotId) this.snapshots.set(hwnd, snapshotId)
+    const elements = observedElements(state.elements)
+    if (typeof state.snapshot_id === 'string') this.snapshots.set(hwnd, { id: state.snapshot_id, bounds: view.bounds, elements })
+    const spaces = new Map<string, ScreenshotSpace>()
+    const bounds = numericFields(state.window_bounds, ['x', 'y', 'width'])
+    if (bounds && typeof state.screenshot_width === 'number' && state.screenshot_width > 0) {
+      spaces.set(WINDOW_SCREENSHOT, { x: bounds.x, y: bounds.y, scale: bounds.width / state.screenshot_width, bounds: view.bounds })
+    }
     for (const block of result.content) {
       if (block.type === 'image' && block.data) {
         await this.host.emitImage({ mediaType: block.mimeType ?? 'image/png', dataBase64: block.data })
       }
     }
+    for (const [index, popup] of view.popups.entries()) {
+      spaces.set(`popup-${index + 1}`, { x: popup.x, y: popup.y, scale: popup.scale, bounds: popup.bounds, popup: popup.hwnd })
+      await this.host.emitImage({ mediaType: 'image/png', dataBase64: popup.png })
+    }
+    if (includeScreenshot) this.screenshotSpaces.set(hwnd, spaces)
     const window: ComputerWindow = {
       id: hwnd,
       pid: identity.windowPid,
@@ -196,34 +326,79 @@ export class ComputerApi {
       app: { id: identity.id, displayName: identity.displayName }
     }
     const screenshots = includeScreenshot && typeof state.screenshot_width === 'number'
-      ? [{ width: state.screenshot_width, height: state.screenshot_height }]
+      ? [
+          { id: WINDOW_SCREENSHOT, width: state.screenshot_width, height: state.screenshot_height },
+          ...view.popups.map((popup, index) => ({ id: `popup-${index + 1}`, width: popup.width, height: popup.height }))
+        ]
       : []
+    const tree = typeof state.tree_markdown === 'string' ? state.tree_markdown : ''
     return {
       window,
       screenshots,
-      accessibility: includeText ? { tree: typeof state.tree_markdown === 'string' ? state.tree_markdown : '' } : null
+      accessibility: includeText ? { tree, ...focusDetails(tree, state.elements, elements, view.focus) } : null
     }
   }
 
-  private async act(input: Args, tool: string, extra: Args, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<void> {
+  private async act(input: Args, tool: string, extra: Args, aim?: Aim): Promise<void> {
     const { hwnd, identity } = await this.target(input)
-    await this.inject(() => this.call(tool, { pid: identity.windowPid, window_id: hwnd, delivery_mode: DELIVERY_MODE, ...extra }, timeoutMs))
+    await this.bringForward(hwnd, identity, aim)
+    const send = () => this.call(tool, {
+      pid: identity.windowPid, window_id: hwnd, delivery_mode: DELIVERY_MODE, ...extra,
+      ...(aim?.popup === undefined ? {} : this.windowPixel(hwnd, aim.at))
+    })
+    if (aim) await this.host.pointAt(aim.at)
+    await this.host.injecting(() => aim?.press ? this.host.pressing(send, aim.to) : send())
   }
 
-  private async inject(run: () => Promise<unknown>): Promise<void> {
-    this.host.checkUserInput()
-    try {
-      await run()
-    } finally {
-      this.host.rebaseUserInput()
+  private async bringForward(hwnd: number, identity: ResolvedWindowApp, aim?: Aim): Promise<void> {
+    const points = aim ? [aim.at, ...(aim.to ? [aim.to] : [])].map((point) => ({ ...point, surface: aim.popup })) : []
+    let state = await this.host.windows.check(hwnd, points)
+    if (!state.foreground && aim?.popup === undefined) {
+      await this.host.injecting(() => this.call('bring_to_front', { pid: identity.windowPid, window_id: hwnd }))
+      state = await this.host.windows.check(hwnd, points)
     }
+    if (!aim) return
+    const current = state.bounds[0]
+    if (!current || (aim.bounds && (['x', 'y', 'width', 'height'] as const).some((side) => current[side] !== aim.bounds![side]))) {
+      throw new Error(`window_changed: the ${aim.popup === undefined ? 'window' : 'popup'} moved, changed size or closed since your last observation, so no input was sent. Observe the window again with get_window_state.`)
+    }
+    const cover = state.covers.find((entry) => entry !== null)
+    if (cover?.popup) throw new Error('window_covered: an open menu or popup of this window is above that position, so no input was sent. Observe the window and use the popup\'s screenshot_id, or close the popup first.')
+    if (cover) throw new Error(`window_covered: ${cover.title ? `"${cover.title}"` : 'another window'}${cover.app ? ` (${cover.app})` : ''} is above that position, so no input was sent.`)
   }
 
-  private elementTarget(hwnd: number, input: Args): Args {
-    const index = requiredNumber(input, 'element_index')
-    const snapshotId = this.snapshots.get(hwnd)
-    if (!snapshotId) throw new Error('snapshot_id_required: observe the window with get_window_state({ include_text: true }) first.')
-    return { element_index: index, snapshot_id: snapshotId }
+  private aimAtPixel(hwnd: number, input: Args, x: number, y: number): Aim | undefined {
+    const id = input.screenshot_id === undefined ? WINDOW_SCREENSHOT : requiredString(input, 'screenshot_id')
+    const space = this.screenshotSpaces.get(hwnd)?.get(id)
+    if (!space) {
+      if (id === WINDOW_SCREENSHOT) return undefined
+      throw new Error(`invalid_arguments: screenshot_id ${id} is not in the latest observation of this window.`)
+    }
+    return { at: { x: space.x + x * space.scale, y: space.y + y * space.scale }, bounds: space.bounds, popup: space.popup }
+  }
+
+  /** The driver does not address popups, so a point in one is given in the pixels of the window that opened it. */
+  private windowPixel(hwnd: number, point: ScreenPoint): ScreenPoint {
+    const space = this.screenshotSpaces.get(hwnd)?.get(WINDOW_SCREENSHOT)
+    if (!space) throw new Error('window_changed: the window has no screenshot to locate the popup. Observe the window again.')
+    return { x: (point.x - space.x) / space.scale, y: (point.y - space.y) / space.scale }
+  }
+
+  private aimAtElement(hwnd: number, index: number): Aim | undefined {
+    const snapshot = this.snapshots.get(hwnd)
+    const frame = snapshot?.elements.get(index)?.frame
+    if (!snapshot || !frame) return undefined
+    const at = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 }
+    const { bounds } = snapshot
+    // An element scrolled out of view has no place on the screen to point at; the driver still reaches it.
+    const visible = !bounds || (at.x >= bounds.x && at.x < bounds.x + bounds.width && at.y >= bounds.y && at.y < bounds.y + bounds.height)
+    return visible ? { at, bounds } : undefined
+  }
+
+  private snapshotOf(hwnd: number): ElementSnapshot {
+    const snapshot = this.snapshots.get(hwnd)
+    if (!snapshot) throw new Error('snapshot_id_required: observe the window with get_window_state({ include_text: true }) first.')
+    return snapshot
   }
 
   private async click(input: Args): Promise<void> {
@@ -231,13 +406,16 @@ export class ComputerApi {
     if (!['left', 'right', 'middle'].includes(button)) throw new Error('invalid_arguments: mouse_button must be left, right, or middle.')
     const count = optionalNumber(input, 'click_count') ?? 1
     const hwnd = windowHandle(input)
-    let location: Args
     if (input.element_index !== undefined) {
-      location = this.elementTarget(hwnd, input)
-    } else {
-      location = { x: requiredNumber(input, 'x'), y: requiredNumber(input, 'y') }
+      const index = requiredNumber(input, 'element_index')
+      const aim = this.aimAtElement(hwnd, index)
+      await this.act(input, 'click', { element_index: index, snapshot_id: this.snapshotOf(hwnd).id, button, count }, aim && { ...aim, press: true })
+      return
     }
-    await this.act(input, 'click', { ...location, button, count })
+    const x = requiredNumber(input, 'x')
+    const y = requiredNumber(input, 'y')
+    const aim = this.aimAtPixel(hwnd, input, x, y)
+    await this.act(input, 'click', { x, y, button, count }, aim && { ...aim, press: true })
   }
 
   private async pressKey(input: Args): Promise<void> {
@@ -253,31 +431,55 @@ export class ComputerApi {
     const vertical = Math.abs(scrollY) >= Math.abs(scrollX)
     const delta = vertical ? scrollY : scrollX
     const direction = vertical ? (delta > 0 ? 'down' : 'up') : (delta > 0 ? 'right' : 'left')
+    const x = requiredNumber(input, 'x')
+    const y = requiredNumber(input, 'y')
     await this.act(input, 'scroll', {
       direction,
       amount: Math.min(50, Math.max(1, Math.round(Math.abs(delta)))),
-      x: requiredNumber(input, 'x'),
-      y: requiredNumber(input, 'y')
-    })
+      x,
+      y
+    }, this.aimAtPixel(windowHandle(input), input, x, y))
   }
 
   private async setValue(input: Args): Promise<void> {
     const value = requiredString(input, 'value')
+    const index = requiredNumber(input, 'element_index')
     const { hwnd, identity } = await this.target(input)
-    await this.call('set_value', { pid: identity.windowPid, window_id: hwnd, ...this.elementTarget(hwnd, input), value })
+    const snapshot = this.snapshotOf(hwnd)
+    await this.pointAtElement(hwnd, index)
+    await this.call('set_value', { pid: identity.windowPid, window_id: hwnd, element_index: index, snapshot_id: snapshot.id, value })
+  }
+
+  private async performSecondaryAction(input: Args): Promise<void> {
+    const action = requiredString(input, 'action').trim().toLowerCase().replace(/[\s-]+/g, '_')
+    if (!SECONDARY_ACTIONS.has(action)) throw new Error(`invalid_arguments: action must be one of ${[...SECONDARY_ACTIONS].join(', ')}.`)
+    const index = requiredNumber(input, 'element_index')
+    const { hwnd } = await this.target(input)
+    const element = this.snapshotOf(hwnd).elements.get(index)
+    if (!element) throw new Error(`stale_element_token: element ${index} is not in the latest observation of this window.`)
+    if (!element.frame) throw new Error(`action_unavailable: element ${index} has no position on the screen.`)
+    await this.pointAtElement(hwnd, index)
+    await this.host.windows.act(hwnd, { role: element.role, name: element.label, frame: element.frame, action })
+  }
+
+  private async pointAtElement(hwnd: number, index: number): Promise<void> {
+    const aim = this.aimAtElement(hwnd, index)
+    if (aim) await this.host.pointAt(aim.at)
   }
 
   private async drag(input: Args): Promise<void> {
-    await this.act(input, 'drag', {
-      from_x: requiredNumber(input, 'from_x'),
-      from_y: requiredNumber(input, 'from_y'),
-      to_x: requiredNumber(input, 'to_x'),
-      to_y: requiredNumber(input, 'to_y')
-    })
+    const hwnd = windowHandle(input)
+    const fromX = requiredNumber(input, 'from_x')
+    const fromY = requiredNumber(input, 'from_y')
+    const toX = requiredNumber(input, 'to_x')
+    const toY = requiredNumber(input, 'to_y')
+    const from = this.aimAtPixel(hwnd, {}, fromX, fromY)
+    await this.act(input, 'drag', { from_x: fromX, from_y: fromY, to_x: toX, to_y: toY },
+      from && { ...from, to: this.aimAtPixel(hwnd, {}, toX, toY)?.at, press: true })
   }
 
   private async activateWindow(input: Args): Promise<void> {
     const { hwnd, identity } = await this.target(input)
-    await this.inject(() => this.call('bring_to_front', { pid: identity.windowPid, window_id: hwnd }))
+    await this.host.injecting(() => this.call('bring_to_front', { pid: identity.windowPid, window_id: hwnd }))
   }
 }

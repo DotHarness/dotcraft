@@ -1,9 +1,13 @@
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { ResolvedWindowApp } from '../appIdentity'
 import type { AppRef } from '../computerApi'
 import { ComputerUseManager, type ComputerUseCallContext } from '../ComputerUseManager'
 import type { CuaDriverClient, DriverToolResult } from '../cuaDriverClient'
+import type { PointCheck, WindowCheck, WindowObservation } from '../windowHelper'
 
 const NOTEPAD: ResolvedWindowApp = {
   hwnd: 101,
@@ -42,7 +46,9 @@ class FakeDriver {
         content: [{ type: 'text', text: 'ok' }, { type: 'image', data: 'cG5n', mimeType: 'image/png' }],
         structuredContent: {
           snapshot_id: `snap-${++this.snapshots}`, screenshot_width: 800, screenshot_height: 600,
-          window_title: 'Untitled - Notepad', tree_markdown: '[0] Document'
+          window_title: 'Untitled - Notepad', tree_markdown: '- Window "Untitled"\n  - [0] Edit "Body" [value="hi"]',
+          window_bounds: { x: 100, y: 50, width: 1600, height: 1200 },
+          elements: [{ element_index: 0, role: 'Edit', label: 'Body', selected: true, frame: { x: 300, y: 200, w: 40, h: 20 } }]
         }
       }
     }
@@ -51,6 +57,9 @@ class FakeDriver {
         content: [],
         structuredContent: { windows: [{ window_id: 101, pid: 11, title: 'Untitled - Notepad' }, { window_id: 202, pid: 22, title: 'DotCraft' }] }
       }
+    }
+    if (tool === 'list_apps') {
+      return { content: [], structuredContent: { apps: [{ kind: 'desktop', bundle_id: 'C:\\Apps\\Ledger.exe', name: 'Ledger', running: false }] } }
     }
     return { content: [{ type: 'text', text: 'ok' }], structuredContent: { effect: 'confirmed' } }
   }
@@ -66,13 +75,39 @@ class FakeDriver {
   }
 }
 
+const NOTEPAD_BOUNDS = { x: 100, y: 50, width: 1600, height: 1200 }
+
+class FakeWindows {
+  foreground = true
+  bounds = NOTEPAD_BOUNDS
+  cover: WindowCheck['covers'][number] = null
+  observation: WindowObservation = { bounds: NOTEPAD_BOUNDS, popups: [], focus: null }
+  identify = vi.fn(async (hwnds: number[]) => [NOTEPAD, DOTCRAFT].filter((app) => hwnds.includes(app.hwnd)))
+  describe = vi.fn(async () => 'Tool')
+  observe = vi.fn(async () => this.observation)
+  check = vi.fn(async (_hwnd: number, points: PointCheck[]): Promise<WindowCheck> => ({
+    foreground: this.foreground,
+    covers: points.map(() => this.cover),
+    bounds: points.map((point) => point.surface === undefined ? this.bounds : this.observation.popups[0]?.bounds ?? null)
+  }))
+  act = vi.fn(async () => {})
+  inputs = 0
+  hidePointer = vi.fn(async () => {})
+  userInputs = vi.fn(async (_injecting: boolean) => this.inputs)
+  stop = vi.fn()
+}
+
 function setup(options: { alwaysAllowed?: AppRef[] } = {}) {
   const drivers: FakeDriver[] = []
+  const windows = new FakeWindows()
   const alwaysAllowed = [...(options.alwaysAllowed ?? [])]
   const indicator = {
     show: vi.fn(),
     hide: vi.fn(),
-    suspendEscape: vi.fn(<T>(run: () => Promise<T>) => run())
+    suspendEscape: vi.fn(<T>(run: () => Promise<T>) => run()),
+    moveCursor: vi.fn(async (_point: { x: number; y: number }) => {}),
+    pressCursor: vi.fn(),
+    labelCursor: vi.fn()
   }
   const user = { cursor: { x: 0, y: 0 }, idleSeconds: 0, now: 0 }
   const manager = new ComputerUseManager({
@@ -82,7 +117,7 @@ function setup(options: { alwaysAllowed?: AppRef[] } = {}) {
       drivers.push(driver)
       return driver as unknown as CuaDriverClient
     },
-    resolveWindowApps: async (hwnds) => [NOTEPAD, DOTCRAFT].filter((app) => hwnds.includes(app.hwnd)),
+    windows,
     settings: { getAlwaysAllowedApps: () => alwaysAllowed },
     indicator,
     userActivity: { cursor: () => user.cursor, idleSeconds: () => user.idleSeconds, now: () => user.now }
@@ -97,7 +132,7 @@ function setup(options: { alwaysAllowed?: AppRef[] } = {}) {
     emitImage: vi.fn(async () => {}),
     ...overrides
   })
-  return { manager, drivers, indicator, context, user }
+  return { manager, drivers, windows, indicator, context, user }
 }
 
 describe('ComputerUseManager', () => {
@@ -110,7 +145,7 @@ describe('ComputerUseManager', () => {
     await manager.handleHostCall('press_key', { window: { id: 101 }, key: 'ctrl+s' }, ctx)
 
     expect(ctx.requestApproval).toHaveBeenCalledTimes(1)
-    expect(ctx.requestApproval).toHaveBeenCalledWith({ id: NOTEPAD.id, displayName: 'Notepad' })
+    expect(ctx.requestApproval).toHaveBeenCalledWith({ id: NOTEPAD.id, displayName: 'Notepad' }, expect.any(AbortSignal))
     expect(ctx.pauseTimeout).toHaveBeenCalledTimes(1)
     expect(resume).toHaveBeenCalledTimes(1)
 
@@ -131,6 +166,22 @@ describe('ComputerUseManager', () => {
     expect(ctx.requestApproval).not.toHaveBeenCalled()
   })
 
+  it('allows an app the user mentioned only in that thread, and never a blocked one', async () => {
+    const { manager, context } = setup()
+    manager.approveForThread('thread-1', [NOTEPAD.id.toUpperCase(), DOTCRAFT.id])
+    const ctx = context({ appUsed: vi.fn() })
+
+    await manager.handleHostCall('type_text', { window: { id: 101 }, text: 'hi' }, ctx)
+    await expect(manager.handleHostCall('type_text', { window: { id: 202 }, text: 'hi' }, ctx))
+      .rejects.toThrow(/^app_blocked/)
+    expect(ctx.requestApproval).not.toHaveBeenCalled()
+    expect(ctx.appUsed).toHaveBeenCalledWith({ id: NOTEPAD.id, displayName: 'Notepad' })
+
+    const other = context({ threadId: 'thread-2' })
+    await manager.handleHostCall('type_text', { window: { id: 101 }, text: 'hi' }, other)
+    expect(other.requestApproval).toHaveBeenCalledTimes(1)
+  })
+
   it('lists only windows of allowed apps with runtime-resolved identity', async () => {
     const { manager, context } = setup()
 
@@ -147,8 +198,8 @@ describe('ComputerUseManager', () => {
     await manager.handleHostCall('click', { window: { id: 101 }, element_index: 0 }, ctx)
 
     expect(state).toMatchObject({
-      screenshots: [{ width: 800, height: 600 }],
-      accessibility: { tree: '[0] Document' }
+      screenshots: [{ id: 'window', width: 800, height: 600 }],
+      accessibility: { tree: expect.stringContaining('[0] Edit "Body"'), selected_elements: ['[0] Edit "Body" [value="hi"]'] }
     })
     expect(ctx.emitImage).toHaveBeenCalledWith({ mediaType: 'image/png', dataBase64: 'cG5n' })
     expect(drivers[0].calls.at(-1)).toMatchObject({
@@ -185,6 +236,31 @@ describe('ComputerUseManager', () => {
     expect(indicator.hide).toHaveBeenCalled()
     await expect(manager.handleHostCall('list_windows', {}, context())).rejects.toThrow(/^computer_use_stopped/)
     await expect(manager.handleHostCall('list_windows', {}, context({ turnId: 'turn-2' }))).resolves.toBeDefined()
+  })
+
+  it('withdraws a pending approval when the user stops computer use', async () => {
+    const { manager, indicator, context } = setup()
+    const withdrawn = vi.fn()
+    const call = manager.handleHostCall('type_text', { window: { id: 101 }, text: 'hi' }, context({
+      requestApproval: (_app, stopped) => new Promise((resolve) => {
+        stopped.addEventListener('abort', () => { withdrawn(); resolve(false) })
+        ;(indicator.show.mock.calls[0][0] as () => void)()
+      })
+    }))
+
+    await expect(call).rejects.toThrow(/^computer_use_stopped/)
+    expect(withdrawn).toHaveBeenCalledTimes(1)
+  })
+
+  it('yields when the user takes over while the agent cursor is travelling', async () => {
+    const { manager, drivers, indicator, context, user } = setup({ alwaysAllowed: [{ id: NOTEPAD.id, displayName: 'Notepad' }] })
+    const ctx = context()
+    await manager.handleHostCall('get_window_state', { window: { id: 101 } }, ctx)
+    indicator.moveCursor.mockImplementation(async () => { user.cursor = { x: 640, y: 360 } })
+
+    await expect(manager.handleHostCall('click', { window: { id: 101 }, x: 10, y: 20 }, ctx))
+      .rejects.toThrow(/^user_input_detected/)
+    expect(drivers[0].calls.some((call) => call.tool === 'click')).toBe(false)
   })
 
   it('closes the driver when the owning turn ends', async () => {
@@ -226,6 +302,27 @@ describe('ComputerUseManager', () => {
     expect(drivers[0].calls.at(-1)?.tool).toBe('click')
   })
 
+  it('notices input that arrives while an action runs, and refuses the next one until the window is observed', async () => {
+    const { manager, drivers, windows, context } = setup({ alwaysAllowed: [{ id: NOTEPAD.id, displayName: 'Notepad' }] })
+    const ctx = context()
+    await manager.handleHostCall('get_window_state', { window: { id: 101 } }, ctx)
+    windows.userInputs.mockImplementationOnce(async () => {
+      const before = windows.inputs
+      windows.inputs += 1
+      return before
+    })
+
+    await manager.handleHostCall('type_text', { window: { id: 101 }, text: 'hi' }, ctx)
+    await expect(manager.handleHostCall('type_text', { window: { id: 101 }, text: 'there' }, ctx))
+      .rejects.toThrow(/^user_input_detected/)
+    expect(drivers[0].calls.filter((call) => call.tool === 'type_text')).toHaveLength(1)
+    expect(windows.userInputs).toHaveBeenLastCalledWith(false)
+
+    await manager.handleHostCall('get_window_state', { window: { id: 101 } }, ctx)
+    await manager.handleHostCall('type_text', { window: { id: 101 }, text: 'there' }, ctx)
+    expect(drivers[0].calls.at(-1)?.tool).toBe('type_text')
+  })
+
   it('detects keyboard input from system idle time without mistaking its own input for the user', async () => {
     const { manager, context, user } = setup({ alwaysAllowed: [{ id: NOTEPAD.id, displayName: 'Notepad' }] })
     const ctx = context()
@@ -253,5 +350,98 @@ describe('ComputerUseManager', () => {
     await manager.handleHostCall('click', { window: { id: 101 }, x: 10, y: 20 }, ctx)
 
     expect(drivers[0].calls.at(-1)?.tool).toBe('click')
+  })
+
+  it('groups windows under their app and includes running apps the Start menu does not list', async () => {
+    const { manager, context } = setup()
+
+    const apps = await manager.handleHostCall('list_apps', {}, context())
+
+    expect(apps).toEqual([
+      { id: 'C:\\Apps\\Ledger.exe', displayName: 'Ledger', isRunning: false, windows: [] },
+      { id: NOTEPAD.id, displayName: 'Notepad', isRunning: true, windows: [expect.objectContaining({ id: 101 })] }
+    ])
+  })
+
+  it.runIf(process.platform === 'win32')('launches an .exe by path once approved, and refuses other files', async () => {
+    const { manager, drivers, context } = setup()
+    const ctx = context()
+    const folder = await mkdtemp(join(tmpdir(), 'dotcraft-launch-'))
+    try {
+      const exe = join(folder, 'tool.exe')
+      const own = join(folder, 'dotcraft.exe')
+      await Promise.all([writeFile(exe, ''), writeFile(own, ''), writeFile(join(folder, 'notes.txt'), '')])
+      await manager.handleHostCall('launch_app', { app: exe }, ctx)
+
+      const id = await realpath(exe)
+      expect(ctx.requestApproval).toHaveBeenCalledWith({ id, displayName: 'Tool' }, expect.any(AbortSignal))
+      expect(drivers[0].calls.at(-1)).toEqual({ tool: 'launch_app', args: { path: id } })
+      await expect(manager.handleHostCall('launch_app', { app: own }, ctx)).rejects.toThrow(/^app_blocked/)
+      for (const app of [join(folder, 'missing.exe'), join(folder, 'notes.txt'), 'tool.exe']) {
+        await expect(manager.handleHostCall('launch_app', { app }, ctx)).rejects.toThrow(/^invalid_arguments/)
+      }
+      expect(drivers[0].calls).toHaveLength(1)
+    } finally {
+      await rm(folder, { recursive: true, force: true })
+    }
+  })
+
+  it('reports the focus and clicks inside an open menu through its own screenshot', async () => {
+    const { manager, drivers, windows, indicator, context } = setup({ alwaysAllowed: [{ id: NOTEPAD.id, displayName: 'Notepad' }] })
+    const ctx = context()
+    windows.observation = {
+      bounds: NOTEPAD_BOUNDS,
+      popups: [{ hwnd: 303, bounds: { x: 900, y: 700, width: 200, height: 400 }, x: 900, y: 700, scale: 2, width: 100, height: 200, png: 'bWVudQ==' }],
+      focus: { role: 'Edit', name: 'Body', frame: { x: 300, y: 200, w: 40, h: 20 }, selectedText: 'picked' }
+    }
+
+    const state = await manager.handleHostCall('get_window_state', { window: { id: 101 }, include_text: true }, ctx)
+    await manager.handleHostCall('click', { window: { id: 101 }, screenshot_id: 'popup-1', x: 10, y: 20 }, ctx)
+
+    expect(state).toMatchObject({
+      screenshots: [{ id: 'window' }, { id: 'popup-1', width: 100, height: 200 }],
+      accessibility: { focused_element: '[0] Edit "Body" [value="hi"]', selected_text: 'picked' }
+    })
+    expect(ctx.emitImage).toHaveBeenLastCalledWith({ mediaType: 'image/png', dataBase64: 'bWVudQ==' })
+    expect(indicator.moveCursor).toHaveBeenLastCalledWith({ x: 920, y: 740 })
+    expect(drivers[0].calls.at(-1)).toEqual({ tool: 'click', args: expect.objectContaining({ window_id: 101, x: 410, y: 345 }) })
+
+    windows.observation = { ...windows.observation, popups: [] }
+    await expect(manager.handleHostCall('click', { window: { id: 101 }, screenshot_id: 'popup-1', x: 10, y: 20 }, ctx))
+      .rejects.toThrow(/^window_changed/)
+  })
+
+  it('brings a window behind others to the front before acting, and sends nothing when the target moved or is covered', async () => {
+    const { manager, drivers, windows, context } = setup({ alwaysAllowed: [{ id: NOTEPAD.id, displayName: 'Notepad' }] })
+    const ctx = context()
+    await manager.handleHostCall('get_window_state', { window: { id: 101 } }, ctx)
+    const click = () => manager.handleHostCall('click', { window: { id: 101 }, x: 10, y: 20 }, ctx)
+
+    windows.foreground = false
+    await click()
+    expect(drivers[0].calls.map((call) => call.tool)).toEqual(['get_window_state', 'bring_to_front', 'click'])
+
+    windows.foreground = true
+    windows.cover = { title: 'Reminder', app: 'Calendar', popup: false }
+    await expect(click()).rejects.toThrow(/^window_covered: "Reminder" \(Calendar\)/)
+    windows.cover = null
+    windows.bounds = { ...NOTEPAD_BOUNDS, x: 140 }
+    await expect(click()).rejects.toThrow(/^window_changed/)
+    expect(drivers[0].calls).toHaveLength(3)
+  })
+
+  it('performs secondary actions on observed elements, and not after the user stops computer use', async () => {
+    const { manager, windows, indicator, context } = setup({ alwaysAllowed: [{ id: NOTEPAD.id, displayName: 'Notepad' }] })
+    const ctx = context()
+    await manager.handleHostCall('get_window_state', { window: { id: 101 }, include_text: true }, ctx)
+    const act = (action: string) => manager.handleHostCall('perform_secondary_action', { window: { id: 101 }, element_index: 0, action }, ctx)
+
+    await act('Scroll Down')
+    await expect(act('close')).rejects.toThrow(/^invalid_arguments/)
+    expect(windows.act).toHaveBeenCalledWith(101, { role: 'Edit', name: 'Body', frame: { x: 300, y: 200, w: 40, h: 20 }, action: 'scroll_down' })
+
+    indicator.moveCursor.mockImplementation(async () => manager.stop('user'))
+    await expect(act('expand')).rejects.toThrow(/^computer_use_stopped/)
+    expect(windows.act).toHaveBeenCalledTimes(1)
   })
 })

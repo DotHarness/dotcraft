@@ -143,48 +143,6 @@
   outline-offset: -2px;
 }
 
-.cu-cursor {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 5;
-  opacity: 0;
-  pointer-events: none;
-  transition: transform 520ms var(--ease-standard, ease), opacity 200ms ease;
-}
-
-.cu-cursor[data-visible] {
-  opacity: 1;
-}
-
-.cu-cursor svg {
-  display: block;
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
-}
-
-.cu-cursor__click {
-  position: absolute;
-  top: -11px;
-  left: -11px;
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-  opacity: 0;
-  animation: cu-click 420ms ease-out;
-}
-
-@keyframes cu-click {
-  from {
-    opacity: 0.9;
-    transform: scale(0.4);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.4);
-  }
-}
-
 .cu-taskbar {
   display: flex;
   align-items: center;
@@ -203,74 +161,20 @@
   color: var(--text-secondary);
 }
 
-.cu-glow {
+.cu-overlay {
   position: absolute;
   inset: 0;
   z-index: 10;
-  border-radius: inherit;
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 240ms ease;
 }
 
-/* Desktop's glow breathes between these opacities on the real screen edge. */
-.cu-glow[data-active] {
-  animation: cu-glow-breathe 2.8s ease-in-out infinite;
-  opacity: 1;
+.cu-overlay :is(.dc-computer-use-overlay, .dc-computer-use-glow) {
+  border-radius: 12px;
 }
 
-@keyframes cu-glow-breathe {
-  0%,
-  100% {
-    opacity: 0.6;
-  }
-
-  50% {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cu-glow[data-active] {
-    animation: none;
-  }
-}
-
-.cu-pill {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  z-index: 11;
-  max-width: calc(100% - 24px);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  opacity: 0;
-  pointer-events: none;
-  translate: -50% -6px;
-  transition: opacity 200ms ease, translate 200ms ease;
-}
-
-.cu-pill[data-active] {
-  opacity: 1;
-  pointer-events: auto;
+.cu-overlay .dc-computer-use-overlay[data-shown='true'] .dc-computer-use-pill {
   cursor: pointer;
-  translate: -50% 0;
-}
-
-.cu-pill:focus-visible {
-  border-radius: 22px;
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.cu-pill__frame {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  color-scheme: normal;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 @media (max-width: 640px) {
@@ -283,23 +187,5 @@
     grid-template-rows: 460px 344px;
     height: auto;
     gap: 10px;
-  }
-
-  .cu-pill {
-    max-width: none;
-    transform-origin: top center;
-    scale: 0.76;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cu-cursor,
-  .cu-glow,
-  .cu-pill {
-    transition: none;
-  }
-
-  .cu-cursor__click {
-    animation: none;
   }
 }

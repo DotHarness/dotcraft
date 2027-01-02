@@ -232,21 +232,21 @@ describe('NodeReplMcpServer', () => {
         operation: 'focus_app',
         target: 'notepad.exe',
         targetLabel: 'Notepad'
-      })
+      }, new AbortController().signal)
       const b = await params.requestApproval({
         evaluationId: params.evaluationId,
         approvalType: 'computerUse',
         operation: 'focus_app',
         target: 'calc.exe',
         targetLabel: 'Calculator'
-      })
+      }, new AbortController().signal)
       const c = await params.requestApproval({
         evaluationId: params.evaluationId,
         approvalType: 'computerUse',
         operation: 'focus_app',
         target: 'secret.exe',
         targetLabel: 'Secret'
-      })
+      }, new AbortController().signal)
       return { resultText: `${a},${b},${c}`, logs: [], images: [], surface: 'computer' }
     })
 
@@ -266,6 +266,34 @@ describe('NodeReplMcpServer', () => {
       targetLabel: 'Notepad'
     })
     expect(rememberAlwaysAllowed).toHaveBeenCalledExactlyOnceWith({ id: 'notepad.exe', displayName: 'Notepad' })
+  })
+
+  it('withdraws a pending Computer Use approval when computer use stops', async () => {
+    const { server, replManager } = createFixture()
+    const reg = await server.registerWorkspace(makeBinding())
+    const client = await connectClient(reg.url, reg.token, { elicitation: { form: {} } })
+    const stopping = new AbortController()
+    const withdrawn = vi.fn()
+    client.setRequestHandler(ElicitRequestSchema, (req, { signal }) => new Promise((resolve) => {
+      if (req.params._meta?.target === 'calc.exe') return resolve({ action: 'accept', content: { decision: 'acceptForSession' } })
+      signal.addEventListener('abort', () => { withdrawn(); resolve({ action: 'cancel' }) })
+      stopping.abort()
+    }))
+    replManager.evaluate.mockImplementationOnce(async (_win, params) => {
+      const ask = (target: string) => params.requestApproval({
+        evaluationId: params.evaluationId, approvalType: 'computerUse', operation: 'use', target
+      }, stopping.signal)
+      return { resultText: `${await ask('calc.exe')},${await ask('notepad.exe')}`, logs: [], images: [] }
+    })
+
+    const result = await client.callTool({
+      name: 'NodeReplJs',
+      arguments: { code: 'await dotcraft.computer.list_windows()' },
+      _meta: { 'dotcraft/callContext': { threadId: 'thread-cu', turnId: 'turn-cu', callId: 'call-cu' } }
+    })
+
+    expect(result.content).toEqual([{ type: 'text', text: 'true,false' }])
+    await vi.waitFor(() => expect(withdrawn).toHaveBeenCalledTimes(1))
   })
 
   it('rejects NodeReplJs calls without an active turn and releases retention if ownership changes mid-retain', async () => {

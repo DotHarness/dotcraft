@@ -14,7 +14,7 @@ Read [guidance](references/guidance.md) before the first desktop action in a tas
 
 ## Workflow
 
-1. Pick the target window from `await dotcraft.computer.list_windows()`. If the app is not open, find it with `list_apps()` and start it with `launch_app({ app: id })`, then list windows again. Use only objects returned by these calls.
+1. Pick the target window from `await dotcraft.computer.list_windows()`, or from `windows` of an app in `list_apps()`. If the app is not open, start it with `launch_app({ app: id })`, then list windows again. Use only window objects returned by these calls.
 2. Observe with `get_window_state({ window })`. Screenshots are attached to the tool result automatically. Add `include_text: true` when you need element indexes.
 3. Perform one action, then observe the window again in the same cell before deciding the next step.
 

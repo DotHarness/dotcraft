@@ -4,12 +4,11 @@ import { ApprovalDecisionComposer } from '@renderer/components/conversation/Appr
 import { AgentResponseBlock } from '@renderer/components/conversation/AgentResponseBlock'
 import { ConversationColumn } from '@renderer/components/conversation/ConversationColumn'
 import { UserMessageBlock } from '@renderer/components/conversation/UserMessageBlock'
-import { useT } from '@renderer/contexts/LocaleContext'
 import { Button } from '@renderer/components/ui/Button'
 import type { PendingApproval } from '@renderer/stores/conversationStore'
 import type { ConversationItem, ConversationTurn } from '@renderer/types/conversation'
-import { COMPUTER_USE_GLOW_SHADOW, COMPUTER_USE_PILL_HEIGHT, COMPUTER_USE_PILL_WIDTH, computerUsePillHtml } from '../../../../desktop/src/shared/computerUsePill'
 import { AppIcon, AppWindow } from './ComputerUseApps'
+import { ComputerUseScreenOverlay } from './ComputerUseScreenOverlay'
 import { computerUseCopy, computerUseExamples, DEFAULT_COMPUTER_USE_EXAMPLE, type ComputerUseScript } from './content/computerUse'
 import { ComputerUseDirector, type Entry } from './computerUseDirector'
 import { showNote, ShowcaseNote } from './notes'
@@ -84,27 +83,6 @@ function approvalRequest(script: ComputerUseScript, director: ComputerUseDirecto
   }
 }
 
-function StatusPill({ active, onStop }: { active: boolean; onStop: () => void }): JSX.Element {
-  const t = useT()
-  const strings = { usingComputer: t('computerUse.pill.usingComputer'), escToCancel: t('computerUse.pill.escToCancel') }
-  const html = useMemo(() => computerUsePillHtml(strings), [strings.usingComputer, strings.escToCancel])
-  return (
-    <button
-      type="button"
-      className="cu-pill"
-      data-active={active || undefined}
-      tabIndex={active ? 0 : -1}
-      aria-hidden={!active}
-      aria-label={`${strings.usingComputer} · ${strings.escToCancel}`}
-      title={copy.stopHint}
-      style={{ width: COMPUTER_USE_PILL_WIDTH, height: COMPUTER_USE_PILL_HEIGHT }}
-      onClick={onStop}
-    >
-      <iframe className="cu-pill__frame" srcDoc={html} tabIndex={-1} title="" aria-hidden />
-    </button>
-  )
-}
-
 function useDirector(example: string, chapter: string | undefined): { director: ComputerUseDirector; script: ComputerUseScript } {
   const script = (computerUseExamples[example] ?? computerUseExamples[DEFAULT_COMPUTER_USE_EXAMPLE])[lang]
   // A new director per chapter, so reopening the same example at another chapter starts clean.
@@ -172,14 +150,13 @@ export function ComputerUseExample({ example, chapter }: { example: string; chap
           )}
           <div className="cu-chat__note"><ShowcaseNote /></div>
         </section>
-        <AppWindow script={script} values={scene.values} focus={scene.focus} cursor={scene.cursor} clicks={scene.clicks} />
+        <AppWindow script={script} values={scene.values} focus={scene.focus} />
       </div>
       <div className="cu-taskbar" aria-hidden>
         <span className="cu-taskbar__app"><Monitor size={14} /></span>
         <span className="cu-taskbar__app"><AppIcon kind={script.app.kind} /></span>
       </div>
-      <div className="cu-glow" aria-hidden data-active={scene.active || undefined} style={{ boxShadow: COMPUTER_USE_GLOW_SHADOW }} />
-      <StatusPill active={scene.active} onStop={() => director.stop()} />
+      <ComputerUseScreenOverlay active={scene.active} target={scene.cursor} clicks={scene.clicks} values={scene.values} stopHint={copy.stopHint} onStop={() => director.stop()} />
     </div>
   )
 }

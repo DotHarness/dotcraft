@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import type { JSX, ReactNode } from 'react'
 import { ChevronDown, FileSpreadsheet, Inbox, Mail, Minus, Receipt, Reply, Send, Square, X } from 'lucide-react'
 import type { ComputerUseAppKind, ComputerUseScript } from './content/computerUse'
 import './computerUseApps.css'
@@ -181,48 +181,11 @@ function MailApp({ labels, values, focus }: AppProps): JSX.Element {
   )
 }
 
-function Cursor({ host, target: name, clicks, values }: { host: HTMLElement | null; target: string | null; clicks: number; values: unknown }): JSX.Element {
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
-
-  useLayoutEffect(() => {
-    if (!host) return
-    const measure = (): void => {
-      const element = name ? host.querySelector<HTMLElement>(`[data-cu-target="${name}"]`) : null
-      if (!element) return
-      const box = host.getBoundingClientRect()
-      const rect = element.getBoundingClientRect()
-      setPosition({ x: rect.left - box.left + Math.min(rect.width / 2, 40), y: rect.top - box.top + rect.height / 2 })
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(host)
-    return () => observer.disconnect()
-  }, [host, name, values])
-
-  const visible = name !== null && position !== null
-  return (
-    <span
-      className="cu-cursor"
-      data-visible={visible || undefined}
-      style={position ? { transform: `translate(${position.x}px, ${position.y}px)` } : undefined}
-      aria-hidden
-    >
-      {clicks > 0 && <span key={clicks} className="cu-cursor__click" />}
-      <svg viewBox="0 0 16 22" width="16" height="22"><path d="M1 1v17.5l4.6-4.3 3 6.8 3-1.3-3-6.6H15L1 1Z" fill="#fff" stroke="#111" strokeWidth="1.2" strokeLinejoin="round" /></svg>
-    </span>
-  )
-}
-
-export function AppWindow({ script, values, focus, cursor, clicks }: {
+export function AppWindow({ script, values, focus }: {
   script: ComputerUseScript
   values: Record<string, string>
   focus: string | null
-  cursor: string | null
-  clicks: number
 }): JSX.Element {
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const [host, setHost] = useState<HTMLDivElement | null>(null)
-  useLayoutEffect(() => setHost(bodyRef.current), [])
   const props: AppProps = { labels: script.labels, values, focus }
   return (
     <section className="cu-window cu-app" aria-label={script.app.window}>
@@ -231,11 +194,10 @@ export function AppWindow({ script, values, focus, cursor, clicks }: {
         <span className="cu-window__title">{script.app.window}</span>
         <span className="cu-window__controls" aria-hidden><Minus size={12} /><Square size={10} /><X size={12} /></span>
       </header>
-      <div ref={bodyRef} className="cu-app__body">
+      <div className="cu-app__body">
         {script.app.kind === 'sheet' && <SheetApp {...props} />}
         {script.app.kind === 'form' && <FormApp {...props} />}
         {script.app.kind === 'mail' && <MailApp {...props} />}
-        <Cursor host={host} target={cursor} clicks={clicks} values={values} />
       </div>
     </section>
   )

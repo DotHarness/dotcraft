@@ -104,16 +104,17 @@ describe('NodeReplManager', () => {
       handleHostCall: vi.fn(async (method: string, args: unknown, context: {
         turnId?: string
         pauseTimeout(): () => void
-        requestApproval(app: { id: string; displayName: string }): Promise<boolean>
+        requestApproval(app: { id: string; displayName: string }, stopped: AbortSignal): Promise<boolean>
         emitImage(image: { mediaType: string; dataBase64: string }): Promise<void>
       }) => {
         const resume = context.pauseTimeout()
         await new Promise((resolve) => setTimeout(resolve, 2700))
         resume()
-        const approved = await context.requestApproval({ id: 'C:\\Apps\\App.exe', displayName: 'App' })
+        const approved = await context.requestApproval({ id: 'C:\\Apps\\App.exe', displayName: 'App' }, new AbortController().signal)
         await context.emitImage({ mediaType: 'image/png', dataBase64: 'AQID' })
         return { method, args, approved, turnId: context.turnId }
-      })
+      }),
+      handleRunEnded: vi.fn()
     }
     const { manager } = createManager(undefined, computerUse)
     const requestApproval = vi.fn(async () => true)
@@ -137,7 +138,7 @@ describe('NodeReplManager', () => {
       operation: 'use',
       target: 'C:\\Apps\\App.exe',
       targetLabel: 'App'
-    })
+    }, expect.any(AbortSignal))
     expect(result.images).toEqual([{ mediaType: 'image/png', dataBase64: 'AQID' }])
     expect(result.surface).toBe('computer')
   })

@@ -282,7 +282,7 @@ describe('workspace NodeRepl MCP mounting and source-bound routing', () => {
         operation: 'focus_app',
         target: 'notepad.exe',
         targetLabel: 'Notepad'
-      })
+      }, new AbortController().signal)
       return { resultText: 'ok', images: [], logs: [] }
     })
 

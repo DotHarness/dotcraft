@@ -50,6 +50,13 @@
   height: 28px;
   overflow: visible;
   filter: drop-shadow(0 3px 7px rgba(0, 0, 0, 0.42));
+  transform-origin: 4.7px 3.9px;
+  transition: transform 140ms ease-out;
+}
+
+.dc-browser-cursor-mark[data-pressed='true'] .dc-browser-cursor-art {
+  transform: scale(0.84);
+  transition-duration: 70ms;
 }
 
 .dc-browser-cursor-art path {

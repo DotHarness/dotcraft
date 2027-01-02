@@ -1,13 +1,15 @@
 import { app, powerMonitor, screen } from 'electron'
 import { join } from 'node:path'
+import { normalizeAccentHex, normalizeReduceMotion } from '../../shared/appearance'
 import { DEFAULT_LOCALE, translate, type AppLocale } from '../../shared/locales'
+import { DEFAULT_SEEDS } from '../../shared/themeSeed'
 import type { AppSettings } from '../settings'
-import { resolveWindowAppsWithPowerShell } from './appIdentity'
 import type { AppRef } from './computerApi'
 import { ComputerUseManager } from './ComputerUseManager'
 import { CuaDriverClient, spawnCuaDriver } from './cuaDriverClient'
 import lock from './cua-driver.lock.json'
-import { ComputerUseStatusPill } from './statusPill'
+import { ComputerUseOverlays } from './overlays'
+import { PowerShellWindowHelper } from './windowHelper'
 
 interface ComputerUseRuntimeHost {
   getSettings(): AppSettings
@@ -15,7 +17,7 @@ interface ComputerUseRuntimeHost {
 }
 
 let host: ComputerUseRuntimeHost | null = null
-const pill = new ComputerUseStatusPill()
+const overlays = new ComputerUseOverlays()
 
 function driverPath(): string {
   const packaged = app.isPackaged && typeof process.resourcesPath === 'string'
@@ -44,15 +46,22 @@ function allowedApps(): AppRef[] {
 
 export const computerUseManager = new ComputerUseManager({
   createDriver: () => new CuaDriverClient(spawnCuaDriver(driverPath(), driverEnv()), lock.version),
-  resolveWindowApps: resolveWindowAppsWithPowerShell,
+  windows: new PowerShellWindowHelper(() => { computerUseManager.stop('user') }),
   settings: { getAlwaysAllowedApps: allowedApps },
   indicator: {
-    show: (onStop) => pill.show({
-      usingComputer: translate(locale(), 'computerUse.pill.usingComputer'),
-      escToCancel: translate(locale(), 'computerUse.pill.escToCancel')
+    show: (onStop) => overlays.show({
+      strings: {
+        usingComputer: translate(locale(), 'computerUse.pill.usingComputer'),
+        escToCancel: translate(locale(), 'computerUse.pill.escToCancel')
+      },
+      accent: normalizeAccentHex(host?.getSettings().accent) ?? DEFAULT_SEEDS.dark.accent,
+      reduceMotion: normalizeReduceMotion(host?.getSettings().reduceMotion)
     }, onStop),
-    hide: () => pill.hide(),
-    suspendEscape: (run) => pill.suspendEscape(run)
+    hide: () => overlays.hide(),
+    suspendEscape: (run) => overlays.suspendEscape(run),
+    moveCursor: (point) => overlays.moveCursor(point),
+    pressCursor: (pressed) => overlays.pressCursor(pressed),
+    labelCursor: (label) => overlays.labelCursor(label)
   },
   userActivity: {
     cursor: () => screen.getCursorScreenPoint(),
@@ -74,5 +83,5 @@ export function setComputerUseRuntimeHost(next: ComputerUseRuntimeHost): void {
 
 export async function disposeComputerUse(): Promise<void> {
   await computerUseManager.dispose()
-  pill.dispose()
+  overlays.dispose()
 }

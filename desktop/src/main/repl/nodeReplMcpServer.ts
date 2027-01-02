@@ -446,7 +446,10 @@ export class NodeReplMcpServer {
         projectKey: route.binding.projectId,
         allowBrowser: route.binding.isBrowserEnabled(),
         allowComputerUse: route.binding.isComputerEnabled(),
-        requestApproval: (approval) => this.requestComputerApproval(route, server, threadId, approval, extra)
+        requestApproval: (approval, stopped) => this.requestComputerApproval(route, server, threadId, approval, {
+          requestId: extra.requestId,
+          signal: AbortSignal.any([extra.signal, stopped])
+        })
       })
       return formatEvaluateResult(result, route.binding.defaultSurface())
     } finally {

@@ -10,6 +10,7 @@ export const COMPUTER_API_METHODS = [
   'scroll',
   'set_value',
   'drag',
+  'perform_secondary_action',
   'activate_window'
 ] as const
 
