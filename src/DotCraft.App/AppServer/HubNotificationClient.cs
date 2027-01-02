@@ -11,13 +11,12 @@ internal static class HubNotificationClient
     public static async Task RequestAsync(
         string workspacePath,
         string kind,
-        string? titleKey,
         string title,
         string? bodyKey,
         string? body,
-        object? parameters,
         string severity,
         string? threadId = null,
+        string? turnId = null,
         string? actionUrl = null,
         bool? openDesktopOnClick = null,
         CancellationToken cancellationToken = default)
@@ -39,16 +38,15 @@ internal static class HubNotificationClient
                 {
                     workspacePath,
                     kind,
-                    titleKey,
                     fallbackTitle = title,
                     title,
                     bodyKey,
                     fallbackBody = body,
                     body,
-                    @params = parameters,
                     severity,
                     source = "appserver",
                     threadId,
+                    turnId,
                     actionUrl,
                     openDesktopOnClick
                 })

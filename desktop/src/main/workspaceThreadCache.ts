@@ -70,7 +70,7 @@ function getThreadStatus(thread: unknown): string {
   return isRecord(thread) ? stringField(thread.status).toLowerCase() : ''
 }
 
-function isSubAgentThread(thread: unknown): boolean {
+export function isSubAgentThread(thread: unknown): boolean {
   if (!isRecord(thread)) return false
   const source = isRecord(thread.source) ? thread.source : null
   const sourceKind = stringField(source?.kind).toLowerCase()

@@ -3,14 +3,18 @@ import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { buildWorkspaceOpenDeepLink, parseWorkspaceOpenDeepLink } from '../shared/desktopDeepLink'
 import { DEFAULT_LOCALE, translate, type AppLocale } from '../shared/locales'
-import { resolveTaskCompletionNotificationMode, type AppSettings } from './settings'
+import { isOwnedChannelThreadId } from '../shared/ownedThreads'
+import { notificationsSilent, resolveTaskCompletionNotificationMode, type AppSettings } from './settings'
 import type { HubEvent } from './desktopHub'
 import { createDesktopNotification } from './desktopNotification'
+import type { TurnQuestion } from './threadTasks/threadTaskService'
+import { notificationPreview } from './notificationPreview'
 
 export interface HubNotificationPayload {
   kind: string | null
   workspacePath?: string | null
   threadId: string | null
+  turnId: string | null
   title: string
   body: string | null
   actionUrl: string | null
@@ -60,16 +64,21 @@ export function parseHubNotificationPayload(
   const data = event.data as Record<string, unknown>
   const title = text(locale, data.titleKey, data.params, data.fallbackTitle, data.title)?.trim()
   if (!title) return null
+  const body = text(locale, data.bodyKey, data.params, data.fallbackBody, data.body)
   return {
     kind: typeof data.kind === 'string' ? data.kind : null,
     workspacePath: typeof data.workspacePath === 'string' ? data.workspacePath : event.workspacePath,
     threadId: typeof data.threadId === 'string' ? data.threadId : null,
+    turnId: typeof data.turnId === 'string' ? data.turnId : null,
     title,
-    body: text(locale, data.bodyKey, data.params, data.fallbackBody, data.body),
+    body: body ? notificationPreview(body) : null,
     actionUrl: typeof data.actionUrl === 'string' ? data.actionUrl : null,
     openDesktopOnClick: typeof data.openDesktopOnClick === 'boolean' ? data.openDesktopOnClick : null
   }
 }
+
+const TASK_COMPLETION_KINDS = new Set(['turnCompleted', 'turnFailed', 'jobResult'])
+const APPROVAL_KINDS = new Set(['approvalRequested', 'planConfirmationRequested'])
 
 export function showHubNotification(
   event: HubEvent,
@@ -78,21 +87,35 @@ export function showHubNotification(
     settings: AppSettings
     isWorkspaceFocused(workspacePath: string): boolean
     isViewingThread(workspacePath: string, threadId: string): boolean
+    getTurnQuestion(threadId: string, turnId: string): TurnQuestion | undefined
+    claimAttention(threadId: string, turnId: string, requestId: string): boolean
     openWorkspace(workspacePath?: string | null, threadId?: string | null): void
     openExternal(url: string): void
   }
 ): boolean {
   const payload = parseHubNotificationPayload(event, options.locale)
   if (!payload) return false
+  const until = payload.kind === 'inputRequested' || APPROVAL_KINDS.has(payload.kind ?? '') ? 'answered' : 'nextTurn'
+  if (payload.kind === 'turnCompleted' && payload.threadId && payload.turnId
+    && options.settings.notifications?.questions !== false) {
+    const question = options.getTurnQuestion(payload.threadId, payload.turnId)
+    if (question) {
+      if (!options.claimAttention(payload.threadId, payload.turnId, question.callId)) return false
+      payload.kind = 'inputRequested'
+      payload.body = notificationPreview(question.ask) || translate(options.locale, 'hub.notification.input_requested.body')
+    }
+  }
+  if ((payload.kind === 'turnCompleted' || payload.kind === 'turnFailed') && isOwnedChannelThreadId(payload.threadId))
+    return false
   const workspacePath = payload.workspacePath ?? ''
   const focused = options.isWorkspaceFocused(workspacePath)
-  if (payload.kind === 'turnCompleted' || payload.kind === 'turnFailed') {
+  if (TASK_COMPLETION_KINDS.has(payload.kind ?? '')) {
     const mode = resolveTaskCompletionNotificationMode(options.settings)
     if (mode === 'never' || (mode !== 'always' && focused)) return false
   }
   const viewing = payload.threadId ? options.isViewingThread(workspacePath, payload.threadId) : focused
   if (
-    payload.kind === 'approvalRequested' &&
+    APPROVAL_KINDS.has(payload.kind ?? '') &&
     (options.settings.notifications?.approvalRequests === false || viewing)
   )
     return false
@@ -113,8 +136,9 @@ export function showHubNotification(
   const notification = createDesktopNotification({
     title: payload.title,
     body: payload.body ?? undefined,
-    icon: resolveNotificationIconPath() ?? undefined
-  }, activation)
+    icon: resolveNotificationIconPath() ?? undefined,
+    silent: notificationsSilent(options.settings)
+  }, activation, payload.threadId ? { threadId: payload.threadId, until } : undefined)
   if (!notification) return false
   notification.show()
   return true

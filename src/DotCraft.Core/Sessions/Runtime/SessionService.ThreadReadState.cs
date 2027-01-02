@@ -55,8 +55,7 @@ public sealed partial class SessionService
 
         try
         {
-            if (Goals.AutoContinues(thread)
-                && await Persistence.GetThreadGoalAsync(thread.Id) is { Status: ThreadGoalStatus.Active })
+            if (await ContinuesGoalAsync(thread))
                 return;
         }
         catch (Exception ex)

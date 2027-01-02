@@ -4,6 +4,8 @@ import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildWorkspaceOpenDeepLink, parseWorkspaceOpenDeepLink } from '../../shared/desktopDeepLink'
 import { createDesktopTray, shouldShowDesktopTray } from '../trayManager'
+import { setOwnedChannelThreadIds } from '../../shared/ownedThreads'
+import { AttentionClaims } from '../attentionClaims'
 import { resolveNotificationIconPath, showHubNotification } from '../trayNotifications'
 import type { DesktopHubClient, HubEvent } from '../desktopHub'
 import { resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
@@ -54,6 +56,7 @@ vi.mock('electron', async () => {
         return true
       }
       show = vi.fn()
+      close = vi.fn()
       constructor(options: NotificationConstructorOptions) {
         super()
         fake.notifications.push({ options, native: this })
@@ -212,6 +215,8 @@ describe('application-owned tray', () => {
         settings: { notifications: { taskCompletionMode: 'whenUnfocused' } },
         isWorkspaceFocused: () => true,
         isViewingThread: () => true,
+        getTurnQuestion: () => undefined,
+        claimAttention: () => true,
         openWorkspace: vi.fn(),
         openExternal: vi.fn()
       })
@@ -230,6 +235,8 @@ describe('application-owned tray', () => {
       settings: {},
       isWorkspaceFocused: () => true,
       isViewingThread: (_workspacePath: string, threadId: string) => threadId === 'thread_a',
+      getTurnQuestion: () => undefined,
+      claimAttention: () => true,
       openWorkspace: vi.fn(),
       openExternal: vi.fn()
     }
@@ -237,6 +244,62 @@ describe('application-owned tray', () => {
     expect(showHubNotification(approval('thread_a'), options)).toBe(false)
     expect(showHubNotification(approval('thread_b'), options)).toBe(true)
     expect(fake.notifications).toHaveLength(1)
+  })
+
+  it('shows a turn that ended on a question as that question, once', () => {
+    const claims = new AttentionClaims()
+    const ending = (turnId: string) => ({
+      kind: 'notification.requested',
+      workspacePath: '/one',
+      data: { kind: 'turnCompleted', threadId: 'thread_a', turnId, title: 'Completed', params: { name: 'Fix login' } }
+    }) as unknown as HubEvent
+    const options = {
+      locale: 'en' as const,
+      settings: { notifications: { taskCompletionMode: 'never' as const } },
+      isWorkspaceFocused: () => false,
+      isViewingThread: () => false,
+      getTurnQuestion: (_threadId: string, turnId: string) => turnId === 'turn_plain' ? undefined : { callId: `call_${turnId}`, ask: 'Which **branch**?' },
+      claimAttention: claims.claim.bind(claims),
+      openWorkspace: vi.fn(),
+      openExternal: vi.fn()
+    }
+
+    expect(showHubNotification(ending('turn_plain'), options)).toBe(false)
+    expect(showHubNotification(ending('turn_asks'), options)).toBe(true)
+    expect(fake.notifications.at(-1)?.options.body).toBe('Which branch?')
+    expect(claims.claim('thread_a', 'turn_asks', 'call_turn_asks')).toBe(false)
+
+    claims.claim('thread_a', 'turn_seen', 'call_turn_seen')
+    expect(showHubNotification(ending('turn_seen'), { ...options, settings: {} })).toBe(false)
+
+    const questionsOff = { notifications: { questions: false } }
+    expect(showHubNotification(ending('turn_seen'), { ...options, settings: questionsOff })).toBe(true)
+  })
+
+  it('leaves conductor endings to its own messages but still shows its requests', () => {
+    setOwnedChannelThreadIds(['thread_conductor'])
+    const event = (kind: string) => ({
+      kind: 'notification.requested',
+      workspacePath: '/one',
+      data: { kind, threadId: 'thread_conductor', turnId: 'turn_1', title: 'Conductor' }
+    }) as unknown as HubEvent
+    const options = {
+      locale: 'en' as const,
+      settings: { notifications: { taskCompletionMode: 'always' as const } },
+      isWorkspaceFocused: () => false,
+      isViewingThread: () => false,
+      getTurnQuestion: () => undefined,
+      claimAttention: () => true,
+      openWorkspace: vi.fn(),
+      openExternal: vi.fn()
+    }
+    try {
+      expect(showHubNotification(event('turnCompleted'), options)).toBe(false)
+      expect(showHubNotification(event('turnFailed'), options)).toBe(false)
+      expect(showHubNotification(event('approvalRequested'), options)).toBe(true)
+    } finally {
+      setOwnedChannelThreadIds([])
+    }
   })
 
   it('carries the exact Windows conversation target in the toast body, independent of a click listener', () => {
@@ -247,6 +310,8 @@ describe('application-owned tray', () => {
       settings: {},
       isWorkspaceFocused: () => false,
       isViewingThread: () => false,
+      getTurnQuestion: () => undefined,
+      claimAttention: () => true,
       openWorkspace,
       openExternal: vi.fn()
     }
@@ -278,6 +343,8 @@ describe('application-owned tray', () => {
       settings: {},
       isWorkspaceFocused: () => false,
       isViewingThread: () => false,
+      getTurnQuestion: () => undefined,
+      claimAttention: () => true,
       openWorkspace,
       openExternal
     }

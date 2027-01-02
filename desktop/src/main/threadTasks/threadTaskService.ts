@@ -63,6 +63,11 @@ export interface ThreadTaskServiceHost {
   notifyWrapUpQuestion?(threadId: string, turnId: string | undefined, callId: string, ownerId?: number): void
 }
 
+export interface TurnQuestion {
+  callId: string
+  ask?: string
+}
+
 interface OfferWaiter {
   ownerId?: number
   task: ThreadTask
@@ -200,12 +205,17 @@ export class DesktopThreadTasks {
     return this.audience.fromPhone(connection, threadId, turnId)
   }
 
-  stageQuestion(threadId: string, turnId: string, callId: string): void {
-    this.host.store.setQuestion(threadId, { turnId, callId, pending: true })
+  stageQuestion(threadId: string, turnId: string, callId: string, ask?: string): void {
+    this.host.store.setQuestion(threadId, { turnId, callId, ask, pending: true })
+  }
+
+  turnQuestion(threadId: string, turnId: string): TurnQuestion | undefined {
+    const question = this.host.store.getQuestion(threadId)
+    return question?.turnId === turnId ? question : undefined
   }
 
   private publishQuestion(threadId: string, turnId: string, callId: string, ownerId?: number): void {
-    this.host.store.setQuestion(threadId, { turnId, callId })
+    this.host.store.setQuestion(threadId, { turnId, callId, ask: this.host.store.getQuestion(threadId)?.ask })
     this.host.notifyWrapUpQuestion?.(threadId, turnId, callId, ownerId)
   }
 

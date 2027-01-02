@@ -177,10 +177,11 @@ export function notifyNewTaskOffer(ctx: DesktopWindowRuntime, task: ThreadTask):
 }
 
 export function notifyWrapUpQuestion(ctx: DesktopWindowRuntime, threadId: string, turnId: string | undefined, callId: string): void {
-  notifyThreadAttention(ctx, WRAP_UP_QUESTION_ATTENTION, threadId, turnId, callId)
+  const ask = turnId ? ctx.app.tasks.turnQuestion(threadId, turnId)?.ask : undefined
+  notifyThreadAttention(ctx, WRAP_UP_QUESTION_ATTENTION, threadId, turnId, callId, ask)
 }
 
-function notifyThreadAttention(ctx: DesktopWindowRuntime, kind: string, threadId: string, turnId: string | undefined, requestId: string): void {
+function notifyThreadAttention(ctx: DesktopWindowRuntime, kind: string, threadId: string, turnId: string | undefined, requestId: string, question?: string): void {
   const win = ctx.mainWindow
   if (!win || win.isDestroyed()) return
   const entry = [...ctx.workspaceConnections.values()].find(candidate => candidate.connected
@@ -189,7 +190,7 @@ function notifyThreadAttention(ctx: DesktopWindowRuntime, kind: string, threadId
   void ctx.app
     .notifyWindowAttention(
       kind,
-      { threadId, turnId, requestId },
+      { threadId, turnId, requestId, ...(question ? { questions: [{ question }] } : {}) },
       {
         connectionKind: entry.kind,
         settings: ctx.settings,

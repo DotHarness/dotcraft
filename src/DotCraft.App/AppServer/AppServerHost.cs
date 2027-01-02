@@ -442,6 +442,25 @@ public sealed partial class AppServerHost(
             result.ThreadId,
             result.InputTokens,
             result.OutputTokens);
+        RequestHubJobResultNotification(result);
+    }
+
+    private void RequestHubJobResultNotification(BackgroundJobResult result)
+    {
+        var failed = !string.IsNullOrWhiteSpace(result.Error);
+        var hasThread = !string.IsNullOrWhiteSpace(result.ThreadId);
+        _ = HubNotificationClient.RequestAsync(
+            runtime.Paths.WorkspacePath,
+            "jobResult",
+            title: string.IsNullOrWhiteSpace(result.JobName) ? "Job" : result.JobName,
+            bodyKey: null,
+            body: HubTurnNotificationPolicy.Truncate((failed ? result.Error : result.Result) ?? string.Empty),
+            severity: failed ? "error" : "success",
+            threadId: result.ThreadId,
+            actionUrl: hasThread
+                ? HubTurnNotificationPolicy.BuildDesktopOpenActionUrl(runtime.Paths.WorkspacePath, result.ThreadId!)
+                : null,
+            openDesktopOnClick: hasThread);
     }
 
     /// <summary>
@@ -763,7 +782,7 @@ public sealed partial class AppServerHost(
                 _activeTransports,
                 connection => _hiddenThreads.Accepts(threadId, connection))
             && !(signal == SessionThreadRuntimeSignal.TurnCompleted && snapshot.HasBackgroundWork))
-            RequestHubTurnNotification(threadId, signal);
+            RequestHubTurnNotification(threadId, signal, turn);
     }
 
     private void BroadcastBackgroundTaskChanged(string threadId)
@@ -782,15 +801,16 @@ public sealed partial class AppServerHost(
         }
     }
 
-    private void RequestHubTurnNotification(string threadId, SessionThreadRuntimeSignal signal)
+    private void RequestHubTurnNotification(string threadId, SessionThreadRuntimeSignal signal, SessionTurn? turn)
     {
-        var spec = HubTurnNotificationPolicy.GetSpec(signal);
+        var spec = HubTurnNotificationPolicy.GetSpec(signal, turn);
         if (spec is null)
             return;
 
+        var preview = HubTurnNotificationPolicy.GetPreview(signal, turn);
         _ = Task.Run(async () =>
         {
-            var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(runtime.SessionService, threadId);
+            var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(runtime.SessionService, threadId, signal);
             if (!decision.ShouldNotify)
                 return;
 
@@ -801,13 +821,12 @@ public sealed partial class AppServerHost(
             await HubNotificationClient.RequestAsync(
                 runtime.Paths.WorkspacePath,
                 spec.Kind,
-                spec.TitleKey,
-                spec.TitleKey is null ? decision.DisplayName : FallbackText.Format(spec.TitleKey),
-                spec.BodyKey,
-                FallbackText.Format(spec.BodyKey, decision.DisplayName),
-                new { name = decision.DisplayName },
+                decision.DisplayName,
+                preview is null ? spec.BodyKey : null,
+                preview ?? FallbackText.Format(spec.BodyKey),
                 spec.Severity,
                 decision.ThreadId,
+                turn?.Id,
                 actionUrl,
                 decision.OpenDesktopOnClick);
         });

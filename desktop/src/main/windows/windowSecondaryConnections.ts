@@ -21,6 +21,7 @@ import {
 } from './windowNodeReplMcp'
 import { handleWorkspaceThreadPanelDeletion } from './windowThreadPanelDeletion'
 import { showJobResultNotification } from './windowNotifications'
+import { observeChatNotifications } from './windowTurnEndings'
 import { handleDevServerThreadNotification } from '../devServers/devServerThreadEvents'
 import { prewarmOwnedChannelMcp } from '../threadTasks/ownedThreadsWindow'
 import { recoverThreadQuestions } from './windowThreadQuestionRecovery'
@@ -289,14 +290,15 @@ export function createSecondaryWorkspaceConnection(
     }
 
     if (foreground != null) {
+      observeChatNotifications(ctx, entry, method, params)
       ctx.applyWorkspaceThreadNotification(entry, method, params)
       if (ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
         broadcastNotification(ctx.mainWindow, method, params, workspacePath, foreground,
           client.connectionId ? { connectionKey: entry.key, connectionId: client.connectionId } : undefined)
-        if (method === 'system/jobResult') showJobResultNotification(ctx, entry, ctx.mainWindow, params)
       }
     }
     if (current) {
+      if (method === 'system/jobResult') showJobResultNotification(ctx, entry, params)
       ctx.getThreadTasks().handleNotification(method, params, ctx.mainWindow?.webContents.id)
       ctx.app.toolConfirm.observeNotification(method, params)
       observeLinkedChatNotification(ctx, entry, method, params)

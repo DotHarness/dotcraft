@@ -6,7 +6,6 @@ namespace DotCraft.AppServer;
 
 internal sealed record HubTurnNotificationSpec(
     string Kind,
-    string? TitleKey,
     string BodyKey,
     string Severity);
 
@@ -18,35 +17,60 @@ internal sealed record HubTurnNotificationDecision(
 
 internal static class HubTurnNotificationPolicy
 {
-    public static HubTurnNotificationSpec? GetSpec(SessionThreadRuntimeSignal signal) =>
+    private const int MaxPreviewChars = 1_000;
+
+    public static HubTurnNotificationSpec? GetSpec(SessionThreadRuntimeSignal signal, SessionTurn? turn = null) =>
         signal switch
         {
+            SessionThreadRuntimeSignal.TurnCompleted
+                or SessionThreadRuntimeSignal.TurnCompletedAwaitingPlanConfirmation
+                or SessionThreadRuntimeSignal.TurnFailed
+                when turn?.Input?.AsUserMessage?.TriggerKind == "automation" => null,
             SessionThreadRuntimeSignal.TurnCompleted => new HubTurnNotificationSpec(
                 "turnCompleted",
-                "hub.notification.turn_completed.title",
                 "hub.notification.turn_completed.body",
                 "success"),
             SessionThreadRuntimeSignal.TurnFailed => new HubTurnNotificationSpec(
                 "turnFailed",
-                "hub.notification.turn_failed.title",
                 "hub.notification.turn_failed.body",
                 "error"),
+            SessionThreadRuntimeSignal.TurnCompletedAwaitingPlanConfirmation => new HubTurnNotificationSpec(
+                "planConfirmationRequested",
+                "hub.notification.plan_confirmation_requested.body",
+                "info"),
             SessionThreadRuntimeSignal.ApprovalRequested => new HubTurnNotificationSpec(
                 "approvalRequested",
-                null,
                 "hub.notification.approval_requested.body",
                 "info"),
             SessionThreadRuntimeSignal.UserInputRequested => new HubTurnNotificationSpec(
                 "inputRequested",
-                null,
                 "hub.notification.input_requested.body",
                 "info"),
             _ => null
         };
 
+    public static string? GetPreview(SessionThreadRuntimeSignal signal, SessionTurn? turn)
+    {
+        var text = signal switch
+        {
+            SessionThreadRuntimeSignal.TurnCompleted => turn?.Items.LastOrDefault(static item =>
+                item.AsAgentMessage is { DeliveryMode: not "async" } message && !string.IsNullOrWhiteSpace(message.Text))
+                ?.AsAgentMessage?.Text,
+            SessionThreadRuntimeSignal.TurnFailed => turn?.Error,
+            SessionThreadRuntimeSignal.UserInputRequested => turn?.Items.LastOrDefault(static item =>
+                item.Type == ItemType.UserInputRequest)?.AsUserInputRequest?.Questions.FirstOrDefault()?.Question,
+            _ => null
+        };
+        return string.IsNullOrWhiteSpace(text) ? null : Truncate(text.Trim());
+    }
+
+    public static string Truncate(string text) =>
+        text.Length <= MaxPreviewChars ? text : text[..MaxPreviewChars];
+
     public static async Task<HubTurnNotificationDecision> ResolveDecisionAsync(
         ISessionService sessionService,
         string threadId,
+        SessionThreadRuntimeSignal signal,
         CancellationToken cancellationToken = default)
     {
         try
@@ -56,6 +80,10 @@ internal static class HubTurnNotificationPolicy
                 return Suppress();
 
             if (IsSubAgentThread(thread))
+                return Suppress();
+
+            if (signal == SessionThreadRuntimeSignal.TurnCompleted
+                && await sessionService.ContinuesGoalAsync(thread).ConfigureAwait(false))
                 return Suppress();
 
             if (!string.IsNullOrWhiteSpace(thread.DisplayName))
@@ -96,7 +124,7 @@ internal static class HubTurnNotificationPolicy
         string displayName,
         bool openDesktopOnClick,
         string? threadId) =>
-        new(true, displayName, openDesktopOnClick, openDesktopOnClick ? threadId : null);
+        new(true, displayName, openDesktopOnClick, threadId);
 
     private static bool IsDesktopOriginThread(SessionThread thread) =>
         string.Equals(thread.OriginChannel, "dotcraft-desktop", StringComparison.OrdinalIgnoreCase);

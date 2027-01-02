@@ -1761,6 +1761,7 @@ const api = {
         taskCompletionMode?: TaskCompletionNotificationMode
         approvalRequests?: boolean
         questions?: boolean
+        sound?: boolean
       }
       pullRequestAutoFix?: Partial<PullRequestAutoFixSettings>
       profile?: {
@@ -1868,6 +1869,7 @@ const api = {
         taskCompletionMode?: TaskCompletionNotificationMode
         approvalRequests?: boolean
         questions?: boolean
+        sound?: boolean
       }
       pullRequestAutoFix?: Partial<PullRequestAutoFixSettings>
       profile?: {
@@ -1894,6 +1896,13 @@ const api = {
       pet?: PetSettings
     }): Promise<void> {
       return ipcRenderer.invoke('settings:set', partial)
+    },
+
+    areSystemNotificationsOff(): Promise<boolean> {
+      return ipcRenderer.invoke('settings:system-notifications-off')
+    },
+    openSystemNotificationSettings(): Promise<void> {
+      return ipcRenderer.invoke('settings:open-system-notifications')
     },
 
     onComposerPreferencesChanged(callback: (payload: ComposerPreferencesChangedPayload) => void): UnsubscribeFn {

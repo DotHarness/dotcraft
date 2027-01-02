@@ -235,7 +235,7 @@ describe('SettingsView', () => {
 
     installDesktopApiMock({
       platform: 'win32',
-      settings: { get: settingsGet, set: settingsSet },
+      settings: { get: settingsGet, set: settingsSet, areSystemNotificationsOff: vi.fn().mockResolvedValue(false) },
       appServer: {
         sendRequest: appServerSendRequest,
         onNotification: () => () => undefined,

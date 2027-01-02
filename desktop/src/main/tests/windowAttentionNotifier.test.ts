@@ -19,6 +19,7 @@ vi.mock('electron', async () => {
   }
 })
 
+import { AttentionClaims } from '../attentionClaims'
 import type { WindowAttentionContext } from '../windowAttentionNotifier'
 import { createWindowAttentionNotifier } from '../windowAttentionNotifier'
 
@@ -49,7 +50,7 @@ describe('window attention notifications', () => {
   })
 
   it('leaves Hub-managed connections to the tray and notifies once per request for remote connections', async () => {
-    const notify = createWindowAttentionNotifier(async () => true)
+    const notify = createWindowAttentionNotifier(async () => true, new AttentionClaims())
 
     expect(await notify('item/approval/request', approval, context('local'))).toBe(false)
     expect(electronMocks.notifications).toHaveLength(0)
@@ -69,7 +70,7 @@ describe('window attention notifications', () => {
   })
 
   it('notifies about a new-task offer unless the user is viewing its thread', async () => {
-    const notify = createWindowAttentionNotifier(async () => true)
+    const notify = createWindowAttentionNotifier(async () => true, new AttentionClaims())
     const offer = { threadId: 'thread_1', turnId: 'turn_1', requestId: 'task_00000001' }
 
     expect(await notify('desktop/newTaskOffer', offer, context('local', 'thread_1'))).toBe(false)

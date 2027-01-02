@@ -27,7 +27,7 @@ public sealed class HubTurnNotificationPolicyTests
             DisplayName = "  User task  "
         });
 
-        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(service, "thread_user");
+        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(service, "thread_user", SessionThreadRuntimeSignal.TurnCompleted);
 
         Assert.True(decision.ShouldNotify);
         Assert.Equal("User task", decision.DisplayName);
@@ -45,12 +45,12 @@ public sealed class HubTurnNotificationPolicyTests
             DisplayName = "CLI task"
         });
 
-        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(service, "thread_cli");
+        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(service, "thread_cli", SessionThreadRuntimeSignal.TurnCompleted);
 
         Assert.True(decision.ShouldNotify);
         Assert.Equal("CLI task", decision.DisplayName);
         Assert.False(decision.OpenDesktopOnClick);
-        Assert.Null(decision.ThreadId);
+        Assert.Equal("thread_cli", decision.ThreadId);
     }
 
     [Theory]
@@ -72,7 +72,7 @@ public sealed class HubTurnNotificationPolicyTests
         if (hiddenBy == "subAgent")
             thread.Source = ThreadSource.ForSubAgent(new SubAgentThreadSource { ParentThreadId = "thread_parent" });
 
-        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(new FakeSessionService(thread), thread.Id);
+        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(new FakeSessionService(thread), thread.Id, SessionThreadRuntimeSignal.TurnCompleted);
 
         Assert.False(decision.ShouldNotify);
         Assert.False(decision.OpenDesktopOnClick);
@@ -84,7 +84,7 @@ public sealed class HubTurnNotificationPolicyTests
     {
         var service = new FakeSessionService(null, throwOnGet: true);
 
-        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(service, "missing_thread");
+        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(service, "missing_thread", SessionThreadRuntimeSignal.TurnCompleted);
 
         Assert.True(decision.ShouldNotify);
         Assert.False(string.IsNullOrWhiteSpace(decision.DisplayName));
@@ -95,11 +95,76 @@ public sealed class HubTurnNotificationPolicyTests
     [Theory]
     [InlineData(SessionThreadRuntimeSignal.ApprovalRequested, "approvalRequested")]
     [InlineData(SessionThreadRuntimeSignal.UserInputRequested, "inputRequested")]
+    [InlineData(SessionThreadRuntimeSignal.TurnCompletedAwaitingPlanConfirmation, "planConfirmationRequested")]
     [InlineData(SessionThreadRuntimeSignal.ApprovalResolved, null)]
     [InlineData(SessionThreadRuntimeSignal.UserInputResolved, null)]
     public void GetSpec_RaisesAttentionOnlyWhenARequestStarts(SessionThreadRuntimeSignal signal, string? kind)
     {
         Assert.Equal(kind, HubTurnNotificationPolicy.GetSpec(signal)?.Kind);
+    }
+
+    [Theory]
+    [InlineData(SessionThreadRuntimeSignal.TurnCompleted)]
+    [InlineData(SessionThreadRuntimeSignal.TurnCompletedAwaitingPlanConfirmation)]
+    [InlineData(SessionThreadRuntimeSignal.TurnFailed)]
+    public void GetSpec_LeavesAutomationEndingsToTheJobResult(SessionThreadRuntimeSignal signal)
+    {
+        static SessionTurn Turn(string? triggerKind) => new()
+        {
+            Input = new SessionItem
+            {
+                Type = ItemType.UserMessage,
+                Payload = new UserMessagePayload { Text = "Check CI", TriggerKind = triggerKind }
+            }
+        };
+
+        Assert.Null(HubTurnNotificationPolicy.GetSpec(signal, Turn("automation")));
+        Assert.NotNull(HubTurnNotificationPolicy.GetSpec(signal, Turn(null)));
+    }
+
+    [Theory]
+    [InlineData(SessionThreadRuntimeSignal.TurnCompleted, false)]
+    [InlineData(SessionThreadRuntimeSignal.TurnFailed, true)]
+    [InlineData(SessionThreadRuntimeSignal.ApprovalRequested, true)]
+    public async Task ResolveDecision_WhileAGoalContinues_SuppressesOnlyCompletion(
+        SessionThreadRuntimeSignal signal,
+        bool notifies)
+    {
+        var thread = new SessionThread { Id = "thread_goal", OriginChannel = "dotcraft-desktop" };
+        var service = new FakeSessionService(thread, continuesGoal: true);
+
+        var decision = await HubTurnNotificationPolicy.ResolveDecisionAsync(service, thread.Id, signal);
+
+        Assert.Equal(notifies, decision.ShouldNotify);
+    }
+
+    [Fact]
+    public void GetPreview_ReturnsTheReplyErrorOrQuestionButNeverTheApprovedCommand()
+    {
+        var turn = new SessionTurn
+        {
+            Error = "Rate limit reached",
+            Items =
+            [
+                Item(ItemType.AgentMessage, new AgentMessagePayload { Text = "Looking" }),
+                Item(ItemType.UserInputRequest, new UserInputRequestPayload
+                {
+                    IsBlocking = true,
+                    Questions = [new RequestUserInputQuestion { Question = "Which branch?" }]
+                }),
+                Item(ItemType.ApprovalRequest, new ApprovalRequestPayload { Operation = "rm secret" }),
+                Item(ItemType.AgentMessage, new AgentMessagePayload { Text = "Fixed the login" }),
+                Item(ItemType.AgentMessage, new AgentMessagePayload { Text = "By the way", DeliveryMode = "async" })
+            ]
+        };
+
+        Assert.Equal("Fixed the login", HubTurnNotificationPolicy.GetPreview(SessionThreadRuntimeSignal.TurnCompleted, turn));
+        Assert.Equal("Rate limit reached", HubTurnNotificationPolicy.GetPreview(SessionThreadRuntimeSignal.TurnFailed, turn));
+        Assert.Equal("Which branch?", HubTurnNotificationPolicy.GetPreview(SessionThreadRuntimeSignal.UserInputRequested, turn));
+        Assert.Null(HubTurnNotificationPolicy.GetPreview(SessionThreadRuntimeSignal.ApprovalRequested, turn));
+        Assert.Null(HubTurnNotificationPolicy.GetPreview(SessionThreadRuntimeSignal.TurnCompleted, new SessionTurn()));
+
+        static SessionItem Item(ItemType type, object payload) => new() { Type = type, Payload = payload };
     }
 
     [Fact]
@@ -112,8 +177,9 @@ public sealed class HubTurnNotificationPolicyTests
         Assert.Equal("dotcraft://workspace/open?path=E%3A%5Cexamples%5Cworkspace&threadId=thread%201", url);
     }
 
-    private sealed class FakeSessionService(SessionThread? thread, bool throwOnGet = false) : ISessionService
+    private sealed class FakeSessionService(SessionThread? thread, bool throwOnGet = false, bool continuesGoal = false) : ISessionService
     {
+        public Task<bool> ContinuesGoalAsync(SessionThread thread) => Task.FromResult(continuesGoal);
         public Action<SessionThread>? ThreadCreatedForBroadcast { get; set; }
         public Action<string>? ThreadDeletedForBroadcast { get; set; }
         public Action<SessionThread>? ThreadRenamedForBroadcast { get; set; }

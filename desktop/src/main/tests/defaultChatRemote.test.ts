@@ -21,8 +21,10 @@ vi.mock('../ripgrepRuntime', () => ({ resolveDotCraftRuntimeTools: () => ({}) })
 vi.mock('../voice/voiceIpc', () => ({ refreshVoiceAvailability: vi.fn() }))
 vi.mock('../workspaceSetup', () => ({ getWorkspaceStatus: () => ({ status: 'ready' }) }))
 vi.mock('../nodeReplManager', () => ({ nodeReplManager: {} }))
+vi.mock('../desktopNotification', () => ({ createDesktopNotification: vi.fn(), withdrawChatNotification: vi.fn() }))
 vi.mock('../threadPanelStateIpc', () => ({ forgetThreadPanelState: vi.fn() }))
 
+import { createDesktopNotification } from '../desktopNotification'
 import { connectViaWebSocket } from '../windows/windowConnections'
 import { buildDefaultChatSummary, disposeWorkspaceConnection, getWorkspaceProjectsPayload, refreshConnectionThreadList } from '../windows/windowProjects'
 import { createSecondaryWorkspaceConnection, enforceSecondaryWorkspaceBudget, ensureDefaultChatConnection, getManagedAppServerEndpoint, isHubAppServerLifecycleEvent, isSecondaryProjectEvent, refreshSecondaryWorkspaceConnections, startHubEventSubscription, startLocalProjectConnection } from '../windows/windowSecondaryConnections'
@@ -34,7 +36,8 @@ import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 
 class Client extends EventEmitter {
   hasRetainedThreadAttachments = false
-  onNotification(): void {}
+  onNotification(listener: (method: string, params: unknown) => void): void { this.on('notification', listener) }
+  hasWarmThread = () => false
   onServerRequest(): void {}
   sendRequest = vi.fn(async () => ({ data: [{ id: 'fixture-local-chat' }] }))
   dispose = vi.fn(() => { this.emit('disposed') })
@@ -308,6 +311,21 @@ describe('local Recents with a remote foreground', () => {
     await changed
 
     expect(tasks.snapshot('waiting-thread').question).toEqual({ turnId: 'turn-1', callId: 'call-1' })
+  })
+
+  it('notifies about an automation result from a background project whose chat is not subscribed', () => {
+    const { ctx } = fixture()
+    Object.assign(ctx.app, {
+      hasTray: () => false, windows: new Map([[1, ctx]]), toolConfirm: { observeNotification: vi.fn() }
+    })
+    ctx.mainWindow!.isFocused = () => true
+    const entry = ctx.createSecondaryWorkspaceConnection('/workspace', 'ws://fixture/ws')
+    const client = entry.client as unknown as Client
+    client.emit('ready', initialized)
+
+    client.emit('notification', 'system/jobResult', { jobName: 'Nightly check', threadId: 'run-thread', result: 'All good' })
+
+    expect(createDesktopNotification).toHaveBeenCalledOnce()
   })
 
   it('ensures and loads local Chats on remote startup without taking over the foreground', async () => {

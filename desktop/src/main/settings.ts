@@ -120,6 +120,7 @@ export interface NotificationSettings {
   taskCompletionMode?: TaskCompletionNotificationMode
   approvalRequests?: boolean
   questions?: boolean
+  sound?: boolean
 }
 
 export interface ProfileSettings {
@@ -285,13 +286,18 @@ export function resolveTaskCompletionNotificationMode(settings?: AppSettings): T
   return normalizeTaskCompletionNotificationMode(settings?.notifications?.taskCompletionMode)
 }
 
+export function notificationsSilent(settings: AppSettings): boolean {
+  return settings.notifications?.sound === false
+}
+
 function normalizeNotificationSettings(settings: AppSettings): NotificationSettings {
   const raw = settings.notifications
   const source: NotificationSettings = raw != null && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
   return {
     taskCompletionMode: normalizeTaskCompletionNotificationMode(source.taskCompletionMode),
     approvalRequests: source.approvalRequests !== false,
-    questions: source.questions !== false
+    questions: source.questions !== false,
+    sound: source.sound !== false
   }
 }
 

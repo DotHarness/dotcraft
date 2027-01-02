@@ -7,8 +7,18 @@ export interface DesktopNotificationActivation {
   url?: string
 }
 
+export interface NotificationChat {
+  threadId: string
+  until: 'viewed' | 'answered' | 'nextTurn' | 'turnEnd'
+}
+
+interface LiveNotification {
+  notification: Notification
+  chat?: NotificationChat
+}
+
 const LIVE_NOTIFICATION_LIMIT = 128
-const liveNotifications = new Set<Notification>()
+const liveNotifications = new Set<LiveNotification>()
 
 const xmlEntities: Record<string, string> = {
   '&': '&amp;',
@@ -36,17 +46,18 @@ function workspaceToastXml(options: NotificationConstructorOptions, url: string)
     + '</toast>'
 }
 
-function bindLiveActivation(notification: Notification, activation: DesktopNotificationActivation): void {
-  const release = (): void => { liveNotifications.delete(notification) }
+function keepLive(entry: LiveNotification, activation?: DesktopNotificationActivation): void {
+  const { notification } = entry
+  const release = (): void => { liveNotifications.delete(entry) }
   notification.once('click', () => {
     release()
-    activation.open()
+    activation?.open()
   })
   notification.once('failed', release)
   notification.on('close', (details) => {
     if (details.reason !== 'timedOut') release()
   })
-  liveNotifications.add(notification)
+  liveNotifications.add(entry)
   if (liveNotifications.size > LIVE_NOTIFICATION_LIMIT) {
     const oldest = liveNotifications.values().next()
     if (!oldest.done) liveNotifications.delete(oldest.value)
@@ -55,17 +66,32 @@ function bindLiveActivation(notification: Notification, activation: DesktopNotif
 
 export function createDesktopNotification(
   options: NotificationConstructorOptions,
-  activation?: DesktopNotificationActivation
+  activation?: DesktopNotificationActivation,
+  chat?: NotificationChat
 ): Notification | null {
   if (!Notification.isSupported()) return null
+  if (chat) withdrawChatNotification(chat.threadId)
 
   const link = process.platform === 'win32' && activation?.url && parseWorkspaceOpenDeepLink(activation.url)
   if (link) {
     const url = buildWorkspaceOpenDeepLink(link.workspacePath, link.threadId)
-    return new Notification({ ...options, toastXml: workspaceToastXml(options, url) })
+    const notification = new Notification({ ...options, toastXml: workspaceToastXml(options, url) })
+    if (chat) keepLive({ notification, chat })
+    return notification
   }
 
   const notification = new Notification(options)
-  if (activation) bindLiveActivation(notification, activation)
+  if (activation || chat) keepLive({ notification, chat }, activation)
   return notification
+}
+
+export function withdrawChatNotification(
+  threadId: string,
+  settled: (until: NotificationChat['until']) => boolean = () => true
+): void {
+  for (const entry of [...liveNotifications]) {
+    if (entry.chat?.threadId !== threadId || !settled(entry.chat.until)) continue
+    liveNotifications.delete(entry)
+    entry.notification.close()
+  }
 }
