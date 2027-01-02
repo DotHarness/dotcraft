@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.22.2 |
+| Version | 0.28.0 |
 | Status | Draft |
-| Date | 2026-12-22 |
+| Date | 2027-01-02 |
 | Parent | [Tool Architecture](tools-architecture.md) |
 
 ## 1. Purpose
@@ -593,9 +593,10 @@ in its own file under `credentials/` beside `host.json`, which only the current 
 or data connection presents the peer credential as a bearer credential. There is exactly one shared
 secret per pairing, and deleting the Host state directory deletes every credential it held.
 
-The Host saves the pairing before it closes the joining control connection. When saving fails it
-sends `unpaired` on that connection, so the Hub drops the peer it just created, and reports
-`remote_pairing_not_saved`; the invitation stays consumed.
+The Host saves the pairing before it closes the joining control connection. If saving fails, the
+Host sends `unpaired` and waits for the closing handshake with a bounded timeout. The Hub removes
+the new peer before replying to the close. Even if the connection fails or the wait times out,
+the Host reports `remote_pairing_not_saved` and the invitation stays consumed.
 
 Bearer credentials appear only in the WebSocket handshake `Authorization` header and MUST NOT enter
 URLs, command arguments, model context, Session persistence, trace output, or logs. Agent Hosts on

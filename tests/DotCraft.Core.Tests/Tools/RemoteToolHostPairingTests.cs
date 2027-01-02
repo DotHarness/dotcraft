@@ -82,6 +82,43 @@ public sealed class RemoteToolHostPairingTests
     }
 
     [Fact]
+    public async Task Runtime_FailedPairing_WaitsForHubCloseAndPreservesSaveErrorOnDisconnect()
+    {
+        using var home = new TemporaryDirectory();
+        var storage = new RemoteToolHostStorage(home.Path);
+        Directory.CreateDirectory(storage.RootPath);
+        await File.WriteAllTextAsync(storage.CredentialsPath, string.Empty);
+        await using var runtime = new RemoteToolHostRuntime(storage, "host-machine");
+        using var hub = new HttpListener();
+        var address = $"http://127.0.0.1:{RemoteToolHostTestHost.GetAvailablePort()}";
+        hub.Prefixes.Add(address + "/");
+        hub.Start();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        var invite = RemoteToolHostRuntime.ParseInvite($"{address}/i/inv_abcdefgh");
+        var joining = runtime.AcceptInviteAsync(new(invite, home.Path), token);
+        var context = await hub.GetContextAsync().WaitAsync(token);
+        using var socket = (await context.AcceptWebSocketAsync(null)).WebSocket;
+        Assert.Equal(SatelliteWire.Hello, (await SatelliteWire.ReceiveAsync(socket, token))?.Kind);
+        await SatelliteWire.SendAsync(socket, new SatelliteFrame
+        {
+            Kind = SatelliteWire.Welcome,
+            PeerId = "sat_1",
+            Credential = "test-credential"
+        }, token);
+
+        Assert.Equal(SatelliteWire.Unpaired, (await SatelliteWire.ReceiveAsync(socket, token))?.Kind);
+        Assert.Null(await SatelliteWire.ReceiveAsync(socket, token));
+        Assert.False(joining.IsCompleted);
+        socket.Abort();
+
+        var error = await Assert.ThrowsAsync<RemoteToolHostException>(() => joining);
+        Assert.Equal(RemoteToolErrorCodes.PairingNotSaved, error.Code);
+        Assert.True(error.InnerException is IOException or UnauthorizedAccessException);
+    }
+
+    [Fact]
     public void Runtime_PeerConnections_FollowTheInvitationScheme()
     {
         var secure = RemoteToolHostRuntime.ParseInvite("https://hub.example.com:47600/i/inv_abcdefgh");

@@ -318,14 +318,11 @@ public sealed partial class RemoteToolHostRuntime : IAsyncDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            await SatelliteWire.SendAsync(
-                socket,
-                new SatelliteFrame { Kind = SatelliteWire.Unpaired, PeerId = welcome.PeerId },
-                cancellationToken).ConfigureAwait(false);
+            await WithdrawPairingAsync(socket, welcome.PeerId).ConfigureAwait(false);
             throw new RemoteToolHostException(
                 RemoteToolErrorCodes.PairingNotSaved,
                 $"The pairing could not be saved to {_storage.CredentialsPath}: {exception.Message} "
-                + "The invitation was withdrawn; ask for a new invitation link once that folder is writable.",
+                + "Ask for a new invitation link once that folder is writable.",
                 inner: exception);
         }
 
@@ -333,6 +330,24 @@ public sealed partial class RemoteToolHostRuntime : IAsyncDisposable
             .ConfigureAwait(false);
         Refresh();
         return ToPeer(stored, connector: null);
+    }
+
+    private static async Task WithdrawPairingAsync(WebSocket socket, string peerId)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            await SatelliteWire.SendAsync(
+                socket,
+                new SatelliteFrame { Kind = SatelliteWire.Unpaired, PeerId = peerId },
+                timeout.Token).ConfigureAwait(false);
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "unpaired", timeout.Token)
+                .ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is WebSocketException or OperationCanceledException)
+        {
+            // A failed rollback must not mask the local save error.
+        }
     }
 
     /// <summary>Closes one pairing's control connection without removing the pairing.</summary>

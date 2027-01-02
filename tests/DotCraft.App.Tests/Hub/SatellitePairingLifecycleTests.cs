@@ -57,8 +57,7 @@ public sealed class SatellitePairingLifecycleTests : IDisposable
 
         Assert.Equal(RemoteToolErrorCodes.PairingNotSaved, error.Code);
         Assert.Empty(storage.LoadHostState()!.Peers);
-        await SatelliteBridgeEndToEndTests.WaitUntilAsync(async () =>
-            (await hub.GetAsync<HubSatelliteResponse[]>("/v1/satellites")).Length == 0);
+        Assert.Empty(await hub.GetAsync<HubSatelliteResponse[]>("/v1/satellites"));
     }
 
     [Fact]

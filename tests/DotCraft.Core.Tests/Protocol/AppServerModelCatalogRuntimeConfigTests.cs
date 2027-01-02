@@ -193,6 +193,8 @@ public sealed class AppServerModelCatalogRuntimeConfigTests : IDisposable
 
     private sealed class FakeOpenAIAuthService : IOpenAIAuthService
     {
+        private const string AccountId = "acct_appserver_catalog";
+
         public bool IsAuthenticated => true;
 
         public event Action<OpenAIAuthStatus>? LoggedIn
@@ -209,7 +211,7 @@ public sealed class AppServerModelCatalogRuntimeConfigTests : IDisposable
 
         public OpenAIAuthStatus GetStatus() => new(
             true,
-            "acct_test",
+            AccountId,
             "pro",
             "test@example.com",
             DateTimeOffset.UtcNow,
@@ -226,7 +228,7 @@ public sealed class AppServerModelCatalogRuntimeConfigTests : IDisposable
         public Task<string> GetAccessTokenAsync(bool forceRefresh, CancellationToken cancellationToken) =>
             Task.FromResult("access-token");
 
-        public string? GetAccountId() => "acct_test";
+        public string? GetAccountId() => AccountId;
     }
 
     private sealed class RecordingHandler(params (HttpStatusCode Status, string Body)[] responses) : HttpMessageHandler
