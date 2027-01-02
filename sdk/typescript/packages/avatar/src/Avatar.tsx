@@ -6,7 +6,7 @@ import { isItemId } from './items.js'
 import { deriveAppearance, visibleAppearance, type Appearance } from './appearanceModel.js'
 import { fittedMotion } from './decorationMotion.js'
 import { AnimatedDecoration } from './AnimatedDecoration.js'
-import { CostumeHeadBackDecoration, hasCostumeHeadBack } from './CostumeDecorations.js'
+import { HeadBackDecoration, hasHeadBack } from './Decorations.js'
 import { FaceDecoration, faceplateOf } from './FaceDecorations.js'
 import { HandDecoration } from './HandDecorations.js'
 import { BackDecoration, BackFrontDecoration, hasFrontPart } from './BackDecorations.js'
@@ -169,10 +169,10 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
           profile={{ ...(customHead.motion ?? fittedMotion()), height: 0, shadow: 0 }} showShadow={false}>
           <g data-head-back={headId}>{customHead.renderBack()}</g>
         </AnimatedDecoration>
-      : isItemId(headId) && hasCostumeHeadBack(headId)
+      : isItemId(headId) && hasHeadBack(headId)
         ? <AnimatedDecoration id={`${headId}:back`} pose={state} sequence={eventSequence} enabled={animated} paused={paused || !visible} projected={projected}
             profile={fittedMotion()} showShadow={false}>
-            <g data-head-back={headId}><CostumeHeadBackDecoration id={headId as HeadId} /></g>
+            <g data-head-back={headId}><HeadBackDecoration id={headId as HeadId} /></g>
           </AnimatedDecoration>
         : undefined
 

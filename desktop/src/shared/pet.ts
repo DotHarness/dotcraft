@@ -33,7 +33,7 @@ export interface PetSettings {
 }
 
 export const PET_SLOTS: readonly Slot[] = ['head', 'face', 'hand', 'back', 'skin']
-export const FEATURED_SERIES: readonly Series[] = ['cyberpunk', 'arcane', 'steampunk']
+export const FEATURED_SERIES: readonly Series[] = ['ink']
 export const FEATURED_FIND_COUNT = 20
 export const DUPLICATE_LIMIT = 3
 const FEATURED_GROUP = [...FEATURED_SERIES].sort().join(',')

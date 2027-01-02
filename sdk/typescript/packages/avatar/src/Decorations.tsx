@@ -3,10 +3,11 @@ import type { AnyItemId, HeadId, SkinId, Slot, Zone } from './items.js'
 import { isItemId } from './items.js'
 import { HatDecoration } from './HatDecorations.js'
 import { ObjectDecoration } from './ObjectDecorations.js'
-import { CostumeHeadBackDecoration, CostumeHeadDecoration } from './CostumeDecorations.js'
+import { CostumeHeadBackDecoration, CostumeHeadDecoration, hasCostumeHeadBack } from './CostumeDecorations.js'
 import { CyberpunkHeadDecoration } from './series/CyberpunkDecorations.js'
 import { ArcaneHeadDecoration } from './series/ArcaneDecorations.js'
 import { SteampunkHeadDecoration } from './series/SteampunkDecorations.js'
+import { InkHeadBackDecoration, InkHeadDecoration, hasInkHeadBack } from './series/InkDecorations.js'
 import { FaceDecoration, FaceplateEyes, FaceplatePlate, isFaceplate } from './FaceDecorations.js'
 import { HandDecoration } from './HandDecorations.js'
 import { BackDecoration, BackFrontDecoration } from './BackDecorations.js'
@@ -17,11 +18,13 @@ import { useAvatarCatalog, type AvatarCatalog, type AvatarSkinOverlayComponentIt
 import { BODY_PATH, VISOR_PATH } from './rigGeometry.js'
 
 export function HeadDecoration({ id }: { id: HeadId }) {
-  return <g data-decoration={id}><HatDecoration id={id} /><ObjectDecoration id={id} /><CostumeHeadDecoration id={id} /><CyberpunkHeadDecoration id={id} /><ArcaneHeadDecoration id={id} /><SteampunkHeadDecoration id={id} /></g>
+  return <g data-decoration={id}><HatDecoration id={id} /><ObjectDecoration id={id} /><CostumeHeadDecoration id={id} /><CyberpunkHeadDecoration id={id} /><ArcaneHeadDecoration id={id} /><SteampunkHeadDecoration id={id} /><InkHeadDecoration id={id} /></g>
 }
 
+export function hasHeadBack(id: string): boolean { return hasCostumeHeadBack(id) || hasInkHeadBack(id) }
+
 export function HeadBackDecoration({ id }: { id: HeadId }) {
-  return <CostumeHeadBackDecoration id={id} />
+  return <><CostumeHeadBackDecoration id={id} /><InkHeadBackDecoration id={id} /></>
 }
 
 function SkinSpecimen({ id, custom }: { id: string; custom?: AvatarSkinOverlayComponentItem | AvatarSkinPaintComponentItem }) {
@@ -61,7 +64,7 @@ export function SlotDecoration({ id, catalog, pixelsPerUnit = 1 }: { id: AnyItem
   const item = activeCatalog.registry.get(id)
   if (!item) return null
   switch (item.slot) {
-    case 'head': return <><CostumeHeadBackDecoration id={id as HeadId} /><HeadDecoration id={id as HeadId} /></>
+    case 'head': return <><HeadBackDecoration id={id as HeadId} /><HeadDecoration id={id as HeadId} /></>
     case 'face': return isFaceplate(id as never)
       ? <g data-accessory={id}><path d={VISOR_PATH} fill="#fff" /><FaceplatePlate id={id as never} /><FaceplateEyes id={id as never} /></g>
       : <g data-accessory={id}><FaceDecoration id={id as never} /></g>

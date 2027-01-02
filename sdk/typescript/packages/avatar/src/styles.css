@@ -6,6 +6,7 @@
 @import './series/cyberpunk.css';
 @import './series/arcane.css';
 @import './series/steampunk.css';
+@import './series/ink.css';
 
 @import "./composer/styles/foundation.css";
 @import "./composer/styles/profile-transition.css";

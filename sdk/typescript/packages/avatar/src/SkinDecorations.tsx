@@ -10,6 +10,7 @@ import { CostumeSkinOverlay, CostumeSkinPaintSurface, costumeSkinPaint } from '.
 import { CyberpunkSkinPaintSurface, cyberpunkSkinPaint } from './series/CyberpunkDecorations.js'
 import { ArcaneSkinOverlay, ArcaneSkinPaintSurface, arcaneSkinPaint } from './series/ArcaneDecorations.js'
 import { SteampunkSkinOverlay, SteampunkSkinPaintSurface, steampunkSkinPaint } from './series/SteampunkDecorations.js'
+import { InkSkinPaintSurface, inkSkinPaint } from './series/InkDecorations.js'
 
 const star4 = (r: number) => `M0 ${-r}l${r * .28} ${r * .72}l${r * .72} ${r * .28}l${-r * .72} ${r * .28}l${-r * .28} ${r * .72}l${-r * .28} ${-r * .72}l${-r * .72} ${-r * .28}l${r * .72} ${-r * .28}Z`
 const ray = (deg: number, spread: number) => {
@@ -51,10 +52,10 @@ const scanline = <g className="dca-fx dca-fx-scanline" fill="#7dff8a">
   <rect y="250" width="1024" height="110" opacity=".14" />
   <rect y="320" width="1024" height="40" opacity=".6" />
 </g>
-const effects: Partial<Record<PaintSkinId, ReactNode>> = { chrome: sheen, holographic: sheen, gold: sheen, candy: sheen, galaxy: stars, terminal: scanline, thermal: <ThermalSurface />, prism: <PrismSurface />, void: <VoidSurface />, 'rain-jacket': <CyberpunkSkinPaintSurface id="rain-jacket" />, 'moonsilver-mail': <ArcaneSkinPaintSurface id="moonsilver-mail" />, 'brass-plating': <SteampunkSkinPaintSurface id="brass-plating" /> }
+const effects: Partial<Record<PaintSkinId, ReactNode>> = { chrome: sheen, holographic: sheen, gold: sheen, candy: sheen, galaxy: stars, terminal: scanline, thermal: <ThermalSurface />, prism: <PrismSurface />, void: <VoidSurface />, 'rain-jacket': <CyberpunkSkinPaintSurface id="rain-jacket" />, 'moonsilver-mail': <ArcaneSkinPaintSurface id="moonsilver-mail" />, 'brass-plating': <SteampunkSkinPaintSurface id="brass-plating" />, porcelain: <InkSkinPaintSurface id="porcelain" />, 'ink-wash': <InkSkinPaintSurface id="ink-wash" /> }
 
 const sweep = (skin: string, stops: ReactNode) => (id: string) => <linearGradient id={id} className={`dca-skin-paint dca-skin-${skin}`} x1="279" y1="766" x2="736" y2="334" gradientUnits="userSpaceOnUse">{stops}</linearGradient>
-const gradients: Record<Exclude<PaintSkinId, 'plush-fleece' | 'rain-jacket' | 'moonsilver-mail' | 'brass-plating' | 'afterglow' | 'blue-hour' | FigureSkinId>, (id: string) => ReactNode> = {
+const gradients: Record<Exclude<PaintSkinId, 'plush-fleece' | 'rain-jacket' | 'moonsilver-mail' | 'brass-plating' | 'porcelain' | 'ink-wash' | 'afterglow' | 'blue-hour' | FigureSkinId>, (id: string) => ReactNode> = {
   chrome: sweep('chrome', <>
     <stop offset="0" stopColor="#3c4658" /><stop offset=".36" stopColor="#9aa6b8" /><stop offset=".5" stopColor="#f4f7fb" />
     <stop offset=".54" stopColor="#6b7688" /><stop offset=".8" stopColor="#c3ccd8" /><stop offset="1" stopColor="#ffffff" />
@@ -114,6 +115,7 @@ export function skinPaint(id: SkinId): BodyPaint | undefined {
   if (id === 'rain-jacket') return cyberpunkSkinPaint(id)
   if (id === 'moonsilver-mail') return arcaneSkinPaint(id)
   if (id === 'brass-plating') return steampunkSkinPaint(id)
+  if (id === 'porcelain' || id === 'ink-wash') return inkSkinPaint(id)
   if (isGrainSkin(id) || isFigureSkin(id)) return undefined
   return isPaintSkin(id) ? { render: gradients[id], shadow: paintMaterials[id].shadow } : undefined
 }

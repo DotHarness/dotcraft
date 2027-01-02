@@ -54,13 +54,13 @@ describe('pet finds', () => {
   })
 
   it('doubles an unseen featured item through find 20, then returns it to equal odds', () => {
-    const collected = items.filter(item => item.id !== 'wayfarer-map' && item.id !== 'beanie').map(item => item.id)
+    const collected = items.filter(item => item.id !== 'ink-bamboo' && item.id !== 'beanie').map(item => item.id)
     const pet = settings({ drops: { ...DEFAULT_PET_SETTINGS.drops, collected, duplicates: 3, featuredFinds: 19 } })
     function featuredHits(state: PetSettings) {
       return Array.from({ length: 6 }, (_, i) => {
         const rolls = [0, (i + 0.5) / 6]
         return rollFind(state.drops, () => rolls.shift()!)
-      }).filter(id => id === 'wayfarer-map').length
+      }).filter(id => id === 'ink-bamboo').length
     }
     expect(featuredHits(pet)).toBe(4)
     const after = recordFind(pet, rollFind(pet.drops, () => 0.99))

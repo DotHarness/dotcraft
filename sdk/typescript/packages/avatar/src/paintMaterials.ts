@@ -29,6 +29,8 @@ export const paintMaterials = {
   'rain-jacket': { shadow: '#0b0818', accent: '#ff2e88' },
   'moonsilver-mail': { shadow: '#2a3448', accent: '#dfe8f5' },
   'brass-plating': { shadow: '#4a2c10', accent: '#f3d27a' },
+  porcelain: { shadow: '#1b3566', accent: '#2450a6' },
+  'ink-wash': { shadow: '#15181d', accent: '#59616c' },
 } as const satisfies Partial<Record<SkinId, PaintMaterial>>
 
 export type PaintSkinId = keyof typeof paintMaterials

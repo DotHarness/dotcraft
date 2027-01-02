@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.28.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-29 |
+| **Date** | 2027-01-02 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
 Purpose: define the shared `@dotcraft/avatar` system: the equipment slots an avatar exposes, the item
@@ -111,7 +111,7 @@ Every item declares:
 | `id` | Stable identifier (`<item>` for built-in items, `<namespace>:<item>` for pack items). |
 | `slot` | One of the five slots. |
 | `rarity` | `common`, `uncommon`, `rare`, `epic`, or `legendary`. |
-| `series` | Thematic family: built-in `everyday`, `dev`, `tech`, `fantasy`, `nature`, `snack`, `critters`, `costume`, `cyberpunk`, `arcane`, or `steampunk`, or a pack-qualified `<namespace>:<series>`. |
+| `series` | Thematic family: built-in `everyday`, `dev`, `tech`, `fantasy`, `nature`, `snack`, `critters`, `costume`, `cyberpunk`, `arcane`, `steampunk`, or `ink`, or a pack-qualified `<namespace>:<series>`. |
 | `zones` | Regions the item occupies, from `top`, `brow`, `rim`, `screen`, `hand`, `back`, `body`. |
 | `covers` | Slots a whole-figure skin hides while it is worn (section 6.1). Other items omit it. |
 
@@ -583,8 +583,8 @@ Neither protection nor a series boost changes rarity odds or the name weights in
 
 - Collection history includes the bag, the last find and every recorded find and exchange result.
   Spending the last copy does not erase discovery.
-- For the first 20 finds per featured group (cyberpunk, arcane and steampunk together), each
-  undiscovered item in those series has weight 2 instead of 1. The boost ends for an item on
+- For the first 20 finds per featured group (currently the ink series), each
+  undiscovered item in the group has weight 2 instead of 1. The boost ends for an item on
   acquisition. Only a different featured group restarts the window, not elapsed time or an app
   restart.
 - If the first pick is already collected and the tier is incomplete, draw once more with the

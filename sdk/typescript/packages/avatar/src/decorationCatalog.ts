@@ -18,7 +18,7 @@ export const rarityMeta: Record<Rarity, { label: string; color: string }> = {
 }
 export const seriesLabels: Record<Series, string> = {
   everyday: 'Everyday', dev: 'Dev culture', tech: 'Tech & cyber', fantasy: 'Fantasy', nature: 'Nature', snack: 'Snack', critters: 'Critters', costume: 'Costume & anime',
-  cyberpunk: 'Cyberpunk', arcane: 'Elderlands Arcana', steampunk: 'Steampunk',
+  cyberpunk: 'Cyberpunk', arcane: 'Elderlands Arcana', steampunk: 'Steampunk', ink: 'Ink and Rivers',
 }
 
 const held = 'Screen-left hand; shares the arm pivot, stows for laptop and question sign, then restores'
@@ -242,6 +242,18 @@ const copy: Record<ItemId, DecorationCopy> = {
   ornithopter: { name: 'Ornithopter wings', feature: 'Canvas flight wings on three brass spars driven by a clockwork hub that beat slowly then give three big strokes', colors: ['#efe0c0', '#d9a441', '#dcc28e'], mount: 'Geared hubs peek from behind the shoulders and the wings fan out past both sides' },
   'brass-plating': { name: 'Riveted brass plating', feature: 'Polished brass hull with four big corner rivets and a travelling shine', colors: ['#b8822c', '#f3d27a', '#7a4e1c'], mount: 'Replaces body and arm paint, with rivets at the corners of the screen frame' },
   waistcoat: { name: 'Tweed waistcoat', feature: 'Walnut tweed waistcoat over a cream shirt collar, with three big brass buttons', colors: ['#5b4030', '#f4ecdc', '#d9a441'], mount: 'Covers the body around the screen frame while keeping the base palette on the arms' },
+  'bamboo-hat': { name: 'Bamboo hat', feature: 'Wide-brimmed bamboo hat with ink bleeding up from the brim, tipping low as drops of ink rain fall from its edges', colors: ['#1f242c', '#dcd4c2', '#cf3b2c'], mount: 'Sits on the top edge and shelters both shoulders' },
+  'jade-crown': { name: 'Jade crown', feature: 'Inky topknot in a jade crown with a red hairpin through it and two red streamers in the wind', colors: ['#1f242c', '#a8c9b6', '#cf3b2c'], mount: 'Topknot rests on the top edge while the streamers drape behind the body' },
+  'jade-disc': { name: 'Jade disc', feature: 'Round jade disc with a red tassel, swinging gently on a red cord', colors: ['#a8c9b6', '#cf3b2c'], mount: 'Hangs from a cord along the chin and overhangs the outline' },
+  'opera-mask': { name: 'Face-changing mask', feature: 'Opera mask that wipes from red to black to white and back behind a sweep of ink', colors: ['#cf3b2c', '#1f242c', '#f4eddd'], mount: 'Replaces the screen face inside the white frame with all four expression states' },
+  'clay-teapot': { name: 'Clay teapot', feature: 'Round clay teapot with rising steam and a lid that hops as it boils', colors: ['#95493a', '#6d3127', '#a7aeb5'], mount: 'Rests on the left hand' },
+  'folding-fan': { name: 'Folding fan', feature: 'Paper fan painted with hills and a red sun that folds shut and snaps open', colors: ['#f4eddd', '#1f242c', '#cf3b2c'], mount: 'Fans out from a pivot in the left hand' },
+  'spirit-brush': { name: 'Spirit brush', feature: 'Giant red-lacquer brush that flings an arc of ink overhead, which turns into three flying birds', colors: ['#cf3b2c', '#1f242c', '#f4eddd'], mount: 'Held upright in the left hand, with the ink arc crossing above the head' },
+  'ink-bamboo': { name: 'Ink bamboo', feature: 'Single stalk of ink bamboo with a few broad leaves swaying', colors: ['#1f242c', '#59616c'], mount: 'Grows up behind the right shoulder' },
+  'painted-scroll': { name: 'Painted scroll', feature: 'Long scroll that unrolls a corner to show an ink mountain and a red sun', colors: ['#f4eddd', '#1f242c', '#cf3b2c'], mount: 'Slung across the back with both ends showing' },
+  'ink-peaks': { name: 'Ink peaks', feature: 'Two ranges of ink mountains and a red sun that sink into the clouds and rise again one by one', colors: ['#1f242c', '#a7aeb5', '#cf3b2c'], mount: 'Rises behind both shoulders out of two banks of cloud' },
+  porcelain: { name: 'Blue and white porcelain', feature: 'White glaze with a cobalt rim and lotus petals, and a flower on each arm that opens as the shine passes', colors: ['#dfe9f3', '#2450a6'], mount: 'Replaces body and arm paint with a porcelain glaze' },
+  'ink-wash': { name: 'Ink wash', feature: 'One brush mark drawn around the screen that floods the body with ink, clears, and is written again with a red seal', colors: ['#1f242c', '#dcd4c2', '#cf3b2c'], mount: 'Replaces body and arm paint with ink on paper' },
 }
 
 export const coreDecorationCopy: Readonly<Record<ItemId, DecorationCopy>> = copy
