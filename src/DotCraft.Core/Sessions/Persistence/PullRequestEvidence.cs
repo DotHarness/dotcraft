@@ -41,8 +41,8 @@ internal static partial class PullRequestEvidence
 
     public static Dictionary<string, string>? CreationLinks(ToolResultPayload result)
     {
-        if (result.StructuredContent is not JsonObject content
-            || content["exitCode"] is not JsonValue exitCode || !exitCode.TryGetValue<int>(out var code) || code != 0
+        var content = result.StructuredContent as JsonObject ?? result.Meta as JsonObject;
+        if (content?["exitCode"] is not JsonValue exitCode || !exitCode.TryGetValue<int>(out var code) || code != 0
             || Text(content["status"]) is not (null or "completed"))
             return null;
         return Links(Text(content["output"]) ?? result.Result, firstOnly: true);
