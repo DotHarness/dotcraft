@@ -13,20 +13,14 @@ public sealed partial class SessionService
 
         public async Task<SessionThread> ResumeAsync(string threadId, CancellationToken ct)
         {
-            var wasLoaded = owner._runtimeRegistry.TryGetThread(threadId, out _);
             var thread = await owner.GetOrLoadThreadAsync(threadId, ct);
 
             if (thread.Status == ThreadStatus.Archived)
                 throw new InvalidOperationException($"Thread '{threadId}' is archived and cannot be resumed.");
             owner.EnsureThreadCompositionAvailable(thread);
 
-            if (!wasLoaded)
-            {
-                thread.LastActiveAt = DateTimeOffset.UtcNow;
-                await owner.PersistThreadWithMaterializationAsync(thread, ct);
-            }
-
-            await owner.EnsurePerThreadAgentIfMissingAsync(thread.Id, thread, ct);
+            await owner.EnsurePerThreadAgentIfMissingAsync(
+                thread.Id, thread, ct, allowOnlineModelCatalogFetch: false);
 
             var resumedBy = ChannelSessionScope.Current?.Channel ?? thread.OriginChannel;
             owner.GetOrCreateBroker(thread.Id).PublishThreadEvent(SessionEventType.ThreadResumed,

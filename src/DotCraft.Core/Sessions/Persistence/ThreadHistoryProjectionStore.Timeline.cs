@@ -18,7 +18,9 @@ internal sealed partial class ThreadHistoryProjectionStore
     {
         ct.ThrowIfCancellationRequested();
         using var connection = stateDatabase.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             SELECT next_rollout_ordinal - 1,
                    EXISTS(SELECT 1 FROM thread_turns WHERE thread_id = $thread_id),
@@ -26,12 +28,27 @@ internal sealed partial class ThreadHistoryProjectionStore
             FROM thread_history_projection_state WHERE thread_id = $thread_id
             """;
         command.Parameters.AddWithValue("$thread_id", threadId);
-        using var reader = command.ExecuteReader();
-        if (!reader.Read())
-            throw new InvalidOperationException("Thread history projection state is missing.");
-        var upper = reader.GetInt64(0);
+        long upper;
+        bool hasTurns;
+        bool hasItems;
+        using (var reader = command.ExecuteReader())
+        {
+            if (!reader.Read())
+                throw new InvalidOperationException("Thread history projection state is missing.");
+            upper = reader.GetInt64(0);
+            hasTurns = reader.GetBoolean(1);
+            hasItems = reader.GetBoolean(2);
+        }
+        var head = ReadDurableHeadInfo(connection, transaction, threadId);
+        transaction.Commit();
         var anchor = new ThreadHistoryCursor(upper, Inclusive: true, SnapshotOrdinal: upper);
-        return new(reader.GetBoolean(1) ? anchor : null, reader.GetBoolean(2) ? anchor : null);
+        return new(
+            hasTurns ? anchor : null,
+            hasItems ? anchor : null,
+            head?.ItemsRevision,
+            head?.HeadTurnId,
+            head?.HeadTurnStatus,
+            head?.HeadTurnItemCount ?? 0);
     }
 
     private ThreadTimelinePage QueryTimeline(string threadId, ThreadTimelineCursor? cursor, int limit, CancellationToken ct)

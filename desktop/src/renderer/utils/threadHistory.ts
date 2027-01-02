@@ -28,12 +28,19 @@ interface HistoryPage<T> {
 
 interface TurnsListResult extends HistoryPage<Turn> {
   backwardsCursor?: string | null
+  itemsRevision?: string | null
 }
 
 interface ThreadItemEntry {
   turnId: string
   item: Record<string, unknown>
+  outputDeferred?: boolean
 }
+
+const DEFERRED_TURN_ITEM_OUTPUT = {
+  commandExecution: true,
+  mcpToolCall: true
+} as const
 
 export interface TurnItemsPage {
   items: Array<Record<string, unknown>>
@@ -44,6 +51,7 @@ export interface ThreadTurnsListing {
   turns: Turn[]
   nextCursor: string | null
   backwardsCursor: string | null
+  itemsRevision: string | null
 }
 
 export interface ThreadHistoryRead {
@@ -89,14 +97,19 @@ export async function readTurnItemsPage(
     if (nextCursor !== null && nextCursor === cursor) {
       throw new Error(`thread/items/list returned an unchanged cursor for turn ${turnId}`)
     }
-    return { items: (page.data ?? []).map((entry) => entry.item), nextCursor }
+    return {
+      items: (page.data ?? []).map((entry) =>
+        entry.outputDeferred === true ? { ...entry.item, outputDeferred: true } : entry.item),
+      nextCursor
+    }
   }
   const page = await request('thread/items/list', {
     threadId,
     turnId,
     cursor,
     limit: TURN_ITEM_PAGE_LIMIT,
-    sortDirection: 'ascending'
+    sortDirection: 'ascending',
+    deferOutput: DEFERRED_TURN_ITEM_OUTPUT
   }, onPage ? { onResponse: (result) => onPage(parse(result)) } : undefined) as HistoryPage<ThreadItemEntry>
   return parse(page)
 }
@@ -138,7 +151,8 @@ export async function listThreadTurns(
   return {
     turns: page.data ?? [],
     nextCursor: page.nextCursor ?? null,
-    backwardsCursor: page.backwardsCursor ?? null
+    backwardsCursor: page.backwardsCursor ?? null,
+    itemsRevision: page.itemsRevision ?? null
   }
 }
 

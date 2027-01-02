@@ -1,7 +1,7 @@
 import type { ThreadItemsListResult, ThreadTurnsListResult } from '@dotcraft/sdk/contracts'
 import type { DotCraftWireClient } from '@dotcraft/sdk/wire'
 import { WRAP_UP_TOOL } from '@dotcraft/sdk/wrap-up'
-import { deferredChangeCallId, itemFromWire, type TurnPageEntry } from './history'
+import { deferredChangeCallId, itemFromEntry, itemFromWire, type TurnPageEntry } from './history'
 import { ReadQueue } from './readQueue'
 import { chatKey, type ComputerAction, type ComputerState } from './state'
 import type { Store } from './store'
@@ -30,8 +30,13 @@ export async function readTurnPage(client: DotCraftWireClient, threadId: string,
   }))
 }
 
+const DEFERRED_TURN_ITEM_OUTPUT = { commandExecution: true, mcpToolCall: true } as const
+
 function itemPage(page: ThreadItemsListResult) {
-  return { items: page.data.map((entry) => entry.item), nextCursor: page.nextCursor ?? null }
+  return {
+    items: page.data.map(itemFromEntry),
+    nextCursor: page.nextCursor ?? null,
+  }
 }
 
 export async function readTurnItems(
@@ -39,7 +44,7 @@ export async function readTurnItems(
   onResponse?: (page: ReturnType<typeof itemPage>) => void,
 ) {
   const page = await client.request('thread/items/list', {
-    threadId, turnId, limit: 100, sortDirection: 'ascending', ...(cursor ? { cursor } : {}),
+    threadId, turnId, limit: 100, sortDirection: 'ascending', deferOutput: DEFERRED_TURN_ITEM_OUTPUT, ...(cursor ? { cursor } : {}),
   }, undefined, { onResponse: (result) => onResponse?.(itemPage(result)) })
   return itemPage(page)
 }
@@ -57,7 +62,7 @@ export class ProjectHistoryLoader {
   ) {}
 
   private queueItems(
-    threadId: string, turnId: string, kind: 'page' | 'changes',
+    threadId: string, turnId: string, kind: string,
     read: (client: DotCraftWireClient, key: string) => Promise<void>,
   ): Promise<void> {
     const slot = JSON.stringify([threadId, turnId, kind])
@@ -100,6 +105,18 @@ export class ProjectHistoryLoader {
         if (this.client() !== client) return
         this.store.dispatch({ type: 'changeDetailsLoaded', key, items: data.map(({ item }) => itemFromWire(item)) })
       }
+    })
+  }
+
+  loadItemDetail(threadId: string, turnId: string, target: { itemId: string; callId?: string }): Promise<void> {
+    const detailKey = `detail:${target.callId ?? target.itemId}`
+    return this.queueItems(threadId, turnId, detailKey, async (client, key) => {
+      const params = target.callId
+        ? { threadId, turnId, callIds: [target.callId] }
+        : { threadId, turnId, itemIds: [target.itemId] }
+      const { data } = await client.request('thread/items/read', params)
+      if (this.client() !== client) return
+      this.store.dispatch({ type: 'itemDetailsLoaded', key, items: data.map(itemFromEntry) })
     })
   }
 

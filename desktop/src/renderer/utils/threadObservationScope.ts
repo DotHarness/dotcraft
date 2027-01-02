@@ -31,9 +31,8 @@ export function resolveThreadObservationTarget(
     && retained.connectionKey === state.connectionKey && retained.connectionId === state.connectionId) {
     return { ...retained, capabilities: state.capabilities }
   }
-  if (!allowUnlisted) {
-    if (state.threadListWorkspaceKey !== state.workspaceKey) return null
-    if (!state.threadIds.includes(threadId)) return null
+  if (!allowUnlisted && state.threadListWorkspaceKey !== null && state.threadListWorkspaceKey !== state.workspaceKey) {
+    return null
   }
 
   return {

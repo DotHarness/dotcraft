@@ -112,13 +112,24 @@ describe('conversation image gallery', () => {
     const sendConnectionRequest = vi.fn().mockResolvedValue({ dataBase64: 'REVGRVI=', mediaType: 'image/webp' })
     vi.stubGlobal('window', { api: { appServer: { sendConnectionRequest } } })
     try {
-      const scope = { source: { connectionKey: 'ws-a', connectionId: 'conn-1' }, workspacePath: '/ws' }
+      const scope = { threadId: 'thread-d', source: { connectionKey: 'ws-a', connectionId: 'conn-1' }, workspacePath: '/ws' }
       const deferredTurns: ConversationTurn[] = [{
         id: 'turn-d',
         threadId: 'thread-d',
         status: 'completed',
         startedAt: '2026-10-01T00:00:00.000Z',
         items: [
+          {
+            id: 'user-d',
+            type: 'userMessage',
+            status: 'completed',
+            text: 'see screenshot',
+            nativeInputParts: [
+              { type: 'text', text: 'see screenshot' },
+              { type: 'image', imageRef: { turnId: 'turn-d', itemId: 'user-d', index: 1, mediaType: 'image/webp' } }
+            ],
+            createdAt: '2026-10-01T00:00:00.500Z'
+          },
           {
             id: 'gen-d',
             type: 'imageGeneration',
@@ -141,12 +152,23 @@ describe('conversation image gallery', () => {
         ]
       }]
       const gallery = collectConversationImages(deferredTurns, { localFiles: true, scope })
-      expect(gallery).toHaveLength(2)
+      expect(gallery).toHaveLength(3)
       expect(gallery[0].src).toBeUndefined()
+      expect(gallery[1].src).toBeUndefined()
       expect(await resolveGalleryImageSrc(gallery[0])).toBe('data:image/webp;base64,REVGRVI=')
-      expect(await resolveGalleryImageSrc(gallery[0])).toBe('data:image/webp;base64,REVGRVI=')
-      expect(sendConnectionRequest).toHaveBeenCalledTimes(1)
-      expect(sendConnectionRequest).toHaveBeenCalledWith(
+      expect(await resolveGalleryImageSrc(gallery[1])).toBe('data:image/webp;base64,REVGRVI=')
+      expect(await resolveGalleryImageSrc(gallery[1])).toBe('data:image/webp;base64,REVGRVI=')
+      expect(sendConnectionRequest).toHaveBeenCalledTimes(2)
+      expect(sendConnectionRequest).toHaveBeenNthCalledWith(
+        1,
+        'ws-a',
+        'thread/image/read',
+        { threadId: 'thread-d', turnId: 'turn-d', itemId: 'user-d', index: 1 },
+        undefined,
+        { connectionId: 'conn-1' }
+      )
+      expect(sendConnectionRequest).toHaveBeenNthCalledWith(
+        2,
         'ws-a',
         'thread/image/read',
         { threadId: 'thread-d', turnId: 'turn-d', itemId: 'gen-d', index: 0 },

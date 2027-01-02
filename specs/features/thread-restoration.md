@@ -98,15 +98,15 @@ Each connection has at most one observation per thread. Other authorized connect
 
 ### 5.2 Resume response and initial page
 
-Resume retains its thread identity and explicit binding parameters. Optional `initialTurnsPage` accepts:
+Resume retains its thread identity and explicit binding parameters. Optional `excludeTurns` (boolean) requests metadata-only restoration without materializing `initialTurnsPage`, and combining `excludeTurns: true` with `initialTurnsPage` returns `InvalidParams`. Optional `initialTurnsPage` accepts:
 
 - `limit`: existing Turn-page limits.
 - `itemsView`: `none`, `summary` (default), or `full`.
 - `summaryTools`: tool selection for summary view.
 
-The result contains the Thread header, instruction sources, required `currentState`, and the requested descending page with continuation/backwards cursors. `currentState` carries the current Turn identity, Item count, plan eligibility, progress, diff, pending request identities, and optional `activeItems` containing only Started/Streaming baselines from the same publication boundary. Completed Items belong to the selected page or explicit Item reads.
+The result contains the Thread header, instruction sources, required `currentState`, optional `itemsRevision`, and the requested descending page with continuation/backwards cursors. `itemsRevision` is an opaque committed-history revision token matching `thread/turns/list.itemsRevision` when the thread is persistent and observed state matches committed history, and is omitted for ephemeral threads or when live in-memory state diverges from committed history. `currentState` carries the current Turn identity, Item count, plan eligibility, progress, diff, pending request identities, and optional `activeItems` containing only Started/Streaming baselines from the same publication boundary. Completed Items belong to the selected page or explicit Item reads.
 
-Omitting `initialTurnsPage` requests metadata-only restoration. An initial page reserves capacity for the captured head and reads the preceding durable Turns. Its continuation includes the first omitted durable Turn, including when `limit = 1`.
+Omitting `initialTurnsPage` or setting `excludeTurns: true` requests metadata-only restoration. An initial page reserves capacity for the captured head and reads the preceding durable Turns. Its continuation includes the first omitted durable Turn, including when `limit = 1`.
 
 Summary retains the pinned-result and summary-tool rules in [Thread History Loading](thread-history-loading.md). Full applies to selected Turns, not the whole thread. External adapters apply their own protocol's summary selection to these candidates; a shared view name does not imply identical contents. Observation attachment does not force full hydration. Missing active Item baselines use selected, ordered current-view reads before their continuation is applied.
 
@@ -139,8 +139,8 @@ A revised plan becomes actionable after its own successful planning Turn complet
 ### 6.1 Open or cold-reopen a conversation
 
 1. Reuse a warm attached view when available.
-2. Otherwise stage incoming notifications/requests and keep cached content visible. Use the resume response for the initial page, not a parallel history read. Read-only previews remain available for archived threads and when resume fails.
-3. Resume with the five-Turn summary opening page.
+2. Otherwise stage incoming notifications/requests and keep cached or read-ahead summary content visible read-only while gating interactive actions. For cold idle remote threads, Desktop may reuse a cached or in-flight read-ahead summary page or issue one concurrent five-Turn summary `thread/turns/list` alongside `thread/resume({ excludeTurns: true })`, reusing that summary page at the ordered response boundary when `itemsRevision` matches so the initial page is transferred only once, and falling back to a warm `thread/resume` with `initialTurnsPage` when `itemsRevision` differs or live state is active. Read-only previews also remain available for archived threads, remote background read-ahead, and when resume fails or retries after a remote timeout.
+3. For local, startup-restored, or known-live threads, resume directly with the five-Turn summary opening page.
 4. Apply the response at the ordered transport/IPC response boundary, reconcile staged requests, then release subsequent events.
 5. Expose the current interaction and continue loading visible history on demand.
 

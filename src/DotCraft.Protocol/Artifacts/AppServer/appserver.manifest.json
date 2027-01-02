@@ -8284,6 +8284,13 @@
           "const": null
         },
         {
+          "name": "imageRef",
+          "type": "core.ThreadImageRef",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "mimeType",
           "type": "string",
           "required": false,
@@ -20123,9 +20130,41 @@
           "const": null
         },
         {
+          "name": "outputDeferred",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
           "name": "turnId",
           "type": "string",
           "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.ThreadItemOutputDeferral",
+      "name": "ThreadItemOutputDeferral",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/ThreadItemOutputDeferral.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "commandExecution",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "mcpToolCall",
+          "type": "boolean",
+          "required": false,
           "nullable": false,
           "const": null
         }
@@ -20143,6 +20182,13 @@
         {
           "name": "cursor",
           "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "deferOutput",
+          "type": "core.ThreadItemOutputDeferral",
           "required": false,
           "nullable": true,
           "const": null
@@ -21233,6 +21279,13 @@
           "const": null
         },
         {
+          "name": "excludeTurns",
+          "type": "boolean",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "initialTurnsPage",
           "type": "core.ThreadResumeInitialTurnsPageParams",
           "required": false,
@@ -21287,6 +21340,13 @@
         },
         {
           "name": "itemsBackwardsCursor",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "itemsRevision",
           "type": "string",
           "required": false,
           "nullable": true,
@@ -22574,6 +22634,13 @@
           "type": "array<core.SessionTurn>",
           "required": true,
           "nullable": false,
+          "const": null
+        },
+        {
+          "name": "itemsRevision",
+          "type": "string",
+          "required": false,
+          "nullable": true,
           "const": null
         },
         {

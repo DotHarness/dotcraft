@@ -1,6 +1,6 @@
 import type { JsonValue } from '@dotcraft/sdk/contracts'
 import { describe, expect, it } from 'vitest'
-import { applyEvent, emptyHistory, historyFromTurns, prependTurns, restoreEchoes, type ChatHistory } from './history'
+import { applyEvent, emptyHistory, historyFromTurns, prependTurns, replaceTurnItems, restoreEchoes, withItemDetails, type ChatHistory } from './history'
 import { buildTranscript as layout } from './transcript'
 
 // The trusted source and presentation the server declares on first-party tools.
@@ -159,6 +159,64 @@ describe('turn-scoped item ids', () => {
       { kind: 'notice', id: 't1/item_004', notice: 'allowedOnce', detail: 'npm test' },
       { kind: 'tool', id: 't2/item_001', verb: 'edited', subject: 'b.ts', added: 7, removed: 0 },
       { kind: 'notice', id: 't2/item_004', notice: 'rejected', detail: 'npm run lint' },
+    ])
+  })
+})
+
+describe('deferred tool output hydration', () => {
+  it('marks deferred tool outputs for on-demand hydration and preserves hydrated items on subsequent deferred merges', () => {
+    const execCall = item('call-item-1', 'toolCall', {
+      toolName: 'Exec', source: { kind: 'CoreNative', sourceId: 'core-native' },
+      presentation: { presentationId: 'core.shell' }, callId: 'call-1', arguments: { command: 'dotnet test' },
+    })
+    const deferredHistory: ChatHistory = {
+      ...emptyHistory(),
+      turns: [{ ...turn('t1', 'completed'), error: null, summary: { itemCount: 2 } }],
+      items: [
+        execCall,
+        item('cmd-1', 'commandExecution', { callId: 'call-1', command: 'dotnet test', status: 'completed', aggregatedOutput: '' }, { outputDeferred: true }),
+      ],
+    }
+    expect(buildTranscript(deferredHistory)).toMatchObject([
+      { kind: 'tool', id: 't1/call-item-1', deferredDetail: { turnId: 't1', itemId: 'call-item-1', callId: 'call-1' } },
+    ])
+
+    const hydrated = withItemDetails(deferredHistory, [
+      item('cmd-1', 'commandExecution', { callId: 'call-1', command: 'dotnet test', status: 'completed', aggregatedOutput: 'all tests passed' }),
+    ])
+    const hydratedEntries = buildTranscript(hydrated)
+    expect(hydratedEntries).toMatchObject([
+      { kind: 'tool', id: 't1/call-item-1', details: [{ output: 'all tests passed' }] },
+    ])
+    expect((hydratedEntries[0] as { deferredDetail?: unknown }).deferredDetail).toBeUndefined()
+
+    const merged = replaceTurnItems(hydrated, 't1', [
+      execCall,
+      item('cmd-1', 'commandExecution', { callId: 'call-1', command: 'dotnet test', status: 'completed', aggregatedOutput: '' }, { outputDeferred: true }),
+    ], null)
+    const mergedEntries = buildTranscript(merged)
+    expect(mergedEntries).toMatchObject([
+      { kind: 'tool', id: 't1/call-item-1', details: [{ output: 'all tests passed' }] },
+    ])
+    expect((mergedEntries[0] as { deferredDetail?: unknown }).deferredDetail).toBeUndefined()
+  })
+
+  it('surfaces deferred user message image references in transcript entries', () => {
+    const history: ChatHistory = {
+      ...emptyHistory(),
+      turns: [{ ...turn('t1', 'completed'), error: null }],
+      items: [
+        item('user-1', 'userMessage', {
+          text: 'check this',
+          nativeInputParts: [
+            { type: 'text', text: 'check this' },
+            { type: 'image', imageRef: { turnId: 't1', itemId: 'user-1', index: 1, mediaType: 'image/webp' } },
+          ],
+        }),
+      ],
+    }
+    expect(buildTranscript(history)).toMatchObject([
+      { kind: 'user', images: [{ imageRef: { turnId: 't1', itemId: 'user-1', index: 1, mediaType: 'image/webp' } }] },
     ])
   })
 })

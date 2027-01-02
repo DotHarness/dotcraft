@@ -1,6 +1,12 @@
 namespace DotCraft.Sessions;
 
-public sealed record ThreadHistoryBootstrap(ThreadHistoryCursor? TurnsCursor, ThreadHistoryCursor? ItemsCursor);
+public sealed record ThreadHistoryBootstrap(
+    ThreadHistoryCursor? TurnsCursor,
+    ThreadHistoryCursor? ItemsCursor,
+    string? ItemsRevision = null,
+    string? HeadTurnId = null,
+    TurnStatus? HeadTurnStatus = null,
+    int HeadTurnItemCount = 0);
 
 public enum ThreadTimelineEntryKind
 {

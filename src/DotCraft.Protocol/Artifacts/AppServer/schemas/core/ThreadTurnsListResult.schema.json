@@ -20,6 +20,16 @@
         "$ref": "./SessionTurn.schema.json"
       }
     },
+    "itemsRevision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "nextCursor": {
       "anyOf": [
         {

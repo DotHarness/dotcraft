@@ -525,6 +525,10 @@ public sealed class ThreadResumeParams : ExtensibleJsonObject
     [JsonPropertyName("threadId")]
     public required string ThreadId { get; init; }
 
+    [JsonPropertyName("excludeTurns")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ExcludeTurns { get; init; }
+
     [JsonPropertyName("initialTurnsPage")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ThreadResumeInitialTurnsPageParams? InitialTurnsPage { get; init; }
@@ -723,6 +727,22 @@ public sealed class ThreadItemsListParams : ExtensibleJsonObject
     [JsonPropertyName("sortDirection")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SortDirection { get; init; }
+
+    [JsonPropertyName("deferOutput")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ThreadItemOutputDeferral? DeferOutput { get; init; }
+}
+
+/// <summary>Selects which completed item outputs to omit in Turn-scoped thread/items/list pages.</summary>
+public sealed class ThreadItemOutputDeferral : ExtensibleJsonObject
+{
+    [JsonPropertyName("commandExecution")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CommandExecution { get; init; }
+
+    [JsonPropertyName("mcpToolCall")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool McpToolCall { get; init; }
 }
 
 /// <summary>One input part in a turn request.</summary>
@@ -766,6 +786,10 @@ public sealed class InputPart : ExtensibleJsonObject
     [JsonPropertyName("fileName")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FileName { get; init; }
+
+    [JsonPropertyName("imageRef")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ThreadImageRef? ImageRef { get; init; }
 }
 
 /// <summary>Identifies the sender of a turn within its originating channel.</summary>
@@ -1433,6 +1457,10 @@ public sealed class ThreadResumeResult : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public string? ItemsBackwardsCursor { get; init; }
 
+    [JsonPropertyName("itemsRevision")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ItemsRevision { get; init; }
+
     /// <summary>Ordered absolute logical paths that contributed to the thread instruction snapshot.</summary>
     [JsonPropertyName("instructionSources")]
     public required IReadOnlyList<string> InstructionSources { get; init; }
@@ -1495,6 +1523,10 @@ public sealed class ThreadTurnsListResult : ExtensibleJsonObject
     [JsonPropertyName("backwardsCursor")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BackwardsCursor { get; init; }
+
+    [JsonPropertyName("itemsRevision")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ItemsRevision { get; init; }
 }
 
 /// <summary>One Item page entry with its owning Turn id.</summary>
@@ -1505,6 +1537,10 @@ public sealed class ThreadItemListEntry : ExtensibleJsonObject
 
     [JsonPropertyName("item")]
     public required SessionItem Item { get; init; }
+
+    [JsonPropertyName("outputDeferred")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OutputDeferred { get; init; }
 }
 
 /// <summary>Result for thread/items/list.</summary>

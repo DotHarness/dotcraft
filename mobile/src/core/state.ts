@@ -1,4 +1,4 @@
-import type { ModelCatalogItem, SessionItem, ThreadConfiguration, ThreadReadState, ThreadRuntimeState, UserInputQuestion } from '@dotcraft/sdk/contracts'
+import type { ModelCatalogItem, ThreadConfiguration, ThreadReadState, ThreadRuntimeState, UserInputQuestion } from '@dotcraft/sdk/contracts'
 import type { ProviderUsage } from './accountUsage'
 import type { BackgroundTask, TaskSource, TaskSources } from './backgroundTasks'
 import { chatState, needsYou, type ChatState } from './chatState'
@@ -12,6 +12,7 @@ import {
   prependTurns,
   replaceTurnItems,
   withChangeDetails,
+  withItemDetails,
   type HistoryItem,
   type ChatHistory,
   type Echo,
@@ -245,7 +246,8 @@ export type ComputerAction =
   | { type: 'olderLoading'; key: string; value: boolean }
   | { type: 'olderLoaded'; key: string; cursor: string; turns: TurnPageEntry[]; olderCursor: string | null }
   | { type: 'changeDetailsLoaded'; key: string; items: HistoryItem[] }
-  | { type: 'turnItemsLoaded'; key: string; turnId: string; items: SessionItem[]; nextCursor?: string | null }
+  | { type: 'itemDetailsLoaded'; key: string; items: HistoryItem[] }
+  | { type: 'turnItemsLoaded'; key: string; turnId: string; items: HistoryItem[]; nextCursor?: string | null }
   | { type: 'echo'; key: string; echo: Echo }
   | { type: 'echoDropped'; key: string; clientId: string }
   | { type: 'pendingAdded'; key: string; request: PendingRequest }
@@ -472,6 +474,8 @@ export function computerReducer(state: ComputerState, action: ComputerAction): C
       return patchDetail(state, action.key, (history) => prependTurns(history, action.turns, action.olderCursor))
     case 'changeDetailsLoaded':
       return patchDetail(state, action.key, (history) => withChangeDetails(history, action.items))
+    case 'itemDetailsLoaded':
+      return patchDetail(state, action.key, (history) => withItemDetails(history, action.items))
     case 'turnItemsLoaded':
       return patchDetail(state, action.key, (history) => replaceTurnItems(history, action.turnId, action.items, action.nextCursor))
     case 'currentPlan': {

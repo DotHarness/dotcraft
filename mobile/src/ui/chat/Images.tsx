@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Image, Modal, Pressable, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fileContent } from '../../core/fileView'
-import { imageKey, rememberedImage, rememberImage } from '../../core/imageCache'
-import type { ImageSource } from '../../core/userSegments'
+import { imageKey, rememberedImage, rememberImage, threadImageKey } from '../../core/imageCache'
+import type { ImageSource, ThreadImageRefSource } from '../../core/userSegments'
 import { baseName } from '../../core/transcript'
 import { useI18n } from '../../i18n'
 import { RoundIconButton } from '../parts'
@@ -65,7 +65,9 @@ export function ImageThumb({ uri, name = 'image.png', label, style }: { uri: str
 
 export interface ImageReader {
   scope: string
+  threadId: string
   read: ((path: string) => Promise<string>) | null
+  readThreadImage?: ((ref: ThreadImageRefSource) => Promise<{ dataBase64: string; mediaType: string }>) | null
 }
 
 export const ImageReaderContext = createContext<ImageReader | null>(null)
@@ -97,8 +99,37 @@ function ComputerImage({ path, label, style }: { path: string; label: string; st
   return <View style={[styles.thumb, styles.pending, { borderColor: colors.borderDefault, backgroundColor: colors.bgTertiary }, style]} />
 }
 
+function ThreadRefImage({ imageRef, label, style }: { imageRef: ThreadImageRefSource; label: string; style?: StyleProp<ImageStyle> }) {
+  const reader = useContext(ImageReaderContext)
+  const { colors } = useTheme()
+  const key = reader ? threadImageKey(reader.scope, reader.threadId, imageRef) : null
+  const readThreadImage = reader?.readThreadImage ?? null
+  const [loaded, setLoaded] = useState<{ key: string; uri: string } | null>(null)
+  const uri = key ? (loaded?.key === key ? loaded.uri : rememberedImage(key)) : undefined
+  useEffect(() => {
+    if (uri || !key || !readThreadImage) return
+    let current = true
+    readThreadImage(imageRef).then(
+      ({ dataBase64, mediaType }) => {
+        if (!current || !dataBase64) return
+        const nextUri = `data:${mediaType || imageRef.mediaType || 'image/png'};base64,${dataBase64}`
+        rememberImage(key, nextUri)
+        setLoaded({ key, uri: nextUri })
+      },
+      () => undefined,
+    )
+    return () => {
+      current = false
+    }
+  }, [imageRef, key, readThreadImage, uri])
+  if (uri) return <ImageThumb uri={uri} label={label} style={style} />
+  return <View style={[styles.thumb, styles.pending, { borderColor: colors.borderDefault, backgroundColor: colors.bgTertiary }, style]} />
+}
+
 export function SentImage({ source, label, style }: { source: ImageSource; label: string; style?: StyleProp<ImageStyle> }) {
-  return 'uri' in source ? <ImageThumb uri={source.uri} label={label} style={style} /> : <ComputerImage path={source.path} label={label} style={style} />
+  if ('uri' in source) return <ImageThumb uri={source.uri} label={label} style={style} />
+  if ('imageRef' in source) return <ThreadRefImage imageRef={source.imageRef} label={label} style={style} />
+  return <ComputerImage path={source.path} label={label} style={style} />
 }
 
 const styles = StyleSheet.create({

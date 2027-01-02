@@ -606,4 +606,79 @@ describe('MessageStream', () => {
     expect(workingLine).not.toHaveAttribute('data-exited')
     expect(within(workingLine).getByText('Thinking').closest('[data-visible]')).toHaveAttribute('data-visible', 'true')
   })
+
+  it('drops the pinned offer slot once the accepted offer starts so no empty gap remains below the folded summary', () => {
+    const threadId = 'thread-1'
+    const turnId = 'turn-started-offer'
+    const callId = 'call-offer-started'
+    const createdAt = '2026-01-01T00:00:00Z'
+    const completedAt = '2026-01-01T00:00:55Z'
+
+    useThreadTasksStore.getState().apply({
+      threadId,
+      tasks: [{
+        id: 'task-offer-started',
+        threadId,
+        workspacePath: 'X:\fixtures\workspace',
+        kind: 'offer',
+        state: 'pending',
+        title: 'Investigate slow startup',
+        defaults: {},
+        toolCallId: callId,
+        turnId,
+        createdAt
+      }]
+    })
+    useConversationStore.setState({
+      turns: [{
+        id: turnId,
+        threadId,
+        status: 'completed',
+        startedAt: createdAt,
+        completedAt,
+        items: [
+          { id: 'u1', type: 'userMessage', status: 'completed', text: 'Check startup', createdAt },
+          { id: 'search-1', type: 'mcpToolCall', status: 'completed', toolName: 'SearchTools', createdAt },
+          {
+            id: 'item-offer-started',
+            type: 'mcpToolCall',
+            status: 'completed',
+            toolName: 'CreateThread',
+            toolCallId: callId,
+            arguments: { initiation: 'offer', title: 'Investigate slow startup' },
+            createdAt
+          },
+          { id: 'answer-1', type: 'agentMessage', status: 'completed', text: 'Started in its own chat.', createdAt: completedAt }
+        ]
+      }],
+      activeTurnId: null,
+      turnStatus: 'idle'
+    })
+
+    const { container } = renderWithLocale(<MessageStream />)
+    expect(screen.getByRole('group', { name: 'Start this in its own chat?' })).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-testid="conversation-flow-item"][data-kind="tool"]')).toHaveLength(1)
+
+    act(() => {
+      useThreadTasksStore.getState().apply({
+        threadId,
+        tasks: [{
+          id: 'task-offer-started',
+          threadId,
+          workspacePath: 'X:\fixtures\workspace',
+          kind: 'offer',
+          state: 'started',
+          title: 'Investigate slow startup',
+          defaults: {},
+          toolCallId: callId,
+          turnId,
+          createdAt
+        }]
+      })
+    })
+
+    expect(screen.queryByRole('group', { name: 'Start this in its own chat?' })).toBeNull()
+    expect(container.querySelectorAll('[data-testid="conversation-flow-item"][data-kind="tool"]')).toHaveLength(0)
+    expect(screen.getByText('Started in its own chat.')).toBeInTheDocument()
+  })
 })

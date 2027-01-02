@@ -53,7 +53,11 @@ export function collectGuidanceUserIndices(items: ConversationItem[]): number[] 
   return indices
 }
 
-export function collectPinnedIntermediateIndices(items: ConversationItem[], beforeIndex: number): number[] {
+export function collectPinnedIntermediateIndices(
+  items: ConversationItem[],
+  beforeIndex: number,
+  pinThreadTasks = true
+): number[] {
   const indices = new Set(collectGuidanceUserIndices(items.slice(0, beforeIndex)))
   for (let i = 0; i < beforeIndex; i++) {
     const notice = items[i].systemNotice
@@ -68,8 +72,10 @@ export function collectPinnedIntermediateIndices(items: ConversationItem[], befo
   if (imageIndex >= 0) indices.add(imageIndex)
   const workflowIndex = findLastSuccessfulWorkflowIndexBefore(items, beforeIndex)
   if (workflowIndex >= 0) indices.add(workflowIndex)
-  const taskCardIndex = findFirstThreadTaskIndexBefore(items, beforeIndex)
-  if (taskCardIndex >= 0) indices.add(taskCardIndex)
+  if (pinThreadTasks) {
+    const taskCardIndex = findFirstThreadTaskIndexBefore(items, beforeIndex)
+    if (taskCardIndex >= 0) indices.add(taskCardIndex)
+  }
   return Array.from(indices).sort((a, b) => a - b)
 }
 

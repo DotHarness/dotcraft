@@ -319,8 +319,12 @@ function isHiddenCoordinationTool(item: HistoryItem, result: HistoryItem | undef
 type ContentItem = { type?: string; text?: string; dataBase64?: string; mediaType?: string }
 
 function contentItems(item: HistoryItem | undefined): ContentItem[] {
-  const value = item?.payload.contentItems
-  return Array.isArray(value) ? (value as ContentItem[]) : []
+  const payload = item?.payload
+  if (!payload) return []
+  for (const candidate of [payload.contentItems, payload.modelContentItems, payload.content]) {
+    if (Array.isArray(candidate) && candidate.length > 0) return candidate as ContentItem[]
+  }
+  return []
 }
 
 export function imageUri(mediaType: string, data: string): string {
@@ -507,10 +511,16 @@ export function toolEntry(
     return { ...base, subject: '', details: [], ...(threadId ? { threadId } : {}) }
   }
   if (!shape.target && !isComplete(item)) return { ...base, subject: null, details: [] }
+  const hasDeferredDetail = item.outputDeferred === true
+    || result?.outputDeferred === true
+    || execution?.outputDeferred === true
+  const callId = str(item.payload.callId) || str(result?.payload.callId) || str(execution?.payload.callId)
+  const output = outputOf(result) ?? (str(execution?.payload.aggregatedOutput) || null)
   return {
     ...base,
     subject: shape.target || (OPTIONAL_SUBJECT.has(shape.verb) ? null : shape.verb === 'listedAgents' ? '' : toolName),
-    details: shape.details ?? [{ target: shape.full || shape.target || toolName, output: outputOf(result) }],
+    details: shape.details ?? [{ target: shape.full || shape.target || toolName, output }],
+    ...(hasDeferredDetail ? { deferredDetail: { turnId: item.turnId, itemId: item.id, ...(callId ? { callId } : {}) } } : {}),
     ...shape.counts,
   }
 }

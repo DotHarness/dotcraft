@@ -63,6 +63,16 @@
         }
       ]
     },
+    "excludeTurns": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "initialTurnsPage": {
       "anyOf": [
         {

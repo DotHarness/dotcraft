@@ -101,7 +101,14 @@ export function useForegroundThreadNavigation(props: Props) {
       resetWorkspaceScopedRendererState(!connectionLost && (!remoteWorkspace || projectKey.startsWith('remote:plugin:')))
       if (retainedSelection) useThreadStore.setState({ activeThreadId: retainedSelection })
       appliedNavigation.current = null
-      directOpen.current = null
+      directOpen.current = retainedSelection
+        ? {
+            threadId: retainedSelection,
+            workspaceKey,
+            connectionKey: connectionKey!,
+            connectionId: connectionId!
+          }
+        : null
     }
     if (!foregroundReady) return
     const request = useUIStore.getState().pendingProjectThreadOpen

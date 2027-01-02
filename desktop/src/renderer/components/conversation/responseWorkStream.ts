@@ -63,7 +63,11 @@ export function isStreamToolRunItem(item: ConversationItem): boolean {
     && threadTaskCardKind(item) == null
 }
 
-export function collectPinnedIntermediateEntryIndices(entries: readonly ResponseStreamEntry[], showsServers: boolean): number[] {
+export function collectPinnedIntermediateEntryIndices(
+  entries: readonly ResponseStreamEntry[],
+  showsServers: boolean,
+  pinThreadTasks = true
+): number[] {
   const itemIndices: number[] = []
   const items: ConversationItem[] = []
   entries.forEach((entry, index) => {
@@ -72,7 +76,7 @@ export function collectPinnedIntermediateEntryIndices(entries: readonly Response
       items.push(entry.item)
     }
   })
-  const pinned = new Set(collectPinnedIntermediateIndices(items, items.length))
+  const pinned = new Set(collectPinnedIntermediateIndices(items, items.length, pinThreadTasks))
   if (showsServers) items.forEach((item, index) => { if (startedServer(item)) pinned.add(index) })
   return [...pinned].sort((a, b) => a - b).map((itemIndex) => itemIndices[itemIndex])
 }

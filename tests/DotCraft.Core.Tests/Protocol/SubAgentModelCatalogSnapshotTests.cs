@@ -26,6 +26,25 @@ public sealed class SubAgentModelCatalogSnapshotTests
     }
 
     [Fact]
+    public async Task CreateWithCacheStatusAsync_CacheOnlyAvoidsOnlineProviderFetch()
+    {
+        var provider = new CatalogProvider("model-a");
+        var config = AppConfigTestFactory.CreateOpenAI();
+        config.Providers["openai"].ApiKey = "cache-only-snapshot-key";
+
+        var (snapshot, missedCache) = await SubAgentModelCatalogSnapshots.CreateWithCacheStatusAsync(
+            config,
+            new ModelProviderRegistry([provider]),
+            "openai",
+            ModelCatalogRefreshStrategy.CacheOnly,
+            CancellationToken.None);
+
+        Assert.True(missedCache);
+        Assert.Empty(snapshot.Models);
+        Assert.Equal(0, provider.FetchCount);
+    }
+
+    [Fact]
     public async Task CreateAsync_CatalogFailureCreatesEmptyOverrideSnapshot()
     {
         var snapshot = await SubAgentModelCatalogSnapshots.CreateAsync(
@@ -92,6 +111,7 @@ public sealed class SubAgentModelCatalogSnapshotTests
     {
         private readonly IReadOnlyList<string> _models;
         private readonly Exception? _exception;
+        public int FetchCount { get; private set; }
 
         public CatalogProvider(params string[] models) => _models = models;
 
@@ -110,6 +130,7 @@ public sealed class SubAgentModelCatalogSnapshotTests
             EffectiveModelRuntime runtime,
             CancellationToken cancellationToken)
         {
+            FetchCount++;
             if (_exception != null)
                 throw _exception;
 

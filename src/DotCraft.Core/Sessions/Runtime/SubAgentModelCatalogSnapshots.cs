@@ -12,17 +12,27 @@ internal static class SubAgentModelCatalogSnapshots
         AppConfig config,
         ModelProviderRegistry providerRegistry,
         string providerId,
+        CancellationToken cancellationToken) =>
+        (await CreateWithCacheStatusAsync(
+            config, providerRegistry, providerId, ModelCatalogRefreshStrategy.OnlineIfUncached, cancellationToken)
+            .ConfigureAwait(false)).Snapshot;
+
+    public static async Task<(SubAgentModelCatalogSnapshot Snapshot, bool MissedCache)> CreateWithCacheStatusAsync(
+        AppConfig config,
+        ModelProviderRegistry providerRegistry,
+        string providerId,
+        ModelCatalogRefreshStrategy refreshStrategy,
         CancellationToken cancellationToken)
     {
-        var items = config.SubAgent.Models.Count > 0
-            ? await CreateConfiguredItemsAsync(config, providerRegistry, cancellationToken).ConfigureAwait(false)
-            : await CreateCatalogItemsAsync(config, providerRegistry, providerId, cancellationToken).ConfigureAwait(false);
-        return new SubAgentModelCatalogSnapshot
+        var (items, missedCache) = config.SubAgent.Models.Count > 0
+            ? await CreateConfiguredItemsAsync(config, providerRegistry, refreshStrategy, cancellationToken).ConfigureAwait(false)
+            : await CreateCatalogItemsAsync(config, providerRegistry, providerId, refreshStrategy, cancellationToken).ConfigureAwait(false);
+        return (new SubAgentModelCatalogSnapshot
         {
             ProviderId = providerId,
             DefaultModel = ResolveDefaultModel(config, providerId),
             Models = items
-        };
+        }, missedCache);
     }
 
     private static string? ResolveDefaultModel(AppConfig config, string providerId)
@@ -36,31 +46,36 @@ internal static class SubAgentModelCatalogSnapshots
         return $"{defaultProviderId}/{preference.Model.Trim()}";
     }
 
-    private static async Task<List<SubAgentModelCatalogItem>> CreateCatalogItemsAsync(
+    private static async Task<(List<SubAgentModelCatalogItem> Items, bool MissedCache)> CreateCatalogItemsAsync(
         AppConfig config,
         ModelProviderRegistry providerRegistry,
         string providerId,
+        ModelCatalogRefreshStrategy refreshStrategy,
         CancellationToken cancellationToken)
     {
-        var result = await FetchCatalogAsync(config, providerRegistry, providerId, cancellationToken).ConfigureAwait(false);
+        var result = await FetchCatalogAsync(config, providerRegistry, providerId, refreshStrategy, cancellationToken).ConfigureAwait(false);
+        var missedCache = refreshStrategy == ModelCatalogRefreshStrategy.CacheOnly && !result.Success;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return result.Success
+        var items = result.Success
             ? result.Models
                 .Where(model => model.Id.Trim() is { Length: > 0 } id && seen.Add(id))
                 .Take(MaxModelOverrides)
                 .Select(model => CreateItem(config, providerId, model.Id.Trim(), result, model))
                 .ToList()
             : [];
+        return (items, missedCache);
     }
 
-    private static async Task<List<SubAgentModelCatalogItem>> CreateConfiguredItemsAsync(
+    private static async Task<(List<SubAgentModelCatalogItem> Items, bool MissedCache)> CreateConfiguredItemsAsync(
         AppConfig config,
         ModelProviderRegistry providerRegistry,
+        ModelCatalogRefreshStrategy refreshStrategy,
         CancellationToken cancellationToken)
     {
         var catalogs = new Dictionary<string, ModelCatalogResult>(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var items = new List<SubAgentModelCatalogItem>();
+        var missedCache = false;
         foreach (var choice in config.SubAgent.Models.Take(SubAgentModelChoiceRules.MaxChoices))
         {
             var providerId = choice.ProviderId?.Trim() ?? string.Empty;
@@ -73,21 +88,24 @@ internal static class SubAgentModelCatalogSnapshots
             }
             if (!catalogs.TryGetValue(providerId, out var result))
             {
-                result = await FetchCatalogAsync(config, providerRegistry, providerId, cancellationToken).ConfigureAwait(false);
+                result = await FetchCatalogAsync(config, providerRegistry, providerId, refreshStrategy, cancellationToken).ConfigureAwait(false);
                 catalogs[providerId] = result;
+                if (refreshStrategy == ModelCatalogRefreshStrategy.CacheOnly && !result.Success)
+                    missedCache = true;
             }
             var entry = result.Success
                 ? result.Models.FirstOrDefault(candidate => string.Equals(candidate.Id.Trim(), model, StringComparison.OrdinalIgnoreCase))
                 : null;
             items.Add(CreateItem(config, providerId, model, result, entry));
         }
-        return items;
+        return (items, missedCache);
     }
 
     private static async Task<ModelCatalogResult> FetchCatalogAsync(
         AppConfig config,
         ModelProviderRegistry providerRegistry,
         string providerId,
+        ModelCatalogRefreshStrategy refreshStrategy,
         CancellationToken cancellationToken)
     {
         try
@@ -96,7 +114,8 @@ internal static class SubAgentModelCatalogSnapshots
                 config,
                 providerRegistry,
                 providerId,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                refreshStrategy,
+                cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

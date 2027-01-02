@@ -7,6 +7,9 @@
     "item": {
       "$ref": "./SessionItem.schema.json"
     },
+    "outputDeferred": {
+      "type": "boolean"
+    },
     "turnId": {
       "type": "string"
     }

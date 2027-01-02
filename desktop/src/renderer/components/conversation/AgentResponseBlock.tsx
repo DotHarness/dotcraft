@@ -27,7 +27,7 @@ import { TurnFeedbackSurvey } from './FeedbackSurvey'
 import { TurnNextStep } from './TurnNextStep'
 import { startedServer } from '../../utils/startedServer'
 import { isThreadActionToolItem, isWrapUpItem, parseThreadToolAction, threadTaskCardKind } from '../../utils/threadToolDisplay'
-import { TurnThreadTaskCards } from './threadTasks/TurnThreadTaskCards'
+import { selectVisibleTurnThreadTasks, TurnThreadTaskCards } from './threadTasks/TurnThreadTaskCards'
 import { ApprovalCard } from './ApprovalCard'
 import { SystemNoticeBlock } from './SystemNoticeBlock'
 import { SystemStatusDivider } from './SystemStatusDivider'
@@ -46,7 +46,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useSideChatStore } from '../../stores/sideChatStore'
 import { useThreadStore } from '../../stores/threadStore'
-import { useHasPendingThreadOffer } from '../../stores/threadTasksStore'
+import { hasPendingThreadOffer, useThreadTasks } from '../../stores/threadTasksStore'
 import { findSideChat } from '../../utils/sideChat'
 import { isSideChatMainMessage } from './SideChatMainMessageRow'
 import { useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
@@ -154,7 +154,6 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   const citationSources = useWebCitationSources(turn, streamingMessage, leadingTurns)
 
   const inSideChat = useSideChatStore((state) => findSideChat(state.chats, turn.threadId) != null)
-  const waitingOnThreadOffer = useHasPendingThreadOffer(readOnly || !isRunning ? '' : turn.threadId, turn.id)
   const getTurnRenderableItems = (member: ConversationTurn, memberRunning: boolean): ConversationItem[] =>
     hydrateToolCallItems(member.items)
       .filter((item) => item.systemNotice?.kind !== 'contextHandoff' && !shouldHideCoordinationTool(item, memberRunning))
@@ -170,6 +169,14 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     ...leadingRenderable.flatMap((entry) => entry.items),
     ...renderableItems
   ].filter((candidate) => threadTaskCardKind(candidate))
+  const threadTasksSnapshot = useThreadTasks(
+    readOnly || (!isRunning && allTaskItems.length === 0) ? '' : turn.threadId
+  )
+  const waitingOnThreadOffer = !readOnly && isRunning && hasPendingThreadOffer(threadTasksSnapshot, turn.id)
+  const visibleThreadTasks = readOnly
+    ? { offers: [], proposals: [] }
+    : selectVisibleTurnThreadTasks(threadTasksSnapshot, allTaskItems)
+  const hasVisibleThreadTasks = visibleThreadTasks.offers.length > 0 || visibleThreadTasks.proposals.length > 0
   const turnById = new Map<string, ConversationTurn>([
     ...leadingTurns.map((member) => [member.id, member] as const),
     [turn.id, turn]
@@ -312,12 +319,12 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
         const server = previewedServer(item)
 
         if (threadTaskCardKind(item)) {
-          if (allTaskItems[0] === item && !readOnly) {
+          if (allTaskItems[0] === item && hasVisibleThreadTasks) {
             nodes.push({
               key: `thread-tasks-${item.id}`,
               kind: 'tool',
               turnId: nodeTurnId,
-              node: <TurnThreadTaskCards threadId={turn.threadId} items={allTaskItems} />
+              node: <TurnThreadTaskCards offers={visibleThreadTasks.offers} proposals={visibleThreadTasks.proposals} />
             })
           }
         } else if (server) {
@@ -511,7 +518,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   const isRenderableEntry = (entry: ResponseStreamEntry): boolean => {
     if (entry.kind !== 'item') return true
     const { item } = entry
-    if (threadTaskCardKind(item)) return allTaskItems[0] === item && !readOnly
+    if (threadTaskCardKind(item)) return allTaskItems[0] === item && hasVisibleThreadTasks
     if (previewedServer(item)) return true
     if (item.type === 'reasoningContent') return showThinkingContent
     if (item.type === 'agentMessage') return !isBlankMessage(entry)
@@ -571,7 +578,9 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   const renderNodes: ConversationRenderNode[] = []
 
   if (activity.status) {
-    const pinnedIndices = collapsesIntermediate ? collectPinnedIntermediateEntryIndices(intermediateEntries, !readOnly) : []
+    const pinnedIndices = collapsesIntermediate
+      ? collectPinnedIntermediateEntryIndices(intermediateEntries, !readOnly, hasVisibleThreadTasks)
+      : []
     const timelineSlices = splitActivityTimelineSlices(intermediateEntries, pinnedIndices)
     const hasFoldableWork = anyOmitsWork
       || timelineSlices.some((slice) => slice.kind === 'fold' && foldSliceHasWork(slice.items))
@@ -975,6 +984,7 @@ function hydrateToolCallItems(items: ConversationItem[]): ConversationItem[] {
         contentItems: resultItem.contentItems ?? hydrated.contentItems,
         success: resultItem.success ?? hydrated.success ?? true,
         errorCode: resultItem.errorCode ?? hydrated.errorCode,
+        outputDeferred: resultItem.outputDeferred ? true : undefined,
         duration: hydrated.duration ?? computeItemDurationMs(hydrated.createdAt, resultItem.completedAt),
         completedAt: resultItem.completedAt ?? hydrated.completedAt
       }
@@ -1007,6 +1017,9 @@ function hydrateToolCallItems(items: ConversationItem[]): ConversationItem[] {
         terminalRunning: commandExecution.status === 'completed' ? false : hydrated.terminalRunning ?? (terminalHandedOff || undefined),
         terminalBackgrounded: terminalHandedOff || hydrated.terminalBackgrounded,
         terminalSessionId: commandExecution.terminalSessionId ?? hydrated.terminalSessionId,
+        outputDeferred: commandExecution.outputDeferred
+          ? true
+          : (!commandExecution.aggregatedOutput && resultItem?.outputDeferred ? true : undefined),
         duration: commandExecution.duration
           ?? hydrated.duration
           ?? computeItemDurationMs(hydrated.createdAt, commandExecution.completedAt),

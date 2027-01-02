@@ -32,6 +32,7 @@ export interface InitializeResult {
 }
 
 export const INITIALIZE_REQUEST_TIMEOUT_MS: number | null = null
+const THREAD_RESUME_TIMEOUT_MS = 120_000
 
 export interface DesktopAppServerClientOptions {
   defaultTimeoutMs?: number
@@ -199,7 +200,13 @@ export class DesktopAppServerClient extends EventEmitter {
     onResponse?: (result: T) => void,
     onError?: (error: unknown) => void
   ): Promise<T> {
-    const requestTimeoutMs = method === 'thread/archive' && timeoutMs === undefined ? null : timeoutMs
+    const requestTimeoutMs = timeoutMs !== undefined
+      ? timeoutMs
+      : method === 'thread/archive'
+        ? null
+        : method === 'thread/resume'
+          ? THREAD_RESUME_TIMEOUT_MS
+          : undefined
     try {
       return await this.requestQueue.enqueue(
         method,

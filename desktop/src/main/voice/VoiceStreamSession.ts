@@ -17,10 +17,12 @@ export interface VoiceStream {
 }
 
 export class VoiceStreamSession implements VoiceStream {
-  private readonly client: VoiceAppServerClient
-  private readonly started: Promise<string>
+  private client: VoiceAppServerClient | null = null
+  private account: VoiceAccount | null = null
+  private accountError: VoiceRuntimeError | null = null
+  private readonly started: Promise<{ client: VoiceAppServerClient; account: VoiceAccount; streamId: string }>
   private readonly cancellation = rejection()
-  private readonly stopListening: () => void
+  private stopListening: (() => void) | null = null
   private readonly early: ArrayBuffer[] = []
   private streamId: string | null = null
   private streaming = true
@@ -28,12 +30,90 @@ export class VoiceStreamSession implements VoiceStream {
   private hasSignal = false
 
   constructor(
-    private readonly account: VoiceAccount,
+    account: VoiceAccount | Promise<VoiceAccount>,
     sampleRate: number,
     onStop: () => void,
-    onTranscript: (text: string) => void
+    onTranscript: (text: string) => void,
+    private readonly retryAccount?: () => Promise<VoiceAccount>
   ) {
-    const client = this.client = account.client()
+    if (account instanceof Promise) {
+      this.started = this.startDeferred(account, sampleRate, onStop, onTranscript)
+    } else {
+      const client = this.bindAccount(account, onStop, onTranscript)
+      this.started = this.start(client, account, sampleRate)
+    }
+    this.started.catch((error) => {
+      if (!this.account) {
+        this.accountError = error instanceof VoiceRuntimeError ? error : new VoiceRuntimeError('network-error')
+      }
+      this.release()
+    })
+  }
+
+  append(pcm: ArrayBuffer): void {
+    if (!this.hasSignal) {
+      const samples = new Int16Array(pcm)
+      let energy = 0
+      for (const sample of samples) energy += sample * sample
+      this.hasSignal = Math.sqrt(energy / samples.length) >= 0.003 * 32768
+    }
+    if (!this.streaming) return
+    if (this.streamId && this.client) this.send(this.client, this.streamId, pcm)
+    else this.early.push(pcm)
+  }
+
+  async transcribe(input: VoiceStreamEnd): Promise<VoiceTranscriptionResult> {
+    if (!this.finished) {
+      this.finished = true
+      try {
+        return await Promise.race([this.finish(), this.cancellation.promise])
+      } catch (error) {
+        if (!this.account) {
+          const failure = error instanceof VoiceRuntimeError ? error : new VoiceRuntimeError('network-error')
+          this.accountError = failure
+          throw failure
+        }
+        const failure = toVoiceError(error, this.account)
+        if (failure.code !== 'network-error' && failure.code !== 'transcription-failed') throw failure
+        if (!this.hasSignal) return { transcript: '' }
+      } finally {
+        this.release()
+      }
+    }
+    if (!this.account) {
+      if (!this.retryAccount) throw this.accountError ?? new VoiceRuntimeError('auth-required')
+      try {
+        this.account = await Promise.race([this.retryAccount(), this.cancellation.promise])
+        this.accountError = null
+      } catch (error) {
+        const failure = error instanceof VoiceRuntimeError ? error : new VoiceRuntimeError('network-error')
+        this.accountError = failure
+        throw failure
+      }
+    }
+    return Promise.race([
+      transcribeRecording(this.account, new Uint8Array(input.webm), 'audio/webm'),
+      this.cancellation.promise
+    ])
+  }
+
+  cancel(): void {
+    this.cancellation.reject(new VoiceRuntimeError('cancelled'))
+    if (!this.streaming) return
+    this.release()
+    void this.started
+      .then(({ client, streamId }) => client.sendRequest('transcription/stream/cancel', { streamId }))
+      .catch(() => {})
+  }
+
+  private bindAccount(
+    account: VoiceAccount,
+    onStop: () => void,
+    onTranscript: (text: string) => void
+  ): VoiceAppServerClient {
+    const client = account.client()
+    this.account = account
+    this.client = client
     const unsubscribe = client.onNotification((method, params) => {
       if (!method.startsWith('transcription/stream/')) return
       const { streamId, text } = params as { streamId: string; text: string }
@@ -49,67 +129,44 @@ export class VoiceStreamSession implements VoiceStream {
       client.off('close', lose)
       client.off('disposed', lose)
     }
-    this.started = this.start(sampleRate)
-    this.started.catch(() => this.release())
+    return client
   }
 
-  append(pcm: ArrayBuffer): void {
-    if (!this.hasSignal) {
-      const samples = new Int16Array(pcm)
-      let energy = 0
-      for (const sample of samples) energy += sample * sample
-      this.hasSignal = Math.sqrt(energy / samples.length) >= 0.003 * 32768
-    }
-    if (!this.streaming) return
-    if (this.streamId) this.send(this.streamId, pcm)
-    else this.early.push(pcm)
+  private async startDeferred(
+    pendingAccount: Promise<VoiceAccount>,
+    sampleRate: number,
+    onStop: () => void,
+    onTranscript: (text: string) => void
+  ): Promise<{ client: VoiceAppServerClient; account: VoiceAccount; streamId: string }> {
+    const account = await Promise.race([pendingAccount, this.cancellation.promise])
+    if (!this.streaming) throw new VoiceRuntimeError('cancelled')
+    const client = this.bindAccount(account, onStop, onTranscript)
+    return this.start(client, account, sampleRate)
   }
 
-  async transcribe(input: VoiceStreamEnd): Promise<VoiceTranscriptionResult> {
-    if (!this.finished) {
-      this.finished = true
-      try {
-        return await Promise.race([this.finish(), this.cancellation.promise])
-      } catch (error) {
-        const failure = toVoiceError(error, this.account)
-        if (failure.code !== 'network-error' && failure.code !== 'transcription-failed') throw failure
-        if (!this.hasSignal) return { transcript: '' }
-      } finally {
-        this.release()
-      }
-    }
-    return Promise.race([
-      transcribeRecording(this.account, new Uint8Array(input.webm), 'audio/webm'),
-      this.cancellation.promise
-    ])
-  }
-
-  cancel(): void {
-    this.cancellation.reject(new VoiceRuntimeError('cancelled'))
-    if (!this.streaming) return
-    this.release()
-    void this.started
-      .then((streamId) => this.client.sendRequest('transcription/stream/cancel', { streamId }))
-      .catch(() => {})
-  }
-
-  private async start(sampleRate: number): Promise<string> {
-    const { providerId, accountId, language } = this.account
-    const { streamId } = await this.client.sendRequest<{ streamId: string }>(
+  private async start(
+    client: VoiceAppServerClient,
+    account: VoiceAccount,
+    sampleRate: number
+  ): Promise<{ client: VoiceAppServerClient; account: VoiceAccount; streamId: string }> {
+    const { providerId, accountId, language } = account
+    const { streamId } = await client.sendRequest<{ streamId: string }>(
       'transcription/stream/start', { providerId, accountId, language, sampleRate })
     this.streamId = streamId
-    for (const pcm of this.early.splice(0)) this.send(streamId, pcm)
-    return streamId
+    if (this.streaming) {
+      for (const pcm of this.early.splice(0)) this.send(client, streamId, pcm)
+    }
+    return { client, account, streamId }
   }
 
   private async finish(): Promise<VoiceTranscriptionResult> {
-    const streamId = await this.started
+    const { account, streamId } = await this.started
     if (!this.streaming) throw new VoiceRuntimeError('network-error')
-    return requestTranscript(this.account, 'transcription/stream/finish', { streamId })
+    return requestTranscript(account, 'transcription/stream/finish', { streamId })
   }
 
-  private send(streamId: string, pcm: ArrayBuffer): void {
-    void this.client
+  private send(client: VoiceAppServerClient, streamId: string, pcm: ArrayBuffer): void {
+    void client
       .sendNotification('transcription/stream/append', { streamId, data: toBase64(new Uint8Array(pcm)) })
       .catch(() => {})
   }
@@ -117,7 +174,8 @@ export class VoiceStreamSession implements VoiceStream {
   private release(): void {
     this.streaming = false
     this.early.length = 0
-    this.stopListening()
+    this.stopListening?.()
+    this.stopListening = null
   }
 }
 

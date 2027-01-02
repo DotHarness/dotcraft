@@ -44,6 +44,14 @@
   height: 100%;
 }
 
+.sheet img[data-pan] {
+  cursor: grab;
+}
+
+.sheet img[data-pan='active'] {
+  cursor: grabbing;
+}
+
 .sheet:has([data-commenting]) {
   z-index: 1;
 }

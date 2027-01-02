@@ -1691,6 +1691,7 @@ export interface InputPart {
   context?: InputContext | null;
   displayPath?: string | null;
   fileName?: string | null;
+  imageRef?: ThreadImageRef | null;
   mimeType?: string | null;
   name?: string | null;
   path?: string | null;
@@ -4054,12 +4055,20 @@ export interface ThreadImageRef {
 
 export interface ThreadItemListEntry {
   item: SessionItem;
+  outputDeferred?: boolean;
   turnId: string;
+  [key: string]: unknown;
+}
+
+export interface ThreadItemOutputDeferral {
+  commandExecution?: boolean;
+  mcpToolCall?: boolean;
   [key: string]: unknown;
 }
 
 export interface ThreadItemsListParams {
   cursor?: string | null;
+  deferOutput?: ThreadItemOutputDeferral | null;
   limit?: number | null;
   sortDirection?: string | null;
   threadId: string;
@@ -4290,6 +4299,7 @@ export interface ThreadResumeParams {
   chat?: ChannelChat | null;
   cwd?: string | null;
   dynamicTools?: RuntimeDynamicToolDeclaration[] | null;
+  excludeTurns?: boolean | null;
   initialTurnsPage?: ThreadResumeInitialTurnsPageParams | null;
   runtimeWorkspaceRoots?: string[] | null;
   threadId: string;
@@ -4301,6 +4311,7 @@ export interface ThreadResumeResult {
   initialTurnsPage?: ThreadTurnsListResult | null;
   instructionSources: string[];
   itemsBackwardsCursor?: string | null;
+  itemsRevision?: string | null;
   thread: SessionThread;
   turnsBackwardsCursor?: string | null;
   [key: string]: unknown;
@@ -4557,6 +4568,7 @@ export interface ThreadTurnsListParams {
 export interface ThreadTurnsListResult {
   backwardsCursor?: string | null;
   data: SessionTurn[];
+  itemsRevision?: string | null;
   nextCursor?: string | null;
   [key: string]: unknown;
 }

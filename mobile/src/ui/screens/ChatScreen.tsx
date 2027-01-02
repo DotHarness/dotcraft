@@ -145,10 +145,19 @@ export function ChatScreen({ projectId, threadId }: { projectId: string; threadI
     : status === 'connecting' || state.phase === 'connecting' || state.phase === 'starting' ? t('status.connecting')
     : !live || state.phase !== 'ready' ? t('project.notRunning') : null
   const readFile = useCallback((path: string) => session.readFile(projectId, path), [projectId, session])
+  const readThreadImage = useCallback(
+    (ref: { turnId: string; itemId: string; index: number }) => session.readThreadImage(projectId, threadId, ref.turnId, ref.itemId, ref.index),
+    [projectId, session, threadId],
+  )
   const reading = ready && models?.fileSystem === true
   const imageReader = useMemo(
-    () => ({ scope: imageScope(computer.id, projectId), read: reading ? readFile : null }),
-    [computer.id, projectId, readFile, reading],
+    () => ({
+      scope: imageScope(computer.id, projectId),
+      threadId,
+      read: reading ? readFile : null,
+      readThreadImage: live && state.phase === 'ready' ? readThreadImage : null,
+    }),
+    [computer.id, projectId, threadId, readFile, readThreadImage, reading, live, state.phase],
   )
   const openFile = models?.fileSystem === true ? setOpenPath : null
   const retry = useMemo(

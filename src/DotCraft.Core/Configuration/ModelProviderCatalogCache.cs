@@ -8,7 +8,8 @@ namespace DotCraft.Configuration;
 public enum ModelCatalogRefreshStrategy
 {
     OnlineIfUncached,
-    Online
+    Online,
+    CacheOnly
 }
 
 /// <summary>
@@ -46,6 +47,13 @@ internal sealed class ModelProviderCatalogCache(TimeProvider? timeProvider = nul
         CancellationToken cancellationToken,
         string? accountId = null)
     {
+        if (refreshStrategy == ModelCatalogRefreshStrategy.CacheOnly)
+        {
+            return _entries.TryGetValue(identity, out var existing) && TryRead(existing, out var cached)
+                ? cached
+                : new ModelCatalogResult { Success = false };
+        }
+
         var entry = _entries.GetOrAdd(identity, static _ => new CacheEntry());
         // The gate also collapses concurrent listings for one identity into a single fetch.
         await entry.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -59,17 +67,15 @@ internal sealed class ModelProviderCatalogCache(TimeProvider? timeProvider = nul
                 return result;
 
             var now = _timeProvider.GetUtcNow();
+            var previous = entry.State;
             if (result.Success)
             {
-                entry.Catalog = Clone(result);
-                entry.CatalogAt = now;
-                entry.Failure = null;
+                entry.State = new CachedState(Clone(result), now, null, default);
                 return result;
             }
 
-            entry.Failure = Clone(result);
-            entry.FailureAt = now;
-            return result.RefreshNotice is not null || entry.Catalog is null ? result : Clone(entry.Catalog);
+            entry.State = new CachedState(previous?.Catalog, previous?.CatalogAt ?? default, Clone(result), now);
+            return result.RefreshNotice is not null || previous?.Catalog is null ? result : Clone(previous.Catalog);
         }
         finally
         {
@@ -79,18 +85,25 @@ internal sealed class ModelProviderCatalogCache(TimeProvider? timeProvider = nul
 
     private bool TryRead(CacheEntry entry, out ModelCatalogResult result)
     {
+        var state = entry.State;
+        if (state is null)
+        {
+            result = default!;
+            return false;
+        }
+
         var now = _timeProvider.GetUtcNow();
-        if (entry.Failure is { RefreshNotice: not null } visible && now - entry.FailureAt <= FailureRetryDelay)
+        if (state.Failure is { RefreshNotice: not null } visible && now - state.FailureAt <= FailureRetryDelay)
         { result = Clone(visible); return true; }
-        var catalog = entry.Catalog;
-        if (catalog != null && now - entry.CatalogAt <= CatalogTtl)
+        var catalog = state.Catalog;
+        if (catalog != null && now - state.CatalogAt <= CatalogTtl)
         {
             result = Clone(catalog);
             return true;
         }
 
-        var failure = entry.Failure;
-        if (failure != null && now - entry.FailureAt <= FailureRetryDelay)
+        var failure = state.Failure;
+        if (failure != null && now - state.FailureAt <= FailureRetryDelay)
         {
             result = Clone(failure.RefreshNotice is not null ? failure : catalog ?? failure);
             return true;
@@ -129,16 +142,22 @@ internal sealed class ModelProviderCatalogCache(TimeProvider? timeProvider = nul
             .ToList()
     };
 
+    private sealed record CachedState(
+        ModelCatalogResult? Catalog,
+        DateTimeOffset CatalogAt,
+        ModelCatalogResult? Failure,
+        DateTimeOffset FailureAt);
+
     private sealed class CacheEntry
     {
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
-        public ModelCatalogResult? Catalog { get; set; }
+        private CachedState? _state;
 
-        public DateTimeOffset CatalogAt { get; set; }
-
-        public ModelCatalogResult? Failure { get; set; }
-
-        public DateTimeOffset FailureAt { get; set; }
+        public CachedState? State
+        {
+            get => Volatile.Read(ref _state);
+            set => Volatile.Write(ref _state, value);
+        }
     }
 }

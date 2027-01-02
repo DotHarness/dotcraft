@@ -385,6 +385,13 @@ export class ComputerLink {
     await Promise.all(turnIds.map((turnId) => connection.loadChangeDetails(threadId, turnId)))
   }
 
+  async loadItemDetail(key: string, turnId: string, target: { itemId: string; callId?: string }): Promise<void> {
+    const { projectId, threadId } = this.split(key)
+    const connection = this.connections.get(projectId)
+    if (!connection?.ready) throw new Error('The chat is not connected.')
+    await connection.loadItemDetail(threadId, turnId, target)
+  }
+
   closeChat(key: string): void {
     const count = this.views.get(key) ?? 0
     if (count > 1) {
@@ -485,6 +492,10 @@ export class ComputerLink {
 
   async readFile(projectId: string, path: string): Promise<string> {
     return await this.connection(projectId).readFile(path)
+  }
+
+  async readThreadImage(projectId: string, threadId: string, turnId: string, itemId: string, index: number): Promise<{ dataBase64: string; mediaType: string }> {
+    return await this.connection(projectId).readThreadImage(threadId, turnId, itemId, index)
   }
 
   async loadReferences(projectId: string): Promise<void> {

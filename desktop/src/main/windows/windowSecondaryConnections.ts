@@ -284,7 +284,9 @@ export function createSecondaryWorkspaceConnection(
       client,
       role: entry.role
     }, params)
-    if (foreground && changesVoiceAvailability(method, params)) refreshVoiceAvailability()
+    if (foreground && changesVoiceAvailability(method, params)) {
+      refreshVoiceAvailability(undefined, { invalidate: method === 'config/changed' })
+    }
 
     if (foreground != null) {
       ctx.applyWorkspaceThreadNotification(entry, method, params)

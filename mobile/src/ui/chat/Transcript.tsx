@@ -17,7 +17,7 @@ import type { UserSegment } from '../../core/userSegments'
 import { useI18n, type I18n } from '../../i18n'
 import type { MessageId } from '../../i18n/messages/en'
 import { Icon, type IconName } from '../icons'
-import { nativeDriver, Txt } from '../parts'
+import { nativeDriver, PhoneButton, Txt } from '../parts'
 import { useReducedMotion } from '../motion'
 import { RunningShimmer } from '../RunningShimmer'
 import { type, useTheme } from '../theme'
@@ -33,7 +33,8 @@ import { PlanCard } from './PlanCard'
 import { TodoCard } from './TodoCard'
 import type { DesktopToolVerb } from '../../core/transcriptTypes'
 import { FailureLine, OriginLine, SentAsGoal, SystemDivider, ThreadActionCard, ThreadLinksContext } from './TimelineMarkers'
-import { TurnWork } from './TurnWork'
+import { CatchingUpRows } from './CatchingUpRows'
+import { TurnWork, TurnWorkContext } from './TurnWork'
 import { QuestionToolRow } from './QuestionToolRow'
 import { ToolActivityGlyph } from './ToolActivityGlyph'
 import type { ToolGlyphMotion } from './toolGlyphMotion'
@@ -496,6 +497,19 @@ function ToolGroup({ entry }: { entry: Extract<TranscriptEntry, { kind: 'toolGro
 
 function ToolDetails({ entry }: { entry: ToolEntry }) {
   const { colors } = useTheme()
+  const { t } = useI18n()
+  const work = useContext(TurnWorkContext)
+  const deferred = entry.deferredDetail
+  const deferredKey = deferred ? `${deferred.turnId}:${deferred.callId ?? deferred.itemId}` : null
+  const [failedKey, setFailedKey] = useState<string | null>(null)
+  useEffect(() => {
+    if (!deferred || !deferredKey || failedKey === deferredKey || !work?.loadItemDetail) return
+    let active = true
+    void work.loadItemDetail(deferred.turnId, deferred).catch(() => {
+      if (active) setFailedKey(deferredKey)
+    })
+    return () => { active = false }
+  }, [deferred, deferredKey, failedKey, work])
   return (
     <View style={styles.details}>
       {entry.details.map((detail, index) => (
@@ -509,6 +523,15 @@ function ToolDetails({ entry }: { entry: ToolEntry }) {
                 {detail.output.trimEnd()}
               </Text>
             </ScrollView>
+          ) : deferred ? (
+            failedKey === deferredKey ? (
+              <View accessibilityRole="alert" style={styles.detailOutput}>
+                <Txt variant="meta" tone="secondary">{t('activity.workFailed')}</Txt>
+                <PhoneButton variant="outline" compact onPress={() => setFailedKey(null)}>{t('failure.retry')}</PhoneButton>
+              </View>
+            ) : (
+              <View style={styles.detailOutput}><CatchingUpRows /></View>
+            )
           ) : null}
         </View>
       ))}
@@ -556,7 +579,7 @@ function ToolLine({ entry }: { entry: ToolEntry }) {
       <Pressable
         accessibilityRole="button"
         accessibilityState={threadId ? undefined : { expanded: open }}
-        disabled={entry.details.length === 0 && !threadId}
+        disabled={entry.details.length === 0 && !entry.deferredDetail && !threadId}
         onPress={() => (threadId ? links?.open(threadId) : setOpen((value) => !value))}
         style={styles.tool}
       >

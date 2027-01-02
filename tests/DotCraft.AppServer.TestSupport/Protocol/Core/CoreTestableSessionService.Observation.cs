@@ -8,6 +8,8 @@ internal sealed partial class CoreTestableSessionService
 {
     private readonly ConcurrentDictionary<string, ThreadEventBroker> _brokers = new(StringComparer.Ordinal);
 
+    public Func<string, CancellationToken, Task>? OnBeforeObserveThreadAsync { get; set; }
+
     private ThreadEventBroker GetBroker(string threadId) => _brokers.GetOrAdd(threadId, id =>
     {
         var broker = new ThreadEventBroker(id);
@@ -16,15 +18,17 @@ internal sealed partial class CoreTestableSessionService
         return broker;
     });
 
-    public Task<ThreadObservation> ObserveThreadAsync(
+    public async Task<ThreadObservation> ObserveThreadAsync(
         string threadId,
         ThreadObservationView view = ThreadObservationView.Metadata,
         IReadOnlyList<ToolName>? summaryTools = null,
         CancellationToken ct = default)
     {
+        if (OnBeforeObserveThreadAsync is { } onBefore)
+            await onBefore(threadId, ct);
         if (!_cache.TryGetValue(threadId, out var thread))
             throw new InvalidOperationException("Thread is not loaded.");
-        return Task.FromResult(GetBroker(threadId).Observe(thread, null, view, summaryTools ?? [], ct));
+        return GetBroker(threadId).Observe(thread, null, view, summaryTools ?? [], ct);
     }
 
     public IAsyncEnumerable<SessionEvent> SubscribeThreadAsync(string threadId, CancellationToken ct = default) =>

@@ -9,7 +9,8 @@ namespace DotCraft.AppServer;
 
 internal sealed partial class ThreadRequestHandler
 {
-    private readonly SemaphoreSlim _attachmentGate = new(1, 1);
+    private readonly Lock _attachmentGatesLock = new();
+    private readonly Dictionary<string, AttachmentGateEntry> _attachmentGates = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ThreadAttachment> _attachments = new(StringComparer.Ordinal);
 
     private async Task<AppServerTypedResult<Contract.ThreadResumeResult>> HandleThreadResumeAsync(
@@ -23,6 +24,8 @@ internal sealed partial class ThreadRequestHandler
         var additionalMcpServers = ThreadConfigurationContractMapper.FromAdditionalMcpServers(p.AdditionalMcpServers);
         threadBinder.ValidateRuntimeInputs(dynamicTools, additionalContext, additionalMcpServers);
         var chat = threadBinder.ValidateChat(p.Chat);
+        if (p.ExcludeTurns == true && p.InitialTurnsPage is not null)
+            throw AppServerErrors.InvalidParams("'excludeTurns' cannot be combined with 'initialTurnsPage'.");
         if (p.InitialTurnsPage is { } pageOptions)
             _ = ParseRestorationView(pageOptions);
 
@@ -36,7 +39,7 @@ internal sealed partial class ThreadRequestHandler
             additionalMcpServers: additionalMcpServers);
         threadBinder.BindChat(thread.Id, chat);
         var instructionSources = await sessionService.GetInstructionSourcesAsync(thread.Id, ct);
-        var preparedPage = PrepareThreadRestorePage(p.ThreadId, p.InitialTurnsPage, ct);
+        var preparedPage = p.ExcludeTurns == true ? null : PrepareThreadRestorePage(p.ThreadId, p.InitialTurnsPage, ct);
         var view = preparedPage?.View ?? ThreadObservationView.Metadata;
         var summaryTools = preparedPage?.SummaryTools ?? [];
 
@@ -53,7 +56,8 @@ internal sealed partial class ThreadRequestHandler
                 TurnsBackwardsCursor = anchors?.TurnsCursor is { } turnsCursor
                     ? ThreadHistoryCursorCodec.EncodeBootstrap(thread.Id, "turns", turnsCursor) : null,
                 ItemsBackwardsCursor = anchors?.ItemsCursor is { } itemsCursor
-                    ? ThreadHistoryCursorCodec.EncodeBootstrap(thread.Id, "items", itemsCursor) : null
+                    ? ThreadHistoryCursorCodec.EncodeBootstrap(thread.Id, "items", itemsCursor) : null,
+                ItemsRevision = ResolveResumeItemsRevision(thread, snapshot, anchors)
             };
             snapshot.EnsureCurrent();
             await responseWriter.WriteResponseAsync(request.Message.Id, result, ct);
@@ -83,50 +87,43 @@ internal sealed partial class ThreadRequestHandler
         Func<ThreadObservationSnapshot, Task> respond,
         CancellationToken ct)
     {
-        await _attachmentGate.WaitAsync(ct);
+        using var gate = await AcquireAttachmentGateAsync(threadId, ct);
+        if (_attachments.TryGetValue(threadId, out var existing)
+            && connection.HasSubscription(threadId) && !existing.Cancellation.IsCancellationRequested)
+        {
+            await existing.Subscription.RefreshAsync(view, summaryTools, respond, ct);
+            return;
+        }
+
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        ThreadObservationSubscription? subscription = null;
         try
         {
-            if (_attachments.TryGetValue(threadId, out var existing)
-                && connection.HasSubscription(threadId) && !existing.Cancellation.IsCancellationRequested)
-            {
-                await existing.Subscription.RefreshAsync(view, summaryTools, respond, ct);
-                return;
-            }
-
-            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            ThreadObservationSubscription? subscription = null;
-            try
-            {
-                connection.BeginObservation(threadId);
-                var observation = await sessionService.ObserveThreadAsync(threadId, view, summaryTools, cancellation.Token);
-                subscription = observation.Subscription;
-                if (!connection.TryAddSubscription(threadId, cancellation))
-                    throw new InvalidOperationException("Thread observation is already attached.");
-                var attachment = new ThreadAttachment(subscription, cancellation);
-                _attachments[threadId] = attachment;
-                connection.SetObservation(threadId, subscription);
-                connection.CompleteObservation(threadId);
-                await respond(observation.Snapshot);
-                _ = RunAttachmentAsync(threadId, attachment);
-            }
-            catch
-            {
-                connection.CompleteObservation(threadId);
-                if (subscription is not null)
-                {
-                    subscription.Dispose();
-                    connection.RemoveObservation(threadId, subscription);
-                    if (_attachments.TryGetValue(threadId, out var failed) && ReferenceEquals(failed.Subscription, subscription))
-                        _attachments.TryRemove(new KeyValuePair<string, ThreadAttachment>(threadId, failed));
-                }
-                connection.TryCancelSubscription(threadId, cancellation);
-                cancellation.Dispose();
-                throw;
-            }
+            connection.BeginObservation(threadId);
+            var observation = await sessionService.ObserveThreadAsync(threadId, view, summaryTools, cancellation.Token);
+            subscription = observation.Subscription;
+            if (!connection.TryAddSubscription(threadId, cancellation))
+                throw new InvalidOperationException("Thread observation is already attached.");
+            var attachment = new ThreadAttachment(subscription, cancellation);
+            _attachments[threadId] = attachment;
+            connection.SetObservation(threadId, subscription);
+            connection.CompleteObservation(threadId);
+            await respond(observation.Snapshot);
+            _ = RunAttachmentAsync(threadId, attachment);
         }
-        finally
+        catch
         {
-            _attachmentGate.Release();
+            connection.CompleteObservation(threadId);
+            if (subscription is not null)
+            {
+                subscription.Dispose();
+                connection.RemoveObservation(threadId, subscription);
+                if (_attachments.TryGetValue(threadId, out var failed) && ReferenceEquals(failed.Subscription, subscription))
+                    _attachments.TryRemove(new KeyValuePair<string, ThreadAttachment>(threadId, failed));
+            }
+            connection.TryCancelSubscription(threadId, cancellation);
+            cancellation.Dispose();
+            throw;
         }
     }
 
@@ -140,33 +137,85 @@ internal sealed partial class ThreadRequestHandler
     {
         if (sessionService.TryGetLoadedThread(threadId) is null)
             return;
-        await _attachmentGate.WaitAsync(ct);
-        try
+        using var gate = await AcquireAttachmentGateAsync(threadId, ct);
+        if (_attachments.TryGetValue(threadId, out var attachment)
+            && connection.HasSubscription(threadId) && !attachment.Cancellation.IsCancellationRequested)
         {
-            if (_attachments.TryGetValue(threadId, out var attachment)
-                && connection.HasSubscription(threadId) && !attachment.Cancellation.IsCancellationRequested)
+            await attachment.Subscription.RefreshAsync(view, summaryTools, respond, ct, selection);
+        }
+        else
+        {
+            using var observation = await sessionService.ObserveThreadAsync(
+                threadId, ThreadObservationView.Metadata, [], ct);
+            var response = observation.RefreshAsync(view, summaryTools, respond, ct, selection);
+            using var completion = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var pump = DrainTemporaryObservationAsync(observation, completion.Token);
+            try { await response; }
+            finally
             {
-                await attachment.Subscription.RefreshAsync(view, summaryTools, respond, ct, selection);
-            }
-            else
-            {
-                using var observation = await sessionService.ObserveThreadAsync(
-                    threadId, ThreadObservationView.Metadata, [], ct);
-                var response = observation.RefreshAsync(view, summaryTools, respond, ct, selection);
-                using var completion = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                var pump = DrainTemporaryObservationAsync(observation, completion.Token);
-                try { await response; }
-                finally
-                {
-                    await completion.CancelAsync();
-                    try { await pump; }
-                    catch (OperationCanceledException) when (completion.IsCancellationRequested) { }
-                }
+                await completion.CancelAsync();
+                try { await pump; }
+                catch (OperationCanceledException) when (completion.IsCancellationRequested) { }
             }
         }
-        finally
+    }
+
+    private async Task<AttachmentGateLease> AcquireAttachmentGateAsync(string threadId, CancellationToken ct)
+    {
+        AttachmentGateEntry entry;
+        lock (_attachmentGatesLock)
         {
-            _attachmentGate.Release();
+            if (!_attachmentGates.TryGetValue(threadId, out entry!))
+            {
+                entry = new AttachmentGateEntry();
+                _attachmentGates[threadId] = entry;
+            }
+            entry.RefCount++;
+        }
+
+        try
+        {
+            await entry.Semaphore.WaitAsync(ct);
+            return new AttachmentGateLease(this, threadId, entry);
+        }
+        catch
+        {
+            ReleaseAttachmentGateReference(threadId, entry);
+            throw;
+        }
+    }
+
+    private void ReleaseAttachmentGateReference(string threadId, AttachmentGateEntry entry)
+    {
+        var dispose = false;
+        lock (_attachmentGatesLock)
+        {
+            entry.RefCount--;
+            if (entry.RefCount == 0)
+            {
+                _attachmentGates.Remove(threadId);
+                dispose = true;
+            }
+        }
+        if (dispose)
+            entry.Semaphore.Dispose();
+    }
+
+    private sealed class AttachmentGateEntry
+    {
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+        public int RefCount;
+    }
+
+    private readonly struct AttachmentGateLease(
+        ThreadRequestHandler owner,
+        string threadId,
+        AttachmentGateEntry entry) : IDisposable
+    {
+        public void Dispose()
+        {
+            entry.Semaphore.Release();
+            owner.ReleaseAttachmentGateReference(threadId, entry);
         }
     }
 
@@ -246,6 +295,30 @@ internal sealed partial class ThreadRequestHandler
             IsBlocking = pending.IsBlocking
         }).ToArray()
     };
+
+
+    private static string? ResolveResumeItemsRevision(
+        SessionThread thread,
+        ThreadObservationSnapshot snapshot,
+        ThreadHistoryBootstrap? anchors)
+    {
+        if (thread.Ephemeral || anchors?.ItemsRevision is null)
+            return null;
+        if (snapshot.ActiveItems.Count > 0
+            || snapshot.PendingRequests.Count > 0
+            || snapshot.ToolArguments.Count > 0
+            || snapshot.ToolProgress.Count > 0)
+            return null;
+        if (snapshot.Turn is not { } head)
+            return anchors.HeadTurnId is null ? anchors.ItemsRevision : null;
+        if (head.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput)
+            return null;
+        return string.Equals(head.Id, anchors.HeadTurnId, StringComparison.Ordinal)
+            && head.Status == anchors.HeadTurnStatus
+            && snapshot.ItemCount == anchors.HeadTurnItemCount
+            ? anchors.ItemsRevision
+            : null;
+    }
 
     private static (ThreadObservationView View, IReadOnlyList<DotCraft.Tools.ToolName> Tools) ParseRestorationView(
         Contract.ThreadResumeInitialTurnsPageParams page)

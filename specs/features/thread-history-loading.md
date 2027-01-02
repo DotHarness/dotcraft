@@ -24,16 +24,15 @@ A completed Turn renders as its user message, a folded "Worked for" process, the
 
 ## 3. Scope
 
-- The `itemsView` and `summaryTools` parameters of `thread/turns/list` and the summary Turn shape.
-- The rule that selects summary Items.
-- Server cost and observability of `thread/read`, `thread/turns/list`, and `thread/items/list`.
+- The `itemsView`, `summaryTools`, and `itemsRevision` fields of `thread/turns/list`, the `deferOutput` parameter of `thread/items/list`, and the summary Turn shape.
+- The rules that select summary Items and bound history wire payloads through deferred references and on-demand hydration.
+- Server cost and observability of `thread/read`, `thread/turns/list`, `thread/items/list`, and `thread/items/read`.
 - Loading, expansion, reveal, and live-update behavior for the Desktop and Mobile conversation transcripts.
 
 ## 4. Non-goals
 
 - Changing how Items are stored, the rollout format, or cursor semantics.
 - Agent-facing retrieval, governed by [Thread Context Retrieval](thread-context-retrieval.md), and explicit thread/context export. Transcript viewers, side chats, and previews use bounded view selection rather than requiring full hydration.
-- Bounding the size of a summary or of a Turn-scoped Item page beyond the existing page limits.
 
 ## 5. Core design
 
@@ -54,7 +53,13 @@ Summary selection preserves pinned results and the final reply without copying p
 5. a `toolResult` whose `structuredContent` carries a `fileChange`, with its `toolCall`;
 6. a `toolCall` or `dynamicToolCall` of a tool named in `summaryTools`, with its `toolResult`.
 
-Every other Item is omitted: reasoning, other tool calls and results, command and tool executions, other dynamic tool calls, approvals, and user input requests and responses. File-change pairs retain their identities, paths, change kinds, line counts and write status. In a summary, file tool arguments omit edit content. An empty change report retains the attempted path in the arguments. For repeated edits to one path, line identities scoped to that Turn and path allow net counts without file contents. `structuredContent.diffDeferred: true` marks the omission of per-file diff bodies. This does not mean the original diff was truncated. A client opening a change fetches the original pair with `thread/items/read` by call ID and merges by stable Item ID. Summary data must not replace already loaded details. Other summary Items keep their original content.
+Every other Item is omitted: reasoning, other tool calls and results, command and tool executions, other dynamic tool calls, approvals, and user input requests and responses. File-change pairs retain their identities, paths, change kinds, line counts and write status. In a summary, file tool arguments omit edit content. An empty change report retains the attempted path in the arguments. For repeated edits to one path, line identities scoped to that Turn and path allow net counts without file contents. `structuredContent.diffDeferred: true` marks the omission of per-file diff bodies. This does not mean the original diff was truncated. A client opening a change fetches the original pair with `thread/items/read` by call ID and merges by stable Item ID. Summary data must not replace already loaded details.
+
+History wire projection also bounds large payloads across summary and paged views:
+
+- `userMessage.materializedInputParts` is omitted in history queries and restoration responses, because clients render `text` and `nativeInputParts` while the server reconstructs model context from storage.
+- Inline base64 `image` parts in `userMessage.nativeInputParts` are replaced with `imageRef` (`{ turnId, itemId, index, mediaType }`) and loaded on demand through `thread/image/read`, matching tool-result and generated images.
+- In Turn-scoped `thread/items/list` with `deferOutput: { commandExecution?, mcpToolCall? }`, completed successful items with non-empty deferrable output omit that output body and set `outputDeferred: true` on the outer `ThreadItemListEntry` envelope, keeping Item payloads free of deferral flags. `commandExecution` defers `commandExecution.aggregatedOutput` (`exitCode === 0`) and its paired successful shell `toolResult.result`, while `mcpToolCall` defers plain-text-only `mcpToolCall.content` without `structuredContent`, `meta`, or `mcpAppResourceUri`. Active, in-progress, and failed Items are never deferred. Expanding a deferred tool card hydrates the full Item through `thread/items/read`, and subsequent summary or deferred reads must not overwrite already hydrated outputs.
 
 These are DotCraft's summary rules. An external protocol adapter must perform its own selection rather than exposing this view unchanged when its summary contract differs.
 
@@ -74,10 +79,10 @@ Which tool results stay outside a folded process is a client layout decision, so
 
 Both clients follow these rules for conversation transcripts:
 
-1. Reuse a warm attached view when available, including after a workspace switch while its originating connection remains valid. Keep loaded Turn/Item pages and cursors without rereading them on return. Otherwise stage incoming notifications and requests while resuming. Read history separately only for read-only views, archival checks or fallback when resume cannot supply the initial page.
-2. Resume requests `initialTurnsPage: { limit: 5, itemsView: "summary", summaryTools }`. Apply its header, current interaction state and reconciled page as one coherent view before exposing actions. A preview alone is not readiness; no additional head-read barrier follows the authoritative response.
+1. Reuse a warm attached view when available, including after a workspace switch while its originating connection remains valid. Keep loaded Turn/Item pages and cursors without rereading them on return. Otherwise stage incoming notifications and requests while resuming, keeping any cached or background read-ahead summary turns visible read-only until authoritative state lands. For cold idle remote threads, Desktop may pair a cached, in-flight, or concurrent five-Turn summary `thread/turns/list` read with `thread/resume({ excludeTurns: true })`, reusing that summary page when `itemsRevision` matches and falling back to a warm `thread/resume` with `initialTurnsPage` on mismatch or live divergence. Read history separately only for read-only views, bounded remote read-ahead or concurrent cold-open preview reuse, archival checks, or fallback when resume cannot supply the initial page.
+2. Direct resume requests `initialTurnsPage: { limit: 5, itemsView: "summary", summaryTools }`. Apply its header, current interaction state and reconciled (or revision-matched preview) page as one coherent view before exposing actions. A preview alone is not readiness, and no additional head-read barrier follows the authoritative response.
 3. Preserve summary rendering for every Turn status. A running, waiting, failed, or cancelled Turn is not forced to full view. Live updates merge by stable identity without marking partial content fully loaded.
-4. Opening detail reads at most one 100-Item page per selected Turn within the five-Turn head, using at most four concurrent workers. Preview hydration uses at most two concurrent jobs. Retain a cursor per Turn and publish usable content without waiting for a large Turn to drain.
+4. Opening detail reads at most one 100-Item page per selected Turn within the five-Turn head with `deferOutput: { commandExecution: true, mcpToolCall: true }`, using at most four concurrent workers. Preview hydration uses at most two concurrent jobs. Retain a cursor per Turn and publish usable content without waiting for a large Turn to drain. Expanding an individual deferred tool row hydrates its full payload through `thread/items/read`.
 5. Viewport demand and explicit process/Item expansion drive further pages. A page of older Turns keeps the reading position, so one approach to the top does not load page after page. Restoring a runtime flag or opening the transcript does not drain remaining Turn or Item cursors. Stale target/viewport work does not keep launching reads.
 6. Reuse summary Items and loaded payloads. A missing original input or known interaction Item uses a small targeted read. Unknown targets use bounded page/navigation reads rather than fully expanding unrelated Turns.
 7. Loading or failed detail pages retain the existing summary, usable payloads, retry behavior and scroll anchor. Desktop shows a local loading status for active detail reads. A Turn is fully loaded only when its Item cursor is exhausted.

@@ -301,5 +301,50 @@ describe('history pages', () => {
     )
     const turnOrder = history().items.map((item) => item.turnId).filter((turnId, index, all) => all.indexOf(turnId) === index)
     expect(turnOrder).toEqual(order.filter((turnId) => turnOrder.includes(turnId)))
+    expect(computer.calls.some((call) =>
+      call.method === 'thread/items/list'
+      && (call.params.deferOutput as { commandExecution?: boolean; mcpToolCall?: boolean } | undefined)?.commandExecution === true
+      && (call.params.deferOutput as { commandExecution?: boolean; mcpToolCall?: boolean } | undefined)?.mcpToolCall === true
+    )).toBe(true)
+  })
+
+  it('hydrates a deferred tool item through thread/items/read on demand', async () => {
+    const computer = createStudio(new Date())
+    computer.streamDelayMs = 1
+    const thread = computer.projects.flatMap((project) => project.threads).find((candidate) => candidate.displayName === 'Rename the settings segments')!
+    const targetTurn = thread.turns[0]
+    thread.items.push({
+      id: 'deferred-cmd',
+      turnId: targetTurn.id,
+      type: 'commandExecution',
+      status: 'completed',
+      payload: { callId: 'call-deferred-cmd', command: 'dotnet test', status: 'completed', exitCode: 0, aggregatedOutput: 'full hydrated output' },
+      createdAt: targetTurn.startedAt,
+      completedAt: targetTurn.startedAt,
+    })
+    const harness = createHarness([computer])
+    harnesses.push(harness)
+    const state = () => harness.computerState()
+    await harness.session.boot()
+    await waitFor(() => state().link === 'online' && !state().syncing)
+    const key = Object.values(state().chats).find((chat) => chat.title === 'Rename the settings segments')!.key
+    harness.link().openChat(key)
+    await waitFor(() => state().details[key]?.loading === false)
+    await harness.link().loadTurnItems(key, targetTurn.id)
+    const deferred = state().details[key].history.items.find((entry) => entry.id === 'deferred-cmd')
+    expect(deferred?.outputDeferred).toBe(true)
+    expect(deferred?.payload.aggregatedOutput).toBe('')
+
+    await harness.link().loadItemDetail(key, targetTurn.id, { itemId: 'deferred-cmd', callId: 'call-deferred-cmd' })
+
+    const hydrated = state().details[key].history.items.find((entry) => entry.id === 'deferred-cmd')
+    expect(hydrated?.outputDeferred).toBeUndefined()
+    expect(hydrated?.payload.aggregatedOutput).toBe('full hydrated output')
+    expect(computer.calls.some((call) =>
+      call.method === 'thread/items/read'
+      && call.params.turnId === targetTurn.id
+      && Array.isArray(call.params.callIds)
+      && call.params.callIds.includes('call-deferred-cmd')
+    )).toBe(true)
   })
 })

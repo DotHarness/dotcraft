@@ -269,6 +269,13 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
 
     public SubAgentModelCatalogSnapshot? SubAgentModels { get; set; }
 
+    private int _subAgentModelCatalogPendingRefresh;
+    public bool SubAgentModelCatalogPendingRefresh
+    {
+        get => Volatile.Read(ref _subAgentModelCatalogPendingRefresh) != 0;
+        set => Volatile.Write(ref _subAgentModelCatalogPendingRefresh, value ? 1 : 0);
+    }
+
     public IReadOnlyList<UnavailableMcpServer>? UnavailableMcpServers { get; set; }
 
     private long _publishedMcpRevision;

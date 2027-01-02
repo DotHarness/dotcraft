@@ -150,4 +150,44 @@ describe('inline edits with retained attachments', () => {
     expect(useConversationStore.getState().turns).toEqual([otherTurn])
     expect(send.mock.calls.some(([method]) => method === 'thread/read')).toBe(false)
   })
+
+  it('reuses resolved imageRef data on retry after rollback succeeds and turn/start fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const defaultSend = send.getMockImplementation()!
+    const largeBase64 = 'A'.repeat(70_000)
+    let imageReads = 0
+    let startAttempts = 0
+    let rolledBack = false
+    send.mockImplementation(async (method: string, ...args: unknown[]) => {
+      if (method === 'thread/image/read') {
+        imageReads += 1
+        if (rolledBack) throw new Error('Turn deleted')
+        return { dataBase64: largeBase64, mediaType: 'image/png' }
+      }
+      if (method === 'thread/rollback') {
+        rolledBack = true
+        return { thread: { id: 'thread-1', turns: [] } }
+      }
+      if (method === 'turn/start' && ++startAttempts === 1) throw new Error('Offline')
+      return defaultSend(method, ...args)
+    })
+
+    openMessage([
+      { type: 'text', text: 'Original' },
+      { type: 'image', imageRef: { turnId: 'turn-1', itemId: 'user-1', index: 1, mediaType: 'image/png' } }
+    ])
+    submit('Retry imageRef edit')
+    await waitFor(() => expect(startAttempts).toBe(1))
+    expect(imageReads).toBe(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send', exact: true }))
+    await waitFor(() => expect(startAttempts).toBe(2))
+    expect(imageReads).toBe(1)
+    expect(send.mock.calls.filter(([method]) => method === 'thread/rollback')).toHaveLength(1)
+    const starts = send.mock.calls.filter(([method]) => method === 'turn/start')
+    expect(starts[1][1].input).toEqual([
+      { type: 'text', text: 'Retry imageRef edit' },
+      { type: 'image', url: `data:image/png;base64,${largeBase64}` }
+    ])
+  })
 })

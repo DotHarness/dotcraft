@@ -34,6 +34,7 @@ import {
 } from '../../utils/toolKind'
 import { skillOperationLabelKey } from '../../utils/skillOperationDisplay'
 import { FileToolDiff, hasRenderableDiff } from './DeferredFileDiff'
+import { DeferredToolOutput } from './DeferredToolOutput'
 import { MemoryUpdateCard } from './MemoryUpdateCard'
 import { PlanToolOutput } from './PlanToolOutput'
 import { CreatePlanCard, hasCreatePlanDisplayData } from './CreatePlanCard'
@@ -291,13 +292,15 @@ function ToolCallCardView({
   const toolSearchNames = success && rendererFamily === 'deferredSearch'
     ? extractToolSearchNames(item.result)
     : null
-  const hasCompletedExpandableContent = isShellTool
-    ? hasVisibleText(shellOutput)
-    : isStreamingFileTool
-      ? !!renderableFileDiff || hasVisibleText(toolResult)
-      : rendererFamily === 'deferredSearch'
-        ? toolSearchListsMore(args, toolSearchNames)
-        : hasVisibleText(toolResult)
+  const hasDeferredDetail = item.outputDeferred === true
+  const hasCompletedExpandableContent = hasDeferredDetail
+    || (isShellTool
+      ? hasVisibleText(shellOutput)
+      : isStreamingFileTool
+        ? !!renderableFileDiff || hasVisibleText(toolResult)
+        : rendererFamily === 'deferredSearch'
+          ? toolSearchListsMore(args, toolSearchNames)
+          : hasVisibleText(toolResult))
   const canExpandWhileRunning =
     !isWebFetchTool
     && !isSkillViewTool
@@ -614,7 +617,9 @@ function ToolCallCardView({
       >
         {renderableFileDiff
           ? <FileToolDiff diff={renderableFileDiff} expanded={completedExpanded} />
-          : <ExpandedContent
+          : hasDeferredDetail && completedExpanded && threadId && turnId
+            ? <DeferredToolOutput target={{ threadId, turnId, itemId: item.id, callId: item.toolCallId }} />
+            : <ExpandedContent
               itemId={item.id}
               rendererFamily={rendererFamily}
               tool={item}
