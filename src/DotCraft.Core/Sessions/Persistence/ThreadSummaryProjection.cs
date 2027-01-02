@@ -11,7 +11,8 @@ internal enum ThreadSummaryKind
     ToolResult = 4,
     DynamicToolCall = 8,
     FileChange = 16,
-    ToolExecution = 32
+    ToolExecution = 32,
+    PullCreation = 64
 }
 
 internal readonly record struct ThreadSummaryProjection(
@@ -33,7 +34,8 @@ internal readonly record struct ThreadSummaryProjection(
         ItemType.CommandExecution when item.AsCommandExecution is { } command =>
             new(ThreadSummaryKind.None, command.CallId),
         ItemType.ToolCall when item.AsToolCall is { } call =>
-            new(ThreadSummaryKind.ToolCall, call.CallId, call.Namespace, call.ToolName),
+            new(ThreadSummaryKind.ToolCall | (PullRequestEvidence.CreatesPull(call) ? ThreadSummaryKind.PullCreation : 0),
+                call.CallId, call.Namespace, call.ToolName),
         ItemType.DynamicToolCall when item.AsDynamicToolCall is { } call =>
             new(ThreadSummaryKind.DynamicToolCall, call.CallId, call.Namespace, call.ToolName),
         ItemType.ToolResult when item.AsToolResult is { } result =>

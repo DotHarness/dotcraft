@@ -94,6 +94,14 @@ public sealed partial class SessionService
             CancellationToken ct) =>
             ListItemsCoreAsync(NormalizeRequiredThreadId(threadId), turnId, cursor, limit, direction, ct);
 
+        public Task<ThreadAttachmentPage> ListThreadAttachmentsAsync(
+            string threadId, ThreadAttachmentCursor? cursor, int limit, CancellationToken ct)
+        {
+            var normalized = NormalizeRequiredThreadId(threadId);
+            ThrowIfEphemeral(normalized);
+            return owner.Persistence.ListThreadAttachmentsAsync(normalized, cursor, limit, ct);
+        }
+
         public Task<ThreadMessageSearchPage> SearchThreadMessageOccurrencesAsync(
             string threadId,
             string searchTerm,

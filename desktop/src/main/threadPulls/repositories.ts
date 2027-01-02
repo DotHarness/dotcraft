@@ -1,3 +1,4 @@
+import type { SessionItem } from '@dotcraft/sdk/contracts'
 import { resolve, relative, isAbsolute, sep } from 'node:path'
 import type { ForgePullSummary, ForgeRepo } from '../../shared/forgeReferences'
 import { sameFilePath } from '../../shared/workspaceProjectKey'
@@ -27,29 +28,70 @@ export interface PullRepository {
   primary: boolean
 }
 
-export function containsPath(root: string, file: string): boolean {
+function containsPath(root: string, file: string): boolean {
   const rel = relative(root, file)
   return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
 }
 
-export function pullWorkingDirectory(thread: PullThread, workspace: PullWorkspace): string {
+function pullWorkingDirectory(thread: PullThread, workspace: PullWorkspace): string {
   return thread.worktree?.path || thread.effectiveWorkspacePath || thread.cwd || thread.configuration?.cwd
     || workspace.primaryFolder || workspace.workspacePath
 }
 
+function checkoutFolders(thread: PullThread, workspace: PullWorkspace, cwd: string): string[] {
+  const { worktree, configuration } = thread
+  const roots = [workspace.primaryFolder || workspace.workspacePath, ...(workspace.secondaryFolders ?? [])]
+  const source = thread.cwd || configuration?.cwd || worktree?.sourceWorkspacePath || roots[0]
+  const paths = roots.filter(root => !worktree?.path || !source || !sameFilePath(root, source))
+  if (worktree?.path || roots.some(root => containsPath(root, cwd))) paths.unshift(cwd)
+  return paths.filter((path, i) => paths.findIndex(other => sameFilePath(path, other)) === i)
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function* activityPaths(items: SessionItem[]): Generator<string> {
+  for (const { type, payload } of items) {
+    if (!isObject(payload)) continue
+    if (type === 'commandExecution' && typeof payload.workingDirectory === 'string') {
+      yield payload.workingDirectory
+    } else if (type === 'toolCall' && !payload.namespace && payload.toolName === 'Exec') {
+      const args = payload.arguments
+      if (isObject(args) && typeof args.workingDir === 'string') yield args.workingDir
+    } else if (type === 'toolResult' && payload.success) {
+      const data = payload.structuredContent
+      if (!isObject(data) || data.kind !== 'fileChange' || !Array.isArray(data.changes)) continue
+      for (const change of data.changes) {
+        if (isObject(change) && typeof change.path === 'string') yield change.path
+      }
+    }
+  }
+}
+
+export function workedCheckouts(items: SessionItem[], thread: PullThread, workspace: PullWorkspace): Set<string> {
+  const worked = new Set<string>()
+  if (workspace.remote || !workspace.secondaryFolders?.length) return worked
+  const cwd = pullWorkingDirectory(thread, workspace)
+  const folders = checkoutFolders(thread, workspace, cwd).sort((a, b) => b.length - a.length)
+  for (const path of activityPaths(items)) {
+    if (!path.trim()) continue
+    const file = resolve(cwd, path)
+    const match = folders.find(root => containsPath(root, file))
+    if (match && !sameFilePath(match, cwd)) worked.add(resolve(match))
+  }
+  return worked
+}
+
 export async function threadRepositories(thread: PullThread, workspace: PullWorkspace): Promise<PullRepository[]> {
-  const { worktree, configuration, gitInfo } = thread
+  const { worktree, gitInfo } = thread
   const cwd = pullWorkingDirectory(thread, workspace)
   if (workspace.remote) {
     const repo = gitInfo?.originUrl && parseForgeRemoteUrl(gitInfo.originUrl)
     return repo ? [{ repo, checkoutPath: cwd, branch: worktree?.branchName || gitInfo.branch || null, primary: true }] : []
   }
 
-  const roots = [workspace.primaryFolder || workspace.workspacePath, ...(workspace.secondaryFolders ?? [])]
-  const source = thread.cwd || configuration?.cwd || worktree?.sourceWorkspacePath || roots[0]
-  const paths = roots.filter(root => !worktree?.path || !source || !sameFilePath(root, source))
-  if (worktree?.path || roots.some(root => containsPath(root, cwd))) paths.unshift(cwd)
-  const unique = paths.filter((path, i) => paths.findIndex(other => sameFilePath(path, other)) === i)
+  const unique = checkoutFolders(thread, workspace, cwd)
   const reads = await Promise.all(unique.map(async folder => {
     try {
       const { stdout } = await runGitCommand(folder, ['rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'])

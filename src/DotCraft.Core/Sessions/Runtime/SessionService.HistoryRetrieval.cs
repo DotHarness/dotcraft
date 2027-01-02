@@ -9,6 +9,10 @@ public sealed partial class SessionService
         string threadId, ThreadTimelineCursor? cursor, int limit, CancellationToken ct = default) =>
         ThreadAccess.ListThreadTimelineAsync(threadId, cursor, limit, ct);
 
+    public Task<ThreadAttachmentPage> ListThreadAttachmentsAsync(
+        string threadId, ThreadAttachmentCursor? cursor, int limit, CancellationToken ct = default) =>
+        ThreadAccess.ListThreadAttachmentsAsync(threadId, cursor, limit, ct);
+
     public Task<ThreadMessageSearchPage> SearchThreadMessageOccurrencesAsync(
         string threadId,
         string searchTerm,

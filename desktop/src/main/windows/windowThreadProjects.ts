@@ -1,4 +1,6 @@
 import { basename } from 'node:path'
+import type { ItemNotification, SessionItem } from '@dotcraft/sdk/contracts'
+import type { PullThread } from '../threadPulls/repositories'
 import { normalizeSshMachines } from '../../shared/sshMachines'
 import { isRemoteProjectKey } from '../../shared/workspaceProjectKey'
 import { supportsRemoteThreadTools } from '../../shared/workspaceProjects'
@@ -207,7 +209,25 @@ export function connectLinkedChats(ctx: DesktopWindowRuntime, entry: WorkspaceCo
   emitProjectConnected(ctx, entry)
 }
 
+export function observeThreadPullItems(
+  ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry, threadId: string, items: SessionItem[], thread?: PullThread
+): void {
+  if (entry.kind === 'chat' || !items.length) return
+  const { workspacePath } = entry
+  const project = entry.kind === 'local' ? getLocalProjectDetails(ctx.settings, workspacePath) : undefined
+  if (!thread && project?.secondaryFolders?.length) {
+    thread = entry.threads.find(row => (row as { id: string }).id === threadId) as PullThread | undefined
+  }
+  ctx.app.removedPulls.observeItems(threadId, items, thread ?? {}, {
+    workspacePath, ...project, remote: entry.kind === 'remote'
+  })
+}
+
 export function observeLinkedChatNotification(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry, method: string, params: unknown): void {
+  if (method === 'item/completed') {
+    const { threadId, item } = params as ItemNotification
+    observeThreadPullItems(ctx, entry, threadId, [item])
+  }
   const connection = observed.get(entry)
   if (connection) ctx.app.tasks.linkedChats?.handleNotification(connection, method, params)
   const pullConnection = observedPullWatches.get(entry)

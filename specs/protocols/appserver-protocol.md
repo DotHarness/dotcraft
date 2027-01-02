@@ -435,6 +435,12 @@ Result: `{ data: [{ turnId, itemId, snippet, snippetMatchRange: { start, end }, 
 
 Search uses current visible projected history, excluding tool Items, reasoning and provider-native records. It does not load execution state. See [Thread Context Retrieval](../features/thread-context-retrieval.md).
 
+### 4.3.4 `thread/attachment/list`
+
+List attachments of a persisted thread without resuming it. Params: `{ threadId, cursor?, limit? }`. The default page size is 25, clamped to 1–100. A malformed cursor or one for a different thread returns `InvalidParams`.
+
+Result: `{ data: [{ id, attachmentType, identityKey, payload, createdAt }], nextCursor }`. Order by `createdAt` (Unix seconds), then `id`, both ascending. Pass the opaque cursor to continue after the last entry, or stop at `null`. Each type and identity occurs once per thread. A `pull_request` attachment identifies a pull or merge request by a JSON tuple of lowercase host, owner or group path, lowercase repository name and numeric request number. Its payload carries `url`. Listing does not access a forge or return conversation or tool output.
+
 ### 4.4 `thread/read`
 
 Read the current Thread header without resuming it. Params: `threadId`. Result: `{ thread }`.

@@ -469,6 +469,10 @@ public interface ISessionService : IBackgroundTaskNotifications
         string threadId, ThreadTimelineCursor? cursor, int limit, CancellationToken ct = default) =>
         throw new NotSupportedException("Paged Thread history is not supported by this session service.");
 
+    Task<ThreadAttachmentPage> ListThreadAttachmentsAsync(
+        string threadId, ThreadAttachmentCursor? cursor, int limit, CancellationToken ct = default) =>
+        throw new NotSupportedException("Thread attachments are not supported by this session service.");
+
     Task<ThreadMessageSearchPage> SearchThreadMessageOccurrencesAsync(
         string threadId,
         string searchTerm,

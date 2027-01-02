@@ -145,6 +145,7 @@ export interface ClientRequestMethods {
   "terminal/stop": { params: Models.TerminalStopParams; result: Models.TerminalStopResult };
   "terminal/write": { params: Models.TerminalWriteParams; result: Models.TerminalWriteResult };
   "thread/archive": { params: Models.ThreadArchiveParams; result: Models.RpcEmpty };
+  "thread/attachment/list": { params: Models.ThreadAttachmentListParams; result: Models.ThreadAttachmentListResult };
   "thread/compact/start": { params: Models.ThreadCompactStartParams; result: Models.ThreadCompactStartResponse };
   "thread/config/update": { params: Models.ThreadConfigUpdateParams; result: Models.RpcEmpty };
   "thread/contextUsage/read": { params: Models.ThreadContextUsageReadParams; result: Models.ThreadContextUsageReadResult };

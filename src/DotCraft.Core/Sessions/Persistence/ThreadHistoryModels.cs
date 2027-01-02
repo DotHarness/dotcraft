@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace DotCraft.Sessions;
 
 /// <summary>
@@ -28,6 +30,13 @@ public sealed record ThreadHistoryPage<T>(
 /// A projected Item together with its owning Turn identity.
 /// </summary>
 public sealed record ThreadHistoryItem(string TurnId, SessionItem Item);
+
+public sealed record ThreadAttachment(
+    string Id, string AttachmentType, string IdentityKey, JsonElement Payload, long CreatedAt);
+
+public sealed record ThreadAttachmentCursor(long CreatedAt, string Id);
+
+public sealed record ThreadAttachmentPage(IReadOnlyList<ThreadAttachment> Data, ThreadAttachmentCursor? NextCursor);
 
 /// <summary>
 /// Provider-neutral Thread header and runtime reconstructed from persisted domain history.

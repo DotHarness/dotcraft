@@ -46,6 +46,7 @@ internal sealed partial class ThreadRequestHandler(
         table.Map(Contract.AppServerRpc.ThreadTurnsList, HandleThreadTurnsListAsync);
         table.Map(Contract.AppServerRpc.ThreadItemsList, HandleThreadItemsListAsync);
         table.Map(Contract.AppServerRpc.ThreadSearchOccurrences, HandleThreadSearchOccurrencesAsync);
+        table.Map(Contract.AppServerRpc.ThreadAttachmentList, HandleThreadAttachmentListAsync);
         table.Map(Contract.AppServerRpc.ThreadItemsRead, HandleThreadItemsReadAsync);
         table.Map(Contract.AppServerRpc.ThreadImageRead, HandleThreadImageReadAsync);
         table.Map(Contract.AppServerRpc.ThreadTimelineList, HandleThreadTimelineListAsync);
