@@ -18,17 +18,12 @@
 - Prefer `element_index` targets from an `include_text: true` observation when the element is listed. Use pixels for canvases and custom-drawn surfaces.
 - After each action, observe again and confirm the expected change before continuing. A call that returned without error does not prove the app did what you wanted.
 - Before typing, make sure the right field has focus. Click it, observe with `include_text: true` and check `focused_element`, then type in a separate step.
-- A menu or dropdown is a separate image. Observe after opening one, then click in its `popup-N` screenshot.
-- To open a tree node, reach an item outside the visible part of a list, or toggle a control, `perform_secondary_action` is more reliable than clicking.
 - `type_text` enters literal text. Use `press_key` for Enter, Tab, arrows and shortcuts such as `ctrl+s`.
 
 ## When something fails
 
 - An error that starts with `timeout` means the effect is unknown. Observe the window before retrying so input is not repeated.
 - `stale_element_token` or `snapshot_id_required`: observe again and redo the step with the new indexes.
-- `window_changed`: the window or menu moved, changed size or closed, and nothing was sent. Observe again and use the new positions.
-- `window_covered`: another window is above that position, and nothing was sent. If it belongs to the same app, such as a dialog, deal with it first. Do not close or move another app's window; ask the user.
-- `action_unavailable`: the element does not support that action. Click it instead.
 - `window_target_not_found` or an invalid handle: list windows again.
 - `computer_use_busy`: another request is using the computer. Wait briefly and try once more.
 - `user_input_detected`: the user is using the mouse or keyboard, and nothing was sent. Wait a few seconds, observe the window again, and decide the next step from what it shows now. If it keeps happening, stop and tell the user you are waiting for them to finish.

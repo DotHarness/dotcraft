@@ -168,7 +168,7 @@ export class PowerShellWindowHelper implements WindowHelper {
       const timeoutMs = starting ? STARTUP_TIMEOUT_MS : REQUEST_TIMEOUT_MS
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error(`timeout: the window did not answer within ${timeoutMs}ms; observe it before retrying.`))
+        reject(new Error(`timeout: the window did not answer within ${timeoutMs}ms.`))
         this.stop()
       }, timeoutMs)
       this.pending.set(id, { resolve, reject, timer })

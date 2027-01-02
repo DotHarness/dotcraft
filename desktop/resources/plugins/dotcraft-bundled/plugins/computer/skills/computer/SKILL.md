@@ -18,9 +18,9 @@ Read [guidance](references/guidance.md) before the first desktop action in a tas
 2. Observe with `get_window_state({ window })`. Screenshots are attached to the tool result automatically. Add `include_text: true` when you need element indexes.
 3. Perform one action, then observe the window again in the same cell before deciding the next step.
 
-When the user mentions an app whose path has `app=`, that value is the app's `id`. Use that app.
+In an app the user mentions, the `app=` value is the app's `id`.
 
-The first time you use an app, the user is asked to allow it, unless they mentioned it. Wait for the call to return; if it fails with `app_not_approved`, do not retry that app unless the user asks.
+The first time you use an app, the user is asked to allow it. Wait for the call to return; if it fails with `app_not_approved`, do not retry that app unless the user asks.
 
 ## Stopping
 

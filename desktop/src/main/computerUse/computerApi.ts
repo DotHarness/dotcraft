@@ -360,11 +360,11 @@ export class ComputerApi {
     if (!aim) return
     const current = state.bounds[0]
     if (!current || (aim.bounds && (['x', 'y', 'width', 'height'] as const).some((side) => current[side] !== aim.bounds![side]))) {
-      throw new Error(`window_changed: the ${aim.popup === undefined ? 'window' : 'popup'} moved, changed size or closed since your last observation, so no input was sent. Observe the window again with get_window_state.`)
+      throw new Error(`window_changed: the ${aim.popup === undefined ? 'window' : 'popup'} changed. Call get_window_state before continuing.`)
     }
     const cover = state.covers.find((entry) => entry !== null)
-    if (cover?.popup) throw new Error('window_covered: an open menu or popup of this window is above that position, so no input was sent. Observe the window and use the popup\'s screenshot_id, or close the popup first.')
-    if (cover) throw new Error(`window_covered: ${cover.title ? `"${cover.title}"` : 'another window'}${cover.app ? ` (${cover.app})` : ''} is above that position, so no input was sent.`)
+    if (cover?.popup) throw new Error('window_covered: an open popup of this window is above that position.')
+    if (cover) throw new Error(`window_covered: ${cover.title ? `"${cover.title}"` : 'another window'}${cover.app ? ` (${cover.app})` : ''} is above that position.`)
   }
 
   private aimAtPixel(hwnd: number, input: Args, x: number, y: number): Aim | undefined {
@@ -380,7 +380,7 @@ export class ComputerApi {
   /** The driver does not address popups, so a point in one is given in the pixels of the window that opened it. */
   private windowPixel(hwnd: number, point: ScreenPoint): ScreenPoint {
     const space = this.screenshotSpaces.get(hwnd)?.get(WINDOW_SCREENSHOT)
-    if (!space) throw new Error('window_changed: the window has no screenshot to locate the popup. Observe the window again.')
+    if (!space) throw new Error('window_changed: the window changed. Call get_window_state before continuing.')
     return { x: (point.x - space.x) / space.scale, y: (point.y - space.y) / space.scale }
   }
 

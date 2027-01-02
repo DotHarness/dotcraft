@@ -448,7 +448,7 @@ public static class DcWindowHelper {
     thread.Start();
     var finished = thread.Join(timeoutMs);
     if (!required) return finished && failure == null ? result : null;
-    if (!finished) throw new TimeoutException("timeout: the application did not answer; the effect is unknown, observe the window before retrying.");
+    if (!finished) throw new TimeoutException("timeout: the application did not answer.");
     if (failure != null) throw failure;
     return result;
   }
@@ -567,7 +567,7 @@ public static class DcWindowHelper {
       best = element;
       bestScore = score;
     }
-    if (best == null) throw new InvalidOperationException("window_changed: the element is no longer where the latest observation saw it. Observe the window again.");
+    if (best == null) throw new InvalidOperationException("window_changed: the element changed. Call get_window_state before continuing.");
     return best;
   }
 

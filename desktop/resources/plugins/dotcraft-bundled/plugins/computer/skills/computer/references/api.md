@@ -20,19 +20,19 @@ All methods return promises. Errors reject with an `Error` whose message starts 
 
 ## Observing
 
-`get_window_state({ window, include_screenshot = true, include_text = false })` returns `{ window, screenshots: Screenshot[], accessibility: { tree, focused_element?, selected_elements?, selected_text? } | null }`. `tree` lists interactive elements with their indexes. The other fields say what has the keyboard focus and what is selected, when the app reports it. Images are attached to the tool result in the order of `screenshots`; do not emit them again.
+`get_window_state({ window, include_screenshot = true, include_text = false })` returns `{ window, screenshots: Screenshot[], accessibility: { tree, focused_element?, selected_elements?, selected_text? } | null }`. `tree` lists interactive elements with their indexes. Screenshots are attached to the tool result in order; do not emit them again.
 
 ## Acting
 
 | Call | Notes |
 |---|---|
 | `click({ window, element_index })` | Clicks an element from the latest `include_text` observation. |
-| `click({ window, x, y, screenshot_id = "window", click_count = 1, mouse_button = "left" })` | Clicks a pixel of that screenshot. To choose from an open menu, pass its `popup-N` id. `mouse_button` is `left`, `right` or `middle`; `click_count` is 1 to 3. |
+| `click({ window, x, y, screenshot_id = "window", click_count = 1, mouse_button = "left" })` | Clicks a pixel of that screenshot. `mouse_button` is `left`, `right` or `middle`; `click_count` is 1 to 3. |
 | `type_text({ window, text })` | Types literal text into the focused control. |
 | `press_key({ window, key })` | Presses a key or chord such as `Return`, `Tab`, `Escape`, `F5`, `ctrl+s` or `ctrl+shift+Tab`. |
 | `scroll({ window, x, y, screenshot_id = "window", scrollX = 0, scrollY = 0 })` | Scrolls at a screenshot pixel. Positive `scrollY` scrolls down and positive `scrollX` scrolls right, in wheel notches. |
 | `set_value({ window, element_index, value })` | Sets an editable element's value directly. |
-| `perform_secondary_action({ window, element_index, action })` | Acts on an element without the mouse or keyboard. `action` is `invoke`, `expand`, `collapse`, `toggle`, `select`, `scroll_up`, `scroll_down`, `scroll_left`, `scroll_right` or `scroll_into_view`. |
+| `perform_secondary_action({ window, element_index, action })` | `action` is `invoke`, `expand`, `collapse`, `toggle`, `select`, `scroll_up`, `scroll_down`, `scroll_left`, `scroll_right` or `scroll_into_view`. |
 | `drag({ window, from_x, from_y, to_x, to_y })` | Drags between screenshot pixels. |
 
 ## Example
